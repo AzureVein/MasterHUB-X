@@ -4,9 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
-## [0.18.0] - 2026-12-22
+## [0.18.1] - 2026-12-23
 
-The first beta version, and the first one with a public installer.
+The first beta version with a public installer. It also contains the changes listed under 0.18.0, which was not published.
+
+### Changed
+
+- The application is installed in `C:\Program Files\MasterHUB X`, for all users of the computer. The installer needs administrator rights.
+
+### Fixed
+
+- The Dual Roller was listed twice, and a message about its disconnection appeared although it was connected.
+
+## [0.18.0] - 2026-12-22
 
 ### Added
 

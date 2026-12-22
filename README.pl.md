@@ -29,7 +29,7 @@ Pełna tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej]
 ## Instalacja
 
 1. Pobierz plik `setup.exe` z sekcji [Releases](https://github.com/AzureVein/MasterHUB-X/releases).
-2. Uruchom go. Instalator nie jest podpisany, dlatego Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a następnie **Uruchom mimo to**.
+2. Uruchom go i zezwól na wprowadzenie zmian. Aplikacja zostanie zainstalowana w folderze `C:\Program Files\MasterHUB X`. Instalator nie jest podpisany, dlatego Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a następnie **Uruchom mimo to**.
 3. Zamknij oprogramowanie Cooler Master. Modułami powinien sterować tylko jeden program.
 4. Uruchom MasterHUB X i wybierz **Połącz sprzęt**.
 

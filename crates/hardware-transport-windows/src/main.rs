@@ -625,18 +625,13 @@ impl Backend for HidBackend {
 }
 
 fn device_statuses(supervisor: &Supervisor) -> Vec<DeviceStatus> {
-    let mut statuses: Vec<DeviceStatus> = KNOWN_PRODUCTS.iter().map(|&(product_id, id, label)| {
+    KNOWN_PRODUCTS.iter().map(|&(product_id, id, label)| {
         let module = supervisor.module(product_id);
         DeviceStatus {
             id: id.into(), label: label.into(), product_id: Some(product_id),
             connected: module.connected, supported: true, state: module.state, detail: module.detail,
         }
-    }).collect();
-    statuses.push(DeviceStatus {
-        id: "roller".into(), label: "Dual Roller".into(), product_id: None,
-        connected: false, supported: false, state: DeviceState::Offline, detail: "Identyfikacja HID w toku".into(),
-    });
-    statuses
+    }).collect()
 }
 
 /// Keeps readers matched to the connected modules until `stop` is set.
@@ -748,6 +743,13 @@ fn main() {
 mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
+
+    /// The UI finds a module by its id, so a second entry would look like a disconnected module.
+    #[test]
+    fn every_module_is_reported_once() {
+        let ids: Vec<_> = device_statuses(&Supervisor::default()).into_iter().map(|status| status.id).collect();
+        assert_eq!(ids, ["base", "keys", "faders", "knobs", "dial", "roller"]);
+    }
 
     /// Records the order of Feature operations. Like the real firmware, it stays
     /// in hardware mode if 0x48 is queried before software mode is requested.

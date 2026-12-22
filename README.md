@@ -41,7 +41,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 ## Installation
 
 1. Download the `setup.exe` file from [Releases](https://github.com/AzureVein/MasterHUB-X/releases).
-2. Run it. The installer is not signed, so Windows SmartScreen may show a warning: choose **More info** and then **Run anyway**.
+2. Run it and allow it to make changes. It installs the application in `C:\Program Files\MasterHUB X`. The installer is not signed, so Windows SmartScreen may show a warning: choose **More info** and then **Run anyway**.
 3. Close the Cooler Master software. Only one program should control the modules at a time.
 4. Start MasterHUB X and choose **Połącz sprzęt** (Connect hardware).
 

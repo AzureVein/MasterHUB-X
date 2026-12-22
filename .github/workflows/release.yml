@@ -26,6 +26,9 @@ jobs:
       - run: npm run build
       - run: cargo test --workspace --locked
       - run: npm run tauri build -- --bundles nsis
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./scripts/check-installer.ps1 (Get-Item target/release/bundle/nsis/*_x64-setup.exe).FullName
       - name: Save the draft release
         env:
           GH_TOKEN: ${{ github.token }}

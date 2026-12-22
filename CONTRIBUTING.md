@@ -34,7 +34,7 @@ cargo test -p action-executor-windows -- --ignored --test-threads=1
 
 ## Releases
 
-A pushed tag such as `v0.18.0` starts the release workflow. It checks that the tag matches the version in `package.json` and `CHANGELOG.md`, runs all tests, builds the installer and saves it as a draft release. A maintainer tests the installer from the draft and publishes it.
+A pushed tag such as `v0.18.0` starts the release workflow. It checks that the tag matches the version in `package.json` and `CHANGELOG.md`, runs all tests, builds the installer, installs and uninstalls it, and saves it as a draft release. A maintainer tests the installer from the draft and publishes it.
 
 ## Hardware safety
 
