@@ -1,6 +1,6 @@
 [package]
 name = "masterhub-x-app"
-version = "0.15.0"
+version = "0.16.0"
 description = "MasterHUB X desktop control center"
 authors = ["AzureVein x Entevo"]
 repository = "https://github.com/AzureVein/MasterHUB-X"

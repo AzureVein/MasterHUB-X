@@ -1,4 +1,3 @@
-import { CLOCK_STYLES, METRICS, isMetric } from './widgets.ts';
 import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, KeyLook, ModuleId } from './types.ts';
 
 export const MODULE_LABELS: Record<ModuleId, string> = {
@@ -8,7 +7,7 @@ export const DEFAULT_ORDER: ModuleId[] = ['dial', 'knobs', 'keys', 'faders', 'ro
 
 /** `press` actions fire once, `turn` actions follow a continuous movement. */
 export type ActionKind = 'press' | 'turn';
-export const CATEGORIES = ['Wszystkie', 'Wskaźniki', 'Programy', 'System', 'Multimedia', 'Streaming'] as const;
+export const CATEGORIES = ['Wszystkie', 'Programy', 'System', 'Multimedia', 'Streaming'] as const;
 
 export interface ActionDefinition {
   name: string;
@@ -18,8 +17,10 @@ export interface ActionDefinition {
   short?: string;
   /** Can be assigned, but does nothing yet. The engine knows this as well (`plan` in crates/action-engine). */
   soon?: boolean;
-  /** Draws its own screen, so it belongs only where the screen shows it. */
+  /** Belongs only to controls with a screen. */
   display?: boolean;
+  /** Makes sense only as one of several functions of the dial. */
+  menuOnly?: boolean;
   param?: { label: string; placeholder?: string; options?: string[]; initial?: string };
 }
 
@@ -38,10 +39,9 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   profile: { name: 'Zmień profil', kind: 'press', category: 'System', short: 'Profil', param: { label: 'Profil' } },
   keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Nazwa folderu' } },
   page: { name: 'Strona przycisków', kind: 'press', category: 'System', short: 'Strona', param: { label: 'Strona' } },
-  gauge: { name: 'Wskaźnik komputera', display: true, kind: 'press', category: 'Wskaźniki', short: 'Wskaźnik', param: { label: 'Co pokazywać', initial: 'cpu' } },
-  clock: { name: 'Zegar', display: true, kind: 'press', category: 'Wskaźniki', param: { label: 'Wygląd', options: CLOCK_STYLES } },
-  timer: { name: 'Minutnik', display: true, kind: 'press', category: 'Wskaźniki', param: { label: 'Liczba minut', initial: '5' } },
-  stopwatch: { name: 'Stoper', display: true, kind: 'press', category: 'Wskaźniki' },
+  screen: { name: 'Tylko wyświetlanie', display: true, menuOnly: true, kind: 'press', category: 'System', short: 'Ekran' },
+  timer: { name: 'Minutnik', display: true, kind: 'press', category: 'System', param: { label: 'Liczba minut', initial: '5' } },
+  stopwatch: { name: 'Stoper', display: true, kind: 'press', category: 'System' },
   volume: { name: 'Głośność', kind: 'turn', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
   appVolume: { name: 'Głośność programu', kind: 'turn', param: { label: 'Program' } },
   microphone: { name: 'Poziom mikrofonu', kind: 'turn' },
@@ -87,13 +87,14 @@ export function gesturesOf(control: string): [Gesture, string][] {
   }
 }
 
-/** Only the action of a press is shown on the screen of a key. Knobs have no screen. */
-export const hasDisplay = (control: string, gesture: Gesture) => ['keys', 'dial'].includes(moduleOf(control)) && gesture !== 'double' && gesture !== 'hold';
+export const hasScreen = (control: string) => ['keys', 'dial'].includes(moduleOf(control));
+export const isTimer = (action?: Action): action is Action => action?.type === 'timer' || action?.type === 'stopwatch';
 
 /** The gesture a dropped or clicked action goes to, or undefined when it does not fit. */
 export function gestureFor(control: string, type: ActionType, preferred?: Gesture): Gesture | undefined {
-  const { kind, display } = ACTIONS[type];
-  const fitting = gesturesOf(control).map(([gesture]) => gesture).filter((gesture) => kindOf(gesture) === kind && (!display || hasDisplay(control, gesture)));
+  const { kind, display, menuOnly } = ACTIONS[type];
+  if (menuOnly || (display && !hasScreen(control))) return undefined;
+  const fitting = gesturesOf(control).map(([gesture]) => gesture).filter((gesture) => kindOf(gesture) === kind);
   return preferred && fitting.includes(preferred) ? preferred : fitting[0];
 }
 
@@ -111,7 +112,6 @@ export function programName(file: string): string {
 
 export function paramText(action: Action, names: NameLookup): string | undefined {
   if (!action.param) return undefined;
-  if (action.type === 'gauge') return isMetric(action.param) ? METRICS[action.param][0] : undefined;
   if (action.type === 'profile' || action.type === 'page' || action.type === 'keyFolder') return names(action.type === 'profile' ? 'profile' : 'page', action.param);
   return action.type === 'appVolume' ? programName(action.param) : action.param;
 }

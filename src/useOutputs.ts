@@ -1,35 +1,19 @@
 import { useEffect, useRef } from 'react';
 import type { Displays } from './useDisplays';
-import { dialAction, dialFunctions, type DialState } from './dialMenu';
-import { type Face, renderFace } from './faces';
+import type { DialState } from './dialMenu';
+import { renderFace } from './faces';
 import { inDesktopApp, setLight, setScreen, setScreenBrightness } from './lib';
-import { ACTIONS, DIAL_IDLE_IMAGE, defaultCaption, keyColor, paramText, type NameLookup } from './model';
+import { faceOf } from './looks';
+import type { NameLookup } from './model';
+import type { Face } from './ScreenFace';
 import { LIGHT_IDS, toRgb } from './light';
 import type { Profile, ScreenDevice } from './types';
 
 /** Dragging a slider or typing a caption must not send every step. */
 const SCREEN_DELAY = 150;
 
-function faces(view: Profile, names: NameLookup, state: DialState, widget: Displays['widget']): [string, Face][] {
-  const rotated = view.orientation === 'portrait';
-  const keys = Array.from({ length: 15 }, (_, index): [string, Face] => {
-    const id = `button-${index + 1}`;
-    const look = view.looks[id] ?? {};
-    const action = view.bindings[id]?.press;
-    // A picture speaks for itself, so it gets a caption only when the user typed one.
-    const title = look.label || (action && !look.image ? defaultCaption(action, names) : undefined);
-    return [id, { screen: 'key', action, color: keyColor(action, look), image: look.image, title, widget: widget(id), rotated }];
-  });
-  const action = dialAction(view, state);
-  const count = dialFunctions(view).length;
-  // A picture would hide which function is chosen.
-  const picture = view.dialMenu ? undefined : view.looks.dial?.image;
-  const shown = widget('dial');
-  return [...keys, ['dial', {
-    screen: 'dial', action, color: '#ffffff', image: picture ?? (action ? undefined : DIAL_IDLE_IMAGE), title: action && ACTIONS[action.type].name, subtitle: action && paramText(action, names), widget: shown, rotated,
-    ...(count ? { menu: { count, index: Math.min(state.index, count - 1), active: state.active } } : {}),
-  }]];
-}
+const SCREENS = ['dial', ...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`)];
+const faces = (view: Profile, names: NameLookup, state: DialState, widget: Displays['widget']) => SCREENS.map((id): [string, Face] => [id, faceOf(view, id, state, names, widget(id))]);
 
 const LIGHT_DEVICES: [device: string, prefix: string][] = [['base', 'base'], ['knobs', 'knob-'], ['faders', 'fader-']];
 

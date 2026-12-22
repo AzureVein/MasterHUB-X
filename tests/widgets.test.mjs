@@ -58,16 +58,27 @@ test('long times show hours, and a wrong number of minutes shows nothing', () =>
   for (const param of ['', '0', 'x']) assert.equal(timer({ type: 'timer', param }, undefined, 0).value, '–');
 });
 
-test('gauges go only where a screen shows them', () => {
-  assert.equal(gestureFor('button-1', 'gauge', 'hold'), 'press');
-  assert.equal(gestureFor('dial', 'clock', 'turn'), 'press');
-  assert.equal(gestureFor('knob-1', 'gauge'), undefined);
+test('gauges show a number, a percentage or both', () => {
+  const ram = { value: 24.1 * GB, of: 31.7 * GB };
+  assert.deepEqual(pick(gauge('ram', ram, 'percent')), ['76', '%', undefined, false]);
+  assert.deepEqual(pick(gauge('ram', ram, 'value')), ['24', 'GB', 'z 32 GB', false]);
+  assert.deepEqual(pick(gauge('diskFree', { value: 450 * GB, of: 900 * GB }, 'both')), ['50', '%', '450 z 900 GB', false]);
+  const link = { value: 2_500_000, of: 125_000_000 };
+  assert.deepEqual(pick(gauge('download', link, 'both')), ['2,0', '%', '2,5 MB/s', false]);
+  assert.equal(gauge('download', { value: 10 }, 'percent').value, '–');
 });
 
-test('the dial can show a clock and change the volume', () => {
+test('timers go only where a screen shows them', () => {
+  assert.equal(gestureFor('button-1', 'timer', 'hold'), 'hold');
+  assert.equal(gestureFor('dial', 'timer', 'turn'), 'press');
+  assert.equal(gestureFor('knob-1', 'timer'), undefined);
+  assert.equal(gestureFor('button-1', 'screen'), undefined);
+});
+
+test('the dial can show a timer and change the volume', () => {
   const state = { index: 0, active: false };
   const dial = (press) => ({ ...newProfile('a', 'A'), bindings: { dial: { turn: { type: 'volume' }, press } } });
-  assert.equal(dialAction(dial({ type: 'clock' }), state).type, 'clock');
+  assert.equal(dialAction(dial({ type: 'timer', param: '5' }), state).type, 'timer');
   assert.equal(dialAction(dial({ type: 'play' }), state).type, 'volume');
-  assert.equal(dialSlot({ ...newProfile('a', 'A'), dialMenu: true, bindings: { dial: { 'menu-2': { type: 'clock' }, 'menu-3': { type: 'play' } } } }, { index: 1, active: false }), 'menu-3');
+  assert.equal(dialSlot({ ...newProfile('a', 'A'), dialMenu: true, bindings: { dial: { 'menu-2': { type: 'screen' }, 'menu-3': { type: 'play' } } } }, { index: 1, active: false }), 'menu-3');
 });

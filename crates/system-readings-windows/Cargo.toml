@@ -1,6 +1,6 @@
 [package]
 name = "system-readings-windows"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2021"
 license = "MIT"
 description = "Reads the use and temperatures of the computer in Windows"
@@ -14,6 +14,7 @@ windows = { version = "0.62", features = [
     "Wdk_Graphics_Direct3D",
     "Win32_Foundation",
     "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Gdi",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
     "Win32_Storage_FileSystem",

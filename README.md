@@ -20,7 +20,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 - **Dial with several functions**: turning chooses a function and a press starts it.
 - **Press, double click and hold** on each key, with adjustable times.
 - **Key folders and pages**: a key opens another layout of the 15 keys. Folders can be nested, and their upper left key always leads one level up.
-- **Pictures** on the 15 key screens and on the dial.
+- **Appearance** of every screen, independent of the action: pictures, about 2000 icons, colors, fonts and text position.
 - **Lighting** for the base and for each knob and fader: static colors, flowing gradients, fader colors that follow the position, knob colors that follow the volume and other effects, with a live preview.
 - **Profiles** with their own actions, pages, pictures and lighting.
 - **Hot-plug**: modules can be connected and disconnected at any time.
@@ -79,5 +79,7 @@ The result is placed in `target/release/bundle/nsis/`.
 ## License
 
 Made by AzureVein x Entevo. Released under the [MIT License](LICENSE).
+
+The icon library is [Font Awesome Free](https://fontawesome.com/license/free) by Fonticons, Inc., licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Brand icons are trademarks of their respective owners.
 
 MasterHUB X is an independent project. It is not affiliated with, endorsed by or supported by Cooler Master. Product names and trademarks belong to their respective owners.

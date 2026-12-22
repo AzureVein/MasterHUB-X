@@ -34,10 +34,11 @@ test('the dial shows the chosen function', () => {
 
 test('functions change places', () => {
   const dial = { 'menu-1': volume, 'menu-4': zoom, 'menu-5': play };
-  const moved = moveSlot(dial, 'menu-4', -1);
-  assert.equal(moved.slot, 'menu-1');
-  assert.deepEqual(menuSlots(moved.bindings).map((slot) => moved.bindings[slot]), [zoom, volume, play]);
-  assert.deepEqual(moveSlot(dial, 'menu-1', -1), { bindings: dial, slot: 'menu-1' });
+  const start = withDial(dial);
+  const { profile: { bindings }, slot } = moveSlot(start, 'menu-4', -1);
+  assert.equal(slot, 'menu-1');
+  assert.deepEqual(menuSlots(bindings.dial).map((item) => bindings.dial[item]), [zoom, volume, play]);
+  assert.deepEqual(moveSlot(start, 'menu-1', -1), { profile: start, slot: 'menu-1' });
 });
 
 test('a folder opened from the list of the dial is kept, and leaves the list with the folder', () => {

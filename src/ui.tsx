@@ -37,6 +37,16 @@ export function Segmented<T extends string | number>({ label, value, options, on
   );
 }
 
+/** Ready colors and a field with the full palette. */
+export function ColorSwatches({ label, colors, value, onChange }: { label: string; colors: [string, string][]; value?: string; onChange: (color: string, custom?: boolean) => void }) {
+  return (
+    <div className="swatches" role="group" aria-label={label}>
+      {colors.map(([hex, name]) => <button key={hex} style={{ background: hex }} title={name} aria-label={name} aria-pressed={value === hex} onClick={() => onChange(hex)} />)}
+      <input type="color" title="Dowolny kolor" aria-label={`${label}: dowolny`} value={value ?? '#ffffff'} onChange={(event) => onChange(event.target.value, true)} />
+    </div>
+  );
+}
+
 export function Slider({ label, name, value, min = 0, max = 100, step, disabled, unit = '%', onChange }: { label: string; /** For screen readers when the label is empty. */ name?: string; value: number; min?: number; max?: number; step?: number; disabled?: boolean; unit?: string; onChange: (value: number) => void }) {
   return (
     <label className={`setting ${disabled ? 'disabled' : ''}`}><span>{label}</span>

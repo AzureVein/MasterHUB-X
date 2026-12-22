@@ -32,11 +32,13 @@ impl Timing {
     fn double(self) -> Duration { Duration::from_millis(self.double_ms.clamp(TIME_RANGE.0, TIME_RANGE.1)) }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
     App, Keys, Macro, Folder, Web, Script, Play, Next, Mute, Record, Scene, Profile, Page, KeyFolder,
-    Gauge, Clock, Timer, Stopwatch,
+    /// Only shows something on the screen of the dial.
+    Screen,
+    Timer, Stopwatch,
     Volume, AppVolume, Microphone, Brightness, Scroll, Zoom, Timeline,
 }
 
@@ -50,7 +52,7 @@ impl ActionType {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
     #[serde(rename = "type")]
     pub kind: ActionType,

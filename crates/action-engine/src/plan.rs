@@ -78,9 +78,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Mute => Some(Task::ToggleMicrophone),
         ActionType::Profile => Some(Task::SwitchProfile(required("Wybierz profil.")?)),
         ActionType::Page | ActionType::KeyFolder => Some(Task::OpenPage(required("Wybierz stronę.")?)),
-        // A gauge shows only one number. The rest is in Task Manager.
-        ActionType::Gauge => Some(Task::Open { target: "taskmgr.exe".into(), arguments: String::new() }),
-        ActionType::Clock => None,
+        ActionType::Screen => None,
         ActionType::Timer if !param.parse().is_ok_and(|minutes| TIMER_MINUTES.contains(&minutes)) => return Err("Wpisz liczbę minut od 1 do 599.".into()),
         ActionType::Timer | ActionType::Stopwatch => Some(Task::Timer { reset: motion == Motion::Reset }),
         ActionType::AppVolume => {
@@ -196,7 +194,7 @@ mod tests {
         assert_eq!(task(ActionType::Timer, "25", Motion::Once), Ok(Some(Task::Timer { reset: false })));
         assert_eq!(task(ActionType::Stopwatch, "", Motion::Reset), Ok(Some(Task::Timer { reset: true })));
         for wrong in ["", "0", "600", "1.5", "-3", "x"] { assert!(task(ActionType::Timer, wrong, Motion::Once).is_err(), "{wrong}"); }
-        assert_eq!(task(ActionType::Clock, "", Motion::Once), Ok(None));
+        assert_eq!(task(ActionType::Screen, "", Motion::Once), Ok(None));
     }
 
     #[test]

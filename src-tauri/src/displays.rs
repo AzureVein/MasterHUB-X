@@ -80,3 +80,9 @@ pub fn watch_displays(clock: State<'_, DisplayClock>, watched: Watched) {
 pub fn set_alarm(on: bool) {
     executor::set_alarm(on);
 }
+
+/// Fonts that the screens can use.
+#[tauri::command(async)]
+pub fn list_fonts() -> Vec<String> {
+    system_readings_windows::fonts()
+}

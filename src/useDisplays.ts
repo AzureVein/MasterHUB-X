@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { dialAction, dialSlot, type DialState } from './dialMenu';
+import { dialFunctions, dialSlot, type DialState } from './dialMenu';
 import { ROOT_PAGE } from './keyPages';
+import { screenContent } from './looks';
+import { isTimer } from './model';
 import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays } from './lib';
 import type { Action, Gesture, Profile } from './types';
 import { clock, gauge, isMetric, isOver, pressTimer, timer, timerLength, type Metric, type Readings, type TimerState, type Widget } from './widgets';
@@ -8,11 +10,10 @@ import { clock, gauge, isMetric, isOver, pressTimer, timer, timerLength, type Me
 /** Asks this many times before saying that the computer does not provide a value. */
 const PATIENCE = 4;
 const KEYS = Array.from({ length: 15 }, (_, index) => `button-${index + 1}`);
-const isTimer = (action?: Action): action is Action => action?.type === 'timer' || action?.type === 'stopwatch';
 
 export interface Displays {
-  /** What the screen of the dial or of a key shows, if it is not an ordinary icon. */
-  widget: (control: string) => Widget | undefined;
+  /** What the screen of the dial or of a key shows, if it is not an ordinary icon. `state` asks about another function of the dial. */
+  widget: (control: string, state?: DialState) => Widget | undefined;
   /** Starts, pauses or resets a timer. */
   press: (control: string, slot: Gesture, reset: boolean) => void;
   isMissing: (metric: string) => boolean;
@@ -27,8 +28,12 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const [timers, setTimers] = useState<Record<string, TimerState>>({});
 
   const idOf = (control: string, slot: Gesture) => [view.id, control === 'dial' ? '' : pageId, control, slot].join('/');
-  const actionOf = (control: string) => control === 'dial' ? dialAction(view, dialState) : view.bindings[control]?.press;
-  const slotOf = (control: string): Gesture => control === 'dial' ? dialSlot(view, dialState) : 'press';
+  /** The gesture that the module reported. The list of the dial has its own order. */
+  const slotOf = (control: string, action: Action): Gesture => {
+    if (control === 'dial' && view.dialMenu) return dialSlot(view, dialState);
+    const same = (gesture: Gesture) => { const own = view.bindings[control]?.[gesture]; return own?.type === action.type && (own.param ?? '') === (action.param ?? ''); };
+    return (['press', 'double', 'hold'] as const).find(same) ?? 'press';
+  };
 
   const press = (control: string, slot: Gesture, reset: boolean) => {
     const action = view.bindings[control]?.[slot];
@@ -43,8 +48,8 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     });
   };
 
-  const onPress = useRef((_control: string, _reset: boolean) => {});
-  onPress.current = (control, reset) => press(control, slotOf(control), reset);
+  const onPress = useRef((_control: string, _action: Action, _reset: boolean) => {});
+  onPress.current = (control, action, reset) => press(control, slotOf(control, action), reset);
   useEffect(() => {
     if (!desktop) return;
     const stop = subscribeDisplays((new_) => {
@@ -52,7 +57,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
       if (!new_) return;
       setReadings(new_);
       setMisses((old) => Object.fromEntries(Object.entries(new_).map(([metric, reading]) => [metric, reading ? 0 : (old[metric as Metric] ?? 0) + 1])));
-    }, (control, reset) => onPress.current(control, reset));
+    }, (control, action, reset) => onPress.current(control, action, reset));
     stop.catch((error) => notify(`Nie udało się uruchomić wskaźników: ${String(error)}`));
     return () => { void stop.then((unlisten) => unlisten()); };
   }, [desktop, notify]);
@@ -73,22 +78,25 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     }
   }, [timers, now, profiles, notify]);
 
-  const shown = ['dial', ...KEYS].map(actionOf);
-  const metrics = [...new Set(shown.map((action) => action?.type === 'gauge' ? action.param : undefined).filter(isMetric))].sort().join();
-  const ticks = shown.some((action) => action?.type === 'clock') || Object.values(timers).some((state) => state.since !== undefined);
+  // All functions of the dial, so that turning to a gauge shows its value at once.
+  const states = view.dialMenu ? dialFunctions(view).map((_, index) => ({ index, active: false })) : [dialState];
+  const shown = [...states.map((state) => screenContent(view, 'dial', state)), ...KEYS.map((key) => screenContent(view, key, dialState))].map(({ show }) => show);
+  const metrics = [...new Set(shown.flatMap((show) => show?.type === 'gauge' ? [show.metric] : []))].sort().join();
+  const ticks = shown.some((show) => show?.type === 'clock') || Object.values(timers).some((state) => state.since !== undefined);
   useEffect(() => {
     if (desktop) watchDisplays({ metrics: metrics ? metrics.split(',') : [], ticks }).catch((error) => notify(`Nie udało się uruchomić wskaźników: ${String(error)}`));
   }, [desktop, metrics, ticks, notify]);
 
-  const widget = (control: string): Widget | undefined => {
-    const action = actionOf(control);
-    if (!action) return undefined;
-    const label = view.looks[control]?.label;
-    const named = (result: Widget) => label && !result.state ? { ...result, label } : result;
-    if (action.type === 'gauge' && isMetric(action.param)) return named(gauge(action.param, readings[action.param]));
-    if (action.type === 'clock') return named(clock(now, action.param));
-    if (isTimer(action)) return named(timer(action, timers[idOf(control, slotOf(control))], now));
-    return undefined;
+  const widget = (control: string, state = dialState): Widget | undefined => {
+    const { look, show, timer: slot } = screenContent(view, control, state);
+    const named = (result: Widget) => {
+      if (result.state) return result;
+      return look.place === 'none' ? { ...result, label: '' } : look.label ? { ...result, label: look.label } : result;
+    };
+    if (show?.type === 'gauge') return named(gauge(show.metric, readings[show.metric], show.format));
+    if (show?.type === 'clock') return named(clock(now, show.style));
+    if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
+    return show?.type === 'timer' ? named({ label: 'Minutnik', value: '–' }) : undefined;
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
   return useMemo(() => ({ widget, press, isMissing }), [now, readings, timers, view, pageId, dialState, isMissing]);

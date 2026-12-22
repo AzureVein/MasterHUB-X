@@ -29,6 +29,8 @@ function About() {
         <div className="row"><span>Kod źródłowy<small>{REPOSITORY.replace('https://', '')}</small></span>
           <button className="button field-button" onClick={() => void tryAction({ type: 'web', param: REPOSITORY })}>Otwórz</button></div>
         <details className="license"><summary className="row"><span>Licencja<small>Otwarte oprogramowanie, bezpłatne także do użytku komercyjnego</small></span><em>MIT</em></summary><pre>{license}</pre></details>
+        <div className="row"><span>Ikony<small>Font Awesome Free, Fonticons, Inc., licencja CC BY 4.0</small></span>
+          <button className="button field-button" onClick={() => void tryAction({ type: 'web', param: 'https://fontawesome.com/license/free' })}>Otwórz</button></div>
         <div className="row"><span className="hint">Niezależny projekt, niepowiązany z firmą Cooler Master.</span></div>
       </div>
     </>

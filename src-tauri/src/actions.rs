@@ -39,6 +39,8 @@ struct ActionError {
 #[derive(Clone, Serialize)]
 struct TimerPress {
     control: Option<String>,
+    /// A control can have a timer on more than one gesture.
+    action: Action,
     reset: bool,
 }
 
@@ -144,7 +146,7 @@ fn start(app: &AppHandle, control: Option<String>, action: &Action, motion: Moti
             println!("[ACTION] control={control:?} switch profile");
             app.emit("action-switch-profile", id).map_err(|error| error.to_string())
         }
-        Ok(Some(Task::Timer { reset })) => app.emit("action-timer", TimerPress { control: control.clone(), reset }).map_err(|error| error.to_string()),
+        Ok(Some(Task::Timer { reset })) => app.emit("action-timer", TimerPress { control: control.clone(), action: action.clone(), reset }).map_err(|error| error.to_string()),
         Ok(Some(Task::OpenPage(page))) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
         Ok(Some(Task::ProgramVolume(program, adjust))) => session.set_program_volume(program, adjust),
         Ok(Some(task)) if executor::is_slow(&task) => {

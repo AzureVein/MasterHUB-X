@@ -375,6 +375,7 @@ pub fn run() {
             levels::get_control_levels,
             displays::watch_displays,
             displays::set_alarm,
+            displays::list_fonts,
             outputs::set_screen,
             outputs::set_light,
             outputs::set_screen_brightness

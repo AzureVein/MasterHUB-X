@@ -8,7 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/AzureVein/MasterHUB-X.git"
   },
-  "version": "0.15.0",
+  "version": "0.16.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
@@ -18,6 +18,8 @@
     "tauri": "node scripts/tauri.mjs"
   },
   "dependencies": {
+    "@fortawesome/free-brands-svg-icons": "^7.3.1",
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "@tauri-apps/api": "^2.0.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",

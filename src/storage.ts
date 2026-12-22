@@ -1,8 +1,10 @@
 import { ACTIONS, DEFAULT_ORDER, gestureFor, gesturesOf } from './model.ts';
-import { isMenuSlot } from './dialMenu.ts';
+import { isMenuSlot, lookKey } from './dialMenu.ts';
+import { SIZE_RANGE } from './looks.ts';
+import { GAUGE_FORMATS, isMetric } from './widgets.ts';
 import { ROOT_PAGE } from './keyPages.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
-import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, ModuleId, Profile } from './types.ts';
+import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, ModuleId, Profile, Show } from './types.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
 const ACTIVE_KEY = 'masterhubx.activeProfile.v1';
@@ -52,14 +54,59 @@ function readCommon(raw: Record<string, unknown>): Profile | null {
   };
 }
 
+/** Null when there is nothing to show, or not in a form that this version knows. */
+function readShow(raw: unknown): Show | null {
+  if (!isRecord(raw)) return null;
+  switch (raw.type) {
+    case 'none': case 'timer': return { type: raw.type };
+    case 'clock': return { type: 'clock', ...(typeof raw.style === 'string' ? { style: raw.style } : {}) };
+    case 'gauge': {
+      const metric = String(raw.metric);
+      if (!isMetric(metric)) return null;
+      const format = (['percent', 'value', 'both'] as const).find((item) => item === raw.format);
+      return { type: 'gauge', metric, ...(format && GAUGE_FORMATS[metric] ? { format } : {}) };
+    }
+    case 'icon': return typeof raw.name === 'string' && Number(raw.width) > 0 && Number(raw.height) > 0 && typeof raw.path === 'string'
+      ? { type: 'icon', name: raw.name, width: Number(raw.width), height: Number(raw.height), path: raw.path } : null;
+    default: return null;
+  }
+}
+
+function readLook(stored: Record<string, unknown>): KeyLook {
+  const look: KeyLook = {};
+  const show = readShow(stored.show);
+  if (show) look.show = show;
+  if (typeof stored.label === 'string') look.label = stored.label;
+  if (typeof stored.font === 'string') look.font = stored.font;
+  const place = (['top', 'middle', 'bottom', 'none'] as const).find((item) => item === stored.place);
+  if (place) look.place = place;
+  for (const color of ['color', 'textColor', 'gaugeColor'] as const) { const value = stored[color]; if (isColor(value)) look[color] = value; }
+  for (const size of ['textSize', 'mainSize'] as const) { const value = stored[size]; if (typeof value === 'number' && value >= SIZE_RANGE.min && value <= SIZE_RANGE.max) look[size] = value; }
+  if (typeof stored.image === 'string' && stored.image.startsWith('data:image/')) look.image = stored.image;
+  return look;
+}
+
+/** In 0.15 a gauge and a clock were actions. The gauge also opened Task Manager. */
+function readOldDisplay(action: Record<string, unknown>): { show: Show; action?: Action } | null {
+  if (action.type === 'gauge') return { show: readShow({ type: 'gauge', metric: action.param }) ?? { type: 'none' }, action: { type: 'app', param: 'taskmgr.exe' } };
+  return action.type === 'clock' ? { show: readShow({ type: 'clock', style: action.param })! } : null;
+}
+
 function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 'looks'> {
   const result: Pick<KeyPage, 'bindings' | 'looks'> = { bindings: {}, looks: {} };
+  const moved: [string, Show][] = [];
   for (const [control, stored] of Object.entries(isRecord(raw.bindings) ? raw.bindings : {})) {
     if (!isRecord(stored)) continue;
     const bindings: Bindings = {};
     const slots = control === 'dial' ? Object.keys(stored).filter(isMenuSlot) : [];
     for (const gesture of [...gesturesOf(control).map(([id]) => id), ...slots]) {
       const action = stored[gesture];
+      const old = isRecord(action) ? readOldDisplay(action) : null;
+      if (old) {
+        moved.push([lookKey(control, gesture), old.show]);
+        if (old.action || isMenuSlot(gesture)) bindings[gesture] = old.action ?? { type: 'screen' };
+        continue;
+      }
       if (!isRecord(action) || !Object.hasOwn(ACTIONS, String(action.type))) continue;
       bindings[gesture] = { type: action.type as ActionType, ...(typeof action.param === 'string' ? { param: action.param } : {}) };
     }
@@ -67,11 +114,11 @@ function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 
   }
   for (const [control, stored] of Object.entries(isRecord(raw.looks) ? raw.looks : {})) {
     if (!isRecord(stored)) continue;
-    const look: KeyLook = {};
-    if (typeof stored.label === 'string') look.label = stored.label;
-    if (typeof stored.color === 'string') look.color = stored.color;
-    if (typeof stored.image === 'string' && stored.image.startsWith('data:image/')) look.image = stored.image;
-    result.looks[control] = look;
+    result.looks[control] = readLook(stored);
+  }
+  for (const [key, show] of moved) {
+    const { color, ...look } = result.looks[key] ?? {};
+    result.looks[key] = { ...look, show, ...(color ? { gaugeColor: color } : {}) };
   }
   return result;
 }

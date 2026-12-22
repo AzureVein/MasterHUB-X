@@ -2,7 +2,7 @@ import { EFFECT, LIGHT_IDS, fits, hasSpeed, isDirected, usesColor } from './ligh
 import { controlName } from './model';
 import type { EditProfile } from './Studio';
 import type { Light, Profile, ScreenDevice } from './types';
-import { Segmented, Slider } from './ui';
+import { ColorSwatches, Segmented, Slider } from './ui';
 
 const EFFECTS: [number, string][] = [
   [EFFECT.solid, 'Stały kolor'], [EFFECT.gradient, 'Gradient'], [EFFECT.rainbow, 'Tęcza'], [EFFECT.breathing, 'Oddychanie'], [EFFECT.strobe, 'Miganie'],
@@ -24,10 +24,7 @@ const lightsOf = (target: LightTarget) => LIGHT_IDS.filter((id) => target === 'a
 
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (color: string, custom?: boolean) => void }) {
   return (
-    <div className="setting"><span>{label}</span><div className="swatches" role="group" aria-label={label}>
-      {COLORS.map(([hex, name]) => <button key={hex} style={{ background: hex }} title={name} aria-label={name} aria-pressed={value === hex} onClick={() => onChange(hex)} />)}
-      <input type="color" title="Własny kolor" aria-label={`${label}: własny`} value={value} onChange={(event) => onChange(event.target.value, true)} />
-    </div></div>
+    <div className="setting"><span>{label}</span><ColorSwatches label={label} colors={COLORS} value={value} onChange={onChange} /></div>
   );
 }
 

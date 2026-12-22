@@ -44,18 +44,28 @@ function speed(bytes: number): [string, string] {
   return bytes < 1_000_000 ? [String(Math.round(bytes / 1000)), 'kB/s'] : [short(bytes / 1_000_000), 'MB/s'];
 }
 
-export function gauge(metric: Metric, reading?: Reading | null): Widget {
+/** Which number is the large one. `both` adds the other one under it. */
+export type GaugeFormat = 'percent' | 'value' | 'both';
+/** Gauges that know the whole, with what they show at first. */
+export const GAUGE_FORMATS: Partial<Record<Metric, GaugeFormat>> = { ram: 'both', gpuMemory: 'both', diskFree: 'value', download: 'value', upload: 'value' };
+
+export function gauge(metric: Metric, reading?: Reading | null, format = GAUGE_FORMATS[metric]): Widget {
   const label = METRICS[metric][1];
   if (!reading) return { label, value: '–' };
   const { value, of } = reading;
+  const inPercent = format === 'percent' || format === 'both';
   const share = of ? value / of : value / 100;
   switch (metric) {
     case 'cpu': case 'gpu': case 'disk': return { label, value: String(Math.round(value)), unit: '%', fraction: share, alert: share >= FULL };
     case 'battery': return { label, value: String(Math.round(value)), unit: '%', fraction: share, alert: value <= 15 };
     case 'cpuTemp': case 'gpuTemp': return { label, value: String(Math.round(value)), unit: '°C', fraction: share, alert: value >= HOT };
     case 'cpuClock': return { label, value: value.toFixed(1).replace('.', ','), unit: 'GHz' };
-    case 'ram': case 'gpuMemory': return { label, value: String(Math.round(share * 100)), unit: '%', detail: `${short(value / GIGABYTE)} z ${short(of! / GIGABYTE)} GB`, fraction: share, alert: share >= FULL };
-    case 'diskFree': return { label, value: String(Math.round(value / GIGABYTE)), unit: 'GB', detail: `z ${Math.round(of! / GIGABYTE)} GB`, fraction: share, alert: share <= 1 - FULL };
+    case 'ram': case 'gpuMemory': case 'diskFree': {
+      const [part, whole] = [short(value / GIGABYTE), short(of! / GIGABYTE)];
+      const state = { label, fraction: share, alert: metric === 'diskFree' ? share <= 1 - FULL : share >= FULL };
+      if (!inPercent) return { ...state, value: part, unit: 'GB', detail: `z ${whole} GB` };
+      return { ...state, value: String(Math.round(share * 100)), unit: '%', detail: format === 'both' ? `${part} z ${whole} GB` : undefined };
+    }
     case 'uptime': {
       const minutes = Math.floor(value / 60);
       const days = Math.floor(minutes / 1440);
@@ -63,7 +73,9 @@ export function gauge(metric: Metric, reading?: Reading | null): Widget {
     }
     default: {
       const [text, unit] = speed(value);
-      return { label, value: text, unit };
+      if (!inPercent) return { label, value: text, unit };
+      if (!of) return { label, value: '–' };
+      return { label, value: share < 0.1 ? short(share * 100) : String(Math.round(share * 100)), unit: '%', detail: format === 'both' ? `${text} ${unit}` : undefined, fraction: share };
     }
   }
 }

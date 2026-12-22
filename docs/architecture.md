@@ -46,7 +46,11 @@ The thread in `src-tauri/src/displays.rs` reads the values shown on the screens 
 
 Readings use performance counters and other documented Windows interfaces, without administrator rights and without a driver. The processor temperature is requested only from this computer (127.0.0.1:8085).
 
-`src/WidgetFace.tsx` draws the same picture for the preview and for the real screen.
+## Appearance of the screens
+
+What a control does (`bindings`) and what its screen shows (`looks`) are stored separately. `src/looks.ts` combines them into a `Face`. Without a chosen content, the screen shows the icon of the action. Every function of the dial has a look under its own key, for example `dial:menu-2`.
+
+`src/ScreenFace.tsx` draws the face for the preview and for the real screen. The icon library (`src/iconSet.ts`) is loaded only when it is opened. The shape of a chosen icon is stored in the profile.
 
 ## Dial functions
 

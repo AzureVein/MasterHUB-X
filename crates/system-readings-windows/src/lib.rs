@@ -2,10 +2,13 @@
 //! Reads what Windows knows about the computer without administrator rights and without a driver.
 
 mod counters;
+mod fonts;
 mod gpu;
 mod monitor;
 mod network;
 mod system;
+
+pub use fonts::fonts;
 
 use counters::Counters;
 use gpu::Gpu;
@@ -81,8 +84,8 @@ impl Reader {
             Disk => counter(Disk).into_iter().map(|(_, idle)| 100.0 - idle).reduce(f64::max).map(percent),
             DiskFree => system::free_disk(),
             DiskRead | DiskWrite => highest(metric).map(Reading::plain),
-            Download => network.map(|(down, _)| Reading::plain(down)),
-            Upload => network.map(|(_, up)| Reading::plain(up)),
+            Download => network.map(|(down, _)| down),
+            Upload => network.map(|(_, up)| up),
             Battery => system::battery(),
             Uptime => Some(system::uptime()),
         })).collect()

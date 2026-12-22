@@ -36,10 +36,12 @@ export const pickPath = (kind: ActionType) => invoke<string | null>('pick_path',
 /** Tells which readings the screens need, and whether something counts time. */
 export const watchDisplays = (watched: { metrics: string[]; ticks: boolean }) => invoke<void>('watch_displays', { watched });
 export const setAlarm = (on: boolean) => inDesktopApp() ? invoke<void>('set_alarm', { on }).catch(() => {}) : Promise.resolve();
-export async function subscribeDisplays(onTick: (readings: Readings | null) => void, onTimer: (control: string, reset: boolean) => void): Promise<UnlistenFn> {
+/** Names of the installed fonts. */
+export const listFonts = () => invoke<string[]>('list_fonts');
+export async function subscribeDisplays(onTick: (readings: Readings | null) => void, onTimer: (control: string, action: Action, reset: boolean) => void): Promise<UnlistenFn> {
   const stops = await Promise.all([
     listen<Readings | null>('display-tick', (event) => onTick(event.payload)),
-    listen<{ control: string | null; reset: boolean }>('action-timer', (event) => { if (event.payload.control) onTimer(event.payload.control, event.payload.reset); }),
+    listen<{ control: string | null; action: Action; reset: boolean }>('action-timer', ({ payload }) => { if (payload.control) onTimer(payload.control, payload.action, payload.reset); }),
   ]);
   return () => stops.forEach((stop) => stop());
 }

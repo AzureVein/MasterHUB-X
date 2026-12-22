@@ -17,7 +17,7 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 - **Dial z wieloma funkcjami**: obrót wybiera funkcję, a naciśnięcie ją uruchamia.
 - **Naciśnięcie, dwuklik i przytrzymanie** na każdym przycisku, z regulacją czasu.
 - **Foldery i strony przycisków**: przycisk otwiera kolejny układ 15 przycisków. Foldery można zagnieżdżać, a lewy górny przycisk folderu zawsze wraca o poziom wyżej.
-- **Obrazki** na ekranach przycisków i na dialu.
+- **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory, czcionki i położenie tekstu.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
 - **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem.
 - **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.
@@ -43,4 +43,4 @@ Wynik znajduje się w katalogu `target/release/bundle/nsis/`.
 
 ## Licencja
 
-Autorzy: AzureVein x Entevo. Projekt jest udostępniany na [licencji MIT](LICENSE). Jest niezależny i nie jest powiązany z firmą Cooler Master. Nazwy produktów i znaki towarowe należą do ich właścicieli.
+Autorzy: AzureVein x Entevo. Projekt jest udostępniany na [licencji MIT](LICENSE). Ikony pochodzą z [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Jest niezależny i nie jest powiązany z firmą Cooler Master. Nazwy produktów i znaki towarowe należą do ich właścicieli.

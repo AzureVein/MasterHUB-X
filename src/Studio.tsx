@@ -1,26 +1,27 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
-import { ChevronDown, ChevronUp, FolderOpen, ImagePlus, Keyboard, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
-import { MENU_LIMIT, isMenuSlot, menuSlots, moveSlot, nextSlot, setDialMenu, type DialState } from './dialMenu';
+import { ChevronDown, ChevronUp, FolderOpen, Keyboard, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Appearance, ContentLibrary } from './Appearance';
+import { MENU_LIMIT, isMenuSlot, lookKey, menuSlots, moveSlot, nextSlot, setDialMenu, type DialState } from './dialMenu';
 import { ActionIcon } from './icons';
-import { readPicture } from './faces';
 import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, newFolder, newPage, targetPage, topPages } from './keyPages';
 import { checkAction, inDesktopApp, listAudioPrograms, pickPath, tryAction } from './lib';
 import { LIGHTS } from './light';
 import { BaseLight } from './LightGlow';
+import { changeLook, faceOf } from './looks';
 import { LightPanel, type LightTarget } from './LightPanel';
 import {
-  ACTIONS, ACTION_TYPES, CATEGORIES, KEY_COLORS, MODULE_LABELS, controlName, defaultCaption, deviceStateLabel,
-  gestureFor, gesturesOf, hasDisplay, keyColor, kindOf, moduleOf, programName, type ActionKind, type NameLookup,
+  ACTIONS, ACTION_TYPES, CATEGORIES, MODULE_LABELS, controlName, deviceStateLabel,
+  gestureFor, gesturesOf, hasScreen, isTimer, kindOf, moduleOf, programName, type ActionKind, type NameLookup,
 } from './model';
 import { ART_SIZE, ArtDefs, ModuleArt } from './ModuleArt';
 import { PageStrip } from './PageStrip';
+import { ScreenFace } from './ScreenFace';
 import { shortcutText } from './shortcut';
 import { GAP_RANGE } from './storage';
-import type { Action, ActionType, Gesture, KeyLook, MenuSlot, ModuleId, Profile } from './types';
+import type { Action, ActionType, Gesture, MenuSlot, ModuleId, Profile, Show } from './types';
 import { Segmented, freeName } from './ui';
 import type { Displays } from './useDisplays';
 import type { Hardware } from './useHardware';
-import { METRICS } from './widgets';
 
 const CAPTION_HEIGHT = 30;
 
@@ -75,6 +76,8 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
   const [wantedGesture, setGesture] = useState<Gesture>('press');
   // Undo or another profile may turn the list of the dial on or off.
   const gesture = isMenuSlot(wantedGesture) === (selected === 'dial' && profile.dialMenu) ? wantedGesture : firstGesture(profile, selected);
+  const [wantedTab, setTab] = useState<InspectorTab>('actions');
+  const tab = hasScreen(selected) ? wantedTab : 'actions';
   const [lightTarget, setLightTarget] = useState<LightTarget>('all');
   const [dragged, setDragged] = useState<ActionType | null>(null);
   const [draggedModule, setDraggedModule] = useState<ModuleId | null>(null);
@@ -110,21 +113,33 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
     if (control === back) { notify('W folderze ten przycisk zawsze wraca o poziom wyżej.'); return; }
     const { name, param } = ACTIONS[type];
     edit((current) => {
-      // A new action brings its own icon and caption. A picture stays.
-      const looks = target === 'press' ? withoutCaption(current.looks, control) : current.looks;
       if (type === 'keyFolder') {
         const folder = newFolder(`page-${Date.now()}`, freeName('Folder', current.pages.map((page) => page.name)), pageId);
-        return { ...current, looks, pages: [...current.pages, folder], bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, param: folder.id } } } };
+        return { ...current, pages: [...current.pages, folder], bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, param: folder.id } } } };
       }
       if (type === 'page') {
         const elsewhere = topPages(current).find((page) => page.id !== pageId);
         const page = elsewhere ?? newPage(`page-${Date.now()}`, 'Strona 2');
         const param = pageId === ROOT_PAGE ? page.id : ROOT_PAGE;
         const pages = param === page.id && !elsewhere ? [...current.pages, page] : current.pages;
-        return { ...current, looks, pages, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, param } } } };
+        return { ...current, pages, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, param } } } };
       }
+      const looks = type === 'screen' ? { ...current.looks, [lookKey(control, target)]: { show: { type: 'gauge', metric: 'cpu' } as const } } : current.looks;
       return { ...current, looks, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, ...(param?.options || param?.initial ? { param: param.initial ?? param.options![0] } : {}) } } } };
     }, { message: `${name}: ${controlName(control)}` });
+  };
+
+  const chosenLook = lookKey(selected, gesture);
+  const pickContent = (show: Show | undefined, name: string) => {
+    if (selected === back) { notify('W folderze ten przycisk zawsze wraca o poziom wyżej.'); return; }
+    if (isMenuSlot(gesture) && !profile.bindings.dial?.[gesture]) { notify('Najpierw dodaj funkcję w zakładce Akcje.'); return; }
+    edit((current) => {
+      const looks = { ...current.looks, [chosenLook]: changeLook(current.looks[chosenLook], { show }) };
+      const own = current.bindings[selected] ?? {};
+      // A timer needs something that starts it.
+      const adds = show?.type === 'timer' && !isMenuSlot(gesture) && !own.press && !Object.values(own).some(isTimer);
+      return { ...current, looks, ...(adds ? { bindings: { ...current.bindings, [selected]: { ...own, press: { type: 'timer', param: ACTIONS.timer.param!.initial } } } } : {}) };
+    }, { message: `${name}: ${controlName(selected)}` });
   };
 
   const dropModule = (target: ModuleId) => {
@@ -190,17 +205,12 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
       {panel === 'layout' && <LayoutPanel profile={profile} edit={editProfile} />}
       {panel === 'light' && <LightPanel profile={profile} edit={editProfile} target={lightTarget} onTarget={setLightTarget} />}
       {!panel && <>
-          <Library key={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} displays={hasDisplay(selected, gesture)} kind={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} current={profile.bindings[selected]?.[gesture]?.type}
-            onPick={(type) => assign(selected, type, gesture)} onDragStart={setDragged} onDragEnd={() => { setDragged(null); setDropTarget(null); }} />
-          <Inspector control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} displays={displays} value={hardware.live[selected]?.value} edit={edit} notify={notify} />
+          {tab === 'look' ? <ContentLibrary key={chosenLook} current={profile.looks[chosenLook]?.show} onPick={pickContent} /> : <Library key={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} screen={hasScreen(selected)} kind={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} current={profile.bindings[selected]?.[gesture]?.type}
+            onPick={(type) => assign(selected, type, gesture)} onDragStart={setDragged} onDragEnd={() => { setDragged(null); setDropTarget(null); }} />}
+          <Inspector tab={tab} onTab={setTab} dialState={dialState} control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} displays={displays} value={hardware.live[selected]?.value} edit={edit} notify={notify} />
         </>}
     </div>
   );
-}
-
-function withoutCaption(looks: Profile['looks'], control: string): Profile['looks'] {
-  const { [control]: old, ...rest } = looks;
-  return old?.image ? { ...rest, [control]: { image: old.image } } : rest;
 }
 
 function LayoutPanel({ profile, edit }: { profile: Profile; edit: EditProfile }) {
@@ -223,21 +233,21 @@ const TURN_CATEGORY = 'Regulacja';
 
 interface LibraryProps {
   kind: ActionKind | 'any';
-  /** The chosen action has a screen to draw on. */
-  displays: boolean;
+  /** The control has a screen to draw on. */
+  screen: boolean;
   current?: ActionType;
   onPick: (type: ActionType) => void;
   onDragStart: (type: ActionType) => void;
   onDragEnd: () => void;
 }
 
-function Library({ kind, displays, current, onPick, onDragStart, onDragEnd }: LibraryProps) {
+function Library({ kind, screen, current, onPick, onDragStart, onDragEnd }: LibraryProps) {
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
   const [search, setSearch] = useState('');
   const categories = kind === 'any' ? [CATEGORIES[0], TURN_CATEGORY, ...CATEGORIES.slice(1)] : CATEGORIES;
   const shown = ACTION_TYPES.filter((type) => {
     const action = ACTIONS[type];
-    return (displays || !action.display) && (kind === 'any' || action.kind === kind) && (kind === 'turn' || category === CATEGORIES[0] || (action.category ?? TURN_CATEGORY) === category)
+    return (screen || !action.display) && (kind === 'any' || !action.menuOnly) && (kind === 'any' || action.kind === kind) && (kind === 'turn' || category === CATEGORIES[0] || (action.category ?? TURN_CATEGORY) === category)
       && action.name.toLowerCase().includes(search.trim().toLowerCase());
   });
   const startDrag = (event: DragEvent, type: ActionType) => {
@@ -249,7 +259,7 @@ function Library({ kind, displays, current, onPick, onDragStart, onDragEnd }: Li
     <section className="drawer" aria-label="Biblioteka akcji">
       <div className="drawer-head">
         <h2>Wybierz akcję</h2>
-        {kind !== 'turn' && categories.filter((name) => displays || name !== 'Wskaźniki').map((name) => <button key={name} className="chip" aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}
+        {kind !== 'turn' && categories.map((name) => <button key={name} className="chip" aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}
         <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Szukaj" aria-label="Szukaj akcji" /></label>
       </div>
       <div className="tiles">
@@ -264,7 +274,12 @@ function Library({ kind, displays, current, onPick, onDragStart, onDragEnd }: Li
   );
 }
 
+export type InspectorTab = 'actions' | 'look';
+
 interface InspectorProps {
+  tab: InspectorTab;
+  onTab: (tab: InspectorTab) => void;
+  dialState: DialState;
   control: string;
   gesture: Gesture;
   onGesture: (gesture: Gesture) => void;
@@ -295,24 +310,15 @@ function useProblem(action?: Action): string | null {
   return problem;
 }
 
-/** What a press does, and why a value is missing. */
-function DisplayHelp({ action, holds, isMissing, onPress }: { action: Action; holds: boolean; isMissing: (metric: string) => boolean; onPress: (reset: boolean) => void }) {
-  if (action.type === 'clock') return null;
-  if (action.type === 'gauge') return (
-    <>
-      {isMissing(action.param ?? '') && <p className="problem" role="status">{action.param === 'cpuTemp'
-        ? 'Windows nie udostępnia tej temperatury. Zainstaluj bezpłatny LibreHardwareMonitor i włącz w nim Options > Remote Web Server > Run.'
-        : 'Ten komputer nie podaje tej wartości.'}</p>}
-      <p className="hint">Naciśnięcie otwiera Menedżera zadań.</p>
-    </>
-  );
+/** Lets the user try the timer and explains what the module does with it. */
+function TimerHelp({ press, restarts, onPress }: { press: boolean; restarts: boolean; onPress: (reset: boolean) => void }) {
   return (
     <>
       <div className="field-row timer-buttons">
         <button className="button field-button" onClick={() => onPress(false)}><Play size={18} />Start / pauza</button>
         <button className="button field-button" onClick={() => onPress(true)}><RotateCcw size={18} />Od nowa</button>
       </div>
-      <p className="hint">Naciśnięcie uruchamia i wstrzymuje.{!holds && ' Przytrzymanie ustawia czas od nowa.'}</p>
+      <p className="hint">Uruchamia i wstrzymuje.{restarts && ' Przytrzymanie ustawia czas od nowa.'}{!press && ' Żeby widzieć czas, wybierz Minutnik lub stoper w zakładce Wygląd.'}</p>
     </>
   );
 }
@@ -358,22 +364,6 @@ function ProgramField({ action, onChange, notify }: { action: Action; onChange: 
   );
 }
 
-function PictureField({ screen, image, onChange, notify }: { screen: 'key' | 'dial'; image?: string; onChange: (image?: string) => void; notify: (message: string) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const load = async (file?: File) => {
-    if (!file) return;
-    try { onChange(await readPicture(file, screen)); } catch (error) { notify(error instanceof Error ? error.message : String(error)); }
-  };
-  return (
-    <div className="field"><span>{screen === 'key' ? 'Obrazek na przycisku' : 'Obrazek na ekranie dialu'}</span><div className="field-row">
-      {image && <img className={`picture ${screen}`} src={image} alt="" />}
-      <button className="button field-button" onClick={() => input.current?.click()}><ImagePlus size={18} />{image ? 'Zmień' : 'Wybierz obrazek'}</button>
-      {image && <button className="button field-button" onClick={() => onChange(undefined)} aria-label="Usuń obrazek" title="Usuń obrazek"><Trash2 size={18} /></button>}
-      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml" hidden onChange={(event) => { void load(event.target.files?.[0]); event.target.value = ''; }} />
-    </div></div>
-  );
-}
-
 function ShortcutField({ action, onChange }: { action: Action; onChange: (text: string) => void }) {
   const { label, placeholder } = ACTIONS.keys.param!;
   const [recording, setRecording] = useState(false);
@@ -392,28 +382,17 @@ function ShortcutField({ action, onChange }: { action: Action; onChange: (text: 
   );
 }
 
-function Inspector({ control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, displays, value, edit, notify }: InspectorProps) {
+function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, displays, value, edit, notify }: InspectorProps) {
   const bindings = profile.bindings[control] ?? {};
-  const look = profile.looks[control] ?? {};
   const action = bindings[gesture];
   const param = action && ACTIONS[action.type].param;
   const problem = useProblem(action);
   const press = bindings.press;
-  const isKey = moduleOf(control) === 'keys';
   const isDial = control === 'dial';
-  const caption = press && defaultCaption(press, names);
-  const color = keyColor(press, look);
 
   const setParam = (text: string) => edit((current) => ({
     ...current, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [gesture]: { ...current.bindings[control]![gesture]!, param: text } } },
   }), { group: `param:${control}:${gesture}` });
-  const setLook = (change: KeyLook, group: string) => edit((current) => ({
-    ...current, looks: { ...current.looks, [control]: { ...current.looks[control], ...change } },
-  }), { group: `${group}:${control}` });
-  const setImage = (image?: string) => edit((current) => {
-    const { image: _, ...rest } = current.looks[control] ?? {};
-    return { ...current, looks: { ...current.looks, [control]: image ? { ...rest, image } : rest } };
-  }, { message: image ? `Ustawiono obrazek: ${controlName(control)}` : `Usunięto obrazek: ${controlName(control)}` });
   /** Points the action at a page. An empty value adds a new one. */
   const setPageTarget = (value: string) => {
     if (value) { setParam(value); return; }
@@ -429,14 +408,15 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
     edit((current) => {
       const next = { ...current.bindings[control] };
       delete next[target];
-      const looks = target === 'press' ? withoutCaption(current.looks, control) : current.looks;
+      const looks = { ...current.looks };
+      if (isMenuSlot(target)) delete looks[lookKey(control, target)];
       return { ...current, looks, bindings: { ...current.bindings, [control]: next } };
     }, { message: `Usunięto akcję: ${controlName(control)}` });
   };
 
   const move = (slot: MenuSlot, by: 1 | -1) => {
-    onGesture(moveSlot(bindings, slot, by).slot);
-    edit((current) => ({ ...current, bindings: { ...current.bindings, dial: moveSlot(current.bindings.dial, slot, by).bindings } }), { message: 'Zmieniono kolejność funkcji' });
+    onGesture(moveSlot(profile, slot, by).slot);
+    edit((current) => moveSlot(current, slot, by).profile, { message: 'Zmieniono kolejność funkcji' });
   };
   const setMenu = (on: boolean) => {
     if (on === profile.dialMenu) return;
@@ -449,10 +429,13 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
   const slots: [Gesture, string][] = isMenu ? functions.map((slot, index) => [slot, `Funkcja ${index + 1}`]) : gesturesOf(control);
   const adding = isMenu && !action;
 
+  const state = isMenu ? { index: Math.max(0, functions.indexOf(gesture as MenuSlot)), active: false } : dialState;
+  const preview = hasScreen(control) && <div className={`screen-preview ${isDial ? 'round' : ''}`}><ScreenFace face={faceOf(profile, control, state, names, displays.widget(control, state))} size={74} withImage /></div>;
+
   const others = profiles.filter((item) => item.id !== profile.id);
   if (isBack) return (
     <aside className="inspector" aria-label="Ustawienia elementu">
-      <div className="inspector-head"><div className="key-preview"><ActionIcon action={press!} size={26} color={color} /><span>{caption}</span></div><div><h1>{controlName(control)}</h1><small>Powrót z folderu</small></div></div>
+      <div className="inspector-head">{preview}<div><h1>{controlName(control)}</h1><small>Powrót z folderu</small></div></div>
       <p className="hint">Ten przycisk zawsze wraca o poziom wyżej, dlatego nie można go zmienić.</p>
       <button className="button try-button" onClick={() => onPage(targetPage(profile, pageId, PARENT_PAGE)!)}><ActionIcon action={press!} size={18} />Wróć</button>
     </aside>
@@ -460,9 +443,13 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
   return (
     <aside className="inspector" aria-label="Ustawienia elementu">
       <div className="inspector-head">
-        {isKey && <div className="key-preview" style={look.image ? { background: `center / cover url("${look.image}")` } : undefined}>{press && !look.image && <ActionIcon action={press} size={26} color={color} />}{(look.label || !look.image) && <span>{look.label || caption}</span>}</div>}
+        {preview}
         <div><h1>{controlName(control)}</h1><small>{MODULE_LABELS[moduleOf(control)]}{value != null && ` · ${value}%`}</small></div>
       </div>
+      {hasScreen(control) && <div className="inspector-tabs" role="tablist">
+        {([['actions', 'Akcje'], ['look', 'Wygląd']] as const).map(([id, name]) => <button key={id} role="tab" data-tab={id} aria-selected={tab === id} onClick={() => onTab(id)}>{name}</button>)}
+      </div>}
+      {tab === 'look' ? <Appearance control={control} gesture={gesture} onGesture={onGesture} profile={profile} names={names} displays={displays} edit={edit} notify={notify} /> : <>
       {isDial && <Segmented label="" value={isMenu ? 'many' : 'one'} options={[['one', 'Jedna funkcja'], ['many', 'Wiele funkcji']]} onChange={(value) => setMenu(value === 'many')} />}
       {isMenu && <p className="hint">Obrót wybiera funkcję, naciśnięcie ją uruchamia. Przy regulacji, na przykład głośności, następne naciśnięcie wraca do wyboru.</p>}
       <div className="slots">
@@ -498,10 +485,6 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
           <option value="">+ Nowa strona</option>
         </select><ChevronDown size={18} /></div></label>
         : action.type === 'appVolume' ? <ProgramField key={control} action={action} onChange={setParam} notify={notify} />
-        : action.type === 'gauge' ? <label className="field"><span>{param.label}</span>
-          <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setParam(event.target.value)}>
-            {Object.entries(METRICS).map(([id, [name]]) => <option key={id} value={id}>{name}</option>)}
-          </select><ChevronDown size={18} /></div></label>
         : action.type === 'timer' ? <label className="field"><span>{param.label}</span>
           <input className="input" type="number" min={1} max={599} step={1} value={action.param ?? ''} onChange={(event) => setParam(event.target.value)} /></label>
         : action.type === 'profile' || param.options
@@ -513,17 +496,12 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
         : action.type === 'keys' ? <ShortcutField key={`${control}:${gesture}`} action={action} onChange={setParam} />
           : ['app', 'folder', 'script'].includes(action.type) ? <PathField key={`${control}:${gesture}`} action={action} onChange={setParam} notify={notify} />
             : <label className="field"><span>{param.label}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder} onChange={(event) => setParam(event.target.value)} /></label>)}
-      {action && ACTIONS[action.type].display && <DisplayHelp action={action} holds={Boolean(bindings.hold)} isMissing={displays.isMissing} onPress={(reset) => displays.press(control, gesture, reset)} />}
+      {action?.type === 'screen' && <p className="hint">Naciśnięcie nic nie robi. Co ma być widać, wybierzesz w zakładce Wygląd.</p>}
+      {isTimer(action) && <TimerHelp press={gesture !== 'double' && gesture !== 'hold'} restarts={gesture !== 'double' && gesture !== 'hold' && !bindings.hold} onPress={(reset) => displays.press(control, gesture, reset)} />}
       {problem && <p className="problem" role="status">{problem}</p>}
       {/* A shortcut started from here would only reach this window. */}
       {action && !problem && ACTIONS[action.type].kind === 'press' && action.type !== 'keys' && action.type !== 'keyFolder' && !ACTIONS[action.type].display && inDesktopApp()
         && <button className="button try-button" onClick={() => { tryAction(action).catch((error) => notify(String(error))); }}><Play size={18} />Wypróbuj</button>}
-      {(isKey || isDial) && !isMenu && <PictureField screen={isKey ? 'key' : 'dial'} image={look.image} onChange={setImage} notify={notify} />}
-      {isKey && (press || look.image) && <>
-        <label className="field"><span>{press && ACTIONS[press.type].display ? 'Nazwa nad wartością' : 'Podpis na przycisku'}</span><input className="input" maxLength={24} value={look.label ?? ''} placeholder={press && ACTIONS[press.type].display ? 'Domyślna' : look.image ? 'Bez podpisu' : caption} onChange={(event) => setLook({ label: event.target.value }, 'label')} /></label>
-        {!look.image && <div className="field"><span>Kolor ikony</span><div className="swatches">
-          {KEY_COLORS.map(([hex, name]) => <button key={hex} style={{ background: hex }} title={name} aria-label={name} aria-pressed={color === hex} onClick={() => setLook({ color: hex }, 'color')} />)}
-        </div></div>}
       </>}
     </aside>
   );

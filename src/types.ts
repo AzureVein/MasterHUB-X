@@ -1,3 +1,5 @@
+import type { GaugeFormat, Metric } from './widgets.ts';
+
 export type ModuleId = 'dial' | 'knobs' | 'keys' | 'faders' | 'roller';
 export type Orientation = 'landscape' | 'portrait';
 export type PageId = 'studio' | 'automation' | 'integrations' | 'settings';
@@ -32,7 +34,7 @@ export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'next' | 'mute' | 'record' | 'scene' | 'profile' | 'page' | 'keyFolder' | 'gauge' | 'clock' | 'timer' | 'stopwatch'
+  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'next' | 'mute' | 'record' | 'scene' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
   | 'volume' | 'appVolume' | 'microphone' | 'brightness' | 'scroll' | 'zoom' | 'timeline';
 
 export interface Action {
@@ -42,10 +44,34 @@ export interface Action {
 
 export type Bindings = Partial<Record<Gesture, Action>>;
 
+/** An icon from the library. The shape is stored, so it does not depend on the version of the library. */
+export interface IconShape { name: string; width: number; height: number; path: string }
+
+/** What a screen shows instead of the icon of its action. */
+export type Show =
+  | { type: 'none' }
+  | { type: 'icon' } & IconShape
+  | { type: 'gauge'; metric: Metric; format?: GaugeFormat }
+  | { type: 'clock'; style?: string }
+  /** The timer or the stopwatch assigned to this control. */
+  | { type: 'timer' };
+
+export type TextPlace = 'top' | 'middle' | 'bottom' | 'none';
+
+/** What a screen looks like. Keyed by control, or by a function of the dial: `dial:menu-1`. */
 export interface KeyLook {
+  show?: Show;
   label?: string;
+  place?: TextPlace;
+  font?: string;
+  /** Percent of the usual size of the caption, and of the icon or the value. */
+  textSize?: number;
+  mainSize?: number;
+  /** Colors as `#rrggbb`: of the icon, of the text and of the value with its bar. */
   color?: string;
-  /** Data URL of a small square JPEG. */
+  textColor?: string;
+  gaugeColor?: string;
+  /** Data URL of a small square JPEG, under everything else. */
   image?: string;
 }
 

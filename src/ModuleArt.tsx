@@ -1,13 +1,12 @@
 import type { DragEvent, KeyboardEvent, ReactNode } from 'react';
-import { dialAction, dialFunctions, type DialState } from './dialMenu';
-import { WIDGET_SHADE } from './faces';
-import { ActionIcon } from './icons';
+import type { DialState } from './dialMenu';
 import { FaderLight, LightPath } from './LightGlow';
-import { ACTIONS, DIAL_IDLE_IMAGE, controlName, defaultCaption, gestureFor, keyColor, paramText, type NameLookup } from './model';
+import { faceOf } from './looks';
+import { controlName, gestureFor, type NameLookup } from './model';
+import { ScreenFace } from './ScreenFace';
 import type { ActionType, ModuleId, Profile } from './types';
 import type { Displays } from './useDisplays';
 import type { LiveStates } from './useHardware';
-import { WidgetFace } from './WidgetFace';
 
 /** Drawing size of each module. Everything scales from these units. */
 export const ART_SIZE: Record<ModuleId, [width: number, height: number]> = {
@@ -112,22 +111,11 @@ function Upright({ art, x, y, children }: { art: ArtProps; x: number; y: number;
   return <g transform={art.profile.orientation === 'portrait' ? `rotate(-90 ${x} ${y})` : undefined}>{children}</g>;
 }
 
-const clip = (text: string, length: number) => text.length > length ? `${text.slice(0, length - 1)}…` : text;
-
-const MenuDots = ({ count, index }: { count: number; index: number }) => Array.from({ length: count }, (_, dot) => (
-  <circle key={dot} className="dial-dot" cx={82 + (dot - (count - 1) / 2) * 6.5} cy="127" r={dot === index ? 2.5 : 1.6} fill={dot === index ? ACCENT : '#6d6780'} />
-));
-
 function DialArt(art: ArtProps) {
-  const action = dialAction(art.profile, art.dialState);
-  const count = dialFunctions(art.profile).length;
-  const index = Math.min(art.dialState.index, count - 1);
-  const follows = art.profile.dialMenu ? count > 0 && art.dialState.active : art.profile.bindings.dial?.turn;
-  const image = (art.profile.dialMenu ? undefined : art.profile.looks.dial?.image) ?? (action ? undefined : DIAL_IDLE_IMAGE);
-  const param = action && paramText(action, art.names);
-  const live = art.live.dial;
   const widget = art.widget('dial');
-  const ownRing = widget?.fraction !== undefined;
+  const face = faceOf(art.profile, 'dial', art.dialState, art.names, widget);
+  const turns = !art.profile.dialMenu && art.profile.bindings.dial?.turn;
+  const live = art.live.dial;
   return (
     <>
       <Body size={ART_SIZE.dial} inset={7} />
@@ -137,21 +125,8 @@ function DialArt(art: ArtProps) {
         <path className="turning" d="M82 13V19" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" style={{ transform: `rotate(${(live?.turn ?? 0) * DEGREES_PER_STEP}deg)`, transformOrigin: '82px 82px' }} />
         <circle cx="82" cy="82" r="62.5" fill="#050409" />
         <circle cx="82" cy="82" r="60" fill={live?.pressed ? 'url(#art-key-pressed)' : 'url(#art-screen)'} />
-        {!ownRing && !widget && <path d={ring(82, 82, 50)} fill="none" stroke={follows ? ACCENT : UNASSIGNED} strokeWidth="4" strokeLinecap="round" />}
-        {image && <Upright art={art} x={82} y={82}><image href={image} x="22" y="22" width="120" height="120" style={{ clipPath: 'circle(50%)' }} /></Upright>}
-        {widget && <Upright art={art} x={82} y={82}>
-          {image && <circle cx="82" cy="82" r="60" fill={WIDGET_SHADE} />}
-          <WidgetFace widget={widget} screen="dial" color="#fff" x={22} y={22} size={120} />
-          <MenuDots count={count} index={index} />
-        </Upright>}
-        {action && !image && !widget && (
-          <Upright art={art} x={82} y={82}>
-            <ActionIcon action={action} x={66} y={52} size={32} color="#fff" />
-            <text x="82" y="104" textAnchor="middle" fontSize="11.5" fontWeight="600" fill="#e4e0ef">{clip(ACTIONS[action.type].name, 14)}</text>
-            {param && <text x="82" y="118" textAnchor="middle" fontSize="9.5" fill="#aaa6ba">{clip(param, 14)}</text>}
-            {!follows && <MenuDots count={count} index={index} />}
-          </Upright>
-        )}
+        {!widget && !face.menu && <path d={ring(82, 82, 50)} fill="none" stroke={turns ? ACCENT : UNASSIGNED} strokeWidth="4" strokeLinecap="round" />}
+        <Upright art={art} x={82} y={82}><ScreenFace face={face} size={120} x={22} y={22} withImage /></Upright>
         <circle className="outline" cx="82" cy="82" r="72" />
       </Control>
     </>
@@ -192,21 +167,13 @@ function KeysArt(art: ArtProps) {
         const id = `button-${index + 1}`;
         const x = 17 + (index % 5) * 54;
         const y = 16 + Math.floor(index / 5) * 54.5;
-        const action = art.profile.bindings[id]?.press;
-        const look = art.profile.looks[id];
-        const widget = art.widget(id);
-        const caption = widget ? undefined : look?.label || (action && !look?.image ? defaultCaption(action, art.names) : undefined);
+        const face = faceOf(art.profile, id, art.dialState, art.names, art.widget(id));
         return (
           <Control key={id} id={id} art={art}>
             <rect x={x - 1.5} y={y} width="53" height="52" rx="9" fill="#040307" />
             <rect x={x} y={y} width="50" height="48" rx="8" fill={art.live[id]?.pressed ? 'url(#art-key-pressed)' : 'url(#art-key)'} stroke="#4b475b" strokeWidth=".8" />
             <Upright art={art} x={x + 25} y={y + 24}>
-              {look?.image && <image href={look.image} x={x + 1} y={y} width="48" height="48" style={{ clipPath: 'inset(0 round 7px)' }} />}
-              {look?.image && caption && <rect x={x + 1} y={y + 35} width="48" height="12.5" opacity=".66" />}
-              {widget && look?.image && <rect x={x + 1} y={y} width="48" height="48" rx="7" fill={WIDGET_SHADE} />}
-              {widget && <WidgetFace widget={widget} screen="key" color={keyColor(action, look)} x={x + 1} y={y} size={48} />}
-              {action && !look?.image && !widget && <ActionIcon action={action} x={x + 15} y={y + 8} size={20} color={keyColor(action, look)} />}
-              {caption && <text x={x + 25} y={y + (look?.image ? 44 : action ? 40.5 : 28)} textAnchor="middle" fontSize="9" fontWeight="600" fill="#e4e0ef">{clip(caption, 10)}</text>}
+              <ScreenFace face={face} size={48} x={x + 1} y={y} withImage />
             </Upright>
             <path d={`M${x + 8} ${y + 1.2}h34`} stroke="#fff" opacity=".25" strokeLinecap="round" />
             <rect className="outline" x={x} y={y} width="50" height="48" rx="8" />

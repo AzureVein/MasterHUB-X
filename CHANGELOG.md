@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-22
+
+### Added
+
+- The Appearance tab sets what the dial or a key shows, independently of its actions. A screen can show a gauge, a clock, a timer, an icon or only a caption, also on a control without any action.
+- Icon library with about 2000 icons and logos from Font Awesome Free. The search accepts Polish and English words, and the library works offline.
+- Colors of the icon, of the caption and of the gauge from the full RGB palette.
+- Caption at the top, in the middle or at the bottom of the screen, or no caption.
+- Choice of any installed font, and separate sizes of the caption and of the icon or the value.
+- Memory, free disk space and network gauges can show a number, a percentage or both. For the network it is a percentage of the link speed.
+- Every function of the dial has its own appearance, including a picture.
+- A timer or a stopwatch can be assigned to a double click or a hold.
+- The style of one key can be copied to all keys of the open page.
+- Screen only: a function of the dial that shows something and does nothing.
+
+### Changed
+
+- The action library is taller and grows with the window.
+- A gauge and a clock are no longer actions. Existing ones are converted. A key that had a gauge still opens Task Manager, and this action can now be changed or removed.
+- Changing or removing an action keeps the appearance of the control.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added

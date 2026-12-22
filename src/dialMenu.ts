@@ -1,4 +1,4 @@
-import { ACTIONS } from './model.ts';
+import { isTimer } from './model.ts';
 import type { Action, Bindings, Gesture, MenuSlot, Profile } from './types.ts';
 
 /** What the dial shows now. The action engine decides, because it works also without the window. */
@@ -12,6 +12,8 @@ export interface DialState {
 export const MENU_LIMIT = 12;
 
 export const isMenuSlot = (gesture: string): gesture is MenuSlot => /^menu-\d+$/.test(gesture);
+/** Every function of the dial has a look of its own. */
+export const lookKey = (control: string, slot: Gesture) => isMenuSlot(slot) ? `${control}:${slot}` : control;
 const numberOf = (slot: MenuSlot) => Number(slot.slice(5));
 
 /** Functions of the dial in the order in which turning shows them. */
@@ -37,21 +39,32 @@ export function dialSlot(profile: Profile, state: DialState): Gesture {
     const slots = menuSlots(dial);
     return slots[Math.min(state.index, slots.length - 1)] ?? nextSlot(dial);
   }
-  // A clock on the screen does not stop the dial from changing the volume.
-  return dial.press && (ACTIONS[dial.press.type].display || !dial.turn) ? 'press' : 'turn';
+  // A timer on the screen does not stop the dial from changing the volume.
+  return dial.press && (isTimer(dial.press) || !dial.turn) ? 'press' : 'turn';
 }
 
 /** The first list starts with what the dial did before. Both sets are kept, so switching back loses nothing. */
 export function setDialMenu(profile: Profile, on: boolean): Profile {
   const dial = profile.bindings.dial ?? {};
   const first = on && !menuSlots(dial).length ? [dial.turn, dial.press].filter((action) => action !== undefined) : [];
+  const looks = { ...profile.looks };
+  // A gauge on the screen becomes a function, so that it does not disappear.
+  const show = looks.dial?.show?.type;
+  if (on && !menuSlots(dial).length && (show === 'gauge' || show === 'clock')) {
+    first.push({ type: 'screen' });
+    looks[lookKey('dial', `menu-${first.length}`)] = looks.dial;
+  }
   const added = Object.fromEntries(first.map((action, index) => [`menu-${index + 1}`, { ...action }]));
-  return { ...profile, dialMenu: on, bindings: { ...profile.bindings, dial: { ...dial, ...added } } };
+  return { ...profile, looks, dialMenu: on, bindings: { ...profile.bindings, dial: { ...dial, ...added } } };
 }
 
-export function moveSlot(bindings: Bindings, slot: MenuSlot, by: 1 | -1): { bindings: Bindings; slot: Gesture } {
+export function moveSlot(profile: Profile, slot: MenuSlot, by: 1 | -1): { profile: Profile; slot: Gesture } {
+  const bindings = profile.bindings.dial ?? {};
   const slots = menuSlots(bindings);
   const other = slots[slots.indexOf(slot) + by];
-  if (!other) return { bindings, slot };
-  return { bindings: { ...bindings, [slot]: bindings[other], [other]: bindings[slot] }, slot: other };
+  if (!other) return { profile, slot };
+  const { [lookKey('dial', slot)]: look, [lookKey('dial', other)]: otherLook, ...looks } = profile.looks;
+  if (look) looks[lookKey('dial', other)] = look;
+  if (otherLook) looks[lookKey('dial', slot)] = otherLook;
+  return { profile: { ...profile, looks, bindings: { ...profile.bindings, dial: { ...bindings, [slot]: bindings[other], [other]: bindings[slot] } } }, slot: other };
 }
