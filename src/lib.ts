@@ -56,6 +56,24 @@ export async function subscribeLevels(onLevels: (levels: ControlLevels) => void)
 
 export const listAudioPrograms = () => invoke<string[]>('list_audio_programs');
 
+export interface Startup {
+  /** Started by Windows, without the window. */
+  background: boolean;
+  /** Null in a development build, which cannot start with Windows. */
+  autostart: boolean | null;
+}
+export const getStartup = () => invoke<Startup>('get_startup');
+export const setAutostart = (on: boolean) => invoke<boolean>('set_autostart', { on });
+/** What closing the window does. */
+export const setCloseMode = (mode: 'exit' | 'explain' | 'hide') => invoke<void>('set_close_mode', { mode });
+export const setTrayProfiles = (profiles: { id: string; name: string }[], active: string) => invoke<void>('set_tray_profiles', { profiles, active });
+export const hideWindow = () => invoke<void>('hide_window');
+export const subscribeCloseExplain = (onClose: () => void): Promise<UnlistenFn> => listen('close-explain', onClose);
+
+/** Both show a system dialog. Null means that the user cancelled. */
+export const saveProfilesFile = (content: string) => invoke<string | null>('save_profiles_file', { content });
+export const openProfilesFile = () => invoke<string | null>('open_profiles_file');
+
 /** `screen` is `dial` or a key such as `button-1`, `pixels` are RGBA. */
 export const setScreen = (screen: string, pixels: Uint8Array) => invoke<void>('set_screen', pixels, { headers: { screen } });
 export interface ElementLight { element: number; effect: number; color: Rgb; color2: Rgb; reverse: boolean; brightness: number; speed: number }

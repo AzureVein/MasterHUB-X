@@ -19,7 +19,8 @@ import { ScreenFace } from './ScreenFace';
 import { shortcutText } from './shortcut';
 import { GAP_RANGE } from './storage';
 import type { Action, ActionType, Gesture, MenuSlot, ModuleId, Profile, Show } from './types';
-import { Segmented, freeName } from './ui';
+import { freeName } from './names';
+import { Segmented } from './ui';
 import type { Displays } from './useDisplays';
 import type { Hardware } from './useHardware';
 

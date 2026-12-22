@@ -55,9 +55,3 @@ export function Slider({ label, name, value, min = 0, max = 100, step, disabled,
     </label>
   );
 }
-
-export function freeName(base: string, taken: string[]): string {
-  let name = base;
-  for (let index = 2; taken.includes(name); index += 1) name = `${base} ${index}`;
-  return name;
-}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { gestureFor } from '../src/model.ts';
-import { loadProfiles, migrateOldProfiles, saveProfiles } from '../src/storage.ts';
+import { exportProfiles, importProfiles, loadProfiles, loadSettings, migrateOldProfiles, newProfile, saveProfiles, saveSettings } from '../src/storage.ts';
 
 const store = new Map();
 globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
@@ -88,4 +88,25 @@ test('full storage is reported', () => {
   assert.equal(saveProfiles([], 'x'), false);
   globalThis.localStorage.setItem = setItem;
   assert.equal(saveProfiles([], 'x'), true);
+});
+
+test('profiles from a file join the existing ones', () => {
+  const first = { ...newProfile('a', 'Praca'), bindings: { 'button-1': { press: { type: 'profile', param: 'b' } } }, pages: [{ id: 'p', name: 'P', bindings: { 'button-2': { press: { type: 'profile', param: 'gone' } } }, looks: {} }] };
+  const text = exportProfiles([first, newProfile('b', 'Dom')]);
+  const [work, home] = importProfiles(`\uFEFF${text}`, [newProfile('a', 'Praca')]);
+  assert.deepEqual([work.name, home.name], ['Praca 2', 'Dom']);
+  assert.ok(![work.id, home.id].includes('a') && work.id !== home.id);
+  assert.equal(work.bindings['button-1'].press.param, home.id);
+  assert.equal(work.pages[0].bindings['button-2'].press.param, 'gone');
+});
+
+test('a wrong file is refused', () => {
+  for (const wrong of ['', '[]', '{"format":"other","profiles":[]}', '{"format":"masterhub-x-profiles","version":1,"profiles":[{}]}']) assert.throws(() => importProfiles(wrong, []), /profil/);
+  assert.throws(() => importProfiles('{"format":"masterhub-x-profiles","version":2,"profiles":[]}', []), /nowszej/);
+});
+
+test('closing goes to the background until the user turns it off', () => {
+  assert.deepEqual([loadSettings().background, loadSettings().backgroundExplained], [true, false]);
+  saveSettings({ ...loadSettings(), background: false });
+  assert.equal(loadSettings().background, false);
 });

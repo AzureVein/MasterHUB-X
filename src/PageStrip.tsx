@@ -3,7 +3,8 @@ import { ChevronRight, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PARENT_PAGE, ROOT_PAGE, newPage, pageName, pagePath, removePage, targetPage, topPages } from './keyPages';
 import type { EditProfile } from './Studio';
 import type { Profile } from './types';
-import { NameField, freeName, useMenu } from './ui';
+import { freeName } from './names';
+import { NameField, useMenu } from './ui';
 
 interface PageStripProps {
   profile: Profile;

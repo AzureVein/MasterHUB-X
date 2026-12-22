@@ -224,3 +224,10 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .license summary { cursor: pointer; }
 .license summary:hover em { color: var(--text); }
 .license pre { margin: 0; padding: 4px 0 14px; max-height: 260px; overflow: auto; color: var(--muted); font-size: 12px; white-space: pre-wrap; user-select: text; }
+
+.dialog { width: min(460px, 90vw); margin: auto; padding: 24px; border: 1px solid #3a364a; border-radius: 14px; background: var(--raised); color: var(--text); line-height: 1.5; }
+.dialog::backdrop { background: #07060bb0; }
+.dialog h2 { margin-bottom: 10px; font-size: 18px; font-weight: 600; }
+.dialog .hint { margin-top: 10px; }
+.dialog-buttons { margin-top: 22px; display: flex; justify-content: flex-end; gap: 8px; }
+.dialog .field-button { height: 36px; background: var(--active); }

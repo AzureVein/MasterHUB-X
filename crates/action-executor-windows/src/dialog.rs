@@ -1,11 +1,11 @@
-use windows::core::{w, Result as WinResult};
+use windows::core::{w, Interface, Result as WinResult};
 use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+use windows::Win32::UI::Shell::{FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PickKind { Program, Script, Folder }
+pub enum PickKind { Program, Script, Folder, OpenProfiles, SaveProfiles }
 
 /// Shows the system file dialog above the `owner` window. `None` means that the user cancelled.
 pub fn pick(kind: PickKind, owner: isize) -> Result<Option<String>, String> {
@@ -23,7 +23,11 @@ pub fn pick(kind: PickKind, owner: isize) -> Result<Option<String>, String> {
 }
 
 unsafe fn show(kind: PickKind, owner: HWND) -> WinResult<Option<String>> {
-    let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+    let dialog: IFileDialog = if kind == PickKind::SaveProfiles {
+        CoCreateInstance::<_, IFileSaveDialog>(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?.cast()?
+    } else {
+        CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?.cast()?
+    };
     let all = COMDLG_FILTERSPEC { pszName: w!("Wszystkie pliki"), pszSpec: w!("*.*") };
     // A shortcut is kept as it is, because it may carry its own arguments.
     let mut options = dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_NODEREFERENCELINKS;
@@ -31,6 +35,11 @@ unsafe fn show(kind: PickKind, owner: HWND) -> WinResult<Option<String>> {
         PickKind::Program => dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Programy i skróty"), pszSpec: w!("*.exe;*.lnk;*.url") }, all])?,
         PickKind::Script => dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Skrypty"), pszSpec: w!("*.ps1;*.bat;*.cmd;*.py;*.ahk") }, all])?,
         PickKind::Folder => options |= FOS_PICKFOLDERS,
+        PickKind::OpenProfiles | PickKind::SaveProfiles => {
+            dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Profile MasterHUB X"), pszSpec: w!("*.json") }])?;
+            dialog.SetDefaultExtension(w!("json"))?;
+            if kind == PickKind::SaveProfiles { dialog.SetFileName(w!("MasterHUB X - profile.json"))?; }
+        }
     }
     dialog.SetOptions(options)?;
     if let Err(error) = dialog.Show(Some(owner)) {

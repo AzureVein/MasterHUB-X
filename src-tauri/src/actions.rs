@@ -226,8 +226,33 @@ pub fn pick_path(window: WebviewWindow, kind: ActionType) -> Result<Option<Strin
         ActionType::Folder => executor::PickKind::Folder,
         _ => return Err("Ta akcja nie używa pliku.".into()),
     };
-    let owner = window.hwnd().map_err(|error| error.to_string())?;
-    executor::pick(kind, owner.0 as isize)
+    executor::pick(kind, owner(&window)?)
+}
+
+/// More would not fit in the storage of the application anyway.
+const PROFILES_FILE_LIMIT: u64 = 64 * 1024 * 1024;
+
+fn owner(window: &WebviewWindow) -> Result<isize, String> {
+    window.hwnd().map(|handle| handle.0 as isize).map_err(|error| error.to_string())
+}
+
+/// Returns the path of the saved file, or nothing when the user cancelled.
+#[tauri::command(async)]
+pub fn save_profiles_file(window: WebviewWindow, content: String) -> Result<Option<String>, String> {
+    let Some(path) = executor::pick(executor::PickKind::SaveProfiles, owner(&window)?)? else { return Ok(None) };
+    std::fs::write(&path, content).map_err(|error| format!("Nie udało się zapisać pliku: {error}"))?;
+    Ok(Some(path))
+}
+
+/// Returns the text of the chosen file, or nothing when the user cancelled.
+#[tauri::command(async)]
+pub fn open_profiles_file(window: WebviewWindow) -> Result<Option<String>, String> {
+    let Some(path) = executor::pick(executor::PickKind::OpenProfiles, owner(&window)?)? else { return Ok(None) };
+    let read = || {
+        if std::fs::metadata(&path)?.len() > PROFILES_FILE_LIMIT { return Err(std::io::Error::other("plik jest za duży")); }
+        std::fs::read_to_string(&path)
+    };
+    read().map(Some).map_err(|error| format!("Nie udało się odczytać pliku: {error}"))
 }
 
 #[cfg(test)]

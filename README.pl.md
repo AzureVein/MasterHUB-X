@@ -20,6 +20,8 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 - **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory, czcionki i położenie tekstu.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
 - **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem.
+- **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
+- **Pliki profili** jako kopia zapasowa lub sposób przeniesienia na inny komputer.
 - **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.
 
 Pełna tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).

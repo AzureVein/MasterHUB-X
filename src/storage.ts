@@ -3,6 +3,7 @@ import { isMenuSlot, lookKey } from './dialMenu.ts';
 import { SIZE_RANGE } from './looks.ts';
 import { GAUGE_FORMATS, isMetric } from './widgets.ts';
 import { ROOT_PAGE } from './keyPages.ts';
+import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, ModuleId, Profile, Show } from './types.ts';
 
@@ -18,6 +19,10 @@ export const GAP_RANGE = { min: 8, max: 44 };
 
 export interface Settings {
   autoConnect: boolean;
+  /** Closing the window leaves the application next to the clock. */
+  background: boolean;
+  /** The user has already read what closing does. */
+  backgroundExplained: boolean;
   /** Milliseconds. */
   holdTime: number;
   doubleTime: number;
@@ -159,6 +164,30 @@ function readProfile(raw: unknown): Profile | null {
   return profile;
 }
 
+const FILE_FORMAT = 'masterhub-x-profiles';
+
+export const exportProfiles = (profiles: Profile[]) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles }, null, 2);
+
+/** Profiles from a file, ready to be added to the existing ones. Actions that change the profile still lead to the right one. */
+export function importProfiles(text: string, existing: Profile[]): Profile[] {
+  let raw: unknown;
+  try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('To nie jest plik profili MasterHUB X.'); }
+  if (!isRecord(raw) || raw.format !== FILE_FORMAT || !Array.isArray(raw.profiles)) throw new Error('To nie jest plik profili MasterHUB X.');
+  if (raw.version !== 1) throw new Error('Ten plik pochodzi z nowszej wersji MasterHUB X. Zaktualizuj aplikację.');
+  const profiles = raw.profiles.map(readProfile).filter((profile): profile is Profile => profile !== null);
+  if (!profiles.length) throw new Error('W tym pliku nie ma żadnego profilu.');
+  const ids = new Map(profiles.map(({ id }, index) => [id, `profile-${Date.now()}-${index}`]));
+  const names = existing.map(({ name }) => name);
+  const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [
+    gesture, action?.type === 'profile' && action.param ? { ...action, param: ids.get(action.param) ?? action.param } : action,
+  ])) as Bindings]));
+  return profiles.map((profile) => {
+    const name = freeName(profile.name, names);
+    names.push(name);
+    return { ...profile, id: ids.get(profile.id)!, name, bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
+  });
+}
+
 const OLD_ACTIONS: [string, ActionType][] = [
   ['obs-record', 'record'], ['obs-scene', 'scene'], ['launch-app', 'app'], ['media-play', 'play'], ['switch-profile', 'profile'],
   ['hotkey', 'keys'], ['open-url', 'web'], ['brightness', 'brightness'], ['macro', 'macro'], ['script', 'script'],
@@ -225,7 +254,7 @@ export function loadSettings(): Settings {
   const settings = isRecord(stored) ? stored : {};
   const time = (value: unknown, { min, max }: { min: number; max: number }, fallback: number) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
   return {
-    autoConnect: settings.autoConnect === true,
+    autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
   };
 }

@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react';
 import { Blocks, Workflow, type LucideIcon } from 'lucide-react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
-import { tryAction } from './lib';
+import { getStartup, openProfilesFile, saveProfilesFile, setAutostart, tryAction } from './lib';
 import { describeEvent, deviceStateLabel } from './model';
-import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, type Settings } from './storage';
+import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, exportProfiles, importProfiles, type Settings } from './storage';
+import type { Profile } from './types';
 import { Slider } from './ui';
 import type { Hardware } from './useHardware';
 
@@ -41,7 +43,48 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
   return <button className="switch" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />;
 }
 
-export function SettingsPage({ settings, onSettings, hardware }: { settings: Settings; onSettings: (settings: Settings) => void; hardware: Hardware }) {
+/** Windows keeps this setting, so it is read from there. */
+function AutostartRow({ notify }: { notify: (message: string) => void }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => { getStartup().then(({ autostart }) => setOn(autostart), (error) => notify(String(error))); }, [notify]);
+  const label = 'Uruchamiaj razem z Windows';
+  return (
+    <div className="row"><span>{label}<small>{on === null ? 'Dostępne w zainstalowanej aplikacji.' : 'Startuje w tle, bez okna, i sama łączy się ze sprzętem.'}</small></span>
+      {on !== null && <Switch label={label} checked={on} onChange={(next) => { setAutostart(next).then(setOn, (error) => notify(String(error))); }} />}</div>
+  );
+}
+
+function ProfilesGroup({ profiles, onImport, notify }: { profiles: Profile[]; onImport: (profiles: Profile[]) => void; notify: (message: string) => void }) {
+  const run = (action: () => Promise<void>) => () => { action().catch((error) => notify(error instanceof Error ? error.message : String(error))); };
+  const save = run(async () => {
+    const path = await saveProfilesFile(exportProfiles(profiles));
+    if (path) notify(`Zapisano profile: ${path}`);
+  });
+  const open = run(async () => {
+    const text = await openProfilesFile();
+    if (text !== null) onImport(importProfiles(text, profiles));
+  });
+  return (
+    <>
+      <h2>Profile</h2>
+      <div className="group">
+        <div className="row"><span>Zapisz do pliku<small>Wszystkie profile z akcjami, wyglądem i obrazkami.</small></span><button className="button field-button" data-field="export" onClick={save}>Zapisz</button></div>
+        <div className="row"><span>Wczytaj z pliku<small>Profile z pliku dołączą do obecnych.</small></span><button className="button field-button" data-field="import" onClick={open}>Wczytaj</button></div>
+      </div>
+    </>
+  );
+}
+
+interface SettingsPageProps {
+  settings: Settings;
+  onSettings: (settings: Settings) => void;
+  hardware: Hardware;
+  profiles: Profile[];
+  onImport: (profiles: Profile[]) => void;
+  notify: (message: string) => void;
+}
+
+export function SettingsPage({ settings, onSettings, hardware, profiles, onImport, notify }: SettingsPageProps) {
   return (
     <section className="page"><div className="page-content">
       <h1>Ustawienia</h1>
@@ -50,6 +93,15 @@ export function SettingsPage({ settings, onSettings, hardware }: { settings: Set
         <div className="row"><span>Łącz ze sprzętem po uruchomieniu<small>Zamknij wcześniej oryginalny program Cooler Master.</small></span>
           <Switch label="Łącz ze sprzętem po uruchomieniu" checked={settings.autoConnect} onChange={(autoConnect) => onSettings({ ...settings, autoConnect })} /></div>
       </div>
+      {hardware.desktop && <>
+        <h2>Praca w tle</h2>
+        <div className="group">
+          <div className="row"><span>Działaj dalej po zamknięciu okna<small>Aplikacja zostaje przy zegarze. Zakończysz ją z menu ikony.</small></span>
+            <Switch label="Działaj dalej po zamknięciu okna" checked={settings.background} onChange={(background) => onSettings({ ...settings, background })} /></div>
+          <AutostartRow notify={notify} />
+        </div>
+        <ProfilesGroup profiles={profiles} onImport={onImport} notify={notify} />
+      </>}
       <h2>Przyciski</h2>
       <div className="group">
         <div className="row"><span>Czas przytrzymania<small>Po takim czasie działa akcja przytrzymania.</small></span>

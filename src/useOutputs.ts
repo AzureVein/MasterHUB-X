@@ -52,7 +52,7 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
     // The dial and the clocks do not wait: Windows slows down timeouts of a minimized window.
     const edited = lastView.current !== view;
     lastView.current = view;
-    if (!edited) { void send(); return; }
+    if (!edited || document.hidden) { void send(); return; }
     const timeout = window.setTimeout(() => void send(), SCREEN_DELAY);
     return () => window.clearTimeout(timeout);
   }, [signature, view, notify]);

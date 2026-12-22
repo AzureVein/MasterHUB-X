@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
+### Added
+
+- Work in the background. Closing the window leaves the application next to the clock, where the keys, gauges and timers keep working. The first time, the application explains this. It can be turned off in Settings.
+- Icon next to the clock. A click opens the window, and its menu changes the profile or quits the application.
+- Start with Windows, without the window and with an automatic connection to the hardware. It is off by default and available in the installed application.
+- Saving all profiles to a file and loading them back. Loaded profiles are added to the existing ones.
+
+### Changed
+
+- Only one copy of the application can run. A second start shows the window of the first one.
+
 ## [0.16.0] - 2026-12-22
 
 ### Added

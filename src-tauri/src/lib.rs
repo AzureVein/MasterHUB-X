@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod actions;
+mod background;
 mod displays;
 mod levels;
 mod outputs;
@@ -16,7 +17,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -355,12 +356,18 @@ fn get_hardware_status(state: State<'_, AppState>) -> Vec<DeviceStatus> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // It has to be the first one. A second start shows the window of the running application.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| background::show(app)))
         .manage(AppState::default())
         .manage(Outputs::default())
+        .manage(background::Closing::default())
+        .manage(background::TrayProfiles::default())
+        .on_window_event(|window, event| if let WindowEvent::CloseRequested { api, .. } = event { background::on_close(window, api); })
         .setup(|app| {
             app.manage(ActionRunner::start(app.handle().clone()));
             app.manage(LevelWatcher::start(app.handle().clone()));
             app.manage(DisplayClock::start(app.handle().clone()));
+            background::start(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -372,6 +379,13 @@ pub fn run() {
             actions::check_action,
             actions::pick_path,
             actions::list_audio_programs,
+            actions::save_profiles_file,
+            actions::open_profiles_file,
+            background::get_startup,
+            background::set_autostart,
+            background::set_close_mode,
+            background::set_tray_profiles,
+            background::hide_window,
             levels::get_control_levels,
             displays::watch_displays,
             displays::set_alarm,

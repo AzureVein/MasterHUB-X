@@ -36,6 +36,14 @@ Light effects are calculated twice from the same formulas: in the transport for 
 
 A separate thread (`src-tauri/src/levels.rs`) reads the volume controlled by each knob about eight times a second. Changes go to the transport for the lights and to the UI for the preview. The thread sleeps when no knob controls a volume.
 
+## Background work
+
+`src-tauri/src/background.rs` owns the icon next to the clock. Closing the window only hides it, so the WebView stays loaded and keeps drawing the screens. The UI sends the list of profiles for the menu, and a choice in the menu returns as the `action-switch-profile` event, the same one that a key uses.
+
+Until the UI has started, closing the window ends the application, so a broken UI cannot keep it running.
+
+Start with Windows is a value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the `--background` argument. The window is created hidden and is shown only without this argument. The setting is read from Windows, including a program turned off in Task Manager. The uninstaller removes the value.
+
 ## Program volume
 
 An `appVolume` action stores the file name of a program and changes only the audio sessions of that program, on all active output devices. When the program is closed, nothing else is changed. The last fader level is remembered and applied when the program plays sound again.
@@ -63,6 +71,8 @@ Folders and pages are stored in one flat list in the profile (`src/keyPages.ts`)
 ## Storage
 
 Profiles are stored in the WebView local storage under `masterhubx.profiles.v2`. Data from version 0.6 (`v1`) is migrated on first start and left unchanged.
+
+A profile file is JSON with a `format` and a `version`. Its content is checked in the same way as the stored profiles. Loaded profiles get new ids, and actions that change the profile are redirected to them.
 
 ## Diagnostics
 

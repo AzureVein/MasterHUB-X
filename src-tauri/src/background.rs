@@ -1,0 +1,185 @@
+//! Keeps the application working without its window: the icon next to the clock, closing to the background and starting with Windows.
+
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{App, AppHandle, CloseRequestApi, Emitter, Manager, State, Window};
+use windows_registry::CURRENT_USER;
+
+/// Added to the command that Windows runs at sign-in.
+const BACKGROUND_ARGUMENT: &str = "--background";
+const TRAY: &str = "main";
+const OPEN: &str = "open";
+const QUIT: &str = "quit";
+const PROFILE_PREFIX: &str = "profile:";
+
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+/// Task Manager keeps its own list of programs that the user turned off.
+const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+/// The uninstaller removes the value with the name of the product.
+const RUN_VALUE: &str = "MasterHUB X";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CloseMode {
+    /// Also until the UI has started, so that a broken UI can always be closed.
+    #[default]
+    Exit,
+    /// The UI explains first what is going to happen.
+    Explain,
+    Hide,
+}
+
+#[derive(Default)]
+pub struct Closing(Mutex<CloseMode>);
+
+/// What the menu shows now, and the id of the active profile.
+#[derive(Default)]
+pub struct TrayProfiles(Mutex<(Vec<TrayProfile>, String)>);
+
+fn runs_in_background() -> bool {
+    std::env::args().any(|argument| argument == BACKGROUND_ARGUMENT)
+}
+
+pub fn start(app: &App) -> tauri::Result<()> {
+    let handle = app.handle();
+    TrayIconBuilder::with_id(TRAY)
+        .icon(app.default_window_icon().cloned().expect("the icon is a part of the application"))
+        .tooltip("MasterHUB X")
+        .menu(&tray_menu(handle, &[], "")?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            OPEN => show(app),
+            QUIT => app.exit(0),
+            id => if let Some(profile) = id.strip_prefix(PROFILE_PREFIX) {
+                let _ = app.emit("action-switch-profile", profile);
+                // Windows has already moved the mark, also when the profile was active before.
+                if let Err(error) = refresh_menu(app) { eprintln!("[TRAY] {error}"); }
+            },
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event { show(tray.app_handle()); }
+        })
+        .build(app)?;
+    if !runs_in_background() { show(handle); }
+    Ok(())
+}
+
+pub fn show(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    for result in [window.show(), window.unminimize(), window.set_focus()] {
+        if let Err(error) = result { eprintln!("[WINDOW] {error}"); }
+    }
+}
+
+pub fn on_close(window: &Window, api: &CloseRequestApi) {
+    let mode = window.state::<Closing>().0.lock().map(|mode| *mode).unwrap_or_default();
+    match mode {
+        CloseMode::Exit => return,
+        CloseMode::Explain => { let _ = window.emit("close-explain", ()); }
+        CloseMode::Hide => if window.hide().is_err() { return; },
+    }
+    api.prevent_close();
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TrayProfile {
+    id: String,
+    name: String,
+}
+
+fn tray_menu(app: &AppHandle, profiles: &[TrayProfile], active: &str) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::with_items(app, &[&MenuItem::with_id(app, OPEN, "Otwórz MasterHUB X", true, None::<&str>)?])?;
+    if !profiles.is_empty() {
+        let list = Submenu::new(app, "Profil", true)?;
+        for TrayProfile { id, name } in profiles {
+            // A single `&` would underline the next letter.
+            list.append(&CheckMenuItem::with_id(app, format!("{PROFILE_PREFIX}{id}"), name.replace('&', "&&"), true, id == active, None::<&str>)?)?;
+        }
+        menu.append(&list)?;
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, QUIT, "Zakończ", true, None::<&str>)?)?;
+    Ok(menu)
+}
+
+fn refresh_menu(app: &AppHandle) -> Result<(), String> {
+    let Some(tray) = app.tray_by_id(TRAY) else { return Ok(()) };
+    let state = app.state::<TrayProfiles>();
+    let menu = {
+        let current = state.0.lock().map_err(|error| error.to_string())?;
+        tray_menu(app, &current.0, &current.1)
+    };
+    menu.and_then(|menu| tray.set_menu(Some(menu))).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn set_tray_profiles(app: AppHandle, state: State<'_, TrayProfiles>, profiles: Vec<TrayProfile>, active: String) -> Result<(), String> {
+    *state.0.lock().map_err(|error| error.to_string())? = (profiles, active);
+    refresh_menu(&app)
+}
+
+#[tauri::command]
+pub fn set_close_mode(closing: State<'_, Closing>, mode: CloseMode) {
+    if let Ok(mut current) = closing.0.lock() { *current = mode; }
+}
+
+#[tauri::command]
+pub fn hide_window(window: Window) -> Result<(), String> {
+    window.hide().map_err(|error| error.to_string())
+}
+
+#[derive(Debug, Serialize)]
+pub struct Startup {
+    /// Started by Windows, without the window.
+    background: bool,
+    /// Whether the application starts with Windows. `None` in a development build, which needs its own server.
+    autostart: Option<bool>,
+}
+
+#[tauri::command]
+pub fn get_startup() -> Startup {
+    Startup { background: runs_in_background(), autostart: (!cfg!(debug_assertions)).then(autostart) }
+}
+
+/// Task Manager marks a disabled program with an odd first byte.
+fn is_disabled(mark: &[u8]) -> bool {
+    mark.first().is_some_and(|byte| byte % 2 == 1)
+}
+
+fn autostart() -> bool {
+    let registered = CURRENT_USER.open(RUN_KEY).and_then(|key| key.get_string(RUN_VALUE)).is_ok();
+    let disabled = CURRENT_USER.open(APPROVED_KEY).and_then(|key| key.get_value(RUN_VALUE)).is_ok_and(|mark| is_disabled(&mark));
+    registered && !disabled
+}
+
+/// Returns the state after the change.
+#[tauri::command]
+pub fn set_autostart(on: bool) -> Result<bool, String> {
+    let change = || -> windows_registry::Result<()> {
+        let run = CURRENT_USER.create(RUN_KEY)?;
+        if on {
+            let program = std::env::current_exe().unwrap_or_default();
+            run.set_string(RUN_VALUE, format!("\"{}\" {BACKGROUND_ARGUMENT}", program.display()))?;
+            // The user has just asked for it, so an older choice from Task Manager no longer counts.
+            if let Ok(approved) = CURRENT_USER.options().read().write().open(APPROVED_KEY) { let _ = approved.remove_value(RUN_VALUE); }
+        } else if run.get_string(RUN_VALUE).is_ok() { run.remove_value(RUN_VALUE)?; }
+        Ok(())
+    };
+    if cfg!(debug_assertions) { return Err("Start z Windows działa tylko w zainstalowanej aplikacji.".into()); }
+    change().map_err(|error| format!("Windows nie pozwolił zmienić listy programów startowych: {error}"))?;
+    Ok(autostart())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn task_manager_marks_are_understood() {
+        assert!(!is_disabled(&[2, 0, 0, 0]));
+        assert!(is_disabled(&[3, 0, 0, 0, 1, 2]));
+        assert!(!is_disabled(&[]));
+    }
+}

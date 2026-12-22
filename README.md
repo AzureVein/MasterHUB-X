@@ -23,6 +23,8 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 - **Appearance** of every screen, independent of the action: pictures, about 2000 icons, colors, fonts and text position.
 - **Lighting** for the base and for each knob and fader: static colors, flowing gradients, fader colors that follow the position, knob colors that follow the volume and other effects, with a live preview.
 - **Profiles** with their own actions, pages, pictures and lighting.
+- **Work in the background**, with an icon next to the clock and an optional start with Windows.
+- **Profile files** for a backup or another computer.
 - **Hot-plug**: modules can be connected and disconnected at any time.
 
 ## Supported hardware
@@ -63,6 +65,8 @@ The result is placed in `target/release/bundle/nsis/`.
 
 - Macros, OBS actions and monitor brightness are not implemented yet.
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
+- Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.
+- A profile file contains the paths, addresses and pictures used in the profiles. Check it before sharing.
 - Pictures are static. Animated files show their first frame.
 - Light effects run only while the application is running. Lighting is not stored in the modules and returns to the module default when the application is not running and the hub is reconnected.
 - Windows does not deliver simulated keys to programs running as administrator.

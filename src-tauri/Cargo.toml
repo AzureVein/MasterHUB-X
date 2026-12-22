@@ -1,6 +1,6 @@
 [package]
 name = "masterhub-x-app"
-version = "0.16.0"
+version = "0.17.0"
 description = "MasterHUB X desktop control center"
 authors = ["AzureVein x Entevo"]
 repository = "https://github.com/AzureVein/MasterHUB-X"
@@ -21,4 +21,6 @@ system-readings-windows = { path = "../crates/system-readings-windows" }
 action-executor-windows = { path = "../crates/action-executor-windows" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+windows-registry = "0.101.0"

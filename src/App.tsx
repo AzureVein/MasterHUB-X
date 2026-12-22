@@ -5,11 +5,14 @@ import { BrandMark } from './icons';
 import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { deviceStateLabel, type NameLookup } from './model';
 import { AutomationPage, IntegrationsPage, SettingsPage } from './pages';
-import { loadProfiles, loadSettings, newProfile, saveProfiles, saveSettings } from './storage';
+import { loadProfiles, loadSettings, newProfile, saveProfiles, saveSettings, type Settings } from './storage';
 import { Studio, type EditProfile, type StudioPanel } from './Studio';
 import type { PageId, Profile } from './types';
-import { NameField, freeName as findFreeName, useMenu } from './ui';
+import { freeName as findFreeName } from './names';
+import { NameField, useMenu } from './ui';
+import { hideWindow } from './lib';
 import { useActions } from './useActions';
+import { useBackground } from './useBackground';
 import { useDisplays } from './useDisplays';
 import { useOutputs } from './useOutputs';
 import { useHardware, type Hardware } from './useHardware';
@@ -79,6 +82,8 @@ export default function App() {
 
   const displays = useDisplays(profiles, view, pageId, dialState, notify);
   useOutputs(view, names, dialState, displays.widget, notify);
+  const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
+  const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
   useActions(view, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
     else notify('Nie ma już profilu wybranego w tej akcji.');
@@ -140,10 +145,30 @@ export default function App() {
         {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} panel={panel} edit={editView} editProfile={editProfile} notify={notify} />}
         {page === 'automation' && <AutomationPage />}
         {page === 'integrations' && <IntegrationsPage />}
-        {page === 'settings' && <SettingsPage settings={settings} onSettings={(next) => { setSettings(next); saveSettings(next); }} hardware={hardware} />}
+        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles}
+          onImport={(added) => commit({ profiles: [...profiles, ...added], activeId: added[0].id }, { message: `Wczytano profile: ${added.map(({ name }) => name).join(', ')}` })} />}
       </main>
+      {explaining && <CloseDialog onCancel={closeExplanation} onAccept={() => {
+        closeExplanation();
+        changeSettings({ ...settings, backgroundExplained: true });
+        hideWindow().catch((error) => notify(String(error)));
+      }} />}
       {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>Cofnij</button>}</div>}
     </div>
+  );
+}
+
+/** Shown once, so that the application does not seem to be gone. */
+function CloseDialog({ onCancel, onAccept }: { onCancel: () => void; onAccept: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog className="dialog" ref={ref} onClose={onCancel} aria-labelledby="close-title">
+      <h2 id="close-title">MasterHUB X będzie działać w tle</h2>
+      <p>Przyciski, wskaźniki i minutniki działają dalej. Ikonę znajdziesz przy zegarze, czasem pod strzałką. Kliknij ją, żeby otworzyć okno, albo kliknij prawym przyciskiem i wybierz Zakończ.</p>
+      <p className="hint">Możesz to zmienić w Ustawieniach.</p>
+      <div className="dialog-buttons"><button className="button field-button" onClick={onCancel}>Anuluj</button><button className="button primary" autoFocus onClick={onAccept}>Rozumiem, zamknij okno</button></div>
+    </dialog>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { connectHardware, disconnectHardware, getHardwareStatus, inDesktopApp, subscribeHardware, subscribeLevels, type ControlLevels } from './lib';
+import { connectHardware, disconnectHardware, getStartup, getHardwareStatus, inDesktopApp, subscribeHardware, subscribeLevels, type ControlLevels } from './lib';
 import { INITIAL_STATUSES } from './model';
 import type { DeviceStatus, HardwareEventPayload, LiveControlState } from './types';
 
@@ -94,12 +94,13 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
         );
         if (disposed) { callbacks.forEach((unlisten) => unlisten()); return; }
         unlisteners = callbacks;
-        const current = await getHardwareStatus();
+        const [current, startup] = await Promise.all([getHardwareStatus(), getStartup()]);
         if (disposed) return;
         if (current.length) { devicesRef.current = current; setDevices(current); }
         // Connecting is possible only now, when no event can be missed any more.
         setPhase('off');
-        if (autoConnectRef.current) void connect();
+        // Without the window nobody could click the button.
+        if (autoConnectRef.current || startup.background) void connect();
       } catch (error) {
         if (!disposed) notify(`Nie udało się uruchomić obsługi sprzętu: ${String(error)}`);
       }
