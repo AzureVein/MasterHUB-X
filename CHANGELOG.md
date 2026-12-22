@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-22
+
+The first beta version, and the first one with a public installer.
+
+### Added
+
+- Installer in Polish and English, built by GitHub Actions from the public source code.
+- Licenses of all libraries, installed together with the application.
+
+### Fixed
+
+- Updating or uninstalling a running application waits until the hardware part has closed. Before, its old file could be left behind.
+
+### Changed
+
+- Development builds no longer create library types that only mobile systems need. The build folder grows by about 1 GB less with each build.
+
 ## [0.17.0] - 2026-12-22
 
 ### Added

@@ -7,7 +7,7 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 ![Studio: układ modułów, biblioteka akcji i inspektor](docs/images/studio.png)
 
 > [!NOTE]
-> Projekt jest w fazie alfa.
+> Projekt jest w fazie beta. Sprawdzono go na jednym zestawie modułów.
 
 ## Funkcje
 
@@ -25,6 +25,15 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 - **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.
 
 Pełna tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).
+
+## Instalacja
+
+1. Pobierz plik `setup.exe` z sekcji [Releases](https://github.com/AzureVein/MasterHUB-X/releases).
+2. Uruchom go. Instalator nie jest podpisany, dlatego Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a następnie **Uruchom mimo to**.
+3. Zamknij oprogramowanie Cooler Master. Modułami powinien sterować tylko jeden program.
+4. Uruchom MasterHUB X i wybierz **Połącz sprzęt**.
+
+Aby zaktualizować aplikację, uruchom instalator nowszej wersji. Profile zostają zachowane.
 
 ## Uruchomienie ze źródeł
 

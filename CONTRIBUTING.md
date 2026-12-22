@@ -32,6 +32,10 @@ cargo test -p action-executor-windows -- --ignored --test-threads=1
 - Write code comments, commit messages and documentation in English.
 - Add notable changes to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md).
 
+## Releases
+
+A pushed tag such as `v0.18.0` starts the release workflow. It checks that the tag matches the version in `package.json` and `CHANGELOG.md`, runs all tests, builds the installer and saves it as a draft release. A maintainer tests the installer from the draft and publishes it.
+
 ## Hardware safety
 
 Read [HID protocol notes](docs/protocol.md) before changing anything that is sent to a module. Some commands start a firmware update or overwrite factory data and can make a module unusable. All reports must be built in `crates/hardware-protocol/src/output.rs`, except for the documented startup sequences.

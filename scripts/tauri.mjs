@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeLicenses } from './licenses.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -27,6 +28,7 @@ if (args[0] === 'build') {
     join(root, 'target', 'release', 'hardware-transport-windows.exe'),
     join(binaries, `hardware-transport-windows-${host}.exe`),
   );
+  writeLicenses(root, join(binaries, 'THIRD-PARTY-LICENSES.txt'));
   run(process.execPath, [tauriCli, 'build', '--config', 'src-tauri/tauri.bundle.conf.json', ...args.slice(1)]);
 } else {
   if (args[0] === 'dev') run('cargo', ['build', '-p', 'hardware-transport-windows']);

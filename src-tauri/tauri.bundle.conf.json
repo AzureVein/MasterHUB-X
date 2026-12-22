@@ -1,5 +1,9 @@
 {
   "bundle": {
-    "externalBin": ["binaries/hardware-transport-windows"]
+    "externalBin": ["binaries/hardware-transport-windows"],
+    "resources": {
+      "binaries/THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt",
+      "../LICENSE": "LICENSE.txt"
+    }
   }
 }

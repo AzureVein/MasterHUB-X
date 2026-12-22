@@ -10,7 +10,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 ![Studio with the module layout, action library and inspector](docs/images/studio.png)
 
 > [!NOTE]
-> MasterHUB X is alpha software. The user interface is currently available in Polish only.
+> MasterHUB X is beta software, tested on one set of modules. The user interface is currently available in Polish only.
 
 ## Features
 
@@ -40,9 +40,12 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 
 ## Installation
 
-No prebuilt release is available yet. Build the installer from source as described below. The installer is not signed, so Windows SmartScreen may show a warning.
+1. Download the `setup.exe` file from [Releases](https://github.com/AzureVein/MasterHUB-X/releases).
+2. Run it. The installer is not signed, so Windows SmartScreen may show a warning: choose **More info** and then **Run anyway**.
+3. Close the Cooler Master software. Only one program should control the modules at a time.
+4. Start MasterHUB X and choose **Połącz sprzęt** (Connect hardware).
 
-Close the Cooler Master software before connecting to the hardware. Only one program should control the modules at a time.
+To update, run the installer of the newer version. Profiles are kept.
 
 ## Building from source
 
