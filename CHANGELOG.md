@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-22
+
+### Changed
+
+- "Pozycja fadera" shows the bottom color at 25% instead of 0%, because the module keeps a fader dark below that position.
+- The preview shows the three LEDs of each fader, which the module turns on at 25%, 50% and 75%.
+- "Migotanie" was renamed to "Woda". Its preview is an approximation of the firmware effect.
+
+### Known limitations
+
+- The three LEDs of a fader cannot be set separately. The color command has no visible effect for indexes 5 to 14, and all nine firmware effects keep a fader at the bottom dark. Tested on a physical module.
+
 ## [0.11.0] - 2026-12-22
 
 ### Added

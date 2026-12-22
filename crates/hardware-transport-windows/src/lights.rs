@@ -17,8 +17,10 @@ const RAINBOW: u8 = 9;
 const GRADIENT: u8 = 10;
 /// The color of a fader follows its position.
 const POSITION: u8 = 11;
-/// Faders report nothing until one of them moves.
-const UNKNOWN_POSITION: f64 = 0.5;
+/// The module keeps all three LEDs of a fader dark below this position.
+const FIRST_LED: f64 = 0.25;
+/// Faders report nothing until one of them moves. This is the middle of the visible range.
+const UNKNOWN_POSITION: f64 = 0.625;
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct ElementLight {
@@ -96,6 +98,7 @@ fn color_at(light: &ElementLight, x: f64, seconds: f64, position: f64) -> [u8; 3
             })
         }
         POSITION => {
+            let position = ((position - FIRST_LED) / (1.0 - FIRST_LED)).max(0.0);
             let mix = |from: u8, to: u8| f64::from(from) + (f64::from(to) - f64::from(from)) * position;
             let strongest = |color: [u8; 3]| color.into_iter().max().unwrap_or(0);
             let mixed: [f64; 3] = std::array::from_fn(|index| mix(light.color[index], light.color2[index]));
@@ -247,7 +250,7 @@ mod tests {
         let lights: Vec<_> = (1..=5).map(|element| ElementLight { color: [255, 0, 0], color2: [0, 255, 0], ..light(element, POSITION) }).collect();
         run(&mut sender, DeviceKind::Faders5, &lights, 0, 1000, start);
         sender.set_position(2, 100);
-        sender.set_position(5, 0);
+        sender.set_position(5, 25);
         let sent = run(&mut sender, DeviceKind::Faders5, &lights, 1000, 2000, start);
         let colors: Vec<&[u8]> = sent.iter().map(|report| &report[1..7]).collect();
         assert_eq!(colors, [&[0x2D, 1, 1, 0, 255, 0][..], &[0x2D, 1, 4, 255, 0, 0]]);

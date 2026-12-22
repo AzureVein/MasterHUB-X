@@ -8,7 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/AzureVein/MasterHUB-X.git"
   },
-  "version": "0.11.0",
+  "version": "0.11.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",

@@ -6,7 +6,7 @@ import { Segmented, Slider } from './ui';
 
 const EFFECTS: [number, string][] = [
   [EFFECT.solid, 'Stały kolor'], [EFFECT.gradient, 'Gradient'], [EFFECT.rainbow, 'Tęcza'], [EFFECT.breathing, 'Oddychanie'], [EFFECT.strobe, 'Miganie'],
-  [EFFECT.position, 'Pozycja fadera'], [EFFECT.cycle, 'Zmiana kolorów'], [EFFECT.random, 'Losowe kolory'], [EFFECT.shimmer, 'Migotanie'], [EFFECT.off, 'Wyłączone'],
+  [EFFECT.position, 'Pozycja fadera'], [EFFECT.cycle, 'Zmiana kolorów'], [EFFECT.random, 'Losowe kolory'], [EFFECT.shimmer, 'Woda'], [EFFECT.off, 'Wyłączone'],
 ];
 const COLORS: [string, string][] = [
   ['#8c40ff', 'Fioletowy'], ['#2060ff', 'Niebieski'], ['#00d0ff', 'Błękitny'], ['#00ff50', 'Zielony'], ['#ffb000', 'Żółty'], ['#ff2020', 'Czerwony'], ['#ff40a0', 'Różowy'], ['#ffffff', 'Biały'],

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "action-engine"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "action-executor-windows"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "action-engine",
  "windows",
@@ -1167,7 +1167,7 @@ version = "0.1.0"
 
 [[package]]
 name = "hardware-transport-windows"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "ctrlc",
  "hardware-core",
@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "masterhub-x-app"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "action-engine",
  "action-executor-windows",

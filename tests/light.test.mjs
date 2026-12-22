@@ -21,9 +21,9 @@ test('a gradient starts with the left color on the left and flows in the chosen 
   assert.ok(colorAt(light(EFFECT.gradient, { reverse: true }), 0.5, 1)[0] > colorAt(light(EFFECT.gradient), 0.5, 0)[0]);
 });
 
-test('a fader has its two colors at the ends and a bright mix between them', () => {
+test('a fader has its first color where its first LED turns on, the second at the top and a bright mix between them', () => {
   const at = (position) => colorAt(light(EFFECT.position, { color: '#ff0000', color2: '#00ff00' }), 0, 0, position);
-  assert.deepEqual([at(0), at(0.5), at(1)], [[255, 0, 0], [255, 255, 0], [0, 255, 0]]);
+  assert.deepEqual([at(0), at(0.25), at(0.625), at(1)], [[255, 0, 0], [255, 0, 0], [255, 255, 0], [0, 255, 0]]);
 });
 
 test('speed changes every moving effect', () => {

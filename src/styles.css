@@ -88,6 +88,8 @@ small { font-size: 13px; }
 .wide .stage, .wide .drawer { grid-column: 1 / -1; }
 .rig { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .light { fill: none; stroke: var(--light); }
+.climbing { animation: climbing .8s linear infinite backwards; }
+@keyframes climbing { 0%, 100% { opacity: .1; } 25%, 55% { opacity: 1; } }
 .base-light { position: absolute; inset: -12px -16px -10px; border: 3px solid var(--light); border-radius: 20px; box-shadow: 0 0 16px var(--light), inset 0 0 16px var(--light); pointer-events: none; }
 
 .control { cursor: pointer; outline: none; }

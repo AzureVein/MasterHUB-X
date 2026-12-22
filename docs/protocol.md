@@ -51,7 +51,7 @@ Output reports of 64 bytes, sent to the base, faders or knobs:
 | `02 2E <module> <index> <percent>` | Brightness |
 | `02 30 <percent>` | Speed. No visible effect on physical modules, not used by MasterHUB X |
 
-Module: `00` base, `01` faders, `02` knobs. Index: `00` for the base, 0–4 for faders, 0–2 for knobs (lower left, lower right, top), `FF` for all elements of a module other than the base. The fader order, from left to right with one color per fader, was confirmed on a physical module. The knob order comes from other projects and still has to be confirmed. The final `00` of effect and color means that the setting is not saved in the module.
+Module: `00` base, `01` faders, `02` knobs. Index: `00` for the base, 0–4 for faders, 0–2 for knobs (lower left, lower right, top), `FF` for all elements of a module other than the base. The fader order, from left to right with one color per fader, was confirmed on a physical module. Each fader has three LEDs with a common color. The module turns them on at 25%, 50% and 75% of the travel, in every effect. Color commands with index 5 to 14 have no visible effect. The knob order comes from other projects and still has to be confirmed. The final `00` of effect and color means that the setting is not saved in the module.
 
 Effects: 0 off, 1 static, 2 breathing, 3 strobe, 4 spring, 5 cycling, 6 random, 7 wave, 8 water, 9 rainbow.
 

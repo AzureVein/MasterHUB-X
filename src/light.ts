@@ -27,8 +27,12 @@ function hue(turns: number): Rgb {
   return [0, 2 / 3, 1 / 3].map((shift) => Math.round(255 * Math.min(1, Math.max(0, Math.abs(fraction(turns + shift) * 6 - 3) - 1)))) as Rgb;
 }
 
-/** Faders report nothing until one of them moves. */
-const UNKNOWN_POSITION = 0.5;
+/** The module lights the three LEDs of a fader, from the bottom, when the cap reaches these positions. */
+export const FADER_LEDS = [0.25, 0.5, 0.75];
+/** Faders report nothing until one of them moves. This is the middle of the visible range. */
+const UNKNOWN_POSITION = 0.625;
+/** Seconds of one color cycle of the firmware effect, estimated from a video. */
+const SHIMMER_PERIOD = 10;
 
 /**
  * Color of an element at a moment. `position` is the place of the fader cap, from 0 (bottom) to 1 (top). `color_at` in crates/hardware-transport-windows/src/lights.rs does the same
@@ -44,6 +48,7 @@ export function colorAt(light: Light, x: number, seconds: number, position = UNK
     case EFFECT.breathing: return color.map((part) => Math.round(part * wave(turns))) as Rgb;
     case EFFECT.strobe: return fraction(turns) < 0.5 ? color : [0, 0, 0];
     case EFFECT.cycle: return hue(turns);
+    case EFFECT.shimmer: return hue(seconds / SHIMMER_PERIOD);
     case EFFECT.random: return hue(Math.floor(turns) * 0.618 + x * 1.7);
     case EFFECT.rainbow: return hue(x * 0.8 + moved);
     case EFFECT.gradient: {
@@ -52,7 +57,8 @@ export function colorAt(light: Light, x: number, seconds: number, position = UNK
     }
     case EFFECT.position: {
       const to = toRgb(light.color2);
-      const mix = (from: number, end: number) => from + (end - from) * position;
+      const part = Math.max(0, (position - FADER_LEDS[0]) / (1 - FADER_LEDS[0]));
+      const mix = (from: number, end: number) => from + (end - from) * part;
       const mixed = color.map((from, index) => mix(from, to[index]));
       // A plain mix of two strong colors is dark in the middle.
       const scale = mix(Math.max(...color), Math.max(...to)) / Math.max(1, ...mixed);
