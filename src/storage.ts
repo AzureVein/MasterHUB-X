@@ -1,4 +1,5 @@
 import { ACTIONS, DEFAULT_ORDER, gestureFor, gesturesOf } from './model.ts';
+import { isMenuSlot } from './dialMenu.ts';
 import { ROOT_PAGE } from './keyPages.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, ModuleId, Profile } from './types.ts';
@@ -15,12 +16,18 @@ export const GAP_RANGE = { min: 8, max: 44 };
 
 export interface Settings {
   autoConnect: boolean;
+  /** Milliseconds. */
+  holdTime: number;
+  doubleTime: number;
 }
+export const HOLD_RANGE = { min: 200, max: 2000 };
+export const DOUBLE_RANGE = { min: 150, max: 1000 };
+export const DEFAULT_TIMES = { holdTime: 500, doubleTime: 300 };
 
 export function newProfile(id: string, name: string): Profile {
   return {
     id, name, orientation: 'landscape', rows: 2, moduleOrder: [...DEFAULT_ORDER], moduleGap: DEFAULT_GAP,
-    bindings: {}, looks: {}, pages: [], lights: {}, screens: {}, createdAt: Date.now(),
+    bindings: {}, looks: {}, pages: [], dialMenu: false, lights: {}, screens: {}, createdAt: Date.now(),
   };
 }
 
@@ -50,7 +57,8 @@ function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 
   for (const [control, stored] of Object.entries(isRecord(raw.bindings) ? raw.bindings : {})) {
     if (!isRecord(stored)) continue;
     const bindings: Bindings = {};
-    for (const [gesture] of gesturesOf(control)) {
+    const slots = control === 'dial' ? Object.keys(stored).filter(isMenuSlot) : [];
+    for (const gesture of [...gesturesOf(control).map(([id]) => id), ...slots]) {
       const action = stored[gesture];
       if (!isRecord(action) || !Object.hasOwn(ACTIONS, String(action.type))) continue;
       bindings[gesture] = { type: action.type as ActionType, ...(typeof action.param === 'string' ? { param: action.param } : {}) };
@@ -87,7 +95,7 @@ function readProfile(raw: unknown): Profile | null {
   if (!isRecord(raw)) return null;
   const profile = readCommon(raw);
   if (!profile) return null;
-  Object.assign(profile, readControls(raw));
+  Object.assign(profile, readControls(raw), { dialMenu: raw.dialMenu === true });
   for (const page of Array.isArray(raw.pages) ? raw.pages : []) {
     if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page) });
   }
@@ -167,7 +175,12 @@ export function saveProfiles(profiles: Profile[], activeId: string): boolean {
 
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);
-  return { autoConnect: isRecord(stored) && stored.autoConnect === true };
+  const settings = isRecord(stored) ? stored : {};
+  const time = (value: unknown, { min, max }: { min: number; max: number }, fallback: number) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
+  return {
+    autoConnect: settings.autoConnect === true,
+    holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
+  };
 }
 
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, JSON.stringify(settings));

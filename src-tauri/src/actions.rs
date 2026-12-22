@@ -2,7 +2,7 @@
 
 use crate::levels::LevelWatcher;
 use crate::HardwareEventPayload;
-use action_engine::{plan, Action, Adjust, ActionType, Bindings, Engine, Input, Motion, Task, Trigger};
+use action_engine::{plan, Action, Adjust, ActionType, Bindings, Engine, Input, MenuState, Motion, Task, Timing, Trigger};
 use action_executor_windows as executor;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -18,7 +18,7 @@ const SAME_ERROR_PAUSE: Duration = Duration::from_secs(5);
 const CLOSED_PROGRAM_CHECK: Duration = Duration::from_secs(2);
 
 enum Message {
-    Bindings(HashMap<String, Bindings>),
+    Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing },
     Input(Input),
     CancelPresses,
     Try(Action),
@@ -88,22 +88,34 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     executor::init_thread();
     let mut engine = Engine::default();
     let mut session = Session::default();
+    let mut shown = MenuState::default();
     loop {
         let message = match engine.next_deadline().into_iter().chain(session.next_check).min() {
             Some(deadline) => receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())),
             None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         let now = Instant::now();
+        // A new window does not know the state yet.
+        let mut refresh = false;
         // Holds first: a hold that is already due must not turn into a short press.
         let mut triggers = engine.due(now);
         session.check_closed_programs(now);
         match message {
-            Ok(Message::Bindings(bindings)) => engine.set_bindings(bindings),
+            Ok(Message::Setup { bindings, dial_menu, timing }) => {
+                engine.set_bindings(bindings);
+                engine.set_menu(dial_menu);
+                engine.set_timing(timing);
+                refresh = true;
+            }
             Ok(Message::Input(input)) => triggers.extend(engine.handle(input, now)),
             Ok(Message::CancelPresses) => engine.cancel_presses(),
             Ok(Message::Try(action)) => start(app, None, &action, Motion::Once, &mut session),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
+        }
+        if refresh || engine.menu_state() != shown {
+            shown = engine.menu_state();
+            let _ = app.emit("dial-menu", shown);
         }
         for Trigger { control, action, motion } in triggers {
             start(app, Some(control), &action, motion, &mut session);
@@ -171,9 +183,9 @@ fn to_input(event: &HardwareEventPayload) -> Option<Input> {
 }
 
 #[tauri::command]
-pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>) {
+pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing) {
     levels.watch(&bindings);
-    runner.send(Message::Bindings(bindings));
+    runner.send(Message::Setup { bindings, dial_menu, timing });
 }
 
 /// Starts an action from the app, without the hardware.
@@ -185,10 +197,7 @@ pub fn try_action(runner: State<'_, ActionRunner>, action: Action) {
 /// Says what is wrong with an action before it is used. Starts nothing.
 #[tauri::command]
 pub fn check_action(action: Action) -> Option<String> {
-    let motion = match action.kind {
-        ActionType::Volume | ActionType::AppVolume | ActionType::Microphone | ActionType::Brightness | ActionType::Scroll | ActionType::Zoom | ActionType::Timeline => Motion::Steps(1),
-        _ => Motion::Once,
-    };
+    let motion = if action.kind.is_continuous() { Motion::Steps(1) } else { Motion::Once };
     plan(&action, motion).err()
 }
 

@@ -16,7 +16,7 @@ flowchart LR
 | `crates/hardware-protocol` | Decodes input reports and builds the permitted output reports |
 | `crates/hardware-core` | Keeps a separate decoder state for each device |
 | `crates/hardware-transport-windows` | Opens HID devices, handles hot-plug, reads input, sends screens and lights |
-| `crates/action-engine` | Selects the action for a press, hold, turn or fader movement. Independent of Windows and of the hardware |
+| `crates/action-engine` | Selects the action for a press, double click, hold, turn or fader movement. Independent of Windows and of the hardware |
 | `crates/action-executor-windows` | Performs actions in Windows |
 | `src-tauri` | Supervises the transport and connects events, actions and the UI |
 | `src` | User interface |
@@ -38,6 +38,10 @@ A separate thread (`src-tauri/src/levels.rs`) reads the volume controlled by eac
 ## Program volume
 
 An `appVolume` action stores the file name of a program and changes only the audio sessions of that program, on all active output devices. When the program is closed, nothing else is changed. The last fader level is remembered and applied when the program plays sound again.
+
+## Dial functions
+
+The list of functions is stored next to the other actions of the dial as `menu-1`, `menu-2` and so on (`src/dialMenu.ts`). The action engine keeps the chosen function, so the list also works while the window is minimized. Each change is sent to the UI as the `dial-menu` event, and the UI draws the dial screen.
 
 ## Key folders
 

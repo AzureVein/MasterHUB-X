@@ -126,6 +126,7 @@ small { font-size: 13px; }
 
 .setting.disabled { opacity: .45; }
 .setting output { min-width: 38px; }
+.row .setting output { min-width: 56px; text-align: right; }
 .setting > span:empty { display: none; }
 input[type='color'] { width: 34px; height: 30px; padding: 0; cursor: pointer; }
 .segmented { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--bg); }
@@ -143,6 +144,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .key-preview { flex: none; width: 74px; height: 66px; padding: 0 4px; display: grid; place-content: center; justify-items: center; gap: 3px; border-radius: 11px; border: 1px solid #4a4659; background: linear-gradient(#262431, #0b0a10); box-shadow: 0 4px 0 #0a090d; font-size: 12px; font-weight: 600; }
 .key-preview span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slots { display: grid; gap: 8px; }
+.inspector > .hint { margin: 10px 0; }
 .slot { display: flex; align-items: center; padding-right: 8px; border: 1.5px solid var(--line); border-radius: 10px; }
 .slot:hover { border-color: #5b4d8f; }
 .slot.selected { border-color: var(--accent); background: var(--active); }

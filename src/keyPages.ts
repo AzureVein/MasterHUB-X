@@ -64,7 +64,7 @@ export function newPage(id: string, name: string): KeyPage {
 
 export const newFolder = (id: string, name: string, parent: string): KeyPage => ({ id, name, parent, bindings: {}, looks: {} });
 
-const opens = (action: Action) => action.type === 'page' || action.type === 'keyFolder' ? action.param : undefined;
+const opens = (action?: Action) => action?.type === 'page' || action?.type === 'keyFolder' ? action.param : undefined;
 
 /** Removes folders that nothing opens any more, with everything inside. */
 export function pruneFolders(profile: Profile): Profile {

@@ -7,18 +7,43 @@ mod shortcut;
 pub use plan::{plan, Adjust, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-/// A press this long is a hold.
-pub const HOLD_TIME: Duration = Duration::from_millis(500);
+/// Limits of both times. The UI offers a narrower range.
+const TIME_RANGE: (u64, u64) = (50, 5000);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timing {
+    /// A press this long is a hold.
+    hold_ms: u64,
+    /// The second press of a double click has to come this soon after the first release.
+    double_ms: u64,
+}
+
+impl Default for Timing {
+    fn default() -> Self { Self { hold_ms: 500, double_ms: 300 } }
+}
+
+impl Timing {
+    fn hold(self) -> Duration { Duration::from_millis(self.hold_ms.clamp(TIME_RANGE.0, TIME_RANGE.1)) }
+    fn double(self) -> Duration { Duration::from_millis(self.double_ms.clamp(TIME_RANGE.0, TIME_RANGE.1)) }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
     App, Keys, Macro, Folder, Web, Script, Play, Next, Mute, Record, Scene, Profile, Page, KeyFolder,
     Volume, AppVolume, Microphone, Brightness, Scroll, Zoom, Timeline,
+}
+
+impl ActionType {
+    /// Follows a continuous movement instead of starting once.
+    pub fn is_continuous(self) -> bool {
+        matches!(self, Self::Volume | Self::AppVolume | Self::Microphone | Self::Brightness | Self::Scroll | Self::Zoom | Self::Timeline)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -34,6 +59,7 @@ pub struct Action {
 pub struct Bindings {
     pub press: Option<Action>,
     pub hold: Option<Action>,
+    pub double: Option<Action>,
     pub turn: Option<Action>,
 }
 
@@ -61,17 +87,52 @@ pub struct Trigger {
     pub motion: Motion,
 }
 
-/// A press that may still become a hold.
+/// A press that may still become a hold or a double click.
 struct Pending {
-    press: Option<Action>,
-    hold: Action,
-    deadline: Instant,
+    bindings: Bindings,
+    stage: Stage,
 }
+
+enum Stage {
+    /// Held down. Becomes a hold at this time, if there is a hold action.
+    Down(Option<Instant>),
+    /// Released once. Becomes a single press at this time.
+    Released(Instant),
+}
+
+impl Pending {
+    fn deadline(&self) -> Option<Instant> {
+        match self.stage { Stage::Down(deadline) => deadline, Stage::Released(deadline) => Some(deadline) }
+    }
+
+    /// The action that starts when the deadline passes.
+    fn late_action(self) -> Option<Action> {
+        match self.stage { Stage::Down(_) => self.bindings.hold, Stage::Released(_) => self.bindings.press }
+    }
+}
+
+/// Several functions on the dial. Turning chooses one, a press starts it.
+#[derive(Default)]
+struct Menu {
+    functions: Vec<Action>,
+    state: MenuState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct MenuState {
+    pub index: usize,
+    /// Turning controls the chosen function. Another press goes back to choosing.
+    pub active: bool,
+}
+
+const DIAL: &str = "dial";
 
 #[derive(Default)]
 pub struct Engine {
     bindings: HashMap<String, Bindings>,
     pending: HashMap<String, Pending>,
+    timing: Timing,
+    menu: Menu,
 }
 
 impl Engine {
@@ -80,26 +141,58 @@ impl Engine {
         self.bindings = bindings;
     }
 
+    pub fn set_timing(&mut self, timing: Timing) { self.timing = timing; }
+
+    /// The chosen function stays chosen as long as it is on the list. An empty list turns the menu off.
+    pub fn set_menu(&mut self, functions: Vec<Action>) {
+        if functions == self.menu.functions { return; }
+        let chosen = self.menu.functions.get(self.menu.state.index);
+        let kept = functions.iter().position(|function| Some(function) == chosen);
+        self.menu.state = match kept {
+            Some(index) => MenuState { index, ..self.menu.state },
+            None => MenuState { index: self.menu.state.index.min(functions.len().saturating_sub(1)), active: false },
+        };
+        self.menu.functions = functions;
+    }
+
+    pub fn menu_state(&self) -> MenuState { self.menu.state }
+
     /// Forgets presses in progress, because their release may never come.
     pub fn cancel_presses(&mut self) {
         self.pending.clear();
     }
 
     pub fn handle(&mut self, input: Input, now: Instant) -> Option<Trigger> {
+        if !self.menu.functions.is_empty() {
+            match &input {
+                Input::Down(control) if control == DIAL => return self.menu.press(),
+                Input::Up(control) if control == DIAL => return None,
+                Input::Turn(control, steps) if control == DIAL => return self.menu.turn(*steps),
+                _ => {}
+            }
+        }
         match input {
             Input::Down(control) => {
+                if let Some(first) = self.pending.remove(&control) {
+                    if let Stage::Released(_) = first.stage { return once(control, first.bindings.double?); }
+                }
                 let bindings = self.bindings.get(&control)?;
-                let Some(hold) = bindings.hold.clone() else {
+                if bindings.hold.is_none() && bindings.double.is_none() {
                     // Nothing to wait for, so the action starts at once.
                     return once(control, bindings.press.clone()?);
-                };
-                self.pending.insert(control, Pending { press: bindings.press.clone(), hold, deadline: now + HOLD_TIME });
+                }
+                let deadline = bindings.hold.is_some().then(|| now + self.timing.hold());
+                self.pending.insert(control, Pending { bindings: bindings.clone(), stage: Stage::Down(deadline) });
                 None
             }
             Input::Up(control) => {
-                let pending = self.pending.remove(&control)?;
-                let action = if now >= pending.deadline { pending.hold } else { pending.press? };
-                once(control, action)
+                let mut pending = self.pending.remove(&control)?;
+                let Stage::Down(deadline) = pending.stage else { return None };
+                if deadline.is_some_and(|deadline| now >= deadline) { return once(control, pending.bindings.hold?); }
+                if pending.bindings.double.is_none() { return once(control, pending.bindings.press?); }
+                pending.stage = Stage::Released(now + self.timing.double());
+                self.pending.insert(control, pending);
+                None
             }
             Input::Turn(_, 0) => None,
             Input::Turn(control, steps) => self.turn(control, Motion::Steps(steps)),
@@ -115,18 +208,40 @@ impl Engine {
         Some(Trigger { control, action, motion })
     }
 
-    /// Hold actions whose time has come. The later release does nothing.
+    /// Holds, and single presses that did not become a double click. A later release does nothing.
     pub fn due(&mut self, now: Instant) -> Vec<Trigger> {
-        let due: Vec<String> = self.pending.iter().filter(|(_, pending)| now >= pending.deadline).map(|(control, _)| control.clone()).collect();
+        let due: Vec<String> = self.pending.iter().filter(|(_, pending)| pending.deadline().is_some_and(|deadline| now >= deadline)).map(|(control, _)| control.clone()).collect();
         due.into_iter().filter_map(|control| {
-            let pending = self.pending.remove(&control)?;
-            once(control, pending.hold)
+            let action = self.pending.remove(&control)?.late_action()?;
+            once(control, action)
         }).collect()
     }
 
     /// When `due` has to be called next.
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.pending.values().map(|pending| pending.deadline).min()
+        self.pending.values().filter_map(Pending::deadline).min()
+    }
+}
+
+impl Menu {
+    fn turn(&mut self, steps: i32) -> Option<Trigger> {
+        let state = &mut self.state;
+        if state.active {
+            let action = self.functions.get(state.index)?.clone();
+            return Some(Trigger { control: DIAL.into(), action, motion: Motion::Steps(steps) });
+        }
+        let count = i64::try_from(self.functions.len()).ok()?;
+        state.index = usize::try_from((i64::try_from(state.index).ok()? + i64::from(steps)).rem_euclid(count)).ok()?;
+        None
+    }
+
+    fn press(&mut self) -> Option<Trigger> {
+        let action = self.functions.get(self.state.index)?;
+        if self.state.active || action.kind.is_continuous() {
+            self.state.active = !self.state.active;
+            return None;
+        }
+        once(DIAL.into(), action.clone())
     }
 }
 
@@ -167,7 +282,7 @@ mod tests {
     fn short_press_waits_for_release_when_there_is_a_hold_action() {
         let (mut engine, start) = (engine(), Instant::now());
         assert_eq!(engine.handle(down("button-2"), start), None);
-        assert_eq!(engine.next_deadline(), Some(start + HOLD_TIME));
+        assert_eq!(engine.next_deadline(), Some(after(start, 500)));
         assert!(engine.due(after(start, 499)).is_empty());
         assert_eq!(kind(engine.handle(up("button-2"), after(start, 200))), Some(ActionType::Record));
         assert!(engine.due(after(start, 900)).is_empty());
@@ -223,5 +338,118 @@ mod tests {
         assert_eq!(engine.handle(Input::Turn("knob-1".into(), 1), now), None);
         let level = Input::Level { control: "fader-1".into(), value: 40, previous: Some(55) };
         assert_eq!(engine.handle(level, now).unwrap().motion, Motion::Level { value: 40, change: -15 });
+    }
+
+    fn clicks() -> Engine {
+        let mut engine = Engine::default();
+        engine.set_bindings(serde_json::from_str(r#"{
+            "button-1": {"press": {"type": "play"}, "double": {"type": "next"}},
+            "button-2": {"press": {"type": "play"}, "double": {"type": "next"}, "hold": {"type": "mute"}},
+            "button-3": {"double": {"type": "next"}}
+        }"#).unwrap());
+        engine
+    }
+
+    #[test]
+    fn a_second_press_in_time_is_a_double_click() {
+        for control in ["button-1", "button-2", "button-3"] {
+            let (mut engine, start) = (clicks(), Instant::now());
+            assert_eq!(engine.handle(down(control), start), None);
+            assert_eq!(engine.handle(up(control), after(start, 80)), None);
+            assert_eq!(engine.next_deadline(), Some(after(start, 380)));
+            assert_eq!(kind(engine.handle(down(control), after(start, 300))), Some(ActionType::Next));
+            assert_eq!(engine.handle(up(control), after(start, 350)), None);
+            assert!(engine.due(after(start, 2000)).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_single_press_waits_for_the_double_click_time() {
+        let (mut engine, start) = (clicks(), Instant::now());
+        engine.handle(down("button-1"), start);
+        // Without a hold action a long press is an ordinary one.
+        assert!(engine.due(after(start, 900)).is_empty());
+        engine.handle(up("button-1"), after(start, 1000));
+        assert!(engine.due(after(start, 1299)).is_empty());
+        assert_eq!(kind(engine.due(after(start, 1300)).pop()), Some(ActionType::Play));
+        assert_eq!(engine.handle(down("button-1"), after(start, 1400)), None);
+    }
+
+    #[test]
+    fn hold_works_next_to_a_double_click() {
+        let (mut engine, start) = (clicks(), Instant::now());
+        engine.handle(down("button-2"), start);
+        assert_eq!(kind(engine.due(after(start, 500)).pop()), Some(ActionType::Mute));
+        assert_eq!(engine.handle(up("button-2"), after(start, 700)), None);
+        assert_eq!(engine.next_deadline(), None);
+    }
+
+    #[test]
+    fn a_lone_press_of_a_double_click_key_does_nothing() {
+        let (mut engine, start) = (clicks(), Instant::now());
+        engine.handle(down("button-3"), start);
+        engine.handle(up("button-3"), after(start, 50));
+        assert!(engine.due(after(start, 900)).is_empty());
+        assert_eq!(engine.next_deadline(), None);
+    }
+
+    #[test]
+    fn both_times_can_be_changed() {
+        let (mut engine, start) = (clicks(), Instant::now());
+        engine.set_timing(Timing { hold_ms: 1200, double_ms: 150 });
+        engine.handle(down("button-2"), start);
+        assert_eq!(engine.next_deadline(), Some(after(start, 1200)));
+        engine.handle(up("button-2"), after(start, 1000));
+        assert_eq!(engine.next_deadline(), Some(after(start, 1150)));
+        assert_eq!(engine.due(after(start, 1150)).len(), 1);
+        engine.set_timing(Timing { hold_ms: 0, double_ms: 0 });
+        engine.handle(down("button-1"), after(start, 2000));
+        engine.handle(up("button-1"), after(start, 2010));
+        assert_eq!(engine.next_deadline(), Some(after(start, 2060)));
+    }
+
+    fn with_menu() -> Engine {
+        let mut engine = engine();
+        engine.set_menu(serde_json::from_str(r#"[{"type": "volume"}, {"type": "zoom"}, {"type": "play"}]"#).unwrap());
+        engine
+    }
+    fn turn(steps: i32) -> Input { Input::Turn("dial".into(), steps) }
+    fn state(index: usize, active: bool) -> MenuState { MenuState { index, active } }
+
+    #[test]
+    fn turning_the_dial_chooses_a_function_and_a_press_takes_it() {
+        let (mut engine, now) = (with_menu(), Instant::now());
+        assert_eq!(engine.handle(turn(1), now), None);
+        assert_eq!(engine.menu_state(), state(1, false));
+        assert_eq!(engine.handle(down("dial"), now), None);
+        assert_eq!(engine.handle(up("dial"), now), None);
+        assert_eq!(engine.menu_state(), state(1, true));
+        let trigger = engine.handle(turn(-1), now).unwrap();
+        assert_eq!((trigger.action.kind, trigger.motion), (ActionType::Zoom, Motion::Steps(-1)));
+        engine.handle(down("dial"), now);
+        assert_eq!(engine.menu_state(), state(1, false));
+    }
+
+    #[test]
+    fn a_one_time_function_starts_and_the_list_stays_and_wraps() {
+        let (mut engine, now) = (with_menu(), Instant::now());
+        engine.handle(turn(-1), now);
+        assert_eq!(kind(engine.handle(down("dial"), now)), Some(ActionType::Play));
+        assert_eq!(engine.menu_state(), state(2, false));
+        engine.handle(turn(1), now);
+        assert_eq!(engine.menu_state(), state(0, false));
+    }
+
+    #[test]
+    fn editing_the_list_keeps_the_chosen_function() {
+        let (mut engine, now) = (with_menu(), Instant::now());
+        engine.handle(turn(1), now);
+        engine.handle(down("dial"), now);
+        engine.set_menu(serde_json::from_str(r#"[{"type": "zoom"}, {"type": "play"}]"#).unwrap());
+        assert_eq!(engine.menu_state(), state(0, true));
+        engine.set_menu(serde_json::from_str(r#"[{"type": "play"}]"#).unwrap());
+        assert_eq!(engine.menu_state(), state(0, false));
+        engine.set_menu(Vec::new());
+        assert_eq!(kind(engine.handle(turn(1), now)), Some(ActionType::Volume));
     }
 }

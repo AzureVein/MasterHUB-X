@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-22
+
+### Added
+
+- Several functions on the dial, up to 12. Turning the dial chooses a function and a press starts it. For functions that follow the movement, such as volume, turning then controls the function, and another press goes back to choosing. The dial screen shows the function and its place on the list.
+- Double click as a third action of each key.
+- Settings for the hold time (200 to 2000 ms) and the double click time (150 to 1000 ms).
+
+### Known limitations
+
+- On keys with a double click action, a single press starts only after the double click time has passed. Other keys are not delayed.
+- A picture chosen for the dial is not shown while the dial has a list of functions.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

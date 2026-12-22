@@ -73,7 +73,7 @@ export function controlName(control: string): string {
 
 export function gesturesOf(control: string): [Gesture, string][] {
   switch (moduleOf(control)) {
-    case 'keys': return [['press', 'Naciśnięcie'], ['hold', 'Przytrzymanie']];
+    case 'keys': return [['press', 'Naciśnięcie'], ['double', 'Dwuklik'], ['hold', 'Przytrzymanie']];
     case 'faders': return [['turn', 'Przesunięcie']];
     case 'roller': return [['turn', 'Obrót']];
     default: return [['turn', 'Obrót'], ['press', 'Naciśnięcie']];

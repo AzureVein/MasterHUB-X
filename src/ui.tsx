@@ -30,17 +30,17 @@ export function Segmented<T extends string | number>({ label, value, options, on
   return (
     <div className="setting">
       <span>{label}</span>
-      <div className="segmented" role="group" aria-label={label}>
+      <div className="segmented" role="group" aria-label={label || undefined}>
         {options.map(([id, name]) => <button key={id} aria-pressed={value === id} onClick={() => onChange(id)}>{name}</button>)}
       </div>
     </div>
   );
 }
 
-export function Slider({ label, value, min = 0, max = 100, disabled, unit = '%', onChange }: { label: string; value: number; min?: number; max?: number; disabled?: boolean; unit?: string; onChange: (value: number) => void }) {
+export function Slider({ label, name, value, min = 0, max = 100, step, disabled, unit = '%', onChange }: { label: string; /** For screen readers when the label is empty. */ name?: string; value: number; min?: number; max?: number; step?: number; disabled?: boolean; unit?: string; onChange: (value: number) => void }) {
   return (
     <label className={`setting ${disabled ? 'disabled' : ''}`}><span>{label}</span>
-      <input type="range" min={min} max={max} value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} />
+      <input type="range" aria-label={name} min={min} max={max} step={step} value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} />
       <output>{value}{unit}</output>
     </label>
   );

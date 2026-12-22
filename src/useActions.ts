@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { dialFunctions, type DialState } from './dialMenu';
 import { inDesktopApp, setActionBindings, subscribeActions } from './lib';
 import { controlName } from './model';
+import type { Settings } from './storage';
 import type { Profile } from './types';
 
 /** Gives the action engine the active profile and handles what it reports back. */
-export function useActions(profile: Profile, onSwitchProfile: (id: string) => void, onOpenPage: (target: string) => void, notify: (message: string) => void) {
+export function useActions(profile: Profile, { holdTime, doubleTime }: Settings, onSwitchProfile: (id: string) => void, onOpenPage: (target: string) => void, onDial: (state: DialState) => void, notify: (message: string) => void) {
   const desktop = inDesktopApp();
   const onSwitch = useRef(onSwitchProfile);
   onSwitch.current = onSwitchProfile;
@@ -12,16 +14,19 @@ export function useActions(profile: Profile, onSwitchProfile: (id: string) => vo
   onPage.current = onOpenPage;
 
   useEffect(() => {
-    if (desktop) setActionBindings(profile.bindings).catch((error) => notify(`Nie udało się włączyć akcji profilu: ${String(error)}`));
-  }, [desktop, profile.bindings, notify]);
+    if (!desktop) return;
+    const { dial: _, ...others } = profile.bindings;
+    const setup = { bindings: profile.dialMenu ? others : profile.bindings, dialMenu: dialFunctions(profile), timing: { holdMs: holdTime, doubleMs: doubleTime } };
+    setActionBindings(setup).catch((error) => notify(`Nie udało się włączyć akcji profilu: ${String(error)}`));
+  }, [desktop, profile.bindings, profile.dialMenu, holdTime, doubleTime, notify]);
 
   useEffect(() => {
     if (!desktop) return;
     let disposed = false;
     let unlisteners: (() => void)[] = [];
-    subscribeActions((id) => onSwitch.current(id), (target) => onPage.current(target), ({ control, message }) => notify(control ? `${controlName(control)}: ${message}` : message))
+    subscribeActions((id) => onSwitch.current(id), (target) => onPage.current(target), onDial, ({ control, message }) => notify(control ? `${controlName(control)}: ${message}` : message))
       .then((callbacks) => { if (disposed) callbacks.forEach((unlisten) => unlisten()); else unlisteners = callbacks; })
       .catch((error) => notify(`Nie udało się uruchomić obsługi akcji: ${String(error)}`));
     return () => { disposed = true; unlisteners.forEach((unlisten) => unlisten()); };
-  }, [desktop, notify]);
+  }, [desktop, onDial, notify]);
 }

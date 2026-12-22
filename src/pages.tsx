@@ -3,7 +3,8 @@ import license from '../LICENSE?raw';
 import { version } from '../package.json';
 import { tryAction } from './lib';
 import { describeEvent, deviceStateLabel } from './model';
-import type { Settings } from './storage';
+import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, type Settings } from './storage';
+import { Slider } from './ui';
 import type { Hardware } from './useHardware';
 
 const REPOSITORY = 'https://github.com/AzureVein/MasterHUB-X';
@@ -46,6 +47,15 @@ export function SettingsPage({ settings, onSettings, hardware }: { settings: Set
       <div className="group">
         <div className="row"><span>Łącz ze sprzętem po uruchomieniu<small>Zamknij wcześniej oryginalny program Cooler Master.</small></span>
           <Switch label="Łącz ze sprzętem po uruchomieniu" checked={settings.autoConnect} onChange={(autoConnect) => onSettings({ ...settings, autoConnect })} /></div>
+      </div>
+      <h2>Przyciski</h2>
+      <div className="group">
+        <div className="row"><span>Czas przytrzymania<small>Po takim czasie działa akcja przytrzymania.</small></span>
+          <Slider label="" name="Czas przytrzymania" unit=" ms" step={50} {...HOLD_RANGE} value={settings.holdTime} onChange={(holdTime) => onSettings({ ...settings, holdTime })} /></div>
+        <div className="row"><span>Czas dwukliku<small>Najdłuższa przerwa między naciśnięciami. O tyle później działa też pojedyncze naciśnięcie, ale tylko na przyciskach z dwuklikiem.</small></span>
+          <Slider label="" name="Czas dwukliku" unit=" ms" step={50} {...DOUBLE_RANGE} value={settings.doubleTime} onChange={(doubleTime) => onSettings({ ...settings, doubleTime })} /></div>
+        {(settings.holdTime !== DEFAULT_TIMES.holdTime || settings.doubleTime !== DEFAULT_TIMES.doubleTime)
+          && <div className="row"><span className="hint">Domyślnie {DEFAULT_TIMES.holdTime} ms i {DEFAULT_TIMES.doubleTime} ms.</span><button className="button field-button" onClick={() => onSettings({ ...settings, ...DEFAULT_TIMES })}>Przywróć domyślne</button></div>}
       </div>
       <h2>Diagnostyka</h2>
       <div className="group">

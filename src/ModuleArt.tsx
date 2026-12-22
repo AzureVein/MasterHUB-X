@@ -1,4 +1,5 @@
 import type { DragEvent, KeyboardEvent, ReactNode } from 'react';
+import { dialAction, dialFunctions, type DialState } from './dialMenu';
 import { ActionIcon } from './icons';
 import { FaderLight, LightPath } from './LightGlow';
 import { ACTIONS, DIAL_IDLE_IMAGE, controlName, defaultCaption, gestureFor, keyColor, paramText, type NameLookup } from './model';
@@ -17,6 +18,7 @@ const UNASSIGNED = '#3a3550';
 export interface ArtProps {
   profile: Profile;
   live: LiveStates;
+  dialState: DialState;
   selected: string | null;
   dragged: ActionType | null;
   dropTarget: string | null;
@@ -78,7 +80,7 @@ function ring(x: number, y: number, radius: number) {
 
 /** One physical control: selects on click and accepts actions dropped on it. */
 function Control({ id, art, children }: { id: string; art: ArtProps; children: ReactNode }) {
-  const fits = art.dragged ? gestureFor(id, art.dragged) !== undefined : false;
+  const fits = art.dragged ? (id === 'dial' && art.profile.dialMenu) || gestureFor(id, art.dragged) !== undefined : false;
   const className = [
     'control', art.selected === id ? 'selected' : '', art.dragged ? (fits ? 'fits' : 'unfit') : '', art.dropTarget === id ? 'drop' : '',
   ].filter(Boolean).join(' ');
@@ -109,8 +111,11 @@ function Upright({ art, x, y, children }: { art: ArtProps; x: number; y: number;
 const clip = (text: string, length: number) => text.length > length ? `${text.slice(0, length - 1)}…` : text;
 
 function DialArt(art: ArtProps) {
-  const action = art.profile.bindings.dial?.turn ?? art.profile.bindings.dial?.press;
-  const image = art.profile.looks.dial?.image ?? (action ? undefined : DIAL_IDLE_IMAGE);
+  const action = dialAction(art.profile, art.dialState);
+  const count = dialFunctions(art.profile).length;
+  const index = Math.min(art.dialState.index, count - 1);
+  const follows = art.profile.dialMenu ? count > 0 && art.dialState.active : art.profile.bindings.dial?.turn;
+  const image = (art.profile.dialMenu ? undefined : art.profile.looks.dial?.image) ?? (action ? undefined : DIAL_IDLE_IMAGE);
   const param = action && paramText(action, art.names);
   const live = art.live.dial;
   return (
@@ -122,13 +127,14 @@ function DialArt(art: ArtProps) {
         <path className="turning" d="M82 13V19" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" style={{ transform: `rotate(${(live?.turn ?? 0) * DEGREES_PER_STEP}deg)`, transformOrigin: '82px 82px' }} />
         <circle cx="82" cy="82" r="62.5" fill="#050409" />
         <circle cx="82" cy="82" r="60" fill={live?.pressed ? 'url(#art-key-pressed)' : 'url(#art-screen)'} />
-        <path d={ring(82, 82, 50)} fill="none" stroke={art.profile.bindings.dial?.turn ? ACCENT : UNASSIGNED} strokeWidth="4" strokeLinecap="round" />
+        <path d={ring(82, 82, 50)} fill="none" stroke={follows ? ACCENT : UNASSIGNED} strokeWidth="4" strokeLinecap="round" />
         {image && <Upright art={art} x={82} y={82}><image href={image} x="22" y="22" width="120" height="120" style={{ clipPath: 'circle(50%)' }} /></Upright>}
         {action && !image && (
           <Upright art={art} x={82} y={82}>
             <ActionIcon action={action} x={66} y={52} size={32} color="#fff" />
             <text x="82" y="104" textAnchor="middle" fontSize="11.5" fontWeight="600" fill="#e4e0ef">{clip(ACTIONS[action.type].name, 14)}</text>
             {param && <text x="82" y="118" textAnchor="middle" fontSize="9.5" fill="#aaa6ba">{clip(param, 14)}</text>}
+            {!follows && Array.from({ length: count }, (_, dot) => <circle key={dot} className="dial-dot" cx={82 + (dot - (count - 1) / 2) * 6.5} cy="129" r={dot === index ? 2.5 : 1.6} fill={dot === index ? ACCENT : '#6d6780'} />)}
           </Upright>
         )}
         <circle className="outline" cx="82" cy="82" r="72" />

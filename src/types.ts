@@ -27,7 +27,9 @@ export interface HardwareEventPayload {
 }
 
 /** What the user does with a control. `turn` also covers moving a fader. */
-export type Gesture = 'press' | 'hold' | 'turn';
+export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
+/** One of several functions on the dial, in the order of the numbers. */
+export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
   | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'next' | 'mute' | 'record' | 'scene' | 'profile' | 'page' | 'keyFolder'
@@ -83,6 +85,8 @@ export interface Profile {
   bindings: Record<string, Bindings>;
   looks: Record<string, KeyLook>;
   pages: KeyPage[];
+  /** The dial has a list of functions instead of one for turning and one for pressing. */
+  dialMenu: boolean;
   /** Keyed by `base` or control id. A missing element keeps the light it has. */
   lights: Record<string, Light>;
   /** Screen brightness in percent. */

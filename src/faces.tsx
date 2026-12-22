@@ -15,6 +15,8 @@ export interface Face {
   image?: string;
   title?: string;
   subtitle?: string;
+  /** Place on the list of functions of the dial. */
+  menu?: { count: number; index: number; active: boolean };
   /** The modules stand on their side. */
   rotated: boolean;
 }
@@ -61,8 +63,27 @@ function drawText(context: CanvasRenderingContext2D, text: string, y: number, fo
   context.fillText(shown === text ? shown : `${shown.trimEnd()}…`, context.canvas.width / 2, y);
 }
 
+/** A ring when turning controls the function, dots when it chooses one. */
+function drawMenu(context: CanvasRenderingContext2D, { count, index, active }: NonNullable<Face['menu']>) {
+  const center = context.canvas.width / 2;
+  if (active) {
+    context.beginPath();
+    context.arc(center, center, center - 8, 0, Math.PI * 2);
+    context.lineWidth = 7;
+    context.strokeStyle = '#a98bff';
+    context.stroke();
+    return;
+  }
+  for (let dot = 0; dot < count; dot += 1) {
+    context.beginPath();
+    context.arc(center + (dot - (count - 1) / 2) * 13, 204, dot === index ? 5 : 3.2, 0, Math.PI * 2);
+    context.fillStyle = dot === index ? '#a98bff' : '#6d6780';
+    context.fill();
+  }
+}
+
 /** Draws what a real screen shows and returns its RGBA pixels. */
-export async function renderFace({ screen, action, color, image, title, subtitle, rotated }: Face): Promise<Uint8Array> {
+export async function renderFace({ screen, action, color, image, title, subtitle, menu, rotated }: Face): Promise<Uint8Array> {
   const size = SCREEN_SIZE[screen];
   const picture = image ? await loadImage(image) : null;
   const iconSize = Math.round(size * (screen === 'key' ? 0.42 : 0.26));
@@ -85,6 +106,7 @@ export async function renderFace({ screen, action, color, image, title, subtitle
     context.drawImage(icon, (size - iconSize) / 2, 58);
     if (title) drawText(context, title, 146, 24, '#ffffff', 190);
     if (subtitle) drawText(context, subtitle, 175, 18, '#b9b4cc', 160, 400);
+    if (menu) drawMenu(context, menu);
   }
   return new Uint8Array(context.getImageData(0, 0, size, size).data.buffer);
 }

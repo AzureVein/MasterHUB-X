@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Blocks, Check, Copy, Ellipsis, Lightbulb, Move, Pencil, Plus, Power, Settings as SettingsIcon, SlidersVertical, Trash2, Workflow, type LucideIcon } from 'lucide-react';
+import type { DialState } from './dialMenu';
 import { BrandMark } from './icons';
 import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { deviceStateLabel, type NameLookup } from './model';
@@ -63,6 +64,7 @@ export default function App() {
   const [opened, setOpened] = useState({ profileId: '', pageId: ROOT_PAGE });
   const [toast, setToast] = useState<Toast | null>(null);
   const [settings, setSettings] = useState(loadSettings);
+  const [dialState, setDialState] = useState<DialState>({ index: 0, active: false });
   const notify = useCallback((text: string) => setToast({ text }), []);
   const hardware = useHardware(notify, settings.autoConnect);
   const { profiles, activeId, commit, undo, activate } = useWorkspace(setToast);
@@ -74,15 +76,15 @@ export default function App() {
   const view = useMemo(() => viewPage(profile, pageId), [profile, pageId]);
   const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : profiles.find((item) => item.id === id)?.name;
 
-  useOutputs(view, names, notify);
-  useActions(view, (id) => {
+  useOutputs(view, names, dialState, notify);
+  useActions(view, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
     else notify('Nie ma już profilu wybranego w tej akcji.');
   }, (target) => {
     const id = targetPage(profile, pageId, target);
     if (id) openPage(id);
     else notify('Nie ma już strony wybranej w tej akcji.');
-  }, notify);
+  }, setDialState, notify);
 
   useEffect(() => {
     if (!toast) return;
@@ -133,7 +135,7 @@ export default function App() {
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} panel={panel} edit={editView} editProfile={editProfile} notify={notify} />}
+        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} panel={panel} edit={editView} editProfile={editProfile} notify={notify} />}
         {page === 'automation' && <AutomationPage />}
         {page === 'integrations' && <IntegrationsPage />}
         {page === 'settings' && <SettingsPage settings={settings} onSettings={(next) => { setSettings(next); saveSettings(next); }} hardware={hardware} />}
