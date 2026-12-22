@@ -89,6 +89,7 @@ export interface Profile {
 }
 
 export interface LiveControlState {
+  /** Percent: the position of a fader, or the volume that a knob controls. */
   value?: number;
   pressed?: boolean;
   /** Net rotation in steps, clockwise positive. */

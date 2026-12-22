@@ -17,6 +17,8 @@ const RAINBOW: u8 = 9;
 const GRADIENT: u8 = 10;
 /// The color of a fader follows its position.
 const POSITION: u8 = 11;
+/// The color of a knob follows the volume that it controls.
+const LEVEL: u8 = 12;
 /// The module keeps all three LEDs of a fader dark below this position.
 const FIRST_LED: f64 = 0.25;
 /// Faders report nothing until one of them moves. This is the middle of the visible range.
@@ -36,8 +38,9 @@ pub struct ElementLight {
 
 impl ElementLight {
     pub fn check(&self, device: DeviceKind) -> Result<(), String> {
-        if ![OFF, SOLID, BREATHING, STROBE, CYCLE, RANDOM, SHIMMER, RAINBOW, GRADIENT, POSITION].contains(&self.effect) { return Err(format!("unknown light effect {}", self.effect)); }
+        if ![OFF, SOLID, BREATHING, STROBE, CYCLE, RANDOM, SHIMMER, RAINBOW, GRADIENT, POSITION, LEVEL].contains(&self.effect) { return Err(format!("unknown light effect {}", self.effect)); }
         if self.effect == POSITION && device != DeviceKind::Faders5 { return Err(format!("{device:?} has no position")); }
+        if self.effect == LEVEL && device != DeviceKind::Knobs3 { return Err(format!("{device:?} has no level")); }
         place(device, self.element).map(|_| ())
     }
 
@@ -72,8 +75,17 @@ fn hue(turns: f64) -> [u8; 3] {
 }
 
 /// Same as `colorAt` in src/light.ts, which draws the preview.
-/// `position` is the place of the fader cap, from 0 (bottom) to 1 (top).
-fn color_at(light: &ElementLight, x: f64, seconds: f64, position: f64) -> [u8; 3] {
+/// From one color to the other. A plain mix of two strong colors would be dark in the middle.
+fn bright_mix(from: [u8; 3], to: [u8; 3], part: f64) -> [u8; 3] {
+    let mix = |from: u8, to: u8| f64::from(from) + (f64::from(to) - f64::from(from)) * part;
+    let strongest = |color: [u8; 3]| color.into_iter().max().unwrap_or(0);
+    let mixed: [f64; 3] = std::array::from_fn(|index| mix(from[index], to[index]));
+    let scale = mix(strongest(from), strongest(to)) / mixed.into_iter().fold(1.0, f64::max);
+    mixed.map(|part| (part * scale).round() as u8)
+}
+
+/// `position` is the place of the fader cap or the volume of a knob, from 0 to 1.
+fn color_at(light: &ElementLight, x: f64, seconds: f64, position: Option<f64>) -> [u8; 3] {
     let (slow, fast): (f64, f64) = match light.effect {
         GRADIENT | RAINBOW | CYCLE => (60.0, 3.0),
         BREATHING => (10.0, 1.2),
@@ -98,14 +110,11 @@ fn color_at(light: &ElementLight, x: f64, seconds: f64, position: f64) -> [u8; 3
             })
         }
         POSITION => {
-            let position = ((position - FIRST_LED) / (1.0 - FIRST_LED)).max(0.0);
-            let mix = |from: u8, to: u8| f64::from(from) + (f64::from(to) - f64::from(from)) * position;
-            let strongest = |color: [u8; 3]| color.into_iter().max().unwrap_or(0);
-            let mixed: [f64; 3] = std::array::from_fn(|index| mix(light.color[index], light.color2[index]));
-            // A plain mix of two strong colors is dark in the middle.
-            let scale = mix(strongest(light.color), strongest(light.color2)) / mixed.into_iter().fold(1.0, f64::max);
-            mixed.map(|part| (part * scale).round() as u8)
+            let position = position.unwrap_or(UNKNOWN_POSITION);
+            bright_mix(light.color, light.color2, ((position - FIRST_LED) / (1.0 - FIRST_LED)).max(0.0))
         }
+        // Dark when the knob controls no volume or its program is closed.
+        LEVEL => position.map_or([0; 3], |level| bright_mix(light.color, light.color2, level)),
         _ => light.color,
     }
 }
@@ -121,7 +130,7 @@ struct Shown {
 #[derive(Default)]
 pub struct LightSender {
     shown: [Shown; 5],
-    /// Positions of the faders in percent.
+    /// Positions of the faders or levels of the knobs in percent.
     positions: [Option<u8>; 5],
     /// Elements take turns, so that all of them move equally.
     turn: usize,
@@ -132,6 +141,13 @@ impl LightSender {
     /// `fader` counts from 1.
     pub fn set_position(&mut self, fader: u8, percent: u8) {
         if let Some(position) = self.positions.get_mut(usize::from(fader).wrapping_sub(1)) { *position = Some(percent); }
+    }
+
+    /// In the order of the controls.
+    pub fn set_levels(&mut self, device: DeviceKind, levels: &[Option<u8>]) {
+        for (element, level) in (1..).zip(levels) {
+            if let Ok((index, _)) = place(device, element) { self.positions[usize::from(index)] = *level; }
+        }
     }
 
     /// At most one report, so that the module is never flooded. `seconds` is the time of the animation.
@@ -163,7 +179,7 @@ impl LightSender {
         }
         let colors: Vec<(u8, [u8; 3])> = lights.iter().zip(&places).filter(|(light, _)| light.mode() == SOLID)
             .map(|(light, (index, x))| {
-                let position = self.positions[usize::from(*index)].map_or(UNKNOWN_POSITION, |percent| f64::from(percent.min(100)) / 100.0);
+                let position = self.positions[usize::from(*index)].map(|percent| f64::from(percent.min(100)) / 100.0);
                 (*index, color_at(light, *x, seconds, position))
             }).collect();
         // One report is enough when the whole module has the same color.
@@ -211,7 +227,7 @@ mod tests {
         let cases: Vec<Case> = serde_json::from_str(include_str!("../../../tests/light-colors.json")).unwrap();
         assert!(cases.len() > 10);
         for case in cases {
-            let color = color_at(&case.light, case.x, case.seconds, case.position.unwrap_or(UNKNOWN_POSITION));
+            let color = color_at(&case.light, case.x, case.seconds, case.position);
             assert!(color.iter().zip(case.rgb).all(|(ours, theirs)| ours.abs_diff(theirs) <= 1), "{:?} x={} t={}: {color:?} {:?}", case.light, case.x, case.seconds, case.rgb);
         }
     }
@@ -256,6 +272,21 @@ mod tests {
         assert_eq!(colors, [&[0x2D, 1, 1, 0, 255, 0][..], &[0x2D, 1, 4, 255, 0, 0]]);
         assert!(light(1, POSITION).check(DeviceKind::Knobs3).is_err());
         assert!(light(5, POSITION).check(DeviceKind::Faders5).is_ok());
+    }
+
+    #[test]
+    fn the_color_of_a_knob_follows_its_level() {
+        let (mut sender, start) = (LightSender::default(), Instant::now());
+        let lights: Vec<_> = (1..=3).map(|element| ElementLight { color: [255, 0, 0], color2: [0, 255, 0], ..light(element, LEVEL) }).collect();
+        run(&mut sender, DeviceKind::Knobs3, &lights, 0, 1000, start);
+        sender.set_levels(DeviceKind::Knobs3, &[Some(100), Some(0), None]);
+        let sent = run(&mut sender, DeviceKind::Knobs3, &lights, 1000, 2000, start);
+        let mut colors: Vec<&[u8]> = sent.iter().map(|report| &report[1..7]).collect();
+        colors.sort();
+        // The third knob stays dark. The top knob has index 2.
+        assert_eq!(colors, [&[0x2D, 2, 0, 255, 0, 0][..], &[0x2D, 2, 2, 0, 255, 0]]);
+        assert!(light(1, LEVEL).check(DeviceKind::Faders5).is_err());
+        assert!(light(3, LEVEL).check(DeviceKind::Knobs3).is_ok());
     }
 
     #[test]

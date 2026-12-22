@@ -1,5 +1,6 @@
 //! Connects hardware events with the action engine. Works also when the window is minimized.
 
+use crate::levels::LevelWatcher;
 use crate::HardwareEventPayload;
 use action_engine::{plan, Action, Adjust, ActionType, Bindings, Engine, Input, Motion, Task, Trigger};
 use action_executor_windows as executor;
@@ -170,7 +171,8 @@ fn to_input(event: &HardwareEventPayload) -> Option<Input> {
 }
 
 #[tauri::command]
-pub fn set_action_bindings(runner: State<'_, ActionRunner>, bindings: HashMap<String, Bindings>) {
+pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>) {
+    levels.watch(&bindings);
     runner.send(Message::Bindings(bindings));
 }
 

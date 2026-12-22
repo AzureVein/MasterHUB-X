@@ -146,9 +146,10 @@ function KnobsArt(art: ArtProps) {
         const live = art.live[id];
         return (
           <Control key={id} id={id} art={art}>
-            {art.profile.lights[id] && <LightPath id={id} light={art.profile.lights[id]} d={`M${x - 24} ${y}a24 24 0 1 1 48 0a24 24 0 1 1 -48 0`} />}
+            {art.profile.lights[id] && <LightPath id={id} light={art.profile.lights[id]} d={`M${x - 24} ${y}a24 24 0 1 1 48 0a24 24 0 1 1 -48 0`} position={live?.value == null ? undefined : live.value / 100} />}
             <path d={ring(x, y, 28)} fill="none" stroke="#0b0a10" strokeWidth="5" strokeLinecap="round" />
-            <path d={ring(x, y, 28)} fill="none" stroke={art.profile.bindings[id]?.turn ? ACCENT : UNASSIGNED} strokeWidth="3" strokeLinecap="round" />
+            <path d={ring(x, y, 28)} fill="none" stroke={art.profile.bindings[id]?.turn && live?.value == null ? ACCENT : UNASSIGNED} strokeWidth="3" strokeLinecap="round" />
+            {!!live?.value && <path className="level" d={ring(x, y, 28)} pathLength="100" strokeDasharray={`${live.value} 200`} fill="none" stroke={ACCENT} strokeWidth="3" strokeLinecap="round" />}
             <ellipse cx={x} cy={y + 5} rx="22" ry="21" opacity=".65" />
             <circle cx={x} cy={y} r="22" fill="url(#art-knob)" />
             <circle cx={x} cy={y} r="21.3" fill="none" stroke="#fff" strokeOpacity=".16" />

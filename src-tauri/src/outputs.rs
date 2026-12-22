@@ -36,6 +36,11 @@ impl Outputs {
 
     pub(crate) fn detach(&self) { self.current().transport = None; }
 
+    /// Percent of the volume that each knob controls, for the lights that follow it.
+    pub(crate) fn set_knob_levels(&self, levels: [Option<u8>; 3]) {
+        self.set("levels-knobs".into(), &json!({ "kind": "levels", "data": { "device": "knobs", "levels": levels } }));
+    }
+
     fn set(&self, key: String, command: &Value) {
         let line = command.to_string();
         let mut current = self.current();

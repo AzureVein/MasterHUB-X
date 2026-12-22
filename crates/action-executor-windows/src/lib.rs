@@ -18,6 +18,15 @@ pub fn init_thread() {
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
 }
 
+/// Current level in percent of what the task changes. Muted sound counts as 0. `None` when there is nothing to read.
+pub fn level(task: &Task) -> Option<u8> {
+    match task {
+        Task::Volume(target, _) => sound::level(*target),
+        Task::ProgramVolume(program, _) => sound::program_level(program),
+        _ => None,
+    }
+}
+
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
     matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_))

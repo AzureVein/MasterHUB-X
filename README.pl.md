@@ -16,7 +16,7 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 - **Głośność programu.** Fader lub pokrętło pozostaje przypisane do programu także wtedy, gdy jest on zamknięty.
 - **Strony przycisków**: dowolna liczba dodatkowych układów 15 przycisków.
 - **Obrazki** na ekranach przycisków i na dialu.
-- **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji i inne efekty, z podglądem na żywo.
+- **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
 - **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem.
 - **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.
 

@@ -76,6 +76,11 @@ test('lights of whole modules from 0.9 are given to their elements', () => {
   assert.deepEqual(lights['knob-2'], { effect: 9, color: '#112233', color2: '#ff40a0', reverse: false, brightness: 40, speed: 60 });
 });
 
+test('an effect stays only on controls that have it', () => {
+  store.set('masterhubx.profiles.v2', JSON.stringify([{ id: 'a', name: 'A', lights: { 'knob-1': { effect: 12 }, 'fader-1': { effect: 12 }, 'fader-2': { effect: 11 }, base: { effect: 11 } } }]));
+  assert.deepEqual(Object.keys(loadProfiles().profiles[0].lights), ['knob-1', 'fader-2']);
+});
+
 test('full storage is reported', () => {
   const { setItem } = globalThis.localStorage;
   globalThis.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };

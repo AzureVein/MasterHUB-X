@@ -1,5 +1,5 @@
 import { ACTIONS, DEFAULT_ORDER, gestureFor, gesturesOf } from './model.ts';
-import { EFFECT, LIGHT_IDS } from './light.ts';
+import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, ModuleId, Profile } from './types.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
@@ -94,7 +94,7 @@ function readProfile(raw: unknown): Profile | null {
   for (const id of LIGHT_IDS) {
     // 0.9 had one light for a whole module: `knobs`, `faders`.
     const light = readLight(lights[id] ?? lights[`${id.split('-')[0]}s`]);
-    if (light && (light.effect !== EFFECT.position || id.startsWith('fader-'))) profile.lights[id] = light;
+    if (light && fits(light.effect, id)) profile.lights[id] = light;
   }
   for (const device of ['keys', 'dial'] as const) {
     if (isRecord(raw.screens) && typeof raw.screens[device] === 'number') profile.screens[device] = percent(raw.screens[device], 80);

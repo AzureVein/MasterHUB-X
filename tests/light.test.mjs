@@ -26,6 +26,11 @@ test('a fader has its first color where its first LED turns on, the second at th
   assert.deepEqual([at(0), at(0.25), at(0.625), at(1)], [[255, 0, 0], [255, 0, 0], [255, 255, 0], [0, 255, 0]]);
 });
 
+test('a knob is dark without a volume and mixes its colors with one', () => {
+  const at = (level) => colorAt(light(EFFECT.level, { color: '#ff0000', color2: '#00ff00' }), 0, 0, level);
+  assert.deepEqual([at(undefined), at(0), at(0.5), at(1)], [[0, 0, 0], [255, 0, 0], [255, 255, 0], [0, 255, 0]]);
+});
+
 test('speed changes every moving effect', () => {
   for (const effect of [EFFECT.gradient, EFFECT.rainbow, EFFECT.cycle, EFFECT.breathing, EFFECT.strobe, EFFECT.random]) {
     // How far the color travels in 30 seconds.

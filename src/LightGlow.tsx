@@ -19,9 +19,9 @@ function useLightColor<T extends Element & ElementCSSInlineStyle>(id: string, li
 }
 
 /** Light of a knob, drawn along a path. */
-export function LightPath({ id, light, d }: { id: string; light: Light; d: string }) {
+export function LightPath({ id, light, d, position }: { id: string; light: Light; d: string; position?: number }) {
   return (
-    <g {...useLightColor<SVGGElement>(id, light)}>
+    <g {...useLightColor<SVGGElement>(id, light, position)}>
       <path d={d} strokeWidth="13" opacity=".5" filter="url(#art-glow)" />
       <path d={d} strokeWidth="4.5" />
     </g>

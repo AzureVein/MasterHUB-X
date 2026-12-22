@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
 mod actions;
+mod levels;
 mod outputs;
 
 use actions::ActionRunner;
+use levels::LevelWatcher;
 use outputs::Outputs;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
@@ -355,6 +357,7 @@ pub fn run() {
         .manage(Outputs::default())
         .setup(|app| {
             app.manage(ActionRunner::start(app.handle().clone()));
+            app.manage(LevelWatcher::start(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -366,6 +369,7 @@ pub fn run() {
             actions::check_action,
             actions::pick_path,
             actions::list_audio_programs,
+            levels::get_control_levels,
             outputs::set_screen,
             outputs::set_light,
             outputs::set_screen_brightness

@@ -33,6 +33,8 @@ The UI draws the key and dial screens as RGBA pixels. `src-tauri` encodes them a
 
 Light effects are calculated twice from the same formulas: in the transport for the modules (`lights.rs`) and in the UI for the preview (`light.ts`). `tests/light-colors.json` keeps both in agreement. The transport calculates them so that effects continue while the window is minimized.
 
+A separate thread (`src-tauri/src/levels.rs`) reads the volume controlled by each knob about eight times a second. Changes go to the transport for the lights and to the UI for the preview. The thread sleeps when no knob controls a volume.
+
 ## Program volume
 
 An `appVolume` action stores the file name of a program and changes only the audio sessions of that program, on all active output devices. When the program is closed, nothing else is changed. The last fader level is remembered and applied when the program plays sound again.

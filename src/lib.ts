@@ -26,6 +26,14 @@ export const checkAction = (action: Action) => invoke<string | null>('check_acti
 /** Shows the system file dialog. Null means that the user cancelled. */
 export const pickPath = (kind: ActionType) => invoke<string | null>('pick_path', { kind });
 
+/** Percent of the volume that each knob controls. Null when there is nothing to read, for example the program is closed. */
+export type ControlLevels = Record<string, number | null>;
+export async function subscribeLevels(onLevels: (levels: ControlLevels) => void): Promise<UnlistenFn> {
+  const unlisten = await listen<ControlLevels>('control-levels', (event) => onLevels(event.payload));
+  onLevels(await invoke<ControlLevels>('get_control_levels'));
+  return unlisten;
+}
+
 export const listAudioPrograms = () => invoke<string[]>('list_audio_programs');
 
 /** `screen` is `dial` or a key such as `button-1`, `pixels` are RGBA. */

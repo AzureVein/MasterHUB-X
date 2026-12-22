@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
+### Added
+
+- "Poziom głośności" light effect: the ring of a knob changes color with the volume that the knob controls, between a selectable quiet and loud color. It also follows changes made outside of the application. Muted sound counts as zero.
+- The preview shows the volume as an arc around each knob that controls the system, a program or the microphone.
+
+### Changed
+
+- The order of the knob lights was confirmed on a physical module.
+
+### Known limitations
+
+- A knob ring has one color at a time. The documented commands do not address its single LEDs, so the arc is shown only in the preview.
+- With the new effect a ring stays dark when its knob controls no volume, or when the program is closed.
+
 ## [0.11.1] - 2026-12-22
 
 ### Changed

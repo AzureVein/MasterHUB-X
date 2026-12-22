@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { connectHardware, disconnectHardware, getHardwareStatus, inDesktopApp, subscribeHardware } from './lib';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { connectHardware, disconnectHardware, getHardwareStatus, inDesktopApp, subscribeHardware, subscribeLevels, type ControlLevels } from './lib';
 import { INITIAL_STATUSES } from './model';
 import type { DeviceStatus, HardwareEventPayload, LiveControlState } from './types';
 
@@ -32,7 +32,13 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
   const [devices, setDevices] = useState<DeviceStatus[]>(INITIAL_STATUSES);
   const [phase, setPhase] = useState<'starting' | 'off' | 'connecting' | 'on'>(desktop ? 'starting' : 'off');
   const [events, setEvents] = useState<HardwareEventPayload[]>([]);
-  const [live, setLive] = useState<LiveStates>({});
+  const [states, setLive] = useState<LiveStates>({});
+  const [levels, setLevels] = useState<ControlLevels>({});
+  const live = useMemo(() => {
+    const merged = { ...states };
+    for (const [control, value] of Object.entries(levels)) if (value != null) merged[control] = { ...merged[control], value };
+    return merged;
+  }, [states, levels]);
   const devicesRef = useRef(devices);
 
   const connect = useCallback(async () => {
@@ -101,6 +107,16 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
     void start();
     return () => { disposed = true; unlisteners.forEach((unlisten) => unlisten()); };
   }, [desktop, notify, connect]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    subscribeLevels((next) => { if (!disposed) setLevels(next); })
+      .then((stop) => { if (disposed) stop(); else unlisten = stop; })
+      .catch((error) => { if (!disposed) notify(`Nie udało się odczytać głośności: ${String(error)}`); });
+    return () => { disposed = true; unlisten?.(); };
+  }, [desktop, notify]);
 
   return { desktop, devices, phase, events, live, connect, disconnect };
 }

@@ -25,6 +25,39 @@ pub fn set_volume(target: VolumeTarget, adjust: Adjust) -> Result<(), String> {
     }
 }
 
+pub fn level(target: VolumeTarget) -> Option<u8> {
+    let endpoint = |flow| -> WinResult<u8> {
+        let volume = endpoint_volume(flow, eConsole)?;
+        // SAFETY: valid COM object.
+        unsafe { Ok(if volume.GetMute()?.as_bool() { 0 } else { percent(volume.GetMasterVolumeLevelScalar()?) }) }
+    };
+    match target {
+        VolumeTarget::System => endpoint(eRender).ok(),
+        VolumeTarget::Microphone => endpoint(eCapture).ok(),
+        VolumeTarget::ActiveProgram => { let active_file = active_program()?; session_level(|file| file == active_file) }
+    }
+}
+
+pub fn program_level(program: &str) -> Option<u8> {
+    let program = program.to_lowercase();
+    session_level(|file| file_name(file) == program)
+}
+
+/// The loudest one, when a program has several sessions.
+fn session_level(matches: impl Fn(&str) -> bool) -> Option<u8> {
+    let mut loudest = None;
+    for_each_session(|file, volume| {
+        if !matches(file) { return Ok(()); }
+        // SAFETY: valid COM object.
+        let level = unsafe { if volume.GetMute()?.as_bool() { 0 } else { percent(volume.GetMasterVolume()?) } };
+        loudest = loudest.max(Some(level));
+        Ok(())
+    }).ok()?;
+    loudest
+}
+
+fn percent(level: f32) -> u8 { (level.clamp(0.0, 1.0) * 100.0).round() as u8 }
+
 /// Calls may use another microphone than the rest of the system, so both get the same state.
 pub fn toggle_microphone() -> Result<(), String> {
     let toggle = || -> WinResult<()> {
@@ -64,11 +97,15 @@ fn set_endpoint(flow: EDataFlow, adjust: Adjust) -> WinResult<()> {
 }
 
 /// Browsers and similar programs play sound from another process with the same file, so files are compared.
-fn set_active_program(adjust: Adjust) -> WinResult<bool> {
+fn active_program() -> Option<String> {
     let mut active = 0;
     // SAFETY: `active` is a valid place for the process id.
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut active)) };
-    let Some(active_file) = process_file(active) else { return Ok(false) };
+    process_file(active)
+}
+
+fn set_active_program(adjust: Adjust) -> WinResult<bool> {
+    let Some(active_file) = active_program() else { return Ok(false) };
     set_sessions(adjust, |file| file == active_file)
 }
 
@@ -158,7 +195,7 @@ mod tests {
 mod system_tests {
     use super::*;
 
-    fn level(flow: EDataFlow) -> f32 {
+    fn scalar(flow: EDataFlow) -> f32 {
         unsafe { endpoint_volume(flow, eConsole).unwrap().GetMasterVolumeLevelScalar().unwrap() }
     }
 
@@ -166,14 +203,16 @@ mod system_tests {
     #[ignore = "changes the system volume for a moment"]
     fn changes_the_system_volume_and_restores_it() {
         crate::init_thread();
-        let before = level(eRender);
+        let before = scalar(eRender);
         let (by, back) = if before > 0.5 { (-4, 4) } else { (4, -4) };
         set_volume(VolumeTarget::System, Adjust::By(by)).unwrap();
-        let changed = level(eRender);
+        let changed = scalar(eRender);
+        let read = super::level(VolumeTarget::System);
         set_volume(VolumeTarget::System, Adjust::By(back)).unwrap();
-        println!("volume {before} -> {changed} -> {}", level(eRender));
+        println!("volume {before} -> {changed} -> {}", scalar(eRender));
+        assert!(read == Some(percent(changed)) || read == Some(0), "{read:?}");
         assert!((changed - before - by as f32 / 100.0).abs() < 0.01);
-        assert!((level(eRender) - before).abs() < 0.01);
+        assert!((scalar(eRender) - before).abs() < 0.01);
     }
 
     #[test]
@@ -181,7 +220,7 @@ mod system_tests {
     fn changes_only_the_chosen_program_and_restores_it() {
         crate::init_thread();
         let levels = || { let mut all = Vec::new(); for_each_session(|file, volume| { all.push((file_name(file).to_string(), unsafe { volume.GetMasterVolume()? })); Ok(()) }).unwrap(); all };
-        let (before, system) = (levels(), level(eRender));
+        let (before, system) = (levels(), scalar(eRender));
         println!("programs: {before:?}");
         assert_eq!(set_program_volume("no-such-program.exe", Adjust::To(1)), Ok(false));
         assert_eq!(levels(), before);
@@ -191,12 +230,15 @@ mod system_tests {
         let target = if old > 0.5 { 45 } else { 55 };
         assert_eq!(set_program_volume(&program.to_uppercase(), Adjust::To(target)), Ok(true));
         let changed = levels();
+        let read = program_level(&program);
+        assert_eq!(program_level("no-such-program.exe"), None);
         set_sessions(Adjust::To((old * 100.0).round() as u8), |file| file_name(file) == program).unwrap();
+        assert!(read == Some(target) || read == Some(0), "{read:?}");
         for ((name, level), (_, old_level)) in changed.iter().zip(&before) {
             let expected = if *name == program { f32::from(target) / 100.0 } else { *old_level };
             assert!((level - expected).abs() < 0.01, "{name}: {level}");
         }
-        assert_eq!(level(eRender), system, "the system volume must not move");
+        assert_eq!(scalar(eRender), system, "the system volume must not move");
         assert!(levels().iter().zip(&before).all(|((_, now), (_, old))| (now - old).abs() < 0.01));
     }
 

@@ -1,4 +1,4 @@
-import { EFFECT, LIGHT_IDS, hasSpeed, isDirected, usesColor } from './light';
+import { EFFECT, LIGHT_IDS, fits, hasSpeed, isDirected, usesColor } from './light';
 import { controlName } from './model';
 import type { EditProfile } from './Studio';
 import type { Light, Profile, ScreenDevice } from './types';
@@ -6,11 +6,15 @@ import { Segmented, Slider } from './ui';
 
 const EFFECTS: [number, string][] = [
   [EFFECT.solid, 'Stały kolor'], [EFFECT.gradient, 'Gradient'], [EFFECT.rainbow, 'Tęcza'], [EFFECT.breathing, 'Oddychanie'], [EFFECT.strobe, 'Miganie'],
-  [EFFECT.position, 'Pozycja fadera'], [EFFECT.cycle, 'Zmiana kolorów'], [EFFECT.random, 'Losowe kolory'], [EFFECT.shimmer, 'Woda'], [EFFECT.off, 'Wyłączone'],
+  [EFFECT.position, 'Pozycja fadera'], [EFFECT.level, 'Poziom głośności'], [EFFECT.cycle, 'Zmiana kolorów'], [EFFECT.random, 'Losowe kolory'], [EFFECT.shimmer, 'Woda'], [EFFECT.off, 'Wyłączone'],
 ];
 const COLORS: [string, string][] = [
   ['#8c40ff', 'Fioletowy'], ['#2060ff', 'Niebieski'], ['#00d0ff', 'Błękitny'], ['#00ff50', 'Zielony'], ['#ffb000', 'Żółty'], ['#ff2020', 'Czerwony'], ['#ff40a0', 'Różowy'], ['#ffffff', 'Biały'],
 ];
+/** For effects with two colors. */
+const COLOR_LABELS: Record<number, [string, string]> = {
+  [EFFECT.gradient]: ['Lewa strona', 'Prawa strona'], [EFFECT.position]: ['Na dole', 'Na górze'], [EFFECT.level]: ['Cicho', 'Głośno'],
+};
 const DEFAULT_LIGHT: Light = { effect: EFFECT.solid, color: '#8c40ff', color2: '#ff40a0', reverse: false, brightness: 80, speed: 50 };
 const DEFAULT_SCREEN = 80;
 
@@ -40,9 +44,10 @@ export function LightPanel({ profile, edit, target, onTarget }: LightPanelProps)
   const elements = LIGHT_IDS.filter((id) => id.startsWith(`${group}-`));
   const light = profile.lights[ids[0]];
   /** First and second color of the effect. */
-  const [colorLabel, color2Label] = light?.effect === EFFECT.gradient ? ['Lewa strona', 'Prawa strona'] : light?.effect === EFFECT.position ? ['Na dole', 'Na górze'] : ['Kolor'];
+  const [colorLabel, color2Label] = COLOR_LABELS[light?.effect ?? EFFECT.solid] ?? ['Kolor'];
+  const withoutVolume = light?.effect === EFFECT.level && ids.some((id) => !['volume', 'appVolume', 'microphone'].includes(profile.bindings[id]?.turn?.type ?? ''));
   const chooseEffect = (effect: number) => {
-    if (effect === EFFECT.position && light?.effect !== effect) change({ effect, color: '#ff2020', color2: '#00ff50' });
+    if ((effect === EFFECT.position || effect === EFFECT.level) && light?.effect !== effect) change({ effect, color: '#ff2020', color2: '#00ff50' });
     else change({ effect });
   };
   const change = (part: Partial<Light>, name?: string) => edit((current) => ({
@@ -56,10 +61,10 @@ export function LightPanel({ profile, edit, target, onTarget }: LightPanelProps)
         <h2>Oświetlenie</h2>
         <Segmented label="" value={group} options={[['all', 'Wszystko'], ['base', 'Baza'], ['knob', 'Pokrętła'], ['fader', 'Fadery']]} onChange={onTarget} />
         {elements.length > 0 && <Segmented label="" value={target} options={[[group, 'Wszystkie'], ...elements.map((id): [string, string] => [id, id.split('-')[1]])]} onChange={onTarget} />}
-        <span className="hint">{light ? (target.includes('-') ? controlName(target) : 'Kliknij pokrętło lub fader, aby ustawić je osobno.') : 'Moduły używają teraz własnego oświetlenia. Wybierz efekt, aby je zmienić.'}</span>
+        <span className="hint">{withoutVolume ? 'Świecą tylko pokrętła, które regulują głośność.' : light ? (target.includes('-') ? controlName(target) : 'Kliknij pokrętło lub fader, aby ustawić je osobno.') : 'Moduły używają teraz własnego oświetlenia. Wybierz efekt, aby je zmienić.'}</span>
       </div>
       <div className="effects" role="group" aria-label="Efekt">
-        {EFFECTS.filter(([id]) => id !== EFFECT.position || group === 'fader').map(([id, name]) => <button key={id} aria-pressed={light?.effect === id} onClick={() => chooseEffect(id)}>{name}</button>)}
+        {EFFECTS.filter(([id]) => fits(id, group)).map(([id, name]) => <button key={id} aria-pressed={light?.effect === id} onClick={() => chooseEffect(id)}>{name}</button>)}
       </div>
       <div className="layout-settings">
         {light && usesColor(light.effect) && <ColorField label={colorLabel} value={light.color} onChange={(color, custom) => change({ color }, custom ? 'color' : undefined)} />}
