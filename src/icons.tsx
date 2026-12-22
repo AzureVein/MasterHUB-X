@@ -1,12 +1,13 @@
 import {
-  AppWindow, AudioLines, Clapperboard, Film, Folder, Globe, Keyboard, Layers, ListOrdered, Mic, MicOff, Mouse, PanelsTopLeft, Play,
+  AppWindow, AudioLines, Clapperboard, CornerLeftUp, Film, Folder, Globe, HardDrive, Keyboard, Layers, ListOrdered, Mic, MicOff, Mouse, PanelsTopLeft, Play,
   SkipForward, SquareTerminal, Sun, Undo2, Volume2, ZoomIn, type LucideIcon,
 } from 'lucide-react';
+import { PARENT_PAGE } from './keyPages';
 import { RECORD_COLOR } from './model';
 import type { Action, ActionType } from './types';
 
 const ICONS: Record<Exclude<ActionType, 'record'>, LucideIcon> = {
-  app: AppWindow, keys: Keyboard, macro: ListOrdered, folder: Folder, web: Globe, script: SquareTerminal,
+  app: AppWindow, keys: Keyboard, macro: ListOrdered, folder: HardDrive, keyFolder: Folder, web: Globe, script: SquareTerminal,
   play: Play, next: SkipForward, mute: MicOff, scene: Clapperboard, profile: Layers, page: PanelsTopLeft,
   volume: Volume2, appVolume: AudioLines, microphone: Mic, brightness: Sun, scroll: Mouse, zoom: ZoomIn, timeline: Film,
 };
@@ -23,7 +24,8 @@ interface IconProps {
 export function ActionIcon({ action, size = 20, color, x, y }: IconProps) {
   const box = { width: size, height: size, x, y, viewBox: '0 0 24 24', 'aria-hidden': true };
   if (action.type === 'record') return <svg {...box}><circle cx="12" cy="12" r="7.5" fill={color ?? RECORD_COLOR} /></svg>;
-  const Icon = action.type === 'keys' && /^ctrl\s*\+\s*z$/i.test(action.param?.trim() ?? '') ? Undo2 : ICONS[action.type];
+  const Icon = action.type === 'page' && action.param === PARENT_PAGE ? CornerLeftUp
+    : action.type === 'keys' && /^ctrl\s*\+\s*z$/i.test(action.param?.trim() ?? '') ? Undo2 : ICONS[action.type];
   return <Icon x={x} y={y} size={size} color={color} strokeWidth={1.8} aria-hidden />;
 }
 

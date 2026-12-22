@@ -30,7 +30,7 @@ export interface HardwareEventPayload {
 export type Gesture = 'press' | 'hold' | 'turn';
 
 export type ActionType =
-  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'next' | 'mute' | 'record' | 'scene' | 'profile' | 'page'
+  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'next' | 'mute' | 'record' | 'scene' | 'profile' | 'page' | 'keyFolder'
   | 'volume' | 'appVolume' | 'microphone' | 'brightness' | 'scroll' | 'zoom' | 'timeline';
 
 export interface Action {
@@ -51,6 +51,8 @@ export interface KeyLook {
 export interface KeyPage {
   id: string;
   name: string;
+  /** Page above, only for folders. A folder exists as long as something opens it. */
+  parent?: string;
   bindings: Record<string, Bindings>;
   looks: Record<string, KeyLook>;
 }

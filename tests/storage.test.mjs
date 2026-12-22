@@ -63,7 +63,7 @@ test('an action is assigned only to a matching gesture', () => {
 
 test('saving and loading loses nothing', () => {
   const profile = { ...loadProfiles().profiles[0], rows: 1, orientation: 'portrait', bindings: { dial: { press: { type: 'play' }, turn: { type: 'volume', param: 'Cały system' } }, 'button-2': { press: { type: 'record' }, hold: { type: 'scene', param: 'Kamera' } } }, looks: { 'button-2': { color: '#a98bff', label: 'Start', image: 'data:image/jpeg;base64,AA' } },
-    pages: [{ id: 'p', name: 'Montaż', bindings: { 'button-1': { press: { type: 'page', param: 'root' } } }, looks: {} }],
+    pages: [{ id: 'p', name: 'Montaż', bindings: { 'button-1': { press: { type: 'page', param: 'root' } } }, looks: {} }, { id: 'f', name: 'Efekty', parent: 'p', bindings: {}, looks: {} }],
     lights: { base: { effect: 2, color: '#ff0000', color2: '#00ff00', reverse: true, brightness: 40, speed: 60 } }, screens: { keys: 70 } };
   saveProfiles([profile], profile.id);
   assert.deepEqual(loadProfiles().profiles, [profile]);

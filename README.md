@@ -17,7 +17,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 - **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media keys, microphone mute, scrolling, zoom and volume.
 - **Press and hold** as separate actions on keys.
 - **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed.
-- **Key pages**: any number of additional layouts for the 15 keys, opened from a key.
+- **Key folders and pages**: a key opens another layout of the 15 keys. Folders can be nested, and their upper left key always leads one level up.
 - **Pictures** on the 15 key screens and on the dial.
 - **Lighting** for the base and for each knob and fader: static colors, flowing gradients, fader colors that follow the position, knob colors that follow the volume and other effects, with a live preview.
 - **Profiles** with their own actions, pages, pictures and lighting.

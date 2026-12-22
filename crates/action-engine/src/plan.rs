@@ -36,7 +36,7 @@ pub enum Task {
     /// Right arrow is positive.
     Arrow(i32),
     SwitchProfile(String),
-    /// Page id, or `root`, `next`, `previous`.
+    /// Page id, or `root`, `next`, `previous`, `parent`.
     OpenPage(String),
 }
 
@@ -72,7 +72,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Next => Some(Task::NextTrack),
         ActionType::Mute => Some(Task::ToggleMicrophone),
         ActionType::Profile => Some(Task::SwitchProfile(required("Wybierz profil.")?)),
-        ActionType::Page => Some(Task::OpenPage(required("Wybierz stronę.")?)),
+        ActionType::Page | ActionType::KeyFolder => Some(Task::OpenPage(required("Wybierz stronę.")?)),
         ActionType::AppVolume => {
             let path = unquote(&required("Wybierz program.")?);
             let name = path.rsplit(['\\', '/']).next().unwrap_or_default().to_string();
@@ -168,6 +168,7 @@ mod tests {
         assert_eq!(task(ActionType::AppVolume, "", Motion::Steps(1)), Err("Wybierz program.".into()));
         assert!(task(ActionType::AppVolume, r"C:\x\Spotify.lnk", Motion::Steps(1)).is_err());
         assert_eq!(task(ActionType::Page, "next", Motion::Once), Ok(Some(Task::OpenPage("next".into()))));
+        assert_eq!(task(ActionType::KeyFolder, "page-1", Motion::Once), Ok(Some(Task::OpenPage("page-1".into()))));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { newPage, removePage, storePage, targetPage, viewPage } from '../src/keyPages.ts';
+import { PARENT_PAGE, backKey, newFolder, newPage, pagePath, pruneFolders, removePage, storePage, targetPage, topPages, viewPage } from '../src/keyPages.ts';
 import { newProfile } from '../src/storage.ts';
 
 const play = { press: { type: 'play' } };
@@ -39,4 +39,53 @@ test('next and previous wrap around', () => {
   assert.equal(targetPage(two, 'root', 'previous'), 'q');
   assert.equal(targetPage(two, 'p', 'q'), 'q');
   assert.equal(targetPage(two, 'p', 'removed'), null);
+});
+
+const opens = (id) => ({ press: { type: 'keyFolder', param: id } });
+/** Root > A > B, and one ordinary page. */
+const nested = () => ({
+  ...newProfile('a', 'A'), bindings: { 'button-2': opens('a') },
+  pages: [{ ...newFolder('a', 'A', 'root'), bindings: { 'button-3': opens('b') } }, { ...newFolder('b', 'B', 'a'), bindings: { 'button-4': play } }, newPage('p', 'P')],
+});
+
+test('a folder leads one level up', () => {
+  assert.deepEqual(pagePath(nested(), 'b'), ['root', 'a', 'b']);
+  assert.equal(targetPage(nested(), 'b', PARENT_PAGE), 'a');
+  assert.equal(targetPage(nested(), 'a', PARENT_PAGE), 'root');
+  assert.equal(targetPage(nested(), 'root', PARENT_PAGE), 'root');
+  assert.equal(targetPage(nested(), 'root', 'b'), 'b');
+});
+
+test('next and previous skip folders', () => {
+  assert.deepEqual(topPages(nested()).map((page) => page.id), ['p']);
+  assert.equal(targetPage(nested(), 'root', 'next'), 'p');
+  assert.equal(targetPage(nested(), 'b', 'next'), 'p');
+});
+
+test('the upper left key of a folder always leads back', () => {
+  assert.equal(backKey(nested(), 'root'), null);
+  assert.equal(backKey(nested(), 'p'), null);
+  assert.equal(backKey(nested(), 'b'), 'button-1');
+  assert.equal(backKey({ ...nested(), orientation: 'portrait' }, 'b'), 'button-11');
+  const view = viewPage(nested(), 'b');
+  assert.deepEqual(view.bindings['button-1'], { press: { type: 'page', param: PARENT_PAGE } });
+  const stored = storePage(nested(), 'b', { ...view, bindings: { ...view.bindings, 'button-1': play, 'button-5': next } });
+  assert.deepEqual(stored.pages[1].bindings, { 'button-4': play, 'button-5': next });
+});
+
+test('turning the modules keeps what the way back covers', () => {
+  const start = nested();
+  start.pages[1].bindings['button-11'] = next;
+  const turned = { ...start, orientation: 'portrait' };
+  const view = viewPage(turned, 'b');
+  assert.equal(view.bindings['button-11'].press.param, PARENT_PAGE);
+  assert.deepEqual(storePage(turned, 'b', view).pages[1].bindings['button-11'], next);
+});
+
+test('a folder that nothing opens is removed with everything inside', () => {
+  assert.equal(pruneFolders(nested()).pages.length, 3);
+  assert.deepEqual(pruneFolders({ ...nested(), bindings: {} }).pages.map((page) => page.id), ['p']);
+  const rest = removePage(nested(), 'a');
+  assert.deepEqual(rest.pages.map((page) => page.id), ['p']);
+  assert.deepEqual(rest.bindings['button-2'], {});
 });

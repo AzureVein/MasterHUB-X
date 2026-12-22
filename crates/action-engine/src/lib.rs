@@ -17,7 +17,7 @@ pub const HOLD_TIME: Duration = Duration::from_millis(500);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
-    App, Keys, Macro, Folder, Web, Script, Play, Next, Mute, Record, Scene, Profile, Page,
+    App, Keys, Macro, Folder, Web, Script, Play, Next, Mute, Record, Scene, Profile, Page, KeyFolder,
     Volume, AppVolume, Microphone, Brightness, Scroll, Zoom, Timeline,
 }
 

@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
+### Added
+
+- "Folder przycisków" action: a key opens a new set of 15 keys with its own actions, captions and pictures. Folders can be nested without a limit.
+- The upper left key of a folder always leads one level up. It cannot be reassigned, so the way back cannot be lost.
+- The path of the open folder above the modules, and a double click on a key that opens its folder or page.
+- "Poziom wyżej" as a target of the "Strona przycisków" action.
+
+### Changed
+
+- The action that opens a folder in File Explorer is now called "Folder na komputerze" and has a different icon.
+- Removing the last key that opens a folder also removes the folder and everything inside. This can be undone.
+
 ## [0.12.0] - 2026-12-22
 
 ### Added

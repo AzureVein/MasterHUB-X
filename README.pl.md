@@ -14,7 +14,7 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 - **Akcje** dla każdego elementu: programy, foldery, strony internetowe, skrypty, skróty klawiszowe, multimedia, wyciszenie mikrofonu, przewijanie, powiększenie i głośność.
 - **Naciśnięcie i przytrzymanie** przycisku jako osobne akcje.
 - **Głośność programu.** Fader lub pokrętło pozostaje przypisane do programu także wtedy, gdy jest on zamknięty.
-- **Strony przycisków**: dowolna liczba dodatkowych układów 15 przycisków.
+- **Foldery i strony przycisków**: przycisk otwiera kolejny układ 15 przycisków. Foldery można zagnieżdżać, a lewy górny przycisk folderu zawsze wraca o poziom wyżej.
 - **Obrazki** na ekranach przycisków i na dialu.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
 - **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem.

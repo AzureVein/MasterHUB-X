@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Blocks, Check, Copy, Ellipsis, Lightbulb, Move, Pencil, Plus, Power, Settings as SettingsIcon, SlidersVertical, Trash2, Workflow, type LucideIcon } from 'lucide-react';
 import { BrandMark } from './icons';
-import { ROOT_PAGE, pageName, storePage, targetPage, viewPage } from './keyPages';
+import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { deviceStateLabel, type NameLookup } from './model';
 import { AutomationPage, IntegrationsPage, SettingsPage } from './pages';
 import { loadProfiles, loadSettings, newProfile, saveProfiles, saveSettings } from './storage';
@@ -103,7 +103,12 @@ export default function App() {
   }, []);
 
   const editProfile: EditProfile = (change, options) => commit({ profiles: profiles.map((item) => item.id === profile.id ? change(item) : item), activeId: profile.id }, options);
-  const editView: EditProfile = (change, options) => editProfile((current) => storePage(current, pageId, change(viewPage(current, pageId))), options);
+  const editView: EditProfile = (change, options) => {
+    const changed = storePage(profile, pageId, change(viewPage(profile, pageId)));
+    const kept = pruneFolders(changed);
+    const removed = changed.pages.find((item) => !kept.pages.includes(item) && !kept.pages.some((other) => other.id === item.id));
+    editProfile(() => kept, removed ? { ...options, message: `Usunięto folder z zawartością: ${removed.name || 'Folder'}` } : options);
+  };
   const addProfile = (added: Profile, message: string) => commit({ profiles: [...profiles, added], activeId: added.id }, { message });
 
   return (

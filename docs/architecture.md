@@ -39,6 +39,10 @@ A separate thread (`src-tauri/src/levels.rs`) reads the volume controlled by eac
 
 An `appVolume` action stores the file name of a program and changes only the audio sessions of that program, on all active output devices. When the program is closed, nothing else is changed. The last fader level is remembered and applied when the program plays sound again.
 
+## Key folders
+
+Folders and pages are stored in one flat list in the profile (`src/keyPages.ts`). A folder also has a `parent`: the page above it. The key that leads back is added when the folder is shown and is not stored. A folder that no action opens any more is removed.
+
 ## Storage
 
 Profiles are stored in the WebView local storage under `masterhubx.profiles.v2`. Data from version 0.6 (`v1`) is migrated on first start and left unchanged.

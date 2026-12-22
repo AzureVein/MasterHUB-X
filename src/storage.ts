@@ -1,4 +1,5 @@
 import { ACTIONS, DEFAULT_ORDER, gestureFor, gesturesOf } from './model.ts';
+import { ROOT_PAGE } from './keyPages.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, ModuleId, Profile } from './types.ts';
 
@@ -88,8 +89,9 @@ function readProfile(raw: unknown): Profile | null {
   if (!profile) return null;
   Object.assign(profile, readControls(raw));
   for (const page of Array.isArray(raw.pages) ? raw.pages : []) {
-    if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...readControls(page) });
+    if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page) });
   }
+  for (const page of profile.pages) if (page.parent && !profile.pages.some((item) => item.id === page.parent)) page.parent = ROOT_PAGE;
   const lights = isRecord(raw.lights) ? raw.lights : {};
   for (const id of LIGHT_IDS) {
     // 0.9 had one light for a whole module: `knobs`, `faders`.

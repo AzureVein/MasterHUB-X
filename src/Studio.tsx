@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
 import { ChevronDown, FolderOpen, ImagePlus, Keyboard, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { ActionIcon } from './icons';
 import { readPicture } from './faces';
-import { PAGE_TARGETS, ROOT_PAGE, newPage } from './keyPages';
+import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, newFolder, newPage, targetPage, topPages } from './keyPages';
 import { checkAction, inDesktopApp, listAudioPrograms, pickPath, tryAction } from './lib';
 import { LIGHTS } from './light';
 import { BaseLight } from './LightGlow';
@@ -76,6 +76,15 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, pan
     return () => observer.disconnect();
   }, []);
 
+  const back = backKey(profile, pageId);
+  /** Double click goes where the key leads. */
+  const follow = (event: MouseEvent) => {
+    const control = (event.target as Element).closest('[data-control]')?.getAttribute('data-control');
+    const action = control ? profile.bindings[control]?.press : undefined;
+    if (panel || !action?.param || !['page', 'keyFolder'].includes(action.type)) return;
+    const target = targetPage(profile, pageId, action.param);
+    if (target) onPage(target);
+  };
   const select = (control: string) => { setSelected(control); setGesture(gesturesOf(control)[0][0]); };
 
   const assign = (control: string, type: ActionType, preferred?: Gesture) => {
@@ -84,12 +93,17 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, pan
     setSelected(control);
     setGesture(target);
     if (profile.bindings[control]?.[target]?.type === type) return;
+    if (control === back) { notify('W folderze ten przycisk zawsze wraca o poziom wyżej.'); return; }
     const { name, param } = ACTIONS[type];
     edit((current) => {
       // A new action brings its own icon and caption. A picture stays.
       const looks = target === 'press' ? withoutCaption(current.looks, control) : current.looks;
+      if (type === 'keyFolder') {
+        const folder = newFolder(`page-${Date.now()}`, freeName('Folder', current.pages.map((page) => page.name)), pageId);
+        return { ...current, looks, pages: [...current.pages, folder], bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, param: folder.id } } } };
+      }
       if (type === 'page') {
-        const elsewhere = current.pages.find((page) => page.id !== pageId);
+        const elsewhere = topPages(current).find((page) => page.id !== pageId);
         const page = elsewhere ?? newPage(`page-${Date.now()}`, 'Strona 2');
         const param = pageId === ROOT_PAGE ? page.id : ROOT_PAGE;
         const pages = param === page.id && !elsewhere ? [...current.pages, page] : current.pages;
@@ -144,7 +158,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, pan
                     onDragEnd={() => setDraggedModule(null)}
                     onDragOver={(event) => { if (draggedModule) event.preventDefault(); }}
                     onDrop={(event) => { if (draggedModule) { event.preventDefault(); dropModule(id); setDraggedModule(null); } }}>
-                    <div className="module-art" style={{ height }}>
+                    <div className="module-art" style={{ height }} onDoubleClick={follow}>
                       <div style={art}>
                         <ModuleArt id={id} profile={profile} live={hardware.live} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
                           names={names} onSelect={panel === 'light' ? (control) => { if (control in LIGHTS) setLightTarget(control); } : select} onDragOver={setDropTarget}
@@ -164,7 +178,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, pan
       {!panel && <>
           <Library key={kindOf(gesture)} gesture={gesture} current={profile.bindings[selected]?.[gesture]?.type}
             onPick={(type) => assign(selected, type, gesture)} onDragStart={setDragged} onDragEnd={() => { setDragged(null); setDropTarget(null); }} />
-          <Inspector control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} value={hardware.live[selected]?.value} edit={edit} notify={notify} />
+          <Inspector control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} value={hardware.live[selected]?.value} edit={edit} notify={notify} />
         </>}
     </div>
   );
@@ -239,6 +253,9 @@ interface InspectorProps {
   profiles: Profile[];
   names: NameLookup;
   pageId: string;
+  /** The key that leads out of the open folder. */
+  isBack: boolean;
+  onPage: (id: string) => void;
   value?: number;
   edit: EditProfile;
   notify: (message: string) => void;
@@ -333,7 +350,7 @@ function ShortcutField({ action, onChange }: { action: Action; onChange: (text: 
   );
 }
 
-function Inspector({ control, gesture, onGesture, profile, profiles, names, pageId, value, edit, notify }: InspectorProps) {
+function Inspector({ control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, value, edit, notify }: InspectorProps) {
   const bindings = profile.bindings[control] ?? {};
   const look = profile.looks[control] ?? {};
   const action = bindings[gesture];
@@ -359,10 +376,11 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
   const setPageTarget = (value: string) => {
     if (value) { setParam(value); return; }
     edit((current) => {
-      const page = newPage(`page-${Date.now()}`, freeName(`Strona ${current.pages.length + 2}`, current.pages.map((item) => item.name)));
+      const page = newPage(`page-${Date.now()}`, freeName(`Strona ${topPages(current).length + 2}`, current.pages.map((item) => item.name)));
       return { ...current, pages: [...current.pages, page], bindings: { ...current.bindings, [control]: { ...current.bindings[control], [gesture]: { type: 'page', param: page.id } } } };
     }, { message: 'Dodano nową stronę przycisków' });
   };
+  const setFolderName = (name: string) => edit((current) => ({ ...current, pages: current.pages.map((page) => page.id === action?.param ? { ...page, name } : page) }), { group: `folder:${action?.param}` });
   const remove = (target: Gesture) => {
     onGesture(target);
     edit((current) => {
@@ -374,6 +392,13 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
   };
 
   const others = profiles.filter((item) => item.id !== profile.id);
+  if (isBack) return (
+    <aside className="inspector" aria-label="Ustawienia elementu">
+      <div className="inspector-head"><div className="key-preview"><ActionIcon action={press!} size={26} color={color} /><span>{caption}</span></div><div><h1>{controlName(control)}</h1><small>Powrót z folderu</small></div></div>
+      <p className="hint">Ten przycisk zawsze wraca o poziom wyżej, dlatego nie można go zmienić.</p>
+      <button className="button try-button" onClick={() => onPage(targetPage(profile, pageId, PARENT_PAGE)!)}><ActionIcon action={press!} size={18} />Wróć</button>
+    </aside>
+  );
   return (
     <aside className="inspector" aria-label="Ustawienia elementu">
       <div className="inspector-head">
@@ -394,9 +419,13 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
           );
         })}
       </div>
-      {param && (action.type === 'page' ? <label className="field"><span>Dokąd</span>
+      {param && (action.type === 'keyFolder' ? <div className="field"><span>{param.label}</span><div className="field-row">
+        <input className="input" aria-label={param.label} maxLength={24} value={names('page', action.param ?? '') ?? ''} placeholder="Folder" onChange={(event) => setFolderName(event.target.value)} />
+        <button className="button field-button" onClick={() => onPage(action.param!)}><FolderOpen size={18} />Otwórz</button>
+      </div></div>
+        : action.type === 'page' ? <label className="field"><span>Dokąd</span>
         <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setPageTarget(event.target.value)}>
-          {[{ id: ROOT_PAGE, name: 'Główna' }, ...profile.pages].filter((page) => page.id !== pageId || page.id === action.param).map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}
+          {[{ id: ROOT_PAGE, name: 'Główna' }, ...profile.pages.filter((page) => !page.parent || page.id === action.param)].filter((page) => page.id !== pageId || page.id === action.param).map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}
           {PAGE_TARGETS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           <option value="">+ Nowa strona</option>
         </select><ChevronDown size={18} /></div></label>
@@ -412,7 +441,7 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
             : <label className="field"><span>{param.label}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder} onChange={(event) => setParam(event.target.value)} /></label>)}
       {problem && <p className="problem" role="status">{problem}</p>}
       {/* A shortcut started from here would only reach this window. */}
-      {action && !problem && gesture !== 'turn' && action.type !== 'keys' && inDesktopApp()
+      {action && !problem && gesture !== 'turn' && action.type !== 'keys' && action.type !== 'keyFolder' && inDesktopApp()
         && <button className="button try-button" onClick={() => { tryAction(action).catch((error) => notify(String(error))); }}><Play size={18} />Wypróbuj</button>}
       {(isKey || isDial) && <PictureField screen={isKey ? 'key' : 'dial'} image={look.image} onChange={setImage} notify={notify} />}
       {isKey && (press || look.image) && <>
