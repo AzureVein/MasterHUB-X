@@ -1,3 +1,4 @@
+import { ACTIONS } from './model.ts';
 import type { Action, Bindings, Gesture, MenuSlot, Profile } from './types.ts';
 
 /** What the dial shows now. The action engine decides, because it works also without the window. */
@@ -27,9 +28,17 @@ export const dialFunctions = (profile: Profile): Action[] => profile.dialMenu ? 
 
 /** What the screen of the dial shows. */
 export function dialAction(profile: Profile, state: DialState): Action | undefined {
-  const functions = dialFunctions(profile);
-  if (profile.dialMenu) return functions[Math.min(state.index, functions.length - 1)];
-  return profile.bindings.dial?.turn ?? profile.bindings.dial?.press;
+  return profile.bindings.dial?.[dialSlot(profile, state)];
+}
+
+export function dialSlot(profile: Profile, state: DialState): Gesture {
+  const dial = profile.bindings.dial ?? {};
+  if (profile.dialMenu) {
+    const slots = menuSlots(dial);
+    return slots[Math.min(state.index, slots.length - 1)] ?? nextSlot(dial);
+  }
+  // A clock on the screen does not stop the dial from changing the volume.
+  return dial.press && (ACTIONS[dial.press.type].display || !dial.turn) ? 'press' : 'turn';
 }
 
 /** The first list starts with what the dial did before. Both sets are kept, so switching back loses nothing. */

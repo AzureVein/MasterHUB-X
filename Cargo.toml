@@ -4,6 +4,7 @@ members = [
     "crates/action-engine",
     "crates/action-executor-windows",
     "crates/hardware-protocol",
+    "crates/system-readings-windows",
     "crates/hardware-core",
     "crates/hardware-transport-windows",
     "src-tauri",

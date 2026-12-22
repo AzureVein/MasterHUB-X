@@ -10,6 +10,7 @@ import { Studio, type EditProfile, type StudioPanel } from './Studio';
 import type { PageId, Profile } from './types';
 import { NameField, freeName as findFreeName, useMenu } from './ui';
 import { useActions } from './useActions';
+import { useDisplays } from './useDisplays';
 import { useOutputs } from './useOutputs';
 import { useHardware, type Hardware } from './useHardware';
 
@@ -76,7 +77,8 @@ export default function App() {
   const view = useMemo(() => viewPage(profile, pageId), [profile, pageId]);
   const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : profiles.find((item) => item.id === id)?.name;
 
-  useOutputs(view, names, dialState, notify);
+  const displays = useDisplays(profiles, view, pageId, dialState, notify);
+  useOutputs(view, names, dialState, displays.widget, notify);
   useActions(view, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
     else notify('Nie ma już profilu wybranego w tej akcji.');
@@ -135,7 +137,7 @@ export default function App() {
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} panel={panel} edit={editView} editProfile={editProfile} notify={notify} />}
+        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} panel={panel} edit={editView} editProfile={editProfile} notify={notify} />}
         {page === 'automation' && <AutomationPage />}
         {page === 'integrations' && <IntegrationsPage />}
         {page === 'settings' && <SettingsPage settings={settings} onSettings={(next) => { setSettings(next); saveSettings(next); }} hardware={hardware} />}

@@ -38,7 +38,12 @@ pub enum Task {
     SwitchProfile(String),
     /// Page id, or `root`, `next`, `previous`, `parent`.
     OpenPage(String),
+    /// Starts or pauses the timer or the stopwatch of the control, or starts it over.
+    Timer { reset: bool },
 }
+
+/// Longer times do not fit on a key.
+const TIMER_MINUTES: std::ops::RangeInclusive<u32> = 1..=599;
 
 /// `Ok(None)` means that this movement has no effect yet.
 pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
@@ -47,14 +52,14 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
     let adjust = match motion {
         Motion::Steps(steps) => Some(Adjust::By(steps * VOLUME_STEP)),
         Motion::Level { value, .. } => Some(Adjust::To(value.min(100))),
-        Motion::Once => None,
+        Motion::Once | Motion::Reset => None,
     };
     let volume = |target| adjust.map(|adjust| Task::Volume(target, adjust));
     let steps = |task: fn(i32) -> Task| {
         let steps = match motion {
             Motion::Steps(steps) => steps,
             Motion::Level { value, change } => crossed_steps(value, change),
-            Motion::Once => 0,
+            Motion::Once | Motion::Reset => 0,
         };
         (steps != 0).then(|| task(steps))
     };
@@ -73,6 +78,11 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Mute => Some(Task::ToggleMicrophone),
         ActionType::Profile => Some(Task::SwitchProfile(required("Wybierz profil.")?)),
         ActionType::Page | ActionType::KeyFolder => Some(Task::OpenPage(required("Wybierz stronę.")?)),
+        // A gauge shows only one number. The rest is in Task Manager.
+        ActionType::Gauge => Some(Task::Open { target: "taskmgr.exe".into(), arguments: String::new() }),
+        ActionType::Clock => None,
+        ActionType::Timer if !param.parse().is_ok_and(|minutes| TIMER_MINUTES.contains(&minutes)) => return Err("Wpisz liczbę minut od 1 do 599.".into()),
+        ActionType::Timer | ActionType::Stopwatch => Some(Task::Timer { reset: motion == Motion::Reset }),
         ActionType::AppVolume => {
             let path = unquote(&required("Wybierz program.")?);
             let name = path.rsplit(['\\', '/']).next().unwrap_or_default().to_string();
@@ -179,6 +189,14 @@ mod tests {
         assert_eq!(crossed_steps(0, -100), -25);
         assert_eq!(task(ActionType::Zoom, "", Motion::Level { value: 2, change: 1 }), Ok(None));
         assert_eq!(task(ActionType::Scroll, "", Motion::Steps(1)), Ok(Some(Task::Scroll(-1))));
+    }
+
+    #[test]
+    fn a_timer_needs_a_whole_number_of_minutes() {
+        assert_eq!(task(ActionType::Timer, "25", Motion::Once), Ok(Some(Task::Timer { reset: false })));
+        assert_eq!(task(ActionType::Stopwatch, "", Motion::Reset), Ok(Some(Task::Timer { reset: true })));
+        for wrong in ["", "0", "600", "1.5", "-3", "x"] { assert!(task(ActionType::Timer, wrong, Motion::Once).is_err(), "{wrong}"); }
+        assert_eq!(task(ActionType::Clock, "", Motion::Once), Ok(None));
     }
 
     #[test]

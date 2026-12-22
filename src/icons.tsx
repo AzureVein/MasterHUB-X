@@ -1,6 +1,6 @@
 import {
-  AppWindow, AudioLines, Clapperboard, CornerLeftUp, Film, Folder, Globe, HardDrive, Keyboard, Layers, ListOrdered, Mic, MicOff, Mouse, PanelsTopLeft, Play,
-  SkipForward, SquareTerminal, Sun, Undo2, Volume2, ZoomIn, type LucideIcon,
+  AlarmClock, AppWindow, AudioLines, Clapperboard, Clock, CornerLeftUp, Film, Folder, Gauge, Globe, HardDrive, Keyboard, Layers, ListOrdered, Mic, MicOff, Mouse, PanelsTopLeft, Play,
+  SkipForward, SquareTerminal, Sun, Timer, Undo2, Volume2, ZoomIn, type LucideIcon,
 } from 'lucide-react';
 import { PARENT_PAGE } from './keyPages';
 import { RECORD_COLOR } from './model';
@@ -9,6 +9,7 @@ import type { Action, ActionType } from './types';
 const ICONS: Record<Exclude<ActionType, 'record'>, LucideIcon> = {
   app: AppWindow, keys: Keyboard, macro: ListOrdered, folder: HardDrive, keyFolder: Folder, web: Globe, script: SquareTerminal,
   play: Play, next: SkipForward, mute: MicOff, scene: Clapperboard, profile: Layers, page: PanelsTopLeft,
+  gauge: Gauge, clock: Clock, timer: AlarmClock, stopwatch: Timer,
   volume: Volume2, appVolume: AudioLines, microphone: Mic, brightness: Sun, scroll: Mouse, zoom: ZoomIn, timeline: Film,
 };
 

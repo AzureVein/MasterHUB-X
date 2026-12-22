@@ -36,10 +36,14 @@ impl Timing {
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
     App, Keys, Macro, Folder, Web, Script, Play, Next, Mute, Record, Scene, Profile, Page, KeyFolder,
+    Gauge, Clock, Timer, Stopwatch,
     Volume, AppVolume, Microphone, Brightness, Scroll, Zoom, Timeline,
 }
 
 impl ActionType {
+    /// A press starts and pauses it, a hold starts it over.
+    fn is_timer(self) -> bool { matches!(self, Self::Timer | Self::Stopwatch) }
+
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
         matches!(self, Self::Volume | Self::AppVolume | Self::Microphone | Self::Brightness | Self::Scroll | Self::Zoom | Self::Timeline)
@@ -76,6 +80,8 @@ pub enum Input {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Motion {
     Once,
+    /// A timer was held down.
+    Reset,
     Steps(i32),
     Level { value: u8, change: i32 },
 }
@@ -90,6 +96,8 @@ pub struct Trigger {
 /// A press that may still become a hold or a double click.
 struct Pending {
     bindings: Bindings,
+    /// The hold starts a timer over, because it has no action of its own.
+    resets: bool,
     stage: Stage,
 }
 
@@ -105,9 +113,13 @@ impl Pending {
         match self.stage { Stage::Down(deadline) => deadline, Stage::Released(deadline) => Some(deadline) }
     }
 
-    /// The action that starts when the deadline passes.
-    fn late_action(self) -> Option<Action> {
-        match self.stage { Stage::Down(_) => self.bindings.hold, Stage::Released(_) => self.bindings.press }
+    /// What starts when the deadline passes.
+    fn late(self, control: String) -> Option<Trigger> {
+        match self.stage {
+            Stage::Down(_) if self.resets => Some(Trigger { control, action: self.bindings.press?, motion: Motion::Reset }),
+            Stage::Down(_) => once(control, self.bindings.hold?),
+            Stage::Released(_) => once(control, self.bindings.press?),
+        }
     }
 }
 
@@ -165,8 +177,10 @@ impl Engine {
     pub fn handle(&mut self, input: Input, now: Instant) -> Option<Trigger> {
         if !self.menu.functions.is_empty() {
             match &input {
-                Input::Down(control) if control == DIAL => return self.menu.press(),
-                Input::Up(control) if control == DIAL => return None,
+                Input::Down(control) if control == DIAL => {
+                    let Some(timer) = self.menu.chosen_timer() else { return self.menu.press() };
+                    return self.press(control.clone(), Bindings { press: Some(timer), ..Default::default() }, now);
+                }
                 Input::Turn(control, steps) if control == DIAL => return self.menu.turn(*steps),
                 _ => {}
             }
@@ -176,19 +190,13 @@ impl Engine {
                 if let Some(first) = self.pending.remove(&control) {
                     if let Stage::Released(_) = first.stage { return once(control, first.bindings.double?); }
                 }
-                let bindings = self.bindings.get(&control)?;
-                if bindings.hold.is_none() && bindings.double.is_none() {
-                    // Nothing to wait for, so the action starts at once.
-                    return once(control, bindings.press.clone()?);
-                }
-                let deadline = bindings.hold.is_some().then(|| now + self.timing.hold());
-                self.pending.insert(control, Pending { bindings: bindings.clone(), stage: Stage::Down(deadline) });
-                None
+                let bindings = self.bindings.get(&control)?.clone();
+                self.press(control, bindings, now)
             }
             Input::Up(control) => {
                 let mut pending = self.pending.remove(&control)?;
                 let Stage::Down(deadline) = pending.stage else { return None };
-                if deadline.is_some_and(|deadline| now >= deadline) { return once(control, pending.bindings.hold?); }
+                if deadline.is_some_and(|deadline| now >= deadline) { return pending.late(control); }
                 if pending.bindings.double.is_none() { return once(control, pending.bindings.press?); }
                 pending.stage = Stage::Released(now + self.timing.double());
                 self.pending.insert(control, pending);
@@ -203,6 +211,16 @@ impl Engine {
         }
     }
 
+    fn press(&mut self, control: String, bindings: Bindings, now: Instant) -> Option<Trigger> {
+        let resets = bindings.hold.is_none() && bindings.press.as_ref().is_some_and(|action| action.kind.is_timer());
+        let holds = resets || bindings.hold.is_some();
+        // Nothing to wait for, so the action starts at once.
+        if !holds && bindings.double.is_none() { return once(control, bindings.press?); }
+        let deadline = holds.then(|| now + self.timing.hold());
+        self.pending.insert(control, Pending { bindings, resets, stage: Stage::Down(deadline) });
+        None
+    }
+
     fn turn(&self, control: String, motion: Motion) -> Option<Trigger> {
         let action = self.bindings.get(&control)?.turn.clone()?;
         Some(Trigger { control, action, motion })
@@ -212,8 +230,7 @@ impl Engine {
     pub fn due(&mut self, now: Instant) -> Vec<Trigger> {
         let due: Vec<String> = self.pending.iter().filter(|(_, pending)| pending.deadline().is_some_and(|deadline| now >= deadline)).map(|(control, _)| control.clone()).collect();
         due.into_iter().filter_map(|control| {
-            let action = self.pending.remove(&control)?.late_action()?;
-            once(control, action)
+            self.pending.remove(&control)?.late(control)
         }).collect()
     }
 
@@ -224,6 +241,10 @@ impl Engine {
 }
 
 impl Menu {
+    fn chosen_timer(&self) -> Option<Action> {
+        self.functions.get(self.state.index).filter(|action| action.kind.is_timer()).cloned()
+    }
+
     fn turn(&mut self, steps: i32) -> Option<Trigger> {
         let state = &mut self.state;
         if state.active {
@@ -438,6 +459,26 @@ mod tests {
         assert_eq!(engine.menu_state(), state(2, false));
         engine.handle(turn(1), now);
         assert_eq!(engine.menu_state(), state(0, false));
+    }
+
+    #[test]
+    fn holding_a_timer_starts_it_over() {
+        let mut engine = Engine::default();
+        engine.set_bindings(serde_json::from_str(r#"{"button-1": {"press": {"type": "timer", "param": "5"}}, "button-2": {"press": {"type": "timer", "param": "5"}, "hold": {"type": "mute"}}}"#).unwrap());
+        engine.set_menu(serde_json::from_str(r#"[{"type": "stopwatch"}]"#).unwrap());
+        for (control, timer) in [("button-1", ActionType::Timer), ("dial", ActionType::Stopwatch)] {
+            let start = Instant::now();
+            assert_eq!(engine.handle(down(control), start), None);
+            let press = engine.handle(up(control), after(start, 100)).unwrap();
+            assert_eq!((press.action.kind, press.motion), (timer, Motion::Once));
+            engine.handle(down(control), after(start, 1000));
+            let hold = engine.due(after(start, 1500)).pop().unwrap();
+            assert_eq!((hold.action.kind, hold.motion), (timer, Motion::Reset));
+            assert_eq!(engine.handle(up(control), after(start, 1600)), None);
+        }
+        let start = Instant::now();
+        engine.handle(down("button-2"), start);
+        assert_eq!(kind(engine.due(after(start, 500)).pop()), Some(ActionType::Mute));
     }
 
     #[test]

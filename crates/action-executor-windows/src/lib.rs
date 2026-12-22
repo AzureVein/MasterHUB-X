@@ -1,11 +1,13 @@
 #![cfg(windows)]
 //! Performs tasks in Windows. Everything here acts on the user's session, so it runs only for assigned actions.
 
+mod alarm;
 mod dialog;
 mod input;
 mod shell;
 mod sound;
 
+pub use alarm::set_alarm;
 pub use dialog::{pick, PickKind};
 pub use sound::{audio_programs, set_program_volume};
 
@@ -47,6 +49,6 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::Volume(target, adjust) => sound::set_volume(*target, *adjust),
         // `false` means that the program is closed. That is not an error: the control stays assigned to it.
         Task::ProgramVolume(program, adjust) => set_program_volume(program, *adjust).map(|_| ()),
-        Task::SwitchProfile(_) | Task::OpenPage(_) => Err("Profile i strony zmienia aplikacja, nie Windows.".into()),
+        Task::SwitchProfile(_) | Task::OpenPage(_) | Task::Timer { .. } => Err("Profile, strony i minutniki zmienia aplikacja, nie Windows.".into()),
     }
 }

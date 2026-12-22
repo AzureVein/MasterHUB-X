@@ -1,12 +1,18 @@
+import type { ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { ActionIcon } from './icons';
 import type { Action } from './types';
+import { WidgetFace } from './WidgetFace';
+import type { Widget } from './widgets';
 
 /** Pixels of the real screens. */
 export const SCREEN_SIZE = { key: 72, dial: 240 };
 /** Stored larger than the key screen, so the picture stays sharp in Studio. */
 const STORED_SIZE = { key: 144, dial: 240 };
+
+/** Over a picture behind a gauge, so the numbers stay readable. */
+export const WIDGET_SHADE = '#07060bb0';
 
 export interface Face {
   screen: 'key' | 'dial';
@@ -15,6 +21,7 @@ export interface Face {
   image?: string;
   title?: string;
   subtitle?: string;
+  widget?: Widget;
   /** Place on the list of functions of the dial. */
   menu?: { count: number; index: number; active: boolean };
   /** The modules stand on their side. */
@@ -44,10 +51,10 @@ function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement, s
   context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size);
 }
 
-function iconSource(action: Action, color: string, size: number): string {
+function svgSource(drawing: ReactElement): string {
   const holder = document.createElement('div');
   const root = createRoot(holder);
-  flushSync(() => root.render(<ActionIcon action={action} color={color} size={size} />));
+  flushSync(() => root.render(drawing));
   const icon = holder.firstElementChild!;
   icon.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   const source = `data:image/svg+xml,${encodeURIComponent(icon.outerHTML)}`;
@@ -76,18 +83,19 @@ function drawMenu(context: CanvasRenderingContext2D, { count, index, active }: N
   }
   for (let dot = 0; dot < count; dot += 1) {
     context.beginPath();
-    context.arc(center + (dot - (count - 1) / 2) * 13, 204, dot === index ? 5 : 3.2, 0, Math.PI * 2);
+    context.arc(center + (dot - (count - 1) / 2) * 13, 209, dot === index ? 5 : 3.2, 0, Math.PI * 2);
     context.fillStyle = dot === index ? '#a98bff' : '#6d6780';
     context.fill();
   }
 }
 
 /** Draws what a real screen shows and returns its RGBA pixels. */
-export async function renderFace({ screen, action, color, image, title, subtitle, menu, rotated }: Face): Promise<Uint8Array> {
+export async function renderFace({ screen, action, color, image, title, subtitle, widget, menu, rotated }: Face): Promise<Uint8Array> {
   const size = SCREEN_SIZE[screen];
   const picture = image ? await loadImage(image) : null;
   const iconSize = Math.round(size * (screen === 'key' ? 0.42 : 0.26));
-  const icon = action && !image ? await loadImage(iconSource(action, color, iconSize)) : null;
+  const icon = action && !image && !widget ? await loadImage(svgSource(<ActionIcon action={action} color={color} size={iconSize} />)) : null;
+  const drawing = widget ? await loadImage(svgSource(<WidgetFace widget={widget} screen={screen} color={color} size={size} />)) : null;
   const { context } = canvasOf(size);
   context.fillStyle = '#07060b';
   context.fillRect(0, 0, size, size);
@@ -95,7 +103,14 @@ export async function renderFace({ screen, action, color, image, title, subtitle
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   if (picture) drawCover(context, picture, size);
-  if (screen === 'key') {
+  if (drawing) {
+    if (picture) {
+      context.fillStyle = WIDGET_SHADE;
+      context.fillRect(0, 0, size, size);
+    }
+    context.drawImage(drawing, 0, 0);
+    if (menu) drawMenu(context, menu);
+  } else if (screen === 'key') {
     if (icon) context.drawImage(icon, (size - iconSize) / 2, title ? 11 : (size - iconSize) / 2);
     if (picture && title) {
       context.fillStyle = '#000000a8';

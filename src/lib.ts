@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { DialState } from './dialMenu';
+import type { Readings } from './widgets';
 import type { Rgb } from './light';
 import type { Action, ActionType, DeviceStatus, HardwareEventPayload, Profile, ScreenDevice } from './types';
 
@@ -31,6 +32,17 @@ export const tryAction = (action: Action) => invoke<void>('try_action', { action
 export const checkAction = (action: Action) => invoke<string | null>('check_action', { action });
 /** Shows the system file dialog. Null means that the user cancelled. */
 export const pickPath = (kind: ActionType) => invoke<string | null>('pick_path', { kind });
+
+/** Tells which readings the screens need, and whether something counts time. */
+export const watchDisplays = (watched: { metrics: string[]; ticks: boolean }) => invoke<void>('watch_displays', { watched });
+export const setAlarm = (on: boolean) => inDesktopApp() ? invoke<void>('set_alarm', { on }).catch(() => {}) : Promise.resolve();
+export async function subscribeDisplays(onTick: (readings: Readings | null) => void, onTimer: (control: string, reset: boolean) => void): Promise<UnlistenFn> {
+  const stops = await Promise.all([
+    listen<Readings | null>('display-tick', (event) => onTick(event.payload)),
+    listen<{ control: string | null; reset: boolean }>('action-timer', (event) => { if (event.payload.control) onTimer(event.payload.control, event.payload.reset); }),
+  ]);
+  return () => stops.forEach((stop) => stop());
+}
 
 /** Percent of the volume that each knob controls. Null when there is nothing to read, for example the program is closed. */
 export type ControlLevels = Record<string, number | null>;

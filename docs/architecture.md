@@ -16,6 +16,7 @@ flowchart LR
 | `crates/hardware-protocol` | Decodes input reports and builds the permitted output reports |
 | `crates/hardware-core` | Keeps a separate decoder state for each device |
 | `crates/hardware-transport-windows` | Opens HID devices, handles hot-plug, reads input, sends screens and lights |
+| `crates/system-readings-windows` | Reads the use and temperatures of the computer |
 | `crates/action-engine` | Selects the action for a press, double click, hold, turn or fader movement. Independent of Windows and of the hardware |
 | `crates/action-executor-windows` | Performs actions in Windows |
 | `src-tauri` | Supervises the transport and connects events, actions and the UI |
@@ -38,6 +39,14 @@ A separate thread (`src-tauri/src/levels.rs`) reads the volume controlled by eac
 ## Program volume
 
 An `appVolume` action stores the file name of a program and changes only the audio sessions of that program, on all active output devices. When the program is closed, nothing else is changed. The last fader level is remembered and applied when the program plays sound again.
+
+## Gauges, clocks and timers
+
+The thread in `src-tauri/src/displays.rs` reads the values shown on the screens once a second with `crates/system-readings-windows`, and sends the `display-tick` event. It also ticks four times a second while a clock is visible or a timer runs. It sleeps when nothing on the screens changes with time. The time comes from this thread, because Windows may slow down the timers of a minimized window.
+
+Readings use performance counters and other documented Windows interfaces, without administrator rights and without a driver. The processor temperature is requested only from this computer (127.0.0.1:8085).
+
+`src/WidgetFace.tsx` draws the same picture for the preview and for the real screen.
 
 ## Dial functions
 

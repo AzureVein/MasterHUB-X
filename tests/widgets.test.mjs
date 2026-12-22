@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { dialAction, dialSlot } from '../src/dialMenu.ts';
+import { gestureFor } from '../src/model.ts';
+import { newProfile } from '../src/storage.ts';
+import { CLOCK_STYLES, METRICS, clock, gauge, isOver, pressTimer, timer } from '../src/widgets.ts';
+
+const GB = 1024 ** 3;
+const pick = ({ value, unit, detail, alert }) => [value, unit, detail, Boolean(alert)];
+
+test('gauges choose readable units', () => {
+  assert.deepEqual(pick(gauge('cpu', { value: 49.6 })), ['50', '%', undefined, false]);
+  assert.deepEqual(pick(gauge('cpu', { value: 97 })), ['97', '%', undefined, true]);
+  assert.deepEqual(pick(gauge('cpuClock', { value: 3.127 })), ['3,1', 'GHz', undefined, false]);
+  assert.deepEqual(pick(gauge('ram', { value: 24.1 * GB, of: 31.7 * GB })), ['76', '%', '24 z 32 GB', false]);
+  assert.deepEqual(pick(gauge('diskFree', { value: 40 * GB, of: 900 * GB })), ['40', 'GB', 'z 900 GB', true]);
+  assert.deepEqual(pick(gauge('download', { value: 6_828 })), ['7', 'kB/s', undefined, false]);
+  assert.deepEqual(pick(gauge('download', { value: 1_250_000 })), ['1,3', 'MB/s', undefined, false]);
+  assert.deepEqual(pick(gauge('upload', { value: 112_400_000 })), ['112', 'MB/s', undefined, false]);
+  assert.deepEqual(pick(gauge('uptime', { value: 49_712 })), ['13:48', 'h', undefined, false]);
+  assert.deepEqual(pick(gauge('uptime', { value: 2 * 86_400 + 3_900 })), ['1:05', '+ 2 d', undefined, false]);
+  assert.deepEqual(pick(gauge('battery', { value: 12 })), ['12', '%', undefined, true]);
+});
+
+test('every gauge can be missing', () => {
+  for (const metric of Object.keys(METRICS)) for (const none of [null, undefined]) assert.equal(gauge(metric, none).value, '–');
+});
+
+test('the clock has three looks', () => {
+  const time = new Date(2026, 11, 22, 9, 5, 7).getTime();
+  assert.equal(clock(time, CLOCK_STYLES[1]).value, '09:05:07');
+  assert.equal(clock(time, CLOCK_STYLES[2]).value, '09:05');
+  assert.match(clock(time, CLOCK_STYLES[0]).detail, /^22 gru/);
+});
+
+test('a timer counts down, pauses and comes back after the end', () => {
+  const five = { type: 'timer', param: '5' };
+  const shown = (state, now) => timer(five, state, now).value;
+  assert.equal(shown(undefined, 0), '05:00');
+  const running = pressTimer(five, undefined, 1000, false);
+  assert.equal(shown(running, 1000), '05:00');
+  assert.equal(shown(running, 61_000), '04:00');
+  const paused = pressTimer(five, running, 61_000, false);
+  assert.deepEqual([shown(paused, 999_000), timer(five, paused, 0).label], ['04:00', 'Pauza']);
+  const again = pressTimer(five, paused, 100_000, false);
+  assert.equal(shown(again, 100_000 + 239_001), '00:01');
+  assert.equal(isOver(five, again, 100_000 + 239_999), false);
+  assert.equal(isOver(five, again, 100_000 + 240_000), true);
+  assert.equal(timer(five, again, 500_000).label, 'Koniec');
+  assert.equal(pressTimer(five, again, 500_000, false), undefined);
+  assert.equal(pressTimer(five, running, 2000, true), undefined);
+});
+
+test('long times show hours, and a wrong number of minutes shows nothing', () => {
+  assert.equal(timer({ type: 'timer', param: '90' }, undefined, 0).value, '1:30:00');
+  assert.equal(timer({ type: 'stopwatch' }, { elapsed: 3_725_900 }, 0).value, '1:02:05');
+  assert.equal(isOver({ type: 'stopwatch' }, { elapsed: 1e12 }, 0), false);
+  for (const param of ['', '0', 'x']) assert.equal(timer({ type: 'timer', param }, undefined, 0).value, '–');
+});
+
+test('gauges go only where a screen shows them', () => {
+  assert.equal(gestureFor('button-1', 'gauge', 'hold'), 'press');
+  assert.equal(gestureFor('dial', 'clock', 'turn'), 'press');
+  assert.equal(gestureFor('knob-1', 'gauge'), undefined);
+});
+
+test('the dial can show a clock and change the volume', () => {
+  const state = { index: 0, active: false };
+  const dial = (press) => ({ ...newProfile('a', 'A'), bindings: { dial: { turn: { type: 'volume' }, press } } });
+  assert.equal(dialAction(dial({ type: 'clock' }), state).type, 'clock');
+  assert.equal(dialAction(dial({ type: 'play' }), state).type, 'volume');
+  assert.equal(dialSlot({ ...newProfile('a', 'A'), dialMenu: true, bindings: { dial: { 'menu-2': { type: 'clock' }, 'menu-3': { type: 'play' } } } }, { index: 1, active: false }), 'menu-3');
+});

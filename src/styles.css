@@ -62,7 +62,7 @@ small { font-size: 13px; }
 .menu span { flex: 1; }
 .menu hr { min-height: 1px; height: 1px; margin: 6px 0; padding: 0; border: 0; border-radius: 0; background: #3a364a; }
 
-.toast { position: fixed; z-index: 6; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(640px, 90vw); min-height: 44px; padding: 6px 16px; display: flex; align-items: center; gap: 14px; border-radius: 10px; background: #f1eff7; color: #17151f; box-shadow: 0 12px 36px #000a; user-select: text; }
+.toast { position: fixed; z-index: 6; left: 50%; top: 8px; transform: translateX(-50%); max-width: min(640px, 90vw); min-height: 44px; padding: 6px 16px; display: flex; align-items: center; gap: 14px; border-radius: 10px; background: #f1eff7; color: #17151f; box-shadow: 0 12px 36px #000a; user-select: text; }
 .toast button { height: 32px; margin-right: -10px; padding: 0 12px; border-radius: 7px; color: #5a36c9; font-weight: 600; }
 .toast button:hover { background: #dfd8f5; }
 
@@ -145,6 +145,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .key-preview span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slots { display: grid; gap: 8px; }
 .inspector > .hint { margin: 10px 0; }
+.timer-buttons { margin-top: 14px; }
 .slot { display: flex; align-items: center; padding-right: 8px; border: 1.5px solid var(--line); border-radius: 10px; }
 .slot:hover { border-color: #5b4d8f; }
 .slot.selected { border-color: var(--accent); background: var(--active); }

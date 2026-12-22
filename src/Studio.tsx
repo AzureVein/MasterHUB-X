@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
-import { ChevronDown, ChevronUp, FolderOpen, ImagePlus, Keyboard, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, FolderOpen, ImagePlus, Keyboard, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { MENU_LIMIT, isMenuSlot, menuSlots, moveSlot, nextSlot, setDialMenu, type DialState } from './dialMenu';
 import { ActionIcon } from './icons';
 import { readPicture } from './faces';
@@ -10,7 +10,7 @@ import { BaseLight } from './LightGlow';
 import { LightPanel, type LightTarget } from './LightPanel';
 import {
   ACTIONS, ACTION_TYPES, CATEGORIES, KEY_COLORS, MODULE_LABELS, controlName, defaultCaption, deviceStateLabel,
-  gestureFor, gesturesOf, keyColor, kindOf, moduleOf, programName, type ActionKind, type NameLookup,
+  gestureFor, gesturesOf, hasDisplay, keyColor, kindOf, moduleOf, programName, type ActionKind, type NameLookup,
 } from './model';
 import { ART_SIZE, ArtDefs, ModuleArt } from './ModuleArt';
 import { PageStrip } from './PageStrip';
@@ -18,7 +18,9 @@ import { shortcutText } from './shortcut';
 import { GAP_RANGE } from './storage';
 import type { Action, ActionType, Gesture, KeyLook, MenuSlot, ModuleId, Profile } from './types';
 import { Segmented, freeName } from './ui';
+import type { Displays } from './useDisplays';
 import type { Hardware } from './useHardware';
+import { METRICS } from './widgets';
 
 const CAPTION_HEIGHT = 30;
 
@@ -36,6 +38,7 @@ interface StudioProps {
   onPage: (id: string) => void;
   hardware: Hardware;
   dialState: DialState;
+  displays: Displays;
   /** Replaces the action library and the inspector. */
   panel: StudioPanel | null;
   /** Changes the controls of the open page. */
@@ -66,7 +69,7 @@ const firstGesture = (profile: Profile, control: string): Gesture => {
   return menuSlots(profile.bindings.dial)[0] ?? nextSlot(profile.bindings.dial);
 };
 
-export function Studio({ profile, profiles, names, pageId, onPage, hardware, dialState, panel, edit, editProfile, notify }: StudioProps) {
+export function Studio({ profile, profiles, names, pageId, onPage, hardware, dialState, displays, panel, edit, editProfile, notify }: StudioProps) {
   const arranging = panel === 'layout';
   const [selected, setSelected] = useState('button-2');
   const [wantedGesture, setGesture] = useState<Gesture>('press');
@@ -120,7 +123,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
         const pages = param === page.id && !elsewhere ? [...current.pages, page] : current.pages;
         return { ...current, looks, pages, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, param } } } };
       }
-      return { ...current, looks, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, ...(param?.options ? { param: param.options[0] } : {}) } } } };
+      return { ...current, looks, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, ...(param?.options || param?.initial ? { param: param.initial ?? param.options![0] } : {}) } } } };
     }, { message: `${name}: ${controlName(control)}` });
   };
 
@@ -171,7 +174,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
                     onDrop={(event) => { if (draggedModule) { event.preventDefault(); dropModule(id); setDraggedModule(null); } }}>
                     <div className="module-art" style={{ height }} onDoubleClick={follow}>
                       <div style={art}>
-                        <ModuleArt id={id} profile={profile} live={hardware.live} dialState={dialState} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
+                        <ModuleArt id={id} profile={profile} live={hardware.live} dialState={dialState} widget={displays.widget} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
                           names={names} onSelect={panel === 'light' ? (control) => { if (control in LIGHTS) setLightTarget(control); } : select} onDragOver={setDropTarget}
                           onDrop={(control) => { if (dragged) assign(control, dragged, control === selected && !isMenuSlot(gesture) ? gesture : undefined); setDragged(null); setDropTarget(null); }} />
                       </div>
@@ -187,9 +190,9 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
       {panel === 'layout' && <LayoutPanel profile={profile} edit={editProfile} />}
       {panel === 'light' && <LightPanel profile={profile} edit={editProfile} target={lightTarget} onTarget={setLightTarget} />}
       {!panel && <>
-          <Library key={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} kind={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} current={profile.bindings[selected]?.[gesture]?.type}
+          <Library key={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} displays={hasDisplay(selected, gesture)} kind={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} current={profile.bindings[selected]?.[gesture]?.type}
             onPick={(type) => assign(selected, type, gesture)} onDragStart={setDragged} onDragEnd={() => { setDragged(null); setDropTarget(null); }} />
-          <Inspector control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} value={hardware.live[selected]?.value} edit={edit} notify={notify} />
+          <Inspector control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} displays={displays} value={hardware.live[selected]?.value} edit={edit} notify={notify} />
         </>}
     </div>
   );
@@ -220,19 +223,21 @@ const TURN_CATEGORY = 'Regulacja';
 
 interface LibraryProps {
   kind: ActionKind | 'any';
+  /** The chosen action has a screen to draw on. */
+  displays: boolean;
   current?: ActionType;
   onPick: (type: ActionType) => void;
   onDragStart: (type: ActionType) => void;
   onDragEnd: () => void;
 }
 
-function Library({ kind, current, onPick, onDragStart, onDragEnd }: LibraryProps) {
+function Library({ kind, displays, current, onPick, onDragStart, onDragEnd }: LibraryProps) {
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
   const [search, setSearch] = useState('');
   const categories = kind === 'any' ? [CATEGORIES[0], TURN_CATEGORY, ...CATEGORIES.slice(1)] : CATEGORIES;
   const shown = ACTION_TYPES.filter((type) => {
     const action = ACTIONS[type];
-    return (kind === 'any' || action.kind === kind) && (kind === 'turn' || category === CATEGORIES[0] || (action.category ?? TURN_CATEGORY) === category)
+    return (displays || !action.display) && (kind === 'any' || action.kind === kind) && (kind === 'turn' || category === CATEGORIES[0] || (action.category ?? TURN_CATEGORY) === category)
       && action.name.toLowerCase().includes(search.trim().toLowerCase());
   });
   const startDrag = (event: DragEvent, type: ActionType) => {
@@ -244,7 +249,7 @@ function Library({ kind, current, onPick, onDragStart, onDragEnd }: LibraryProps
     <section className="drawer" aria-label="Biblioteka akcji">
       <div className="drawer-head">
         <h2>Wybierz akcję</h2>
-        {kind !== 'turn' && categories.map((name) => <button key={name} className="chip" aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}
+        {kind !== 'turn' && categories.filter((name) => displays || name !== 'Wskaźniki').map((name) => <button key={name} className="chip" aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}
         <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Szukaj" aria-label="Szukaj akcji" /></label>
       </div>
       <div className="tiles">
@@ -270,6 +275,7 @@ interface InspectorProps {
   /** The key that leads out of the open folder. */
   isBack: boolean;
   onPage: (id: string) => void;
+  displays: Displays;
   value?: number;
   edit: EditProfile;
   notify: (message: string) => void;
@@ -287,6 +293,28 @@ function useProblem(action?: Action): string | null {
     return () => { current = false; };
   }, [type, param]);
   return problem;
+}
+
+/** What a press does, and why a value is missing. */
+function DisplayHelp({ action, holds, isMissing, onPress }: { action: Action; holds: boolean; isMissing: (metric: string) => boolean; onPress: (reset: boolean) => void }) {
+  if (action.type === 'clock') return null;
+  if (action.type === 'gauge') return (
+    <>
+      {isMissing(action.param ?? '') && <p className="problem" role="status">{action.param === 'cpuTemp'
+        ? 'Windows nie udostępnia tej temperatury. Zainstaluj bezpłatny LibreHardwareMonitor i włącz w nim Options > Remote Web Server > Run.'
+        : 'Ten komputer nie podaje tej wartości.'}</p>}
+      <p className="hint">Naciśnięcie otwiera Menedżera zadań.</p>
+    </>
+  );
+  return (
+    <>
+      <div className="field-row timer-buttons">
+        <button className="button field-button" onClick={() => onPress(false)}><Play size={18} />Start / pauza</button>
+        <button className="button field-button" onClick={() => onPress(true)}><RotateCcw size={18} />Od nowa</button>
+      </div>
+      <p className="hint">Naciśnięcie uruchamia i wstrzymuje.{!holds && ' Przytrzymanie ustawia czas od nowa.'}</p>
+    </>
+  );
 }
 
 function PathField({ action, onChange, notify }: { action: Action; onChange: (text: string) => void; notify: (message: string) => void }) {
@@ -364,7 +392,7 @@ function ShortcutField({ action, onChange }: { action: Action; onChange: (text: 
   );
 }
 
-function Inspector({ control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, value, edit, notify }: InspectorProps) {
+function Inspector({ control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, displays, value, edit, notify }: InspectorProps) {
   const bindings = profile.bindings[control] ?? {};
   const look = profile.looks[control] ?? {};
   const action = bindings[gesture];
@@ -470,6 +498,12 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
           <option value="">+ Nowa strona</option>
         </select><ChevronDown size={18} /></div></label>
         : action.type === 'appVolume' ? <ProgramField key={control} action={action} onChange={setParam} notify={notify} />
+        : action.type === 'gauge' ? <label className="field"><span>{param.label}</span>
+          <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setParam(event.target.value)}>
+            {Object.entries(METRICS).map(([id, [name]]) => <option key={id} value={id}>{name}</option>)}
+          </select><ChevronDown size={18} /></div></label>
+        : action.type === 'timer' ? <label className="field"><span>{param.label}</span>
+          <input className="input" type="number" min={1} max={599} step={1} value={action.param ?? ''} onChange={(event) => setParam(event.target.value)} /></label>
         : action.type === 'profile' || param.options
         ? <label className="field"><span>{param.label}</span>
           <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setParam(event.target.value)}>
@@ -479,13 +513,14 @@ function Inspector({ control, gesture, onGesture, profile, profiles, names, page
         : action.type === 'keys' ? <ShortcutField key={`${control}:${gesture}`} action={action} onChange={setParam} />
           : ['app', 'folder', 'script'].includes(action.type) ? <PathField key={`${control}:${gesture}`} action={action} onChange={setParam} notify={notify} />
             : <label className="field"><span>{param.label}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder} onChange={(event) => setParam(event.target.value)} /></label>)}
+      {action && ACTIONS[action.type].display && <DisplayHelp action={action} holds={Boolean(bindings.hold)} isMissing={displays.isMissing} onPress={(reset) => displays.press(control, gesture, reset)} />}
       {problem && <p className="problem" role="status">{problem}</p>}
       {/* A shortcut started from here would only reach this window. */}
-      {action && !problem && ACTIONS[action.type].kind === 'press' && action.type !== 'keys' && action.type !== 'keyFolder' && inDesktopApp()
+      {action && !problem && ACTIONS[action.type].kind === 'press' && action.type !== 'keys' && action.type !== 'keyFolder' && !ACTIONS[action.type].display && inDesktopApp()
         && <button className="button try-button" onClick={() => { tryAction(action).catch((error) => notify(String(error))); }}><Play size={18} />Wypróbuj</button>}
       {(isKey || isDial) && !isMenu && <PictureField screen={isKey ? 'key' : 'dial'} image={look.image} onChange={setImage} notify={notify} />}
       {isKey && (press || look.image) && <>
-        <label className="field"><span>Podpis na przycisku</span><input className="input" maxLength={24} value={look.label ?? ''} placeholder={look.image ? 'Bez podpisu' : caption} onChange={(event) => setLook({ label: event.target.value }, 'label')} /></label>
+        <label className="field"><span>{press && ACTIONS[press.type].display ? 'Nazwa nad wartością' : 'Podpis na przycisku'}</span><input className="input" maxLength={24} value={look.label ?? ''} placeholder={press && ACTIONS[press.type].display ? 'Domyślna' : look.image ? 'Bez podpisu' : caption} onChange={(event) => setLook({ label: event.target.value }, 'label')} /></label>
         {!look.image && <div className="field"><span>Kolor ikony</span><div className="swatches">
           {KEY_COLORS.map(([hex, name]) => <button key={hex} style={{ background: hex }} title={name} aria-label={name} aria-pressed={color === hex} onClick={() => setLook({ color: hex }, 'color')} />)}
         </div></div>}

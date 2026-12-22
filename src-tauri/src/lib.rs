@@ -1,10 +1,12 @@
 #![forbid(unsafe_code)]
 
 mod actions;
+mod displays;
 mod levels;
 mod outputs;
 
 use actions::ActionRunner;
+use displays::DisplayClock;
 use levels::LevelWatcher;
 use outputs::Outputs;
 use serde::{Deserialize, Serialize};
@@ -358,6 +360,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(ActionRunner::start(app.handle().clone()));
             app.manage(LevelWatcher::start(app.handle().clone()));
+            app.manage(DisplayClock::start(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -370,6 +373,8 @@ pub fn run() {
             actions::pick_path,
             actions::list_audio_programs,
             levels::get_control_levels,
+            displays::watch_displays,
+            displays::set_alarm,
             outputs::set_screen,
             outputs::set_light,
             outputs::set_screen_brightness

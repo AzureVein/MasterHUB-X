@@ -16,6 +16,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 
 - **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media keys, microphone mute, scrolling, zoom and volume.
 - **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed.
+- **Gauges, clock, timer and stopwatch** on the dial and on the keys: processor, graphics card, memory, disks, network and battery.
 - **Dial with several functions**: turning chooses a function and a press starts it.
 - **Press, double click and hold** on each key, with adjustable times.
 - **Key folders and pages**: a key opens another layout of the 15 keys. Folders can be nested, and their upper left key always leads one level up.
@@ -61,6 +62,7 @@ The result is placed in `target/release/bundle/nsis/`.
 ## Known limitations
 
 - Macros, OBS actions and monitor brightness are not implemented yet.
+- The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
 - Pictures are static. Animated files show their first frame.
 - Light effects run only while the application is running. Lighting is not stored in the modules and returns to the module default when the application is not running and the hub is reconnected.
 - Windows does not deliver simulated keys to programs running as administrator.

@@ -4,6 +4,31 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-22
+
+### Added
+
+- Gauges on the dial and on the keys: use, temperature and clock of the processor, use, temperature and memory of the graphics card, RAM, disk use, disk read and write speed, free disk space, download and upload speed, battery and time since the start of Windows. A press opens Task Manager.
+- Clock with a choice of three looks.
+- Timer with a chosen number of minutes. A press starts and pauses it, a hold starts it over. The end is announced with a sound, a message and a blinking screen, also when another page or profile is open.
+- Stopwatch.
+- All of them can be functions of the dial. In the mode with one function, the dial can show a gauge while turning changes the volume.
+
+### Changed
+
+- Messages appear at the top of the window, so they no longer cover the list of actions.
+
+### Fixed
+
+- A screen could stay unchanged when it was drawn while the application was updating its window.
+
+### Known limitations
+
+- Windows does not provide the processor temperature. It is read from LibreHardwareMonitor when that program is running with its web server turned on at the default port 8085.
+- Gauges of the graphics card show the card with the most memory of its own.
+- Network speed counts physical adapters only, so data in a VPN is not counted twice.
+- Timers stop when the application is closed.
+
 ## [0.14.0] - 2026-12-22
 
 ### Added
