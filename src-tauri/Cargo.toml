@@ -9,7 +9,7 @@ license = "MIT"
 
 [lib]
 name = "masterhub_x_app_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
