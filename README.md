@@ -19,7 +19,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 - **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed.
 - **Key pages**: any number of additional layouts for the 15 keys, opened from a key.
 - **Pictures** on the 15 key screens and on the dial.
-- **Lighting** for the base and for each knob and fader: static colors, flowing gradients and other effects, with a live preview.
+- **Lighting** for the base and for each knob and fader: static colors, flowing gradients, fader colors that follow the position and other effects, with a live preview.
 - **Profiles** with their own actions, pages, pictures and lighting.
 - **Hot-plug**: modules can be connected and disconnected at any time.
 

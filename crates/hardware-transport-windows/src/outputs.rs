@@ -28,6 +28,9 @@ struct Store {
     lights: HashMap<u16, Vec<ElementLight>>,
 }
 
+/// How often a module with lights is checked for a new color when nothing was sent.
+const IDLE_LIGHT_PAUSE: Duration = Duration::from_millis(20);
+
 pub struct Outputs {
     store: Mutex<Store>,
     /// Common start of all light effects, so that the modules move together.
@@ -90,8 +93,15 @@ impl Outputs {
         let Some(lights) = store.lights.get(&product) else { return (None, Duration::MAX) };
         let device = DeviceKind::from_vid_pid(crate::VENDOR_ID, product);
         let report = sent.lights.next(device, lights, now.duration_since(self.started).as_secs_f64(), now);
-        (report, sent.lights.wait(device, lights, now))
+        let wait = sent.lights.wait(device, lights, now);
+        // Nothing changed, so there is no need to look again at once.
+        (report, if wait == Duration::ZERO { IDLE_LIGHT_PAUSE } else { wait })
     }
+}
+
+impl SentOutputs {
+    /// A light can follow the position of a fader.
+    pub fn fader_moved(&mut self, fader: u8, percent: u8) { self.lights.set_position(fader, percent); }
 }
 
 fn device_kind(id: &str) -> Result<(u16, DeviceKind), String> {

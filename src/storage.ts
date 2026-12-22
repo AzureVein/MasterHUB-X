@@ -94,7 +94,7 @@ function readProfile(raw: unknown): Profile | null {
   for (const id of LIGHT_IDS) {
     // 0.9 had one light for a whole module: `knobs`, `faders`.
     const light = readLight(lights[id] ?? lights[`${id.split('-')[0]}s`]);
-    if (light) profile.lights[id] = light;
+    if (light && (light.effect !== EFFECT.position || id.startsWith('fader-'))) profile.lights[id] = light;
   }
   for (const device of ['keys', 'dial'] as const) {
     if (isRecord(raw.screens) && typeof raw.screens[device] === 'number') profile.screens[device] = percent(raw.screens[device], 80);

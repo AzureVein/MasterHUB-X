@@ -546,6 +546,7 @@ fn run_device_worker(
 
         match core.ingest_report(&device.identity, report) {
             Ok(events) => for event in events {
+                if let (ControlId::Fader(fader), EventKind::FaderValueChanged { value, .. }) = (&event.control, &event.kind) { sent.fader_moved(*fader, *value); }
                 log_line(log, mode, &format!("[EVENT] {} PID={product_id:04X} => {event:?}", device.label));
                 if let Some(sender) = bridge {
                     if let Err(error) = send_bridge_message(sender, &BridgeMessage::Event(event_to_payload(event))) {

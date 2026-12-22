@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
+### Added
+
+- "Pozycja fadera" light effect: the color of each fader follows its position, between a selectable bottom and top color.
+
+### Changed
+
+- Separate colors of the faders and their order from left to right were confirmed on a physical module.
+- Modules with a static light are checked for changes less often.
+
+### Fixed
+
+- `npm test` found no tests on Node.js 24.
+
+### Known limitations
+
+- A fader has one color at a time. The parts above and below the cap cannot have different colors.
+- The faders report no position until one of them is moved after connecting. Until then the effect shows the middle color.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added

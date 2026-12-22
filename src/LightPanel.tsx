@@ -6,7 +6,7 @@ import { Segmented, Slider } from './ui';
 
 const EFFECTS: [number, string][] = [
   [EFFECT.solid, 'Stały kolor'], [EFFECT.gradient, 'Gradient'], [EFFECT.rainbow, 'Tęcza'], [EFFECT.breathing, 'Oddychanie'], [EFFECT.strobe, 'Miganie'],
-  [EFFECT.cycle, 'Zmiana kolorów'], [EFFECT.random, 'Losowe kolory'], [EFFECT.shimmer, 'Migotanie'], [EFFECT.off, 'Wyłączone'],
+  [EFFECT.position, 'Pozycja fadera'], [EFFECT.cycle, 'Zmiana kolorów'], [EFFECT.random, 'Losowe kolory'], [EFFECT.shimmer, 'Migotanie'], [EFFECT.off, 'Wyłączone'],
 ];
 const COLORS: [string, string][] = [
   ['#8c40ff', 'Fioletowy'], ['#2060ff', 'Niebieski'], ['#00d0ff', 'Błękitny'], ['#00ff50', 'Zielony'], ['#ffb000', 'Żółty'], ['#ff2020', 'Czerwony'], ['#ff40a0', 'Różowy'], ['#ffffff', 'Biały'],
@@ -39,6 +39,12 @@ export function LightPanel({ profile, edit, target, onTarget }: LightPanelProps)
   const group = target.split('-')[0];
   const elements = LIGHT_IDS.filter((id) => id.startsWith(`${group}-`));
   const light = profile.lights[ids[0]];
+  /** First and second color of the effect. */
+  const [colorLabel, color2Label] = light?.effect === EFFECT.gradient ? ['Lewa strona', 'Prawa strona'] : light?.effect === EFFECT.position ? ['Na dole', 'Na górze'] : ['Kolor'];
+  const chooseEffect = (effect: number) => {
+    if (effect === EFFECT.position && light?.effect !== effect) change({ effect, color: '#ff2020', color2: '#00ff50' });
+    else change({ effect });
+  };
   const change = (part: Partial<Light>, name?: string) => edit((current) => ({
     ...current, lights: { ...current.lights, ...Object.fromEntries(ids.map((id) => [id, { ...(current.lights[id] ?? light ?? DEFAULT_LIGHT), ...part }])) },
   }), { group: name && `${name}:${target}` });
@@ -53,11 +59,11 @@ export function LightPanel({ profile, edit, target, onTarget }: LightPanelProps)
         <span className="hint">{light ? (target.includes('-') ? controlName(target) : 'Kliknij pokrętło lub fader, aby ustawić je osobno.') : 'Moduły używają teraz własnego oświetlenia. Wybierz efekt, aby je zmienić.'}</span>
       </div>
       <div className="effects" role="group" aria-label="Efekt">
-        {EFFECTS.map(([id, name]) => <button key={id} aria-pressed={light?.effect === id} onClick={() => change({ effect: id })}>{name}</button>)}
+        {EFFECTS.filter(([id]) => id !== EFFECT.position || group === 'fader').map(([id, name]) => <button key={id} aria-pressed={light?.effect === id} onClick={() => chooseEffect(id)}>{name}</button>)}
       </div>
       <div className="layout-settings">
-        {light && usesColor(light.effect) && <ColorField label={light.effect === EFFECT.gradient ? 'Lewa strona' : 'Kolor'} value={light.color} onChange={(color, custom) => change({ color }, custom ? 'color' : undefined)} />}
-        {light?.effect === EFFECT.gradient && <ColorField label="Prawa strona" value={light.color2} onChange={(color2, custom) => change({ color2 }, custom ? 'color2' : undefined)} />}
+        {light && usesColor(light.effect) && <ColorField label={colorLabel} value={light.color} onChange={(color, custom) => change({ color }, custom ? 'color' : undefined)} />}
+        {light && color2Label && <ColorField label={color2Label} value={light.color2} onChange={(color2, custom) => change({ color2 }, custom ? 'color2' : undefined)} />}
         {light && isDirected(light.effect) && <Segmented label="Kierunek" value={light.reverse ? 'left' : 'right'} options={[['left', 'W lewo'], ['right', 'W prawo']]} onChange={(direction) => change({ reverse: direction === 'left' })} />}
         {light && hasSpeed(light.effect) && <Slider label="Tempo" value={light.speed} onChange={(speed) => change({ speed }, 'speed')} />}
         {light && light.effect !== EFFECT.off && <Slider label="Jasność" value={light.brightness} min={5} onChange={(brightness) => change({ brightness }, 'brightness')} />}

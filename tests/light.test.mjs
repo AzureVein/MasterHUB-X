@@ -8,8 +8,8 @@ const light = (effect, more = {}) => ({ effect, color: '#0000ff', color2: '#ff00
 
 test('colors match the lights of the modules', () => {
   // The Rust test `colors_match_the_preview` reads the same file.
-  for (const { light: stored, x, seconds, rgb } of JSON.parse(readFileSync(new URL('./light-colors.json', import.meta.url)))) {
-    assert.deepEqual(colorAt({ ...stored, color: hex(stored.color), color2: hex(stored.color2) }, x, seconds), rgb);
+  for (const { light: stored, x, seconds, position, rgb } of JSON.parse(readFileSync(new URL('./light-colors.json', import.meta.url)))) {
+    assert.deepEqual(colorAt({ ...stored, color: hex(stored.color), color2: hex(stored.color2) }, x, seconds, position), rgb);
   }
 });
 
@@ -19,6 +19,11 @@ test('a gradient starts with the left color on the left and flows in the chosen 
   // Moving right, the element in the middle soon looks more like the left one.
   assert.ok(colorAt(light(EFFECT.gradient), 0.5, 1)[0] < colorAt(light(EFFECT.gradient), 0.5, 0)[0]);
   assert.ok(colorAt(light(EFFECT.gradient, { reverse: true }), 0.5, 1)[0] > colorAt(light(EFFECT.gradient), 0.5, 0)[0]);
+});
+
+test('a fader has its two colors at the ends and a bright mix between them', () => {
+  const at = (position) => colorAt(light(EFFECT.position, { color: '#ff0000', color2: '#00ff00' }), 0, 0, position);
+  assert.deepEqual([at(0), at(0.5), at(1)], [[255, 0, 0], [255, 255, 0], [0, 255, 0]]);
 });
 
 test('speed changes every moving effect', () => {

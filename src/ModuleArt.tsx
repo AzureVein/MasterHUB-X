@@ -204,7 +204,7 @@ function FadersArt(art: ArtProps) {
         return (
           <Control key={id} id={id} art={art}>
             <rect x={x - 19} y="14" width="38" height="136" fill="transparent" />
-            {art.profile.lights[id] && <LightPath id={id} light={art.profile.lights[id]} d={`M${x - 3.5} 22V142H${x + 3.5}V22Z`} />}
+            {art.profile.lights[id] && <LightPath id={id} light={art.profile.lights[id]} d={`M${x - 3.5} 22V142H${x + 3.5}V22Z`} position={value == null ? undefined : value / 100} />}
             <rect x={x - 3} y="21" width="6" height="122" rx="3" fill="#040307" stroke="#3d394c" strokeWidth=".7" />
             {value != null && <rect x={x - 1.3} y={y} width="2.6" height={141 - y} rx="1.3" fill={ACCENT} />}
             <g opacity={value == null ? 0.4 : 1} transform={`translate(${x} ${y})`}>

@@ -6,7 +6,7 @@ export const LIGHTS: Record<string, number> = {
 };
 export const LIGHT_IDS = Object.keys(LIGHTS);
 
-export const EFFECT = { off: 0, solid: 1, breathing: 2, strobe: 3, cycle: 5, random: 6, shimmer: 8, rainbow: 9, gradient: 10 } as const;
+export const EFFECT = { off: 0, solid: 1, breathing: 2, strobe: 3, cycle: 5, random: 6, shimmer: 8, rainbow: 9, gradient: 10, position: 11 } as const;
 
 /** Seconds of one full cycle at the lowest and the highest speed. Strobe stays below three flashes a second. */
 const PERIODS: Record<number, [slow: number, fast: number]> = {
@@ -15,7 +15,7 @@ const PERIODS: Record<number, [slow: number, fast: number]> = {
 };
 export const hasSpeed = (effect: number) => effect in PERIODS;
 export const isDirected = (effect: number) => effect === EFFECT.gradient || effect === EFFECT.rainbow;
-export const usesColor = (effect: number) => ([EFFECT.solid, EFFECT.breathing, EFFECT.strobe, EFFECT.gradient] as number[]).includes(effect);
+export const usesColor = (effect: number) => ([EFFECT.solid, EFFECT.breathing, EFFECT.strobe, EFFECT.gradient, EFFECT.position] as number[]).includes(effect);
 
 export type Rgb = [number, number, number];
 export const toRgb = (hex: string): Rgb => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
@@ -27,11 +27,14 @@ function hue(turns: number): Rgb {
   return [0, 2 / 3, 1 / 3].map((shift) => Math.round(255 * Math.min(1, Math.max(0, Math.abs(fraction(turns + shift) * 6 - 3) - 1)))) as Rgb;
 }
 
+/** Faders report nothing until one of them moves. */
+const UNKNOWN_POSITION = 0.5;
+
 /**
- * Color of an element at a moment. `color_at` in crates/hardware-transport-windows/src/lights.rs does the same
+ * Color of an element at a moment. `position` is the place of the fader cap, from 0 (bottom) to 1 (top). `color_at` in crates/hardware-transport-windows/src/lights.rs does the same
  * for the real modules, and tests/light-colors.json checks both.
  */
-export function colorAt(light: Light, x: number, seconds: number): Rgb {
+export function colorAt(light: Light, x: number, seconds: number, position = UNKNOWN_POSITION): Rgb {
   const [slow, fast] = PERIODS[light.effect] ?? [1, 1];
   const turns = seconds / (slow * (fast / slow) ** (light.speed / 100));
   const moved = light.reverse ? turns : -turns;
@@ -46,6 +49,14 @@ export function colorAt(light: Light, x: number, seconds: number): Rgb {
     case EFFECT.gradient: {
       const part = wave(x / 2 + moved);
       return color.map((from, index) => Math.round(from + (toRgb(light.color2)[index] - from) * part)) as Rgb;
+    }
+    case EFFECT.position: {
+      const to = toRgb(light.color2);
+      const mix = (from: number, end: number) => from + (end - from) * position;
+      const mixed = color.map((from, index) => mix(from, to[index]));
+      // A plain mix of two strong colors is dark in the middle.
+      const scale = mix(Math.max(...color), Math.max(...to)) / Math.max(1, ...mixed);
+      return mixed.map((part) => Math.round(part * scale)) as Rgb;
     }
     default: return color;
   }
