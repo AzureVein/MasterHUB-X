@@ -1,0 +1,104 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [0.10.0] - 2026-12-22
+
+### Added
+
+- Dual Roller support. The left and right roller can be assigned turn actions. Decoded from reports recorded on a physical module.
+- Flowing gradient between two colors, with a selectable direction.
+- Separate lighting for the base, each knob and each fader.
+- Live lighting preview in Studio, calculated in the same way as the colors sent to the modules.
+
+### Changed
+
+- Light effects are calculated by the application instead of the module firmware. "Migotanie" is the only remaining firmware effect.
+- "Fala" was merged into "Tęcza" and "Błyski" into "Miganie", because the effects are nearly identical. Saved profiles are converted.
+- The connection status no longer counts modules that are not plugged in.
+
+### Fixed
+
+- The speed setting had no visible effect on the modules. The firmware speed command is no longer used.
+
+### Testing
+
+- Automated tests compare the preview with the colors sent to the modules and check the report rate limit.
+- Base and knobs accepted all effects on physical hardware. The animated effects have not been tested on a physical 5 Faders module yet.
+
+## [0.9.0] - 2026-12-22
+
+### Added
+
+- Pictures on the key screens and on the dial. Keys without a picture show their icon and caption.
+- An idle picture on the dial while it has no action and no picture of its own.
+- Lighting for the base, knobs and faders: effect, color, brightness and speed. Lighting is not changed until an effect is selected.
+- Brightness of the key and dial screens.
+- Key pages: additional layouts for the 15 keys, with an action to open them.
+- Program volume: a control stays assigned to one program. While the program is closed, the system volume is not changed, and the last fader level is applied when the program returns.
+- "O programie" in the settings: version, authors, source code and license.
+- A message when profiles cannot be saved because storage is full.
+- License, contribution guide, security policy, issue templates and continuous integration.
+
+### Changed
+
+- The volume of the active program now covers all output devices, not only the default one.
+- "Otwórz stronę" was renamed to "Strona internetowa" to distinguish it from key pages.
+- Documentation was consolidated and translated into English.
+
+### Testing
+
+- Automated tests cover report contents, resending after a reconnection, pages and storage.
+- The built application was tested with a simulated transport, including closing and restarting a program assigned to a fader.
+- Physical modules accepted all pictures and lighting without errors and stayed connected. The visual result on the hardware still has to be confirmed.
+
+## [0.8.0] - 2026-12-22
+
+### Added
+
+- Controls perform their actions, also while the window is minimized. Confirmed on physical hardware.
+- Press and hold (0.5 s) as separate actions.
+- File selection, shortcut recording and a button to try an action without the hardware.
+
+## [0.7.0] - 2026-12-22
+
+### Changed
+
+- New user interface with a single menu, profile tabs, one action library and undo.
+- Profiles from 0.6 are migrated. The original data is kept.
+
+## [0.6.2] - 2026-12-22
+
+### Changed
+
+- Modules are drawn as vector graphics and follow the movement of the real controls.
+
+## [0.6.1] - 2026-12-22
+
+### Added
+
+- The transport is restarted automatically after a failure.
+
+### Fixed
+
+- The installer now contains the HID transport.
+
+## [0.6.0] - 2026-12-22
+
+### Added
+
+- USB hot-plug with a separate supervised worker for each module.
+
+### Fixed
+
+- Connecting and disconnecting no longer block the window.
+- Values of a disconnected module are cleared.
+
+## 0.4.0 – 0.5.6
+
+Early development versions without a published source history.
+
+- Separate HID transport process, input decoding for the dial, keys, knobs and faders, and the first Studio interface.
+- Initialization of the 15 IPS Buttons and the IPS Dial. The working dial sequence is described in [docs/protocol.md](docs/protocol.md).

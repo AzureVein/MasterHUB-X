@@ -1,0 +1,259 @@
+//! Connects hardware events with the action engine. Works also when the window is minimized.
+
+use crate::HardwareEventPayload;
+use action_engine::{plan, Action, Adjust, ActionType, Bindings, Engine, Input, Motion, Task, Trigger};
+use action_executor_windows as executor;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
+
+/// A moved fader repeats the same problem many times a second.
+const SAME_ERROR_PAUSE: Duration = Duration::from_secs(5);
+
+/// How often to look for a program whose fader was moved while it was closed.
+const CLOSED_PROGRAM_CHECK: Duration = Duration::from_secs(2);
+
+enum Message {
+    Bindings(HashMap<String, Bindings>),
+    Input(Input),
+    CancelPresses,
+    Try(Action),
+}
+
+/// Hands work to the action thread. Sending never waits, so hardware reading is not slowed down.
+pub struct ActionRunner {
+    sender: Sender<Message>,
+}
+
+#[derive(Clone, Serialize)]
+struct ActionError {
+    /// Missing when the action was started from the app.
+    control: Option<String>,
+    message: String,
+}
+
+impl ActionRunner {
+    pub fn start(app: AppHandle) -> Self {
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || run(&app, &receiver));
+        Self { sender }
+    }
+
+    pub fn hardware_event(&self, event: &HardwareEventPayload) {
+        if let Some(input) = to_input(event) { self.send(Message::Input(input)); }
+    }
+
+    pub fn cancel_presses(&self) { self.send(Message::CancelPresses); }
+
+    fn send(&self, message: Message) {
+        if self.sender.send(message).is_err() { eprintln!("[ACTION-THREAD-GONE]"); }
+    }
+}
+
+#[derive(Default)]
+struct Session {
+    last_error: Option<(String, Instant)>,
+    /// Fader levels for programs that are closed now. They are set once the program plays again.
+    closed_programs: HashMap<String, u8>,
+    next_check: Option<Instant>,
+}
+
+impl Session {
+    fn check_closed_programs(&mut self, now: Instant) {
+        if self.next_check.is_none_or(|at| now < at) { return; }
+        self.closed_programs.retain(|program, level| !matches!(executor::set_program_volume(program, Adjust::To(*level)), Ok(true)));
+        self.next_check = (!self.closed_programs.is_empty()).then(|| now + CLOSED_PROGRAM_CHECK);
+    }
+
+    fn set_program_volume(&mut self, program: String, adjust: Adjust) -> Result<(), String> {
+        let running = executor::set_program_volume(&program, adjust)?;
+        match adjust {
+            _ if running => { self.closed_programs.remove(&program); }
+            Adjust::To(level) => {
+                self.closed_programs.insert(program, level);
+                self.next_check.get_or_insert_with(|| Instant::now() + CLOSED_PROGRAM_CHECK);
+            }
+            // The level of a closed program is unknown, so there is nothing to add to.
+            Adjust::By(_) => {}
+        }
+        Ok(())
+    }
+}
+
+fn run(app: &AppHandle, receiver: &Receiver<Message>) {
+    executor::init_thread();
+    let mut engine = Engine::default();
+    let mut session = Session::default();
+    loop {
+        let message = match engine.next_deadline().into_iter().chain(session.next_check).min() {
+            Some(deadline) => receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+            None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        let now = Instant::now();
+        // Holds first: a hold that is already due must not turn into a short press.
+        let mut triggers = engine.due(now);
+        session.check_closed_programs(now);
+        match message {
+            Ok(Message::Bindings(bindings)) => engine.set_bindings(bindings),
+            Ok(Message::Input(input)) => triggers.extend(engine.handle(input, now)),
+            Ok(Message::CancelPresses) => engine.cancel_presses(),
+            Ok(Message::Try(action)) => start(app, None, &action, Motion::Once, &mut session),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        for Trigger { control, action, motion } in triggers {
+            start(app, Some(control), &action, motion, &mut session);
+        }
+    }
+}
+
+/// Turning a knob clockwise scrolls down, but moving a roller up has to scroll up.
+fn natural_motion(control: Option<&str>, action: &Action, motion: Motion) -> Motion {
+    match motion {
+        Motion::Steps(steps) if action.kind == ActionType::Scroll && control.is_some_and(|name| name.starts_with("roller-")) => Motion::Steps(-steps),
+        other => other,
+    }
+}
+
+fn start(app: &AppHandle, control: Option<String>, action: &Action, motion: Motion, session: &mut Session) {
+    let result = match plan(action, natural_motion(control.as_deref(), action, motion)) {
+        Ok(None) => return,
+        Ok(Some(Task::SwitchProfile(id))) => {
+            println!("[ACTION] control={control:?} switch profile");
+            app.emit("action-switch-profile", id).map_err(|error| error.to_string())
+        }
+        Ok(Some(Task::OpenPage(page))) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
+        Ok(Some(Task::ProgramVolume(program, adjust))) => session.set_program_volume(program, adjust),
+        Ok(Some(task)) if executor::is_slow(&task) => {
+            println!("[ACTION] control={control:?} kind={:?}", action.kind);
+            let app = app.clone();
+            thread::spawn(move || if let Err(message) = executor::perform(&task) { report(&app, control, message); });
+            return;
+        }
+        Ok(Some(task)) => executor::perform(&task),
+        Err(message) => Err(message),
+    };
+    let Err(message) = result else { return };
+    let repeated = session.last_error.as_ref().is_some_and(|(last, at)| *last == message && at.elapsed() < SAME_ERROR_PAUSE);
+    if control.is_some() && repeated { return; }
+    session.last_error = Some((message.clone(), Instant::now()));
+    report(app, control, message);
+}
+
+fn report(app: &AppHandle, control: Option<String>, message: String) {
+    eprintln!("[ACTION-ERROR] control={control:?} {message}");
+    let _ = app.emit("action-error", ActionError { control, message });
+}
+
+/// Control names must match the UI (`controlName` in src/model.ts).
+fn to_input(event: &HardwareEventPayload) -> Option<Input> {
+    let control = match (event.control_type.as_str(), event.control_index) {
+        ("dialRotation" | "dialButton", _) => "dial".to_string(),
+        ("knob" | "knobButton", Some(index)) => format!("knob-{index}"),
+        (kind @ ("button" | "fader" | "roller"), Some(index)) => format!("{kind}-{index}"),
+        _ => return None,
+    };
+    match event.event_type.as_str() {
+        "buttonPressed" | "dialButtonPressed" => Some(Input::Down(control)),
+        "buttonReleased" | "dialButtonReleased" => Some(Input::Up(control)),
+        "knobRotated" | "dialRotated" | "rollerRotated" => match event.direction.as_deref() {
+            Some("clockwise" | "up") => Some(Input::Turn(control, 1)),
+            Some("counterClockwise" | "down") => Some(Input::Turn(control, -1)),
+            _ => None,
+        },
+        "faderValueChanged" => Some(Input::Level { control, value: event.value?, previous: event.previous }),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+pub fn set_action_bindings(runner: State<'_, ActionRunner>, bindings: HashMap<String, Bindings>) {
+    runner.send(Message::Bindings(bindings));
+}
+
+/// Starts an action from the app, without the hardware.
+#[tauri::command]
+pub fn try_action(runner: State<'_, ActionRunner>, action: Action) {
+    runner.send(Message::Try(action));
+}
+
+/// Says what is wrong with an action before it is used. Starts nothing.
+#[tauri::command]
+pub fn check_action(action: Action) -> Option<String> {
+    let motion = match action.kind {
+        ActionType::Volume | ActionType::AppVolume | ActionType::Microphone | ActionType::Brightness | ActionType::Scroll | ActionType::Zoom | ActionType::Timeline => Motion::Steps(1),
+        _ => Motion::Once,
+    };
+    plan(&action, motion).err()
+}
+
+/// Programs that can be chosen for `appVolume` right now.
+#[tauri::command(async)]
+pub fn list_audio_programs() -> Result<Vec<String>, String> {
+    // Its own thread, because the shared one may use another kind of COM apartment.
+    thread::spawn(|| { executor::init_thread(); executor::audio_programs() }).join().map_err(|_| "Nie udało się odczytać listy programów.".to_string())?
+}
+
+// (async) because the command waits until the dialog is closed.
+#[tauri::command(async)]
+pub fn pick_path(window: WebviewWindow, kind: ActionType) -> Result<Option<String>, String> {
+    let kind = match kind {
+        ActionType::App | ActionType::AppVolume => executor::PickKind::Program,
+        ActionType::Script => executor::PickKind::Script,
+        ActionType::Folder => executor::PickKind::Folder,
+        _ => return Err("Ta akcja nie używa pliku.".into()),
+    };
+    let owner = window.hwnd().map_err(|error| error.to_string())?;
+    executor::pick(kind, owner.0 as isize)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(control_type: &str, index: Option<u8>, event_type: &str, direction: Option<&str>) -> HardwareEventPayload {
+        HardwareEventPayload {
+            device_id: "x".into(), control_type: control_type.into(), control_index: index, event_type: event_type.into(),
+            value: Some(40), previous: Some(50), direction: direction.map(Into::into), raw_direction: None, timestamp_ms: 0,
+        }
+    }
+
+    #[test]
+    fn hardware_events_use_the_control_names_of_the_ui() {
+        assert_eq!(to_input(&event("button", Some(7), "buttonPressed", None)), Some(Input::Down("button-7".into())));
+        assert_eq!(to_input(&event("knobButton", Some(2), "buttonReleased", None)), Some(Input::Up("knob-2".into())));
+        assert_eq!(to_input(&event("knob", Some(2), "knobRotated", Some("counterClockwise"))), Some(Input::Turn("knob-2".into(), -1)));
+        assert_eq!(to_input(&event("dialRotation", None, "dialRotated", Some("clockwise"))), Some(Input::Turn("dial".into(), 1)));
+        assert_eq!(to_input(&event("dialButton", None, "dialButtonPressed", None)), Some(Input::Down("dial".into())));
+        assert_eq!(to_input(&event("roller", Some(1), "rollerRotated", Some("up"))), Some(Input::Turn("roller-1".into(), 1)));
+        assert_eq!(to_input(&event("roller", Some(2), "rollerRotated", Some("down"))), Some(Input::Turn("roller-2".into(), -1)));
+        assert_eq!(to_input(&event("fader", Some(1), "faderValueChanged", None)), Some(Input::Level { control: "fader-1".into(), value: 40, previous: Some(50) }));
+    }
+
+    #[test]
+    fn a_roller_moved_up_scrolls_up() {
+        let motion = |control, json: &str| plan(&serde_json::from_str(json).unwrap(), natural_motion(Some(control), &serde_json::from_str(json).unwrap(), Motion::Steps(1)));
+        assert_eq!(motion("roller-1", r#"{"type":"scroll"}"#), Ok(Some(Task::Scroll(1))));
+        assert_eq!(motion("knob-1", r#"{"type":"scroll"}"#), Ok(Some(Task::Scroll(-1))));
+        assert_eq!(motion("roller-1", r#"{"type":"zoom"}"#), Ok(Some(Task::Zoom(1))));
+    }
+
+    #[test]
+    fn unknown_directions_and_controls_do_nothing() {
+        assert_eq!(to_input(&event("dialRotation", None, "dialRotated", Some("unknown"))), None);
+        assert_eq!(to_input(&event("button", None, "buttonPressed", None)), None);
+        assert_eq!(to_input(&event("roller", Some(1), "rollerTurned", None)), None);
+    }
+
+    #[test]
+    fn problems_are_known_before_the_action_is_used() {
+        let check = |json: &str| check_action(serde_json::from_str(json).unwrap());
+        assert_eq!(check(r#"{"type":"volume","param":"Cały system"}"#), None);
+        assert_eq!(check(r#"{"type":"keys","param":"Ctrl + Z"}"#), None);
+        assert_eq!(check(r#"{"type":"app"}"#).as_deref(), Some("Wybierz program."));
+        assert!(check(r#"{"type":"record"}"#).is_some());
+    }
+}

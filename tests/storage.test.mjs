@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { gestureFor } from '../src/model.ts';
+import { loadProfiles, migrateOldProfiles, saveProfiles } from '../src/storage.ts';
+
+const store = new Map();
+globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
+beforeEach(() => store.clear());
+
+const old = (actionsByControl, extra = {}) => ({ id: 'production', name: 'Produkcja', orientation: 'portrait', moduleOrder: ['keys', 'dial'], moduleGap: 22, zoom: 110, createdAt: 5, actionsByControl, ...extra });
+
+test('a 0.6 profile keeps its name, layout and actions', () => {
+  const { profiles: [profile], skipped } = migrateOldProfiles([old({
+    'button-2': [{ id: 'obs-record' }], 'dial-rotation': [{ id: 'brightness-1700' }], 'dial-button': [{ id: 'media-play-1700' }], 'knob-1': [{ id: 'hotkey-1' }],
+  })], { 'button-2': 'REC', 'fader-1': 'Mikrofon' });
+  assert.equal(skipped, 0);
+  assert.equal(profile.name, 'Produkcja');
+  assert.equal(profile.orientation, 'portrait');
+  assert.equal(profile.moduleGap, 22);
+  assert.deepEqual(profile.moduleOrder, ['keys', 'dial', 'knobs', 'faders', 'roller']);
+  assert.deepEqual(profile.bindings, {
+    'button-2': { press: { type: 'record' } }, dial: { turn: { type: 'brightness' }, press: { type: 'play' } }, 'knob-1': { press: { type: 'keys' } },
+  });
+  assert.deepEqual(profile.looks, { 'button-2': { label: 'REC' } });
+});
+
+test('the second action of a key becomes its hold action, the rest is counted as skipped', () => {
+  const { profiles: [profile], skipped } = migrateOldProfiles([old({
+    'button-1': [{ id: 'macro-1' }, { id: 'script-2' }, { id: 'hotkey-3' }], 'fader-1': [{ id: 'obs-record-4' }],
+  })], null);
+  assert.deepEqual(profile.bindings['button-1'], { press: { type: 'macro' }, hold: { type: 'script' } });
+  assert.equal(profile.bindings['fader-1'], undefined);
+  assert.equal(skipped, 2);
+});
+
+test('old data is not changed and the new format takes precedence', () => {
+  const before = JSON.stringify([old({ 'button-2': [{ id: 'obs-record' }] })]);
+  store.set('masterhubx.profiles.v1', before);
+  const first = loadProfiles();
+  first.profiles[0].name = 'Nowa';
+  saveProfiles(first.profiles, first.activeId);
+  assert.equal(store.get('masterhubx.profiles.v1'), before);
+  assert.equal(loadProfiles().profiles[0].name, 'Nowa');
+  assert.deepEqual(loadProfiles().profiles, first.profiles);
+});
+
+test('damaged data does not block the start', () => {
+  for (const bad of ['{', '[]', '[null, 5, {"id": 1}]', '"x"']) {
+    store.set('masterhubx.profiles.v1', bad);
+    store.set('masterhubx.profiles.v2', bad);
+    assert.equal(loadProfiles().profiles[0].name, 'Produkcja');
+  }
+  store.set('masterhubx.profiles.v2', JSON.stringify([{ id: 'a', name: 'A', bindings: { 'button-1': { press: { type: 'constructor' }, turn: { type: 'zoom' } } } }]));
+  assert.deepEqual(loadProfiles().profiles[0].bindings, { 'button-1': {} });
+});
+
+test('an action is assigned only to a matching gesture', () => {
+  assert.equal(gestureFor('button-1', 'play', 'hold'), 'hold');
+  assert.equal(gestureFor('button-1', 'volume'), undefined);
+  assert.equal(gestureFor('fader-1', 'play'), undefined);
+  assert.equal(gestureFor('dial', 'play', 'turn'), 'press');
+});
+
+test('saving and loading loses nothing', () => {
+  const profile = { ...loadProfiles().profiles[0], rows: 1, orientation: 'portrait', bindings: { dial: { press: { type: 'play' }, turn: { type: 'volume', param: 'Cały system' } }, 'button-2': { press: { type: 'record' }, hold: { type: 'scene', param: 'Kamera' } } }, looks: { 'button-2': { color: '#a98bff', label: 'Start', image: 'data:image/jpeg;base64,AA' } },
+    pages: [{ id: 'p', name: 'Montaż', bindings: { 'button-1': { press: { type: 'page', param: 'root' } } }, looks: {} }],
+    lights: { base: { effect: 2, color: '#ff0000', color2: '#00ff00', reverse: true, brightness: 40, speed: 60 } }, screens: { keys: 70 } };
+  saveProfiles([profile], profile.id);
+  assert.deepEqual(loadProfiles().profiles, [profile]);
+});
+
+test('lights of whole modules from 0.9 are given to their elements', () => {
+  store.set('masterhubx.profiles.v2', JSON.stringify([{ id: 'a', name: 'A', lights: { knobs: { effect: 7, color: '#112233', brightness: 40, speed: 60 }, base: { effect: 77 } } }]));
+  const { lights } = loadProfiles().profiles[0];
+  assert.deepEqual(Object.keys(lights), ['knob-1', 'knob-2', 'knob-3']);
+  assert.deepEqual(lights['knob-2'], { effect: 9, color: '#112233', color2: '#ff40a0', reverse: false, brightness: 40, speed: 60 });
+});
+
+test('full storage is reported', () => {
+  const { setItem } = globalThis.localStorage;
+  globalThis.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  assert.equal(saveProfiles([], 'x'), false);
+  globalThis.localStorage.setItem = setItem;
+  assert.equal(saveProfiles([], 'x'), true);
+});

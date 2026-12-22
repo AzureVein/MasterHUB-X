@@ -1,0 +1,75 @@
+# HID protocol notes
+
+These notes are based on USB captures, tests on physical modules and the public projects listed at the end. They are not official documentation. All numbers are hexadecimal unless stated otherwise.
+
+> [!WARNING]
+> The same command number has a different meaning in Feature and Output reports. Feature `03 34` sets the key screen brightness, but Output `02 34` starts a firmware update. Sending an undocumented command can make a module unusable.
+
+## Startup
+
+### IPS Dial (`2516:0206`)
+
+1. Wait 3 seconds after the module is connected.
+2. `SET_FEATURE 03 49 01`, padded with zeros to 32 bytes.
+3. Wait 200 ms.
+4. `GET_FEATURE 48`. Byte value 32 (decimal) confirms software mode, 0 means that the dial is locked.
+
+`GET_FEATURE 48` must never be sent before the `SET_FEATURE`. It locks the dial in hardware mode until the hub is reconnected. An A/B test on a physical dial confirmed this: the correct order produced 192 input reports, the reverse order produced none.
+
+### 15 IPS Buttons (`2516:01FE`)
+
+Two `03 3A` Feature reports, 4 seconds apart, with selector `00` and then `01`.
+
+## Input: Dual Roller (`2516:0204`)
+
+The rollers need no startup sequence. Each notch produces one report: `01 2A 04 00 01 02 <right> <left>`, where `00` is up, `01` is down and `FF` means that the roller did not move. The rollers have no push switch and no lights. Verified on a physical module.
+
+## Screens
+
+Pictures are baseline JPEG files without chroma subsampling: 72×72 pixels for a key, 240×240 for the dial. They are split into 320-byte Output reports:
+
+| Bytes (decimal) | Meaning |
+|---|---|
+| 0 | Report ID `02` |
+| 1 | `36` for keys, `45` for the dial |
+| 2–3 | Part number, little-endian, starting at 0 |
+| 4–5 | Data length in this part, little-endian, up to 312 (decimal) |
+| 6 | Key 0–14 (decimal) in reading order, or `30` for the dial |
+| 7 | `01` in the last part, otherwise `00` |
+| 8–319 | JPEG data, padded with zeros |
+
+Screen brightness is a 32-byte Feature report: `03 34 <percent>` for keys and `03 44 <percent>` for the dial. MasterHUB X never sends a value below 5 percent, because 0 has been reported to make the dial unresponsive.
+
+## Lighting
+
+Output reports of 64 bytes, sent to the base, faders or knobs:
+
+| Report | Meaning |
+|---|---|
+| `02 2C <module> <index> <effect> 00` | Effect |
+| `02 2D <module> <index> <R> <G> <B> 00` | Color, used by effects 1–4 |
+| `02 2E <module> <index> <percent>` | Brightness |
+| `02 30 <percent>` | Speed. No visible effect on physical modules, not used by MasterHUB X |
+
+Module: `00` base, `01` faders, `02` knobs. Index: `00` for the base, 0–4 for faders, 0–2 for knobs (lower left, lower right, top), `FF` for all elements of a module other than the base. The knob and fader order comes from other projects and still has to be confirmed. The final `00` of effect and color means that the setting is not saved in the module.
+
+Effects: 0 off, 1 static, 2 breathing, 3 strobe, 4 spring, 5 cycling, 6 random, 7 wave, 8 water, 9 rainbow.
+
+MasterHUB X uses effect 1 and changes the color itself, so that the speed can be controlled. It sends at most 20 reports per second to the faders and 30 to the base and knobs. About 50 per second have been reported to disconnect the faders.
+
+## Commands that must not be sent
+
+| Module | Commands | Reason |
+|---|---|---|
+| Base, faders, knobs | Output `02 2A`, `2B`, `2F`, `31`, `49`, `4A` | Firmware, serial number, calibration, factory data |
+| 15 IPS Buttons | Output `02 34`, `38`; Feature `03 35`, `39`, `3C`, `3D`, `3E` | Firmware, writes to flash |
+| IPS Dial | Output `02 44`, `47`; Feature SET `03 45`, `48`, `4B`, `4C`, `4D` | Firmware, writes to flash |
+| 15 IPS Buttons, IPS Dial | Feature `03 3A 00` or `03 49 00` during normal operation | Leaves software mode |
+
+## Acknowledgements
+
+The screen and lighting formats were compared with the work of these projects:
+
+- [bitfocus/companion-surface-coolermaster-masterhub](https://github.com/bitfocus/companion-surface-coolermaster-masterhub)
+- [sergeron/opendeck-masterhub](https://github.com/sergeron/opendeck-masterhub)
+- ryu-decks, hubdeck and openmasterhub

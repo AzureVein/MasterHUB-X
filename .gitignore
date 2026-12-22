@@ -1,0 +1,10 @@
+*.log
+.DS_Store
+# Local HID capture output
+captures/
+dist/
+node_modules/
+target/
+# Written by the build
+src-tauri/binaries/
+src-tauri/gen/

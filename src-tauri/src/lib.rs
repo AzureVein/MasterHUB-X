@@ -1,0 +1,419 @@
+#![forbid(unsafe_code)]
+
+mod actions;
+mod outputs;
+
+use actions::ActionRunner;
+use outputs::Outputs;
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex, MutexGuard};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceStatus {
+    id: String,
+    label: String,
+    product_id: Option<u16>,
+    connected: bool,
+    supported: bool,
+    state: String,
+    detail: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HardwareEventPayload {
+    device_id: String,
+    control_type: String,
+    control_index: Option<u8>,
+    event_type: String,
+    value: Option<u8>,
+    previous: Option<u8>,
+    direction: Option<String>,
+    raw_direction: Option<u8>,
+    timestamp_ms: u128,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data", rename_all = "snake_case")]
+enum BridgeMessage {
+    Ready(Vec<DeviceStatus>),
+    Status(Vec<DeviceStatus>),
+    Event(HardwareEventPayload),
+    Error(String),
+    Log(String),
+    Stopped,
+}
+
+/// Shared by the commands and the manager thread that owns the transport process.
+#[derive(Default)]
+struct SessionControl {
+    /// Belongs to the current transport process, so it changes after a restart.
+    stdin: Mutex<Option<ChildStdin>>,
+    stop_requested: AtomicBool,
+    finished: AtomicBool,
+}
+
+impl SessionControl {
+    fn stdin(&self) -> MutexGuard<'_, Option<ChildStdin>> {
+        self.stdin.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn stopping(&self) -> bool {
+        self.stop_requested.load(Ordering::SeqCst)
+    }
+
+    fn request_stop(&self) {
+        self.stop_requested.store(true, Ordering::SeqCst);
+        self.send_stop();
+    }
+
+    fn send_stop(&self) {
+        if let Some(writer) = self.stdin().as_mut() {
+            let _ = writeln!(writer, "STOP");
+            let _ = writer.flush();
+        }
+    }
+}
+
+struct MonitorSession {
+    control: Arc<SessionControl>,
+    manager: JoinHandle<()>,
+}
+
+/// Limits automatic restarts, so a transport that keeps crashing is given up on.
+#[derive(Default)]
+struct RestartPolicy {
+    attempts: u32,
+}
+
+impl RestartPolicy {
+    const MAX_ATTEMPTS: u32 = 5;
+    /// A transport that ran this long was healthy, so counting starts again.
+    const HEALTHY_UPTIME: Duration = Duration::from_secs(60);
+
+    /// Delay before the next start, or None when the limit is reached.
+    fn after_crash(&mut self, uptime: Duration) -> Option<Duration> {
+        if uptime >= Self::HEALTHY_UPTIME { self.attempts = 0; }
+        if self.attempts == Self::MAX_ATTEMPTS { return None; }
+        self.attempts += 1;
+        Some(Duration::from_secs(1 << (self.attempts - 1)))
+    }
+}
+
+struct AppState {
+    session: Mutex<Option<MonitorSession>>,
+    devices: Mutex<Vec<DeviceStatus>>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self { session: Mutex::default(), devices: Mutex::new(initial_device_statuses()) }
+    }
+}
+
+fn initial_device_statuses() -> Vec<DeviceStatus> {
+    vec![
+        DeviceStatus { id: "base".into(), label: "Base 4×6".into(), product_id: Some(0x01F6), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
+        DeviceStatus { id: "keys".into(), label: "15 IPS Buttons".into(), product_id: Some(0x01FE), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
+        DeviceStatus { id: "faders".into(), label: "5 Faders".into(), product_id: Some(0x0200), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
+        DeviceStatus { id: "knobs".into(), label: "3 Knobs".into(), product_id: Some(0x0202), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
+        DeviceStatus { id: "dial".into(), label: "IPS Dial".into(), product_id: Some(0x0206), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
+        DeviceStatus { id: "roller".into(), label: "Dual Roller".into(), product_id: Some(0x0204), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
+    ]
+}
+
+/// Stores the statuses and tells the UI. The only place that changes them.
+fn publish_statuses(app: &AppHandle, statuses: Vec<DeviceStatus>) {
+    let state = app.state::<AppState>();
+    // The lock is held while emitting so two updates cannot reach the UI reversed.
+    let mut devices = state.devices.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    *devices = statuses.clone();
+    let _ = app.emit("hardware-status", statuses);
+    // The release of a held key may be lost with its module, so no hold may start on its own.
+    app.state::<ActionRunner>().cancel_presses();
+}
+
+fn offline_statuses(detail: &str) -> Vec<DeviceStatus> {
+    let mut statuses = initial_device_statuses();
+    for status in statuses.iter_mut().filter(|status| status.supported) {
+        status.detail = detail.into();
+    }
+    statuses
+}
+
+/// Handles one message. Returns the statuses when the transport reports it is ready.
+fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> {
+    match serde_json::from_str::<BridgeMessage>(line) {
+        Ok(BridgeMessage::Ready(statuses)) => {
+            publish_statuses(app, statuses.clone());
+            return Some(statuses);
+        }
+        Ok(BridgeMessage::Status(statuses)) => publish_statuses(app, statuses),
+        Ok(BridgeMessage::Event(payload)) => {
+            println!("[HID-TRANSPORT-EVENT-FORWARDED] {payload:?}");
+            app.state::<ActionRunner>().hardware_event(&payload);
+            if let Err(error) = app.emit("hardware-event", payload) {
+                eprintln!("[HARDWARE-EVENT-EMIT-ERROR] {error}");
+            }
+        }
+        Ok(BridgeMessage::Error(message)) => {
+            eprintln!("[HARDWARE-TRANSPORT-ERROR] {message}");
+            let _ = app.emit("hardware-error", message);
+        }
+        Ok(BridgeMessage::Log(message)) => println!("{message}"),
+        Ok(BridgeMessage::Stopped) => println!("[HID-TRANSPORT-STOPPED]"),
+        Err(error) => eprintln!("[HID-TRANSPORT-PROTOCOL-ERROR] {error}; line={line}"),
+    }
+    None
+}
+
+fn find_transport_executable() -> Result<std::path::PathBuf, String> {
+    let app_executable = std::env::current_exe()
+        .map_err(|error| format!("Nie można ustalić pliku wykonywalnego aplikacji: {error}"))?;
+    let directory = app_executable.parent()
+        .ok_or_else(|| "Nie można ustalić katalogu aplikacji".to_string())?;
+    let transport = directory.join("hardware-transport-windows.exe");
+    if !transport.is_file() {
+        return Err(format!(
+            "Nie znaleziono osobnego transportu HID: {}. Uruchom aplikację poleceniem `npm run tauri dev`, które najpierw buduje hardware-transport-windows.",
+            transport.display()
+        ));
+    }
+    Ok(transport)
+}
+
+fn spawn_transport(executable: &Path) -> Result<Child, String> {
+    println!("[HID-TRANSPORT-SPAWN] {} --jsonl-bridge", executable.display());
+    let mut command = Command::new(executable);
+    command.arg("--jsonl-bridge")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    // The transport is a console program. The installed app has no console, so
+    // Windows would otherwise open a black window for it.
+    #[cfg(all(windows, not(debug_assertions)))]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command.spawn().map_err(|error| format!("Nie udało się uruchomić transportu HID: {error}"))
+}
+
+/// Runs one transport process until it exits. Returns whether it became ready.
+fn run_transport(
+    app: &AppHandle,
+    control: &Arc<SessionControl>,
+    executable: &Path,
+    ready_tx: &mpsc::SyncSender<Result<Vec<DeviceStatus>, String>>,
+) -> bool {
+    let mut child = match spawn_transport(executable) {
+        Ok(child) => child,
+        Err(error) => {
+            eprintln!("[HID-TRANSPORT-SPAWN-ERROR] {error}");
+            let _ = ready_tx.try_send(Err(error));
+            return false;
+        }
+    };
+    *control.stdin() = child.stdin.take();
+    // "Rozłącz" may have come before this process had its stdin registered.
+    if control.stopping() { control.send_stop(); }
+
+    let mut ready = false;
+    if let Some(stdout) = child.stdout.take() {
+        for line in BufReader::new(stdout).lines() {
+            match line {
+                Ok(line) if line.trim().is_empty() => {}
+                Ok(line) => if let Some(statuses) = handle_bridge_line(app, &line) {
+                    ready = true;
+                    app.state::<Outputs>().attach(Arc::clone(control));
+                    let _ = ready_tx.try_send(Ok(statuses));
+                },
+                Err(error) => {
+                    eprintln!("[HID-TRANSPORT-PIPE-ERROR] {error}");
+                    break;
+                }
+            }
+        }
+    }
+    app.state::<Outputs>().detach();
+    // Closing stdin also ends a transport that is alive but no longer readable.
+    *control.stdin() = None;
+    match child.wait() {
+        Ok(status) => println!("[HID-TRANSPORT-PROCESS-EXIT] {status}"),
+        Err(error) => eprintln!("[HID-TRANSPORT-WAIT-ERROR] {error}"),
+    }
+    ready
+}
+
+/// Keeps the transport running until "Rozłącz" or until restarts are used up.
+fn manage_transport(
+    app: &AppHandle,
+    control: &Arc<SessionControl>,
+    executable: &Path,
+    ready_tx: mpsc::SyncSender<Result<Vec<DeviceStatus>, String>>,
+) {
+    let mut policy = RestartPolicy::default();
+    let mut was_ready = false;
+    while !control.stopping() {
+        let started = Instant::now();
+        was_ready |= run_transport(app, control, executable, &ready_tx);
+        // A transport that never started is reported by the start command instead.
+        if control.stopping() || !was_ready { break; }
+
+        let Some(delay) = policy.after_crash(started.elapsed()) else {
+            eprintln!("[HID-TRANSPORT-GAVE-UP] attempts={}", RestartPolicy::MAX_ATTEMPTS);
+            publish_statuses(app, offline_statuses("Transport HID nie działa. Połącz ponownie."));
+            control.finished.store(true, Ordering::SeqCst);
+            let _ = app.emit("hardware-transport-exited", ());
+            return;
+        };
+        eprintln!("[HID-TRANSPORT-RESTART] attempt={} delay={delay:?}", policy.attempts);
+        publish_statuses(app, offline_statuses("Wznawianie połączenia…"));
+        let _ = app.emit("hardware-error", "Transport HID przestał działać. Wznawiam połączenie.");
+        let resume_at = Instant::now() + delay;
+        while Instant::now() < resume_at && !control.stopping() {
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+    publish_statuses(app, offline_statuses("Monitor sprzętu zatrzymany"));
+    control.finished.store(true, Ordering::SeqCst);
+}
+
+// (async) keeps the window responsive: both commands wait for the transport.
+#[tauri::command(async)]
+fn start_hardware_monitor(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<DeviceStatus>, String> {
+    let mut session_guard = state.session.lock()
+        .map_err(|_| "Nie można uzyskać blokady monitora sprzętu".to_string())?;
+    if session_guard.as_ref().is_some_and(|session| !session.control.finished.load(Ordering::SeqCst)) {
+        return state.devices.lock().map(|devices| devices.clone())
+            .map_err(|_| "Nie można odczytać statusu urządzeń".to_string());
+    }
+    if let Some(finished_session) = session_guard.take() {
+        let _ = finished_session.manager.join();
+    }
+
+    let executable = find_transport_executable()?;
+    let control = Arc::new(SessionControl::default());
+    let (ready_tx, ready_rx) = mpsc::sync_channel(1);
+    let manager_control = Arc::clone(&control);
+    let manager = thread::spawn(move || manage_transport(&app, &manager_control, &executable, ready_tx));
+
+    let result = match ready_rx.recv_timeout(Duration::from_secs(15)) {
+        Ok(result) => result,
+        Err(error) => Err(format!("Transport HID nie zgłosił gotowości: {error}")),
+    };
+    match result {
+        Ok(statuses) => {
+            *session_guard = Some(MonitorSession { control, manager });
+            Ok(statuses)
+        }
+        Err(error) => {
+            control.request_stop();
+            let _ = manager.join();
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command(async)]
+fn stop_hardware_monitor(
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let session = state.session.lock()
+        .map_err(|_| "Nie można uzyskać blokady monitora sprzętu".to_string())?
+        .take();
+
+    if let Some(session) = session {
+        session.control.request_stop();
+        session.manager.join()
+            .map_err(|_| "Wątek transportu HID zakończył się nieoczekiwanie".to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_hardware_status(state: State<'_, AppState>) -> Vec<DeviceStatus> {
+    state.devices.lock().map(|devices| devices.clone())
+        .unwrap_or_else(|_| initial_device_statuses())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(AppState::default())
+        .manage(Outputs::default())
+        .setup(|app| {
+            app.manage(ActionRunner::start(app.handle().clone()));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            start_hardware_monitor,
+            stop_hardware_monitor,
+            get_hardware_status,
+            actions::set_action_bindings,
+            actions::try_action,
+            actions::check_action,
+            actions::pick_path,
+            actions::list_audio_programs,
+            outputs::set_screen,
+            outputs::set_light,
+            outputs::set_screen_brightness
+        ])
+        .run(tauri::generate_context!())
+        .expect("Nie udało się uruchomić MasterHUB X");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restarts_slow_down_and_then_stop() {
+        let mut policy = RestartPolicy::default();
+        let delays: Vec<_> = (0..6).map(|_| policy.after_crash(Duration::from_secs(1)).map(|delay| delay.as_secs())).collect();
+        assert_eq!(delays, [Some(1), Some(2), Some(4), Some(8), Some(16), None]);
+    }
+
+    #[test]
+    fn healthy_run_resets_the_restart_limit() {
+        let mut policy = RestartPolicy { attempts: RestartPolicy::MAX_ATTEMPTS };
+        assert_eq!(policy.after_crash(RestartPolicy::HEALTHY_UPTIME), Some(Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn bridge_status_message_deserializes() {
+        let json = r#"{"kind":"status","data":[{"id":"dial","label":"IPS Dial","productId":518,"connected":true,"supported":true,"state":"ready","detail":"Działa"}]}"#;
+        match serde_json::from_str::<BridgeMessage>(json).unwrap() {
+            BridgeMessage::Status(statuses) => {
+                assert_eq!(statuses[0].state, "ready");
+                assert!(statuses[0].connected);
+            }
+            other => panic!("expected Status, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn bridge_event_payload_deserializes_dial_rotation() {
+        let json = r#"{"kind":"event","data":{"deviceId":"dial","controlType":"dialRotation","controlIndex":null,"eventType":"dialRotated","value":null,"previous":null,"direction":"clockwise","rawDirection":0,"timestampMs":123}}"#;
+        let parsed: BridgeMessage = serde_json::from_str(json).unwrap();
+        match parsed {
+            BridgeMessage::Event(event) => {
+                assert_eq!(event.device_id, "dial");
+                assert_eq!(event.event_type, "dialRotated");
+                assert_eq!(event.direction.as_deref(), Some("clockwise"));
+            }
+            other => panic!("expected Event, got {other:?}"),
+        }
+    }
+}

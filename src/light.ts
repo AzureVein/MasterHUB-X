@@ -1,0 +1,52 @@
+import type { Light } from './types.ts';
+
+/** Every separately lit element and its place in the module, from 0 (left) to 1 (right). */
+export const LIGHTS: Record<string, number> = {
+  base: 0.5, 'knob-1': 0.5, 'knob-2': 0, 'knob-3': 1, 'fader-1': 0, 'fader-2': 0.25, 'fader-3': 0.5, 'fader-4': 0.75, 'fader-5': 1,
+};
+export const LIGHT_IDS = Object.keys(LIGHTS);
+
+export const EFFECT = { off: 0, solid: 1, breathing: 2, strobe: 3, cycle: 5, random: 6, shimmer: 8, rainbow: 9, gradient: 10 } as const;
+
+/** Seconds of one full cycle at the lowest and the highest speed. Strobe stays below three flashes a second. */
+const PERIODS: Record<number, [slow: number, fast: number]> = {
+  [EFFECT.gradient]: [60, 3], [EFFECT.rainbow]: [60, 3], [EFFECT.cycle]: [60, 3],
+  [EFFECT.breathing]: [10, 1.2], [EFFECT.strobe]: [2, 0.35], [EFFECT.random]: [6, 0.5],
+};
+export const hasSpeed = (effect: number) => effect in PERIODS;
+export const isDirected = (effect: number) => effect === EFFECT.gradient || effect === EFFECT.rainbow;
+export const usesColor = (effect: number) => ([EFFECT.solid, EFFECT.breathing, EFFECT.strobe, EFFECT.gradient] as number[]).includes(effect);
+
+export type Rgb = [number, number, number];
+export const toRgb = (hex: string): Rgb => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
+
+const fraction = (value: number) => value - Math.floor(value);
+const wave = (turns: number) => (1 - Math.cos(2 * Math.PI * turns)) / 2;
+
+function hue(turns: number): Rgb {
+  return [0, 2 / 3, 1 / 3].map((shift) => Math.round(255 * Math.min(1, Math.max(0, Math.abs(fraction(turns + shift) * 6 - 3) - 1)))) as Rgb;
+}
+
+/**
+ * Color of an element at a moment. `color_at` in crates/hardware-transport-windows/src/lights.rs does the same
+ * for the real modules, and tests/light-colors.json checks both.
+ */
+export function colorAt(light: Light, x: number, seconds: number): Rgb {
+  const [slow, fast] = PERIODS[light.effect] ?? [1, 1];
+  const turns = seconds / (slow * (fast / slow) ** (light.speed / 100));
+  const moved = light.reverse ? turns : -turns;
+  const color = toRgb(light.color);
+  switch (light.effect) {
+    case EFFECT.off: return [0, 0, 0];
+    case EFFECT.breathing: return color.map((part) => Math.round(part * wave(turns))) as Rgb;
+    case EFFECT.strobe: return fraction(turns) < 0.5 ? color : [0, 0, 0];
+    case EFFECT.cycle: return hue(turns);
+    case EFFECT.random: return hue(Math.floor(turns) * 0.618 + x * 1.7);
+    case EFFECT.rainbow: return hue(x * 0.8 + moved);
+    case EFFECT.gradient: {
+      const part = wave(x / 2 + moved);
+      return color.map((from, index) => Math.round(from + (toRgb(light.color2)[index] - from) * part)) as Rgb;
+    }
+    default: return color;
+  }
+}

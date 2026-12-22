@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/action-engine",
+    "crates/action-executor-windows",
+    "crates/hardware-protocol",
+    "crates/hardware-core",
+    "crates/hardware-transport-windows",
+    "src-tauri",
+]

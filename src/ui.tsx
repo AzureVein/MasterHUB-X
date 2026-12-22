@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState } from 'react';
+
+/** Closes a menu on Escape or on a click outside of it. */
+export function useMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    window.addEventListener('pointerdown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('pointerdown', onPointer); window.removeEventListener('keydown', onKey); };
+  }, [open]);
+  return { open, setOpen, ref };
+}
+
+export function NameField({ label, initial, onFinish, onCancel }: { label: string; initial: string; onFinish: (name: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState(initial);
+  const cancelled = useRef(false);
+  return <input className="name-field" autoFocus aria-label={label} maxLength={24} value={name} onFocus={(event) => event.target.select()} onChange={(event) => setName(event.target.value)}
+    onBlur={() => { if (!cancelled.current) onFinish(name); }}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter') event.currentTarget.blur();
+      if (event.key === 'Escape') { cancelled.current = true; onCancel(); }
+    }} />;
+}
+
+export function Segmented<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
+  return (
+    <div className="setting">
+      <span>{label}</span>
+      <div className="segmented" role="group" aria-label={label}>
+        {options.map(([id, name]) => <button key={id} aria-pressed={value === id} onClick={() => onChange(id)}>{name}</button>)}
+      </div>
+    </div>
+  );
+}
+
+export function Slider({ label, value, min = 0, max = 100, disabled, unit = '%', onChange }: { label: string; value: number; min?: number; max?: number; disabled?: boolean; unit?: string; onChange: (value: number) => void }) {
+  return (
+    <label className={`setting ${disabled ? 'disabled' : ''}`}><span>{label}</span>
+      <input type="range" min={min} max={max} value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} />
+      <output>{value}{unit}</output>
+    </label>
+  );
+}
+
+export function freeName(base: string, taken: string[]): string {
+  let name = base;
+  for (let index = 2; taken.includes(name); index += 1) name = `${base} ${index}`;
+  return name;
+}

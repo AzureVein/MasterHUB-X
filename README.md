@@ -1,0 +1,80 @@
+# MasterHUB X
+
+[![CI](https://github.com/AzureVein/MasterHUB-X/actions/workflows/ci.yml/badge.svg)](https://github.com/AzureVein/MasterHUB-X/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+An open-source control center for Cooler Master MasterHUB modules on Windows 11. It works without the vendor software and is built with Rust, Tauri 2 and React.
+
+[Polska wersja](README.pl.md)
+
+![Studio with the module layout, action library and inspector](docs/images/studio.png)
+
+> [!NOTE]
+> MasterHUB X is alpha software. The user interface is currently available in Polish only.
+
+## Features
+
+- **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media keys, microphone mute, scrolling, zoom and volume.
+- **Press and hold** as separate actions on keys.
+- **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed.
+- **Key pages**: any number of additional layouts for the 15 keys, opened from a key.
+- **Pictures** on the 15 key screens and on the dial.
+- **Lighting** for the base and for each knob and fader: static colors, flowing gradients and other effects, with a live preview.
+- **Profiles** with their own actions, pages, pictures and lighting.
+- **Hot-plug**: modules can be connected and disconnected at any time.
+
+## Supported hardware
+
+| Module | USB ID | Input | Screen | Lighting |
+|---|---|---|---|---|
+| Base 4×6 | `2516:01F6` | – | – | Yes |
+| 15 IPS Buttons | `2516:01FE` | Yes | Yes | – |
+| 5 Faders | `2516:0200` | Yes | – | Yes |
+| 3 Knobs | `2516:0202` | Yes | – | Yes |
+| IPS Dial | `2516:0206` | Yes | Yes | – |
+| Dual Roller | `2516:0204` | Yes | – | – |
+
+## Installation
+
+No prebuilt release is available yet. Build the installer from source as described below. The installer is not signed, so Windows SmartScreen may show a warning.
+
+Close the Cooler Master software before connecting to the hardware. Only one program should control the modules at a time.
+
+## Building from source
+
+Requirements: Windows 11, [Rust](https://rustup.rs) with the MSVC toolchain, and [Node.js](https://nodejs.org) 24 or later.
+
+```powershell
+npm ci
+npm run tauri dev
+```
+
+To build the installer:
+
+```powershell
+npm run tauri build -- --bundles nsis
+```
+
+The result is placed in `target/release/bundle/nsis/`.
+
+## Known limitations
+
+- Macros, OBS actions and monitor brightness are not implemented yet.
+- Pictures are static. Animated files show their first frame.
+- Light effects run only while the application is running. Lighting is not stored in the modules and returns to the module default when the application is not running and the hub is reconnected.
+- Windows does not deliver simulated keys to programs running as administrator.
+- A fader applies its physical position, so the volume may jump on the first movement.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [HID protocol notes](docs/protocol.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+
+## License
+
+Made by AzureVein x Entevo. Released under the [MIT License](LICENSE).
+
+MasterHUB X is an independent project. It is not affiliated with, endorsed by or supported by Cooler Master. Product names and trademarks belong to their respective owners.

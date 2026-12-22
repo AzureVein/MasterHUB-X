@@ -1,0 +1,43 @@
+#![cfg(windows)]
+//! Performs tasks in Windows. Everything here acts on the user's session, so it runs only for assigned actions.
+
+mod dialog;
+mod input;
+mod shell;
+mod sound;
+
+pub use dialog::{pick, PickKind};
+pub use sound::{audio_programs, set_program_volume};
+
+use action_engine::Task;
+
+/// Prepares the calling thread for sound control. Call once on the thread that uses `perform`.
+pub fn init_thread() {
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    // SAFETY: COM stays initialized for the life of the thread. A repeated call is harmless.
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+}
+
+/// Starting a program may take seconds, so such tasks belong on their own thread.
+pub fn is_slow(task: &Task) -> bool {
+    matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_))
+}
+
+pub fn perform(task: &Task) -> Result<(), String> {
+    match task {
+        Task::Open { target, arguments } => shell::open(target, arguments),
+        Task::OpenFolder(path) => shell::open_folder(path),
+        Task::PowerShell(path) => shell::run_powershell(path),
+        Task::Shortcut(keys) => input::press(keys),
+        Task::PlayPause => input::press(&[input::MEDIA_PLAY_PAUSE]),
+        Task::NextTrack => input::press(&[input::MEDIA_NEXT]),
+        Task::Arrow(steps) => input::repeat(if *steps > 0 { input::RIGHT } else { input::LEFT }, steps.unsigned_abs()),
+        Task::Scroll(steps) => input::wheel(*steps, false),
+        Task::Zoom(steps) => input::wheel(*steps, true),
+        Task::ToggleMicrophone => sound::toggle_microphone(),
+        Task::Volume(target, adjust) => sound::set_volume(*target, *adjust),
+        // `false` means that the program is closed. That is not an error: the control stays assigned to it.
+        Task::ProgramVolume(program, adjust) => set_program_volume(program, *adjust).map(|_| ()),
+        Task::SwitchProfile(_) | Task::OpenPage(_) => Err("Profile i strony zmienia aplikacja, nie Windows.".into()),
+    }
+}

@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { connectHardware, disconnectHardware, getHardwareStatus, inDesktopApp, subscribeHardware } from './lib';
+import { INITIAL_STATUSES } from './model';
+import type { DeviceStatus, HardwareEventPayload, LiveControlState } from './types';
+
+export type LiveStates = Record<string, LiveControlState>;
+
+/** Live values of these modules are unknown once the module is gone. */
+const LIVE_PREFIXES: Record<string, string> = { keys: 'button-', faders: 'fader-', knobs: 'knob-', dial: 'dial', roller: 'roller-' };
+
+const CONTROL_OF_EVENT: Record<string, (index: number | null) => string> = {
+  dialRotation: () => 'dial', dialButton: () => 'dial', knobButton: (index) => `knob-${index}`,
+};
+
+function applyEvent(states: LiveStates, event: HardwareEventPayload): LiveStates {
+  const control = CONTROL_OF_EVENT[event.controlType]?.(event.controlIndex) ?? `${event.controlType}-${event.controlIndex}`;
+  const old = states[control] ?? {};
+  switch (event.eventType) {
+    case 'buttonPressed': case 'dialButtonPressed': return { ...states, [control]: { ...old, pressed: true } };
+    case 'buttonReleased': case 'dialButtonReleased': return { ...states, [control]: { ...old, pressed: false } };
+    case 'faderValueChanged': return { ...states, [control]: { ...old, value: event.value ?? 0 } };
+    case 'knobRotated': case 'dialRotated': case 'rollerRotated': {
+      const step = ['clockwise', 'up'].includes(event.direction ?? '') ? 1 : ['counterClockwise', 'down'].includes(event.direction ?? '') ? -1 : 0;
+      return { ...states, [control]: { ...old, turn: (old.turn ?? 0) + step } };
+    }
+    default: return states;
+  }
+}
+
+export function useHardware(notify: (message: string) => void, autoConnect: boolean) {
+  const desktop = inDesktopApp();
+  const [devices, setDevices] = useState<DeviceStatus[]>(INITIAL_STATUSES);
+  const [phase, setPhase] = useState<'starting' | 'off' | 'connecting' | 'on'>(desktop ? 'starting' : 'off');
+  const [events, setEvents] = useState<HardwareEventPayload[]>([]);
+  const [live, setLive] = useState<LiveStates>({});
+  const devicesRef = useRef(devices);
+
+  const connect = useCallback(async () => {
+    setPhase('connecting');
+    try {
+      // Statuses arrive through hardware-status; the returned snapshot may already be older.
+      const statuses = await connectHardware();
+      setPhase('on');
+      if (!statuses.some((device) => device.connected && device.supported)) notify('Nie znaleziono modułów. Podłącz hub, aplikacja wykryje go sama.');
+    } catch (error) {
+      setPhase('off');
+      notify(`Nie udało się połączyć ze sprzętem: ${String(error)}`);
+    }
+  }, [notify]);
+
+  const disconnect = useCallback(async () => {
+    try {
+      await disconnectHardware();
+      setPhase('off');
+    } catch (error) {
+      notify(`Nie udało się rozłączyć sprzętu: ${String(error)}`);
+    }
+  }, [notify]);
+
+  const autoConnectRef = useRef(autoConnect);
+  useEffect(() => {
+    if (!desktop) return;
+    let disposed = false;
+    let unlisteners: (() => void)[] = [];
+
+    const onStatus = (statuses: DeviceStatus[]) => {
+      const previous = devicesRef.current;
+      devicesRef.current = statuses;
+      setDevices(statuses);
+      const removed = statuses.filter((device) => !device.connected && previous.some((old) => old.id === device.id && old.connected));
+      if (!removed.length) return;
+      const prefixes = removed.map((device) => LIVE_PREFIXES[device.id]).filter(Boolean);
+      setLive((current) => Object.fromEntries(Object.entries(current).filter(([control]) => !prefixes.some((prefix) => control.startsWith(prefix)))));
+      // All modules at once means the monitor stopped, which has its own message.
+      if (statuses.some((device) => device.connected)) notify(`Odłączono: ${removed.map((device) => device.label).join(', ')}.`);
+    };
+
+    const start = async () => {
+      try {
+        const callbacks = await subscribeHardware(
+          (event) => {
+            setEvents((current) => [event, ...current].slice(0, 30));
+            setLive((current) => applyEvent(current, event));
+          },
+          onStatus,
+          notify,
+          () => { setPhase('off'); notify('Utracono połączenie ze sprzętem. Kliknij „Połącz sprzęt”, aby spróbować ponownie.'); },
+        );
+        if (disposed) { callbacks.forEach((unlisten) => unlisten()); return; }
+        unlisteners = callbacks;
+        const current = await getHardwareStatus();
+        if (disposed) return;
+        if (current.length) { devicesRef.current = current; setDevices(current); }
+        // Connecting is possible only now, when no event can be missed any more.
+        setPhase('off');
+        if (autoConnectRef.current) void connect();
+      } catch (error) {
+        if (!disposed) notify(`Nie udało się uruchomić obsługi sprzętu: ${String(error)}`);
+      }
+    };
+    void start();
+    return () => { disposed = true; unlisteners.forEach((unlisten) => unlisten()); };
+  }, [desktop, notify, connect]);
+
+  return { desktop, devices, phase, events, live, connect, disconnect };
+}
+
+export type Hardware = ReturnType<typeof useHardware>;

@@ -1,0 +1,44 @@
+# MasterHUB X
+
+Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla systemu Windows 11. Działa bez oprogramowania producenta. Technologie: Rust, Tauri 2, React.
+
+[English version](README.md)
+
+![Studio: układ modułów, biblioteka akcji i inspektor](docs/images/studio.png)
+
+> [!NOTE]
+> Projekt jest w fazie alfa.
+
+## Funkcje
+
+- **Akcje** dla każdego elementu: programy, foldery, strony internetowe, skrypty, skróty klawiszowe, multimedia, wyciszenie mikrofonu, przewijanie, powiększenie i głośność.
+- **Naciśnięcie i przytrzymanie** przycisku jako osobne akcje.
+- **Głośność programu.** Fader lub pokrętło pozostaje przypisane do programu także wtedy, gdy jest on zamknięty.
+- **Strony przycisków**: dowolna liczba dodatkowych układów 15 przycisków.
+- **Obrazki** na ekranach przycisków i na dialu.
+- **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient i inne efekty, z podglądem na żywo.
+- **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem.
+- **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.
+
+Pełna tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).
+
+## Uruchomienie ze źródeł
+
+Wymagania: Windows 11, [Rust](https://rustup.rs) (MSVC) i [Node.js](https://nodejs.org) 24 lub nowszy. Przed połączeniem ze sprzętem należy zamknąć oprogramowanie Cooler Master.
+
+```powershell
+npm ci
+npm run tauri dev
+```
+
+Budowanie instalatora:
+
+```powershell
+npm run tauri build -- --bundles nsis
+```
+
+Wynik znajduje się w katalogu `target/release/bundle/nsis/`.
+
+## Licencja
+
+Autorzy: AzureVein x Entevo. Projekt jest udostępniany na [licencji MIT](LICENSE). Jest niezależny i nie jest powiązany z firmą Cooler Master. Nazwy produktów i znaki towarowe należą do ich właścicieli.

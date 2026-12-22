@@ -1,0 +1,50 @@
+# Architecture
+
+MasterHUB X consists of two processes: the desktop application and a separate HID transport. A failure in the transport does not close the application, which restarts it automatically.
+
+```mermaid
+flowchart LR
+  M[MasterHUB modules] <-->|USB HID| T[hardware-transport-windows]
+  T -->|events, JSON Lines on stdout| A[src-tauri]
+  A -->|screens and lights, JSON Lines on stdin| T
+  A --> E[action-engine] --> X[action-executor-windows]
+  A <-->|Tauri commands and events| U[src: React UI]
+```
+
+| Part | Responsibility |
+|---|---|
+| `crates/hardware-protocol` | Decodes input reports and builds the permitted output reports |
+| `crates/hardware-core` | Keeps a separate decoder state for each device |
+| `crates/hardware-transport-windows` | Opens HID devices, handles hot-plug, reads input, sends screens and lights |
+| `crates/action-engine` | Selects the action for a press, hold, turn or fader movement. Independent of Windows and of the hardware |
+| `crates/action-executor-windows` | Performs actions in Windows |
+| `src-tauri` | Supervises the transport and connects events, actions and the UI |
+| `src` | User interface |
+
+## Input
+
+Each HID device has at most one worker thread. A supervisor checks the device list every second, starts a worker for a new device and retries failed ones with an increasing delay. A failure of one module does not affect the others.
+
+Actions run in the Rust process, so they also work while the window is minimized.
+
+## Output
+
+The UI draws the key and dial screens as RGBA pixels. `src-tauri` encodes them as JPEG and keeps the latest picture, light and brightness for each target. The transport keeps the same state and sends only what has changed. After a module is reconnected or the transport is restarted, the complete state is sent again.
+
+Light effects are calculated twice from the same formulas: in the transport for the modules (`lights.rs`) and in the UI for the preview (`light.ts`). `tests/light-colors.json` keeps both in agreement. The transport calculates them so that effects continue while the window is minimized.
+
+## Program volume
+
+An `appVolume` action stores the file name of a program and changes only the audio sessions of that program, on all active output devices. When the program is closed, nothing else is changed. The last fader level is remembered and applied when the program plays sound again.
+
+## Storage
+
+Profiles are stored in the WebView local storage under `masterhubx.profiles.v2`. Data from version 0.6 (`v1`) is migrated on first start and left unchanged.
+
+## Diagnostics
+
+Set `MASTERHUBX_CAPTURE` to write raw input reports to `captures/`:
+
+```powershell
+$env:MASTERHUBX_CAPTURE = "1"; npm run tauri dev
+```

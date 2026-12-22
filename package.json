@@ -1,0 +1,34 @@
+{
+  "name": "masterhub-x",
+  "private": true,
+  "description": "Open-source control center for Cooler Master MasterHUB modules",
+  "license": "MIT",
+  "author": "AzureVein x Entevo",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AzureVein/MasterHUB-X.git"
+  },
+  "version": "0.10.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "test": "node --test tests/",
+    "preview": "vite preview --host 127.0.0.1",
+    "tauri": "node scripts/tauri.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "typescript": "~5.7.0",
+    "vite": "^6.0.0"
+  }
+}

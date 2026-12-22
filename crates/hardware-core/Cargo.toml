@@ -1,0 +1,9 @@
+[package]
+name = "hardware-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Device-independent event core for MasterHUB X"
+
+[dependencies]
+hardware-protocol = { path = "../hardware-protocol" }

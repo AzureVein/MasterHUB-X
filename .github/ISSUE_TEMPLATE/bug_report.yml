@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a problem with MasterHUB X
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: checkboxes
+    id: modules
+    attributes:
+      label: Connected modules
+      options:
+        - label: 15 IPS Buttons
+        - label: IPS Dial
+        - label: 3 Knobs
+        - label: 5 Faders
+        - label: Dual Roller
+  - type: input
+    id: version
+    attributes:
+      label: MasterHUB X version
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove personal data before attaching anything.
