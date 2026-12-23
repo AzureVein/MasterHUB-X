@@ -3,7 +3,7 @@ import type { DialState } from './dialMenu';
 import { FaderLight, LightPath } from './LightGlow';
 import { faceOf } from './looks';
 import { controlName, gestureFor, type NameLookup } from './model';
-import { ScreenFace } from './ScreenFace';
+import { ScreenFace, type Face } from './ScreenFace';
 import type { ActionType, ModuleId, Profile } from './types';
 import type { Displays } from './useDisplays';
 import type { LiveStates } from './useHardware';
@@ -22,6 +22,8 @@ export interface ArtProps {
   live: LiveStates;
   dialState: DialState;
   widget: Displays['widget'];
+  /** Shown on the dial for a moment instead of its own screen. */
+  notice?: Face;
   selected: string | null;
   dragged: ActionType | null;
   dropTarget: string | null;
@@ -112,8 +114,8 @@ function Upright({ art, x, y, children }: { art: ArtProps; x: number; y: number;
 }
 
 function DialArt(art: ArtProps) {
-  const widget = art.widget('dial');
-  const face = faceOf(art.profile, 'dial', art.dialState, art.names, widget);
+  const face = art.notice ?? faceOf(art.profile, 'dial', art.dialState, art.names, art.widget('dial'));
+  const widget = face.widget;
   const turns = !art.profile.dialMenu && art.profile.bindings.dial?.turn;
   const live = art.live.dial;
   return (

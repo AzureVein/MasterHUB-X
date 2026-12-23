@@ -23,6 +23,8 @@ export interface Settings {
   background: boolean;
   /** The user has already read what closing does. */
   backgroundExplained: boolean;
+  /** The dial shows the name of the program whose fader or knob is moved. */
+  volumeNotice: boolean;
   /** Milliseconds. */
   holdTime: number;
   doubleTime: number;
@@ -255,6 +257,7 @@ export function loadSettings(): Settings {
   const time = (value: unknown, { min, max }: { min: number; max: number }, fallback: number) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
   return {
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
+    volumeNotice: settings.volumeNotice !== false,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
   };
 }

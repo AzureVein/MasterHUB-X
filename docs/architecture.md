@@ -60,6 +60,12 @@ What a control does (`bindings`) and what its screen shows (`looks`) are stored 
 
 `src/ScreenFace.tsx` draws the face for the preview and for the real screen. The icon library (`src/iconSet.ts`) is loaded only when it is opened. The shape of a chosen icon is stored in the profile.
 
+## Volume notice
+
+While a fader or a knob changes a volume, `src/useVolumeNotice.ts` replaces the dial screen with the name of the program and the level. The change applies to the real screen and to the preview. The notice ends one second after the last movement, or as soon as the dial is used.
+
+A resting fader can alternate between two neighboring positions. `src/volumeNotice.ts` therefore ignores a change of one step until the fader moves further.
+
 ## Dial functions
 
 The list of functions is stored next to the other actions of the dial as `menu-1`, `menu-2` and so on (`src/dialMenu.ts`). The action engine keeps the chosen function, so the list also works while the window is minimized. Each change is sent to the UI as the `dial-menu` event, and the UI draws the dial screen.

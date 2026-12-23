@@ -15,7 +15,7 @@ import {
 } from './model';
 import { ART_SIZE, ArtDefs, ModuleArt } from './ModuleArt';
 import { PageStrip } from './PageStrip';
-import { ScreenFace } from './ScreenFace';
+import { ScreenFace, type Face } from './ScreenFace';
 import { shortcutText } from './shortcut';
 import { GAP_RANGE } from './storage';
 import type { Action, ActionType, Gesture, MenuSlot, ModuleId, Profile, Show } from './types';
@@ -41,6 +41,8 @@ interface StudioProps {
   hardware: Hardware;
   dialState: DialState;
   displays: Displays;
+  /** Shown on the dial for a moment instead of its own screen. */
+  notice?: Face;
   /** Replaces the action library and the inspector. */
   panel: StudioPanel | null;
   /** Changes the controls of the open page. */
@@ -71,7 +73,7 @@ const firstGesture = (profile: Profile, control: string): Gesture => {
   return menuSlots(profile.bindings.dial)[0] ?? nextSlot(profile.bindings.dial);
 };
 
-export function Studio({ profile, profiles, names, pageId, onPage, hardware, dialState, displays, panel, edit, editProfile, notify }: StudioProps) {
+export function Studio({ profile, profiles, names, pageId, onPage, hardware, dialState, displays, notice, panel, edit, editProfile, notify }: StudioProps) {
   const arranging = panel === 'layout';
   const [selected, setSelected] = useState('button-2');
   const [wantedGesture, setGesture] = useState<Gesture>('press');
@@ -190,7 +192,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
                     onDrop={(event) => { if (draggedModule) { event.preventDefault(); dropModule(id); setDraggedModule(null); } }}>
                     <div className="module-art" style={{ height }} onDoubleClick={follow}>
                       <div style={art}>
-                        <ModuleArt id={id} profile={profile} live={hardware.live} dialState={dialState} widget={displays.widget} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
+                        <ModuleArt id={id} profile={profile} live={hardware.live} dialState={dialState} widget={displays.widget} notice={notice} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
                           names={names} onSelect={panel === 'light' ? (control) => { if (control in LIGHTS) setLightTarget(control); } : select} onDragOver={setDropTarget}
                           onDrop={(control) => { if (dragged) assign(control, dragged, control === selected && !isMenuSlot(gesture) ? gesture : undefined); setDragged(null); setDropTarget(null); }} />
                       </div>

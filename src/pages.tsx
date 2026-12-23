@@ -102,6 +102,11 @@ export function SettingsPage({ settings, onSettings, hardware, profiles, onImpor
         </div>
         <ProfilesGroup profiles={profiles} onImport={onImport} notify={notify} />
       </>}
+      <h2>Dial</h2>
+      <div className="group">
+        <div className="row"><span>Pokazuj, czym sterujesz<small>Gdy zmieniasz głośność faderem lub pokrętłem, Dial pokazuje nazwę aplikacji i poziom. Znika sekundę po zatrzymaniu.</small></span>
+          <Switch label="Pokazuj, czym sterujesz" checked={settings.volumeNotice} onChange={(volumeNotice) => onSettings({ ...settings, volumeNotice })} /></div>
+      </div>
       <h2>Przyciski</h2>
       <div className="group">
         <div className="row"><span>Czas przytrzymania<small>Po takim czasie działa akcja przytrzymania.</small></span>

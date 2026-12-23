@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-23
+
+### Added
+
+- While a fader or a knob changes a volume, the dial shows the name of the program and the level. They disappear one second after the last movement. This can be turned off in Settings.
+
 ## [0.18.1] - 2026-12-23
 
 The first beta version with a public installer. It also contains the changes listed under 0.18.0, which was not published.

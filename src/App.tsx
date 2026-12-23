@@ -15,6 +15,7 @@ import { useActions } from './useActions';
 import { useBackground } from './useBackground';
 import { useDisplays } from './useDisplays';
 import { useOutputs } from './useOutputs';
+import { useVolumeNotice } from './useVolumeNotice';
 import { useHardware, type Hardware } from './useHardware';
 
 const NAV: [PageId, string, LucideIcon][] = [
@@ -81,7 +82,8 @@ export default function App() {
   const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : profiles.find((item) => item.id === id)?.name;
 
   const displays = useDisplays(profiles, view, pageId, dialState, notify);
-  useOutputs(view, names, dialState, displays.widget, notify);
+  const notice = useVolumeNotice(view, names, hardware.live, settings.volumeNotice, notify);
+  useOutputs(view, names, dialState, displays.widget, notice, notify);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
   useActions(view, settings, (id) => {
@@ -142,7 +144,7 @@ export default function App() {
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} panel={panel} edit={editView} editProfile={editProfile} notify={notify} />}
+        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} notify={notify} />}
         {page === 'automation' && <AutomationPage />}
         {page === 'integrations' && <IntegrationsPage />}
         {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles}

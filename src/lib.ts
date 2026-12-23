@@ -87,6 +87,8 @@ export const subscribeActions = (onSwitchProfile: (id: string) => void, onOpenPa
   listen<{ control: string | null; message: string }>('action-error', (event) => onError(event.payload)),
 ]);
 
+export const subscribeControls = (onEvent: (event: HardwareEventPayload) => void): Promise<UnlistenFn> => listen<HardwareEventPayload>('hardware-event', (event) => onEvent(event.payload));
+
 export async function subscribeHardware(
   onEvent: (event: HardwareEventPayload) => void,
   onStatus: (devices: DeviceStatus[]) => void,

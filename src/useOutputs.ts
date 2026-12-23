@@ -13,17 +13,17 @@ import type { Profile, ScreenDevice } from './types';
 const SCREEN_DELAY = 150;
 
 const SCREENS = ['dial', ...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`)];
-const faces = (view: Profile, names: NameLookup, state: DialState, widget: Displays['widget']) => SCREENS.map((id): [string, Face] => [id, faceOf(view, id, state, names, widget(id))]);
+const faces = (view: Profile, names: NameLookup, state: DialState, widget: Displays['widget'], notice?: Face) => SCREENS.map((id): [string, Face] => [id, (id === 'dial' && notice) || faceOf(view, id, state, names, widget(id))]);
 
 const LIGHT_DEVICES: [device: string, prefix: string][] = [['base', 'base'], ['knobs', 'knob-'], ['faders', 'fader-']];
 
 /** Keeps the real screens and lights the same as the active profile. The app sends them again after a reconnection. */
-export function useOutputs(view: Profile, names: NameLookup, dialState: DialState, widget: Displays['widget'], notify: (message: string) => void) {
+export function useOutputs(view: Profile, names: NameLookup, dialState: DialState, widget: Displays['widget'], notice: Face | undefined, notify: (message: string) => void) {
   const desktop = inDesktopApp();
   const shown = useRef(new Map<string, string>());
   const lookup = useRef(names);
   lookup.current = names;
-  const signature = desktop ? JSON.stringify(faces(view, names, dialState, widget)) : '';
+  const signature = desktop ? JSON.stringify(faces(view, names, dialState, widget, notice)) : '';
   const wanted = useRef(signature);
   wanted.current = signature;
   const sending = useRef(false);

@@ -1,6 +1,6 @@
 [package]
 name = "action-executor-windows"
-version = "0.18.1"
+version = "0.19.0"
 edition = "2021"
 license = "MIT"
 description = "Performs actions in Windows: programs, keys, sound"
