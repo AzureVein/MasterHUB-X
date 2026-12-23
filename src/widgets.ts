@@ -112,7 +112,7 @@ export function pressTimer(action: Action, state: TimerState | undefined, now: n
   return { elapsed: state?.elapsed ?? 0, since: now };
 }
 
-function duration(seconds: number): string {
+export function duration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
   const rest = `${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
   return hours ? `${hours}:${rest}` : rest;

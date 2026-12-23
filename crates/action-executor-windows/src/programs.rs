@@ -1,8 +1,10 @@
 //! Which program the user works with.
 
+use std::collections::BTreeSet;
 use windows::core::{BOOL, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
@@ -44,6 +46,24 @@ pub fn open_programs() -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+/// File names of everything that runs now, also without a window. `None` when Windows did not tell.
+pub fn running_programs() -> Option<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    // SAFETY: the entry has the right size and outlives the calls, and the handle is closed.
+    unsafe {
+        let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut found = Process32FirstW(list, &mut entry).is_ok();
+        while found {
+            let length = entry.szExeFile.iter().position(|unit| *unit == 0).unwrap_or(entry.szExeFile.len());
+            names.insert(String::from_utf16_lossy(&entry.szExeFile[..length]).to_lowercase());
+            found = Process32NextW(list, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(list);
+    }
+    (!names.is_empty()).then_some(names)
 }
 
 unsafe extern "system" fn add(window: HWND, list: LPARAM) -> BOOL {
@@ -114,6 +134,13 @@ mod tests {
         let own = process_file(std::process::id()).unwrap();
         assert!(own.ends_with(".exe"), "{own}");
         assert_eq!(process_file(0), None);
+    }
+
+    #[test]
+    fn this_program_is_running() {
+        let own = process_file(std::process::id()).unwrap();
+        let running = running_programs().unwrap();
+        assert!(running.contains(file_name(&own)) && !running.contains("no-such-program.exe"));
     }
 
     #[test]

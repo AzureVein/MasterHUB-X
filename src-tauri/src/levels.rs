@@ -1,7 +1,8 @@
 //! Follows the volume that each knob controls, also when it is changed outside of the app.
 
+use crate::obs::Obs;
 use crate::outputs::Outputs;
-use action_engine::{plan, Bindings, Motion, Task};
+use action_engine::{plan, Bindings, Motion, ObsTask, Task};
 use action_executor_windows as executor;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -39,8 +40,15 @@ impl LevelWatcher {
 fn sources(bindings: &HashMap<String, Bindings>) -> BTreeMap<String, Task> {
     KNOBS.into_iter().filter_map(|knob| {
         let task = plan(bindings.get(knob)?.turn.as_ref()?, Motion::Level { value: 0, change: 0 }).ok()??;
-        matches!(task, Task::Volume(..) | Task::ProgramVolume(..)).then(|| (knob.to_string(), task))
+        matches!(task, Task::Volume(..) | Task::ProgramVolume(..) | Task::Obs(ObsTask::Volume { .. })).then(|| (knob.to_string(), task))
     }).collect()
+}
+
+fn level(app: &AppHandle, task: &Task) -> Option<u8> {
+    match task {
+        Task::Obs(ObsTask::Volume { input, .. }) => app.state::<Obs>().level(input),
+        _ => executor::level(task),
+    }
 }
 
 fn run(app: &AppHandle, receiver: &Receiver<BTreeMap<String, Task>>) {
@@ -55,7 +63,7 @@ fn run(app: &AppHandle, receiver: &Receiver<BTreeMap<String, Task>>) {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        let levels: Levels = sources.iter().map(|(control, task)| (control.clone(), executor::level(task))).collect();
+        let levels: Levels = sources.iter().map(|(control, task)| (control.clone(), level(app, task))).collect();
         if known.as_ref() == Some(&levels) { continue; }
         app.state::<Outputs>().set_knob_levels(KNOBS.map(|knob| levels.get(knob).copied().flatten()));
         *app.state::<LevelWatcher>().levels.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = levels.clone();
@@ -78,12 +86,13 @@ mod tests {
     fn only_knobs_that_change_a_volume_are_watched() {
         let bindings = serde_json::from_str(r#"{
             "knob-1": {"turn": {"type": "volume", "param": "Cały system"}, "press": {"type": "play"}},
-            "knob-2": {"turn": {"type": "scroll"}},
+            "knob-2": {"turn": {"type": "obsVolume", "param": "Mikrofon"}},
             "knob-3": {"turn": {"type": "appVolume", "param": "C:\\Music\\Spotify.exe"}},
+            "fader-1": {"turn": {"type": "volume"}},
             "dial": {"turn": {"type": "volume"}}
         }"#).unwrap();
         let sources = sources(&bindings);
-        assert_eq!(sources.keys().collect::<Vec<_>>(), ["knob-1", "knob-3"]);
+        assert_eq!(sources.keys().collect::<Vec<_>>(), ["knob-1", "knob-2", "knob-3"]);
         assert!(matches!(&sources["knob-3"], Task::ProgramVolume(program, _) if program == "Spotify.exe"));
     }
 }

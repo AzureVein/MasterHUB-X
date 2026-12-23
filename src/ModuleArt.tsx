@@ -27,7 +27,7 @@ export interface ArtProps {
   profile: Profile;
   live: LiveStates;
   dialState: DialState;
-  widget: Displays['widget'];
+  content: Displays['live'];
   /** Shown on the dial for a moment instead of its own screen. */
   notice?: Face;
   selected: string | null;
@@ -121,7 +121,7 @@ function Upright({ art, id, x, y, children }: { art: ArtProps; id: ModuleId; x: 
 }
 
 function DialArt(art: ArtProps) {
-  const face = art.notice ?? faceOf(art.profile, 'dial', art.dialState, art.names, art.widget('dial'));
+  const face = art.notice ?? faceOf(art.profile, 'dial', art.dialState, art.names, art.content('dial'));
   const widget = face.widget;
   const turns = !art.profile.dialMenu && art.profile.bindings.dial?.turn;
   const live = art.live.dial;
@@ -176,7 +176,7 @@ function KeysArt(art: ArtProps) {
         const id = `button-${index + 1}`;
         const x = 17 + (index % 5) * 54;
         const y = 28 + Math.floor(index / 5) * 60;
-        const face = faceOf(art.profile, id, art.dialState, art.names, art.widget(id));
+        const face = faceOf(art.profile, id, art.dialState, art.names, art.content(id));
         return (
           <Control key={id} id={id} art={art}>
             <rect x={x - 1.5} y={y} width="53" height="52" rx="9" fill="#040307" />

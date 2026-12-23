@@ -7,7 +7,7 @@ import { newProfile } from '../src/storage.ts';
 
 test('a macro contains only actions that make sense without a control', () => {
   for (const type of ['app', 'keys', 'web', 'profile', 'page', 'volume', 'appVolume', 'microphone', 'brightness', 'lock', 'sleep']) assert.ok(STEP_ACTIONS.includes(type), type);
-  for (const type of ['macro', 'timer', 'stopwatch', 'screen', 'keyFolder', 'scroll', 'zoom', 'record', 'scene']) assert.ok(!STEP_ACTIONS.includes(type), type);
+  for (const type of ['macro', 'timer', 'stopwatch', 'screen', 'keyFolder', 'scroll', 'zoom']) assert.ok(!STEP_ACTIONS.includes(type), type);
   assert.deepEqual(newStep('volume'), { action: { type: 'volume', param: 'Cały system' }, level: 50 });
   assert.deepEqual(newStep('play'), { action: { type: 'play' } });
   assert.deepEqual(newStep('wait'), { wait: 1000 });

@@ -9,15 +9,18 @@ mod player;
 mod power;
 mod programs;
 mod record;
+mod secret;
 mod shell;
 mod sound;
+mod web;
 
 pub use alarm::set_alarm;
 pub use brightness::BrightnessControl;
 pub use input::play;
 pub use record::{set_click_area, Recording, StopShortcut};
 pub use dialog::{pick, PickKind};
-pub use programs::{front, open_programs, Front};
+pub use programs::{front, open_programs, running_programs, Front};
+pub use secret::{random_token, read_secret, store_secret};
 pub use sound::{audio_programs, set_program_volume};
 
 use action_engine::Task;
@@ -48,7 +51,7 @@ pub fn problem(task: &Task) -> Option<String> {
 
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
-    matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Suspend { .. })
+    matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Http { .. } | Task::Suspend { .. })
 }
 
 pub fn perform(task: &Task) -> Result<(), String> {
@@ -56,6 +59,7 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::Open { target, arguments } => shell::open(target, arguments),
         Task::OpenFolder(path) => shell::open_folder(path),
         Task::PowerShell(path) => shell::run_powershell(path),
+        Task::Http { method, address, body } => web::send(method, address, body),
         Task::Shortcut(keys) => input::press(keys),
         Task::PlayPause => input::press(&[input::MEDIA_PLAY_PAUSE]),
         Task::StopMedia => input::press(&[input::MEDIA_STOP]),
@@ -72,6 +76,7 @@ pub fn perform(task: &Task) -> Result<(), String> {
         // `false` means that the program is closed. That is not an error: the control stays assigned to it.
         Task::ProgramVolume(program, adjust) => set_program_volume(program, *adjust).map(|_| ()),
         Task::Brightness(..) => Err("Jasność zmienia osobny wątek.".into()),
+        Task::Obs(_) => Err("Polecenia dla OBS idą przez połączenie z OBS.".into()),
         Task::SwitchProfile(_) | Task::OpenPage(_) | Task::RunMacro(_) | Task::Timer { .. } => Err("Profile, strony, makra i minutniki zmienia aplikacja, nie Windows.".into()),
     }
 }

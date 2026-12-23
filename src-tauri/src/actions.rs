@@ -1,11 +1,15 @@
 //! Connects hardware events with the action engine. Works also when the window is minimized.
 
+use crate::api::LocalApi;
 use crate::background::Labels;
 use crate::levels::LevelWatcher;
 use crate::masterhub_file;
+use crate::obs::Obs;
+use crate::rules;
 use crate::HardwareEventPayload;
-use action_engine::{plan, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, Work};
+use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, Work};
 use action_executor_windows as executor;
+use local_api::StartError;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -20,11 +24,17 @@ const SAME_ERROR_PAUSE: Duration = Duration::from_secs(5);
 /// How often to look for a program whose fader was moved while it was closed.
 const CLOSED_PROGRAM_CHECK: Duration = Duration::from_secs(2);
 
+/// How long another program waits to hear whether its macro has started.
+const MACRO_ANSWER: Duration = Duration::from_secs(2);
+
 enum Message {
     Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro> },
     Input(Input),
     CancelPresses,
     Try(Action),
+    Rule { id: String, action: Action, level: Option<u8> },
+    /// For another program. Answers whether it has started, or `false` when it was already running.
+    StartMacro { id: String, answer: Sender<Result<bool, String>> },
     StopMacro(String),
     StopMacros,
     /// A slow action has not worked.
@@ -69,6 +79,17 @@ impl ActionRunner {
         self.send(Message::StopMacros);
         thread::sleep(Duration::from_millis(80));
     }
+
+    /// Starts an action without a control.
+    pub fn rule(&self, id: String, action: Action, level: Option<u8>) { self.send(Message::Rule { id, action, level }); }
+
+    pub fn start_macro(&self, id: String) -> Result<bool, StartError> {
+        let (answer, answered) = mpsc::channel();
+        self.send(Message::StartMacro { id, answer });
+        answered.recv_timeout(MACRO_ANSWER).map_err(|_| StartError::Unavailable)?.map_err(|_| StartError::NotReady)
+    }
+
+    pub fn stop_macro(&self, id: String) { self.send(Message::StopMacro(id)); }
 
     pub fn cancel_presses(&self) { self.send(Message::CancelPresses); }
 
@@ -139,6 +160,12 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             Ok(Message::Input(input)) => triggers.extend(engine.handle(input, now)),
             Ok(Message::CancelPresses) => engine.cancel_presses(),
             Ok(Message::Try(action)) => start(app, None, &action, Motion::Once, &mut session),
+            Ok(Message::Rule { id, action, level }) => start_rule(app, id, &action, level, &mut session),
+            Ok(Message::StartMacro { id, answer }) => {
+                // Another press may stop a running macro, but a program has a separate command for it.
+                let started = if session.macros.running().contains(&id) { Ok(false) } else { session.macros.start(&id, None, now).map(|()| true) };
+                let _ = answer.send(started);
+            }
             Ok(Message::StopMacro(id)) => session.macros.stop(&id),
             Ok(Message::StopMacros) => session.macros.stop_all(),
             Ok(Message::Failed { control, message }) => report_once(app, control, message, &mut session),
@@ -183,6 +210,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
                 session.stop_shortcut = executor::StopShortcut::listen(move || app.state::<ActionRunner>().send(Message::StopMacros))
                     .map_err(|error| eprintln!("[STOP-SHORTCUT] {error}")).ok();
             }
+            app.state::<LocalApi>().set_running(&running);
             let _ = app.emit("macros-running", &running);
         }
     }
@@ -212,6 +240,11 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
             session.brightness.get_or_insert_with(executor::BrightnessControl::start).set(screens, adjust, move |result| later(&app, result));
             return None;
         }
+        Task::Obs(task) => {
+            let app = app.clone();
+            app.clone().state::<Obs>().perform(task, move |result| later(&app, result));
+            return None;
+        }
         task if executor::is_slow(&task) => {
             println!("[ACTION] control={control:?} kind={:?}", action.kind);
             let app = app.clone();
@@ -238,6 +271,24 @@ fn start(app: &AppHandle, control: Option<String>, action: &Action, motion: Moti
         Err(message) => Err(message),
     };
     if let Err(message) = result { report_once(app, control, message, session); }
+}
+
+/// The UI hears about every start, so that the user can see that the rule works.
+fn start_rule(app: &AppHandle, id: String, action: &Action, level: Option<u8>, session: &mut Session) {
+    let _ = app.emit("rule-started", &id);
+    let result = match plan_rule(action, level) {
+        Ok(None) => return,
+        // Another press may stop a running macro, but a rule only starts one.
+        Ok(Some(Task::RunMacro(name))) if session.macros.running().contains(&name) => return,
+        Ok(Some(task)) => {
+            let own = id.clone();
+            let later = move |app: &AppHandle, result| if let Err(message) = result { rules::report(app, own, message); };
+            let Some(result) = perform(app, &None, action, task, session, later) else { return };
+            result
+        }
+        Err(message) => Err(message),
+    };
+    if let Err(message) = result { rules::report(app, id, message); }
 }
 
 fn report_once(app: &AppHandle, control: Option<String>, message: String, session: &mut Session) {
@@ -287,7 +338,7 @@ pub fn try_action(runner: State<'_, ActionRunner>, action: Action) {
 
 #[tauri::command]
 pub fn stop_macro(runner: State<'_, ActionRunner>, id: String) {
-    runner.send(Message::StopMacro(id));
+    runner.stop_macro(id);
 }
 
 /// What is wrong with each step of a macro. Starts nothing.
@@ -450,6 +501,6 @@ mod tests {
         assert_eq!(check(r#"{"type":"volume","param":"Cały system"}"#), None);
         assert_eq!(check(r#"{"type":"keys","param":"Ctrl + Z"}"#), None);
         assert_eq!(check(r#"{"type":"app"}"#).as_deref(), Some("Wybierz program."));
-        assert!(check(r#"{"type":"record"}"#).is_some());
+        assert!(check(r#"{"type":"scene"}"#).is_some());
     }
 }

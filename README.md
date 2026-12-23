@@ -23,7 +23,10 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 - **Appearance** of every screen, independent of the action: pictures, about 2000 icons, colors, fonts and text position.
 - **Lighting** for the base and for each knob and fader: static colors, flowing gradients, fader colors that follow the position, knob colors that follow the volume and other effects, with a live preview.
 - **Macros**: several actions, waits, volume and brightness levels started with one press, recorded keys and mouse clicks that can be edited, repeating.
-- **Profiles** with their own actions, pages, pictures and lighting. A profile can be activated by the program in use.
+- **Rules**: an action or a macro started by a program, a time, a reading of the computer or an event in OBS Studio.
+- **Profiles** with their own actions, pages, pictures and lighting. A profile and a page of the keys can be opened by the program in use.
+- **OBS Studio**: recording, streaming, virtual camera, scenes, sources and their volume. The screens show the real state, including the recording time.
+- **HTTP requests and a local API**: a key can call a webhook, and other programs on the computer can start macros and profiles. The [API](docs/api.md) is turned off by default.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
 - **Profile files** for a backup or another computer.
 - **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting. The application lists what has to be set again.
@@ -50,6 +53,12 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 
 To update, run the installer of the newer version. Profiles are kept.
 
+## Connecting OBS Studio
+
+1. In OBS Studio 28 or newer open **Tools > WebSocket Server Settings**, select **Enable WebSocket server** and apply.
+2. Choose **Show Connect Info** and copy the server password.
+3. In MasterHUB X open **Integrations > OBS Studio**, turn on the connection and paste the password.
+
 ## Building from source
 
 Requirements: Windows 11, [Rust](https://rustup.rs) with the MSVC toolchain, and [Node.js](https://nodejs.org) 24 or later.
@@ -69,7 +78,8 @@ The result is placed in `target/release/bundle/nsis/`.
 
 ## Known limitations
 
-- OBS actions are not implemented yet. See the [roadmap](docs/roadmap.md).
+- An HTTP request has no field for headers, so services that need a key in a header are not supported yet.
+- OBS Studio is the only integration with another program so far, with its most used functions. See the [roadmap](docs/roadmap.md).
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
 - Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.
@@ -77,11 +87,13 @@ The result is placed in `target/release/bundle/nsis/`.
 - Pictures are static. Animated files show their first frame.
 - Light effects run only while the application is running. Lighting is not stored in the modules and returns to the module default when the application is not running and the hub is reconnected.
 - Windows does not deliver simulated keys to programs running as administrator.
+- Rules work only while the application is running, also in the background. A time that passed while the computer was asleep is skipped.
 - A fader applies its physical position, so the volume may jump on the first movement.
 
 ## Documentation
 
 - [Roadmap](docs/roadmap.md)
+- [Local API](docs/api.md)
 - [Architecture](docs/architecture.md)
 - [HID protocol notes](docs/protocol.md)
 - [Changelog](CHANGELOG.md)

@@ -34,3 +34,8 @@ test('the dial shows the name and the level', () => {
   assert.equal(volumeFace(profile, 'knob-2', names, 5), undefined);
   assert.equal(volumeFace(profile, 'fader-5', names, 5), undefined);
 });
+
+test('a source of OBS is shown like a program', () => {
+  const obs = { ...profile, bindings: { 'fader-1': { turn: { type: 'obsVolume', param: 'Mikrofon' } } } };
+  assert.equal(volumeFace(obs, 'fader-1', names, 40).widget.label, 'Mikrofon');
+});

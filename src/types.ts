@@ -47,9 +47,9 @@ export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'sound' | 'record' | 'scene' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
+  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep'
-  | 'volume' | 'appVolume' | 'microphone' | 'brightness' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
+  | 'volume' | 'appVolume' | 'microphone' | 'brightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
 export interface Action {
   type: ActionType;
@@ -77,6 +77,24 @@ export interface Macro {
   repeat: 'ignore' | 'stop';
   /** How many times the steps run. Zero means until the macro is stopped. */
   times: number;
+}
+
+/** What a rule waits for. The unit of a limit is in `LIMITS` in src/rules.ts. */
+export type RuleWhen =
+  | { type: 'program'; /** A file name in lower case. */ program: string; state: 'front' | 'notFront' | 'started' | 'closed' }
+  | { type: 'time'; /** From midnight. */ minute: number; /** Monday is 1. */ days: number[] }
+  | { type: 'reading'; metric: Metric; above: boolean; limit: number; /** How long it has to last. */ seconds: number }
+  | { type: 'obs'; event: 'connected' | 'disconnected' | 'recordStarted' | 'recordPaused' | 'recordStopped' | 'streamStarted' | 'streamStopped' | 'cameraStarted' | 'cameraStopped' | 'scene'; scene?: string };
+
+/** An action that starts by itself. Shared by all profiles. */
+export interface Rule {
+  id: string;
+  enabled: boolean;
+  when: RuleWhen;
+  /** Missing until the user chooses it. */
+  action?: Action;
+  /** Percent for a volume or the brightness. */
+  level?: number;
 }
 
 export type Bindings = Partial<Record<Gesture, Action>>;
@@ -153,6 +171,8 @@ export interface Profile {
   pages: KeyPage[];
   /** File names of the programs that activate the profile, in lower case. A program belongs to one profile. */
   programs: string[];
+  /** The page of the keys that a program opens, for some of `programs`. */
+  programPages: Record<string, string>;
   /** The dial has a list of functions instead of one for turning and one for pressing. */
   dialMenu: boolean;
   /** Keyed by `base` or control id. A missing element keeps the light it has. */

@@ -1,3 +1,4 @@
+import { validPort } from './api.ts';
 import { isOrientation } from './orientation.ts';
 import { ACTIONS, DEFAULT_ORDER, gestureFor, gesturesOf } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
@@ -8,12 +9,14 @@ import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.t
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
-import { readPrograms } from './programProfiles.ts';
-import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, Macro, MacroStep, ModuleId, Profile, Show } from './types.ts';
+import { RULE_LIMIT, readRules, sameRule } from './rules.ts';
+import { readProgramPages, readPrograms } from './programProfiles.ts';
+import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show } from './types.ts';
 import { systemLanguage, t, type Language } from './i18n.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
 const MACROS_KEY = 'masterhubx.macros.v1';
+const RULES_KEY = 'masterhubx.rules.v1';
 const ACTIVE_KEY = 'masterhubx.activeProfile.v1';
 const SETTINGS_KEY = 'masterhubx.settings.v1';
 // Written by 0.6 and older. Only read here, never changed, so going back to 0.6 stays possible.
@@ -37,7 +40,14 @@ export interface Settings {
   /** Milliseconds. */
   holdTime: number;
   doubleTime: number;
+  integrationsView: 'tiles' | 'list';
+  /** The password is kept by Windows. */
+  obs: { enabled: boolean; host: string; port: number };
+  /** For other programs on this computer. The token is kept by Windows. */
+  api: { enabled: boolean; port: number };
 }
+export const DEFAULT_OBS: Settings['obs'] = { enabled: false, host: '127.0.0.1', port: 4455 };
+export const DEFAULT_API: Settings['api'] = { enabled: false, port: 41990 };
 export const HOLD_RANGE = { min: 200, max: 2000 };
 export const DOUBLE_RANGE = { min: 150, max: 1000 };
 export const DEFAULT_TIMES = { holdTime: 500, doubleTime: 300 };
@@ -45,7 +55,7 @@ export const DEFAULT_TIMES = { holdTime: 500, doubleTime: 300 };
 export function newProfile(id: string, name: string): Profile {
   return {
     id, name, orientation: 'landscape', rows: 2, moduleOrder: [...DEFAULT_ORDER], moduleGap: DEFAULT_GAP,
-    bindings: {}, looks: {}, pages: [], programs: [], dialMenu: false, lights: {}, screens: {}, createdAt: Date.now(),
+    bindings: {}, looks: {}, pages: [], programs: [], programPages: {}, dialMenu: false, lights: {}, screens: {}, createdAt: Date.now(),
   };
 }
 
@@ -163,6 +173,7 @@ function readProfile(raw: unknown): Profile | null {
     if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page) });
   }
   for (const page of profile.pages) if (page.parent && !profile.pages.some((item) => item.id === page.parent)) page.parent = ROOT_PAGE;
+  profile.programPages = readProgramPages(raw.programPages, profile);
   const lights = isRecord(raw.lights) ? raw.lights : {};
   for (const id of LIGHT_IDS) {
     // 0.9 had one light for a whole module: `knobs`, `faders`.
@@ -203,11 +214,13 @@ const content = (macro: Macro) => JSON.stringify(readMacros([{ ...macro, id: '' 
 
 const FILE_FORMAT = 'masterhub-x-profiles';
 
-export const exportProfiles = (profiles: Profile[], macros: Macro[]) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles, macros }, null, 2);
+export const exportProfiles = (profiles: Profile[], macros: Macro[], rules: Rule[] = []) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles, macros, rules }, null, 2);
 
 export interface Imported {
   profiles: Profile[];
   macros: Macro[];
+  /** Turned off, because a file from someone else must not start anything by itself. */
+  rules: Rule[];
   /** The file comes from the original program. What did not fit is listed for each profile. */
   original?: { profile: string; leftovers: Leftover[] }[];
 }
@@ -229,7 +242,7 @@ function convertOriginal(raw: Record<string, unknown>): { file: Record<string, u
 }
 
 /** Profiles and macros from a file, ready to be added to the existing ones. Actions still lead to the right profile and macro. */
-export function importProfiles(text: string, existing: Profile[], existingMacros: Macro[]): Imported {
+export function importProfiles(text: string, existing: Profile[], existingMacros: Macro[], existingRules: Rule[] = []): Imported {
   let raw: unknown;
   try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(t('To nie jest plik profili MasterHUB X.')); }
   const original = isRecord(raw) && raw.format === MASTERHUB_FORMAT ? convertOriginal(raw) : undefined;
@@ -254,9 +267,10 @@ export function importProfiles(text: string, existing: Profile[], existingMacros
     macros.push(macro);
   }
   const targets: Partial<Record<ActionType, Map<string, string>>> = { profile: ids, macro: macroIds };
-  const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [
-    gesture, action?.param ? { ...action, param: targets[action.type]?.get(action.param) ?? action.param } : action,
-  ])) as Bindings]));
+  const retarget = <T extends Action | undefined>(action: T): T => action?.param ? { ...action, param: targets[action.type]?.get(action.param) ?? action.param } : action;
+  const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [gesture, retarget(action)])) as Bindings]));
+  const rules = readRules(raw.rules).map((rule, index): Rule => ({ ...rule, id: `rule-${Date.now()}-${index}`, enabled: false, ...(rule.action ? { action: retarget(rule.action) } : {}) }))
+    .filter((rule) => !existingRules.some((item) => sameRule(item, rule))).slice(0, Math.max(0, RULE_LIMIT - existingRules.length));
   // A program that already chooses a profile keeps it.
   const taken = new Set(existing.flatMap(({ programs }) => programs));
   const added = profiles.map((profile) => {
@@ -264,9 +278,9 @@ export function importProfiles(text: string, existing: Profile[], existingMacros
     programs.forEach((program) => taken.add(program));
     const name = freeName(profile.name, names);
     names.push(name);
-    return { ...profile, id: ids.get(profile.id)!, name, programs, bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
+    return { ...profile, id: ids.get(profile.id)!, name, programs, programPages: Object.fromEntries(Object.entries(profile.programPages).filter(([program]) => programs.includes(program))), bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
   });
-  return { profiles: added, macros, ...(original ? { original: added.map(({ name }, index) => ({ profile: name, leftovers: original.leftovers[index] })) } : {}) };
+  return { profiles: added, macros, rules, ...(original ? { original: added.map(({ name }, index) => ({ profile: name, leftovers: original.leftovers[index] })) } : {}) };
 }
 
 const OLD_ACTIONS: [string, ActionType][] = [
@@ -332,16 +346,25 @@ export function saveProfiles(profiles: Profile[], activeId: string): boolean {
 
 export const loadMacros = () => readMacros(read(MACROS_KEY));
 export const saveMacros = (macros: Macro[]) => write(MACROS_KEY, JSON.stringify(macros));
+export const loadRules = () => readRules(read(RULES_KEY));
+export const saveRules = (rules: Rule[]) => write(RULES_KEY, JSON.stringify(rules));
 
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);
   const settings = isRecord(stored) ? stored : {};
+  const obs = isRecord(settings.obs) ? settings.obs : {};
+  const api = isRecord(settings.api) ? settings.api : {};
   const time = (value: unknown, { min, max }: { min: number; max: number }, fallback: number) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
   return {
     language: settings.language === 'pl' || settings.language === 'en' ? settings.language : systemLanguage(),
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
-    volumeNotice: settings.volumeNotice !== false, followBase: settings.followBase === true,
+    volumeNotice: settings.volumeNotice !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
+    obs: {
+      enabled: obs.enabled === true, host: typeof obs.host === 'string' && obs.host.trim() ? obs.host : DEFAULT_OBS.host,
+      port: typeof obs.port === 'number' && Number.isInteger(obs.port) && obs.port > 0 && obs.port < 65536 ? obs.port : DEFAULT_OBS.port,
+    },
+    api: { enabled: api.enabled === true, port: validPort(api.port) ? api.port : DEFAULT_API.port },
   };
 }
 

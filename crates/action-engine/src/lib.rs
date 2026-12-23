@@ -4,11 +4,13 @@
 mod macros;
 mod plan;
 mod recording;
+mod rules;
 mod shortcut;
 
 pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
-pub use plan::{plan, Adjust, Screens, Task, VolumeTarget};
+pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramState, Rule, RuleEngine, When};
+pub use plan::{plan, Adjust, ObsTask, Screens, Switch, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
 use serde::{Deserialize, Serialize};
@@ -39,8 +41,8 @@ impl Timing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
-    App, Keys, Macro, Folder, Web, Script, Play, Stop, Previous, Next, Mute, Sound, Record, Scene, Profile, Page, KeyFolder,
-    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep,
+    App, Keys, Macro, Folder, Web, Http, Script, Play, Stop, Previous, Next, Mute, Sound, Record, Scene, Profile, Page, KeyFolder,
+    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, RecordPause, Stream, VirtualCamera, SourceVisibility, ObsMute, ObsVolume,
     /// Only shows something on the screen of the dial.
     Screen,
     Timer, Stopwatch,
@@ -55,7 +57,7 @@ impl ActionType {
 
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
-        matches!(self, Self::Volume | Self::AppVolume | Self::Microphone | Self::Brightness | Self::Scroll | Self::Zoom | Self::Timeline
+        matches!(self, Self::Volume | Self::AppVolume | Self::Microphone | Self::Brightness | Self::ObsVolume | Self::Scroll | Self::Zoom | Self::Timeline
             | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
     }
 }

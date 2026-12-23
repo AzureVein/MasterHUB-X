@@ -1,7 +1,7 @@
 use crate::Reading;
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-use windows::Win32::System::SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::core::HSTRING;
 
 /// Used memory and all of it.
@@ -32,4 +32,11 @@ pub fn battery() -> Option<Reading> {
 pub fn uptime() -> Reading {
     // SAFETY: no arguments and no failure.
     Reading::plain((unsafe { GetTickCount64() } / 1000) as f64)
+}
+
+/// Day of the week from Monday as 1, and minutes from midnight.
+pub fn local_time() -> (u8, u16) {
+    // SAFETY: no arguments and no failure.
+    let time = unsafe { GetLocalTime() };
+    (if time.wDayOfWeek == 0 { 7 } else { time.wDayOfWeek as u8 }, time.wHour * 60 + time.wMinute)
 }

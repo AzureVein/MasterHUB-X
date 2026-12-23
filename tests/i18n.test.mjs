@@ -12,7 +12,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 /** The same in both languages, and names of fonts. */
-const SAME = ['System', 'Streaming', 'Program', 'Folder', 'Play', 'REC', 'CPU', 'GPU', 'VRAM', 'RAM', 'Gradient', 'Studio', 'Calibri', 'Consolas', 'Georgia', 'Impact', 'Verdana'];
+const SAME = ['System', 'Program', 'Folder', 'Play', 'REC', 'LIVE', 'CPU', 'GPU', 'VRAM', 'RAM', 'Gradient', 'Studio', 'Calibri', 'Consolas', 'Georgia', 'Impact', 'Verdana'];
 const missing = (texts) => [...new Set(texts)].filter((text) => !Object.hasOwn(EN, text) && !SAME.includes(text));
 
 const literals = (code) => [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map(([, text]) => text.replaceAll('\\\\', '\\'));

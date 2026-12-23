@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignPrograms, followProgram, readPrograms } from '../src/programProfiles.ts';
+import { followProgram, listRules, readPrograms, removeRule, setRule } from '../src/programProfiles.ts';
+import { newPage } from '../src/keyPages.ts';
 import { exportProfiles, importProfiles, newProfile } from '../src/storage.ts';
 import { endsRounds, newStep } from '../src/macros.ts';
 
 const profile = (id, ...programs) => ({ ...newProfile(id, id), programs });
 const all = [profile('desk'), profile('film', 'resolve.exe'), profile('photo', 'photoshop.exe')];
 /** Visits programs one after another. `=id` is a choice of the user. */
-const visit = (...steps) => {
-  let state = { activeId: 'desk', auto: null };
+const visit = (...steps) => visitPages(all, ...steps).map((place) => place.split('/')[0]);
+/** The same with pages, as `profile/page`. */
+const visitPages = (profiles, ...steps) => {
+  let state = { place: { activeId: 'desk', page: 'root' }, auto: null };
   return steps.map((step) => {
-    state = step.startsWith('=') ? { ...state, activeId: step.slice(1) } : followProgram(all, state.activeId, state.auto, step);
-    return state.activeId;
+    const [activeId, page = 'root'] = step.slice(1).split('/');
+    state = step.startsWith('=') ? { ...state, place: { activeId, page } } : followProgram(profiles, state.place, state.auto, step);
+    return `${state.place.activeId}/${state.place.page}`;
   });
 };
 
@@ -26,13 +30,44 @@ test('a choice of the user stays until a program with its own profile comes', ()
 });
 
 test('a removed profile does not return', () => {
-  assert.equal(followProgram(all, 'film', { chosen: 'film', before: 'gone' }, 'chrome.exe').activeId, 'film');
+  assert.equal(followProgram(all, { activeId: 'film', page: 'root' }, { chosen: 'film', before: { activeId: 'gone', page: 'root' } }, 'chrome.exe').place.activeId, 'film');
 });
 
 test('a program belongs to one profile', () => {
-  const changed = assignPrograms(all, 'desk', ['resolve.exe', 'code.exe']);
-  assert.deepEqual(changed.map(({ programs }) => programs), [['resolve.exe', 'code.exe'], [], ['photoshop.exe']]);
+  const changed = setRule(all, { program: 'resolve.exe', profileId: 'desk' });
+  assert.deepEqual(changed.map(({ programs }) => programs), [['resolve.exe'], [], ['photoshop.exe']]);
   assert.equal(changed[2], all[2]);
+  assert.deepEqual(removeRule(changed, 'resolve.exe')[0].programs, []);
+});
+
+const paged = [{ ...all[0], pages: [newPage('two', 'Two'), newPage('three', 'Three')] }, all[1], { ...all[2], pages: [newPage('brush', 'Brush')] }];
+const rules = [['code.exe', 'desk', 'two'], ['excel.exe', 'desk'], ['photoshop.exe', 'photo', 'brush'], ['lightroom.exe', 'photo']]
+  .reduce((profiles, [program, profileId, page]) => setRule(profiles, { program, profileId, page }), paged);
+
+test('a program opens a page, and the previous one returns', () => {
+  assert.deepEqual(visitPages(rules, '=desk/three', 'code.exe', 'chrome.exe'), ['desk/three', 'desk/two', 'desk/three']);
+  assert.deepEqual(visitPages(rules, '=desk/three', 'photoshop.exe', 'code.exe', 'chrome.exe'), ['desk/three', 'photo/brush', 'desk/two', 'desk/three']);
+  assert.deepEqual(visitPages(rules, 'photoshop.exe', 'lightroom.exe', 'chrome.exe'), ['photo/brush', 'photo/root', 'desk/root']);
+  assert.deepEqual(visitPages(rules, '=desk/three', 'code.exe', 'excel.exe'), ['desk/three', 'desk/two', 'desk/three']);
+});
+
+test('a page opened by the user stays while the program needs only the profile', () => {
+  assert.deepEqual(visitPages(rules, 'lightroom.exe', '=photo/brush', 'lightroom.exe', 'chrome.exe'), ['photo/root', 'photo/brush', 'photo/brush', 'desk/root']);
+  assert.deepEqual(visitPages(rules, '=desk/two', 'code.exe', 'chrome.exe'), ['desk/two', 'desk/two', 'desk/two']);
+});
+
+test('rules are listed by name, and a removed page is forgotten', () => {
+  assert.deepEqual(listRules(rules).map(({ program, page }) => [program, page]), [['code.exe', 'two'], ['excel.exe', undefined], ['lightroom.exe', undefined], ['photoshop.exe', 'brush'], ['resolve.exe', undefined]]);
+  const gone = rules.map((item) => ({ ...item, pages: [] }));
+  assert.deepEqual(visitPages(gone, 'photoshop.exe'), ['photo/root']);
+  assert.equal(listRules(gone)[0].page, undefined);
+  assert.deepEqual(setRule(rules, { program: 'code.exe', profileId: 'desk' })[0].programPages, {});
+});
+
+test('pages of programs are kept in a file', () => {
+  const [desk] = importProfiles(exportProfiles([rules[0]], []), [], []).profiles;
+  assert.deepEqual(desk.programPages, { 'code.exe': 'two' });
+  assert.deepEqual(importProfiles(exportProfiles([rules[0]], []), rules, []).profiles[0].programPages, {});
 });
 
 test('only file names of programs are read', () => {

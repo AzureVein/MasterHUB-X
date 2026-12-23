@@ -16,6 +16,23 @@ export function useMenu() {
   return { open, setOpen, ref };
 }
 
+/** Keys go to the active program, so there has to be time to switch to it. */
+const TRY_DELAY = 3;
+export function useCountdown(onEnd: () => void) {
+  /** Seconds to the end. */
+  const [left, setLeft] = useState(0);
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  useEffect(() => {
+    if (!left) return;
+    const timer = setTimeout(() => { setLeft(left - 1); if (left === 1) end.current(); }, 1000);
+    return () => clearTimeout(timer);
+  }, [left]);
+  /** Starts or cancels it. Returns whether it has started. */
+  const toggle = () => { setLeft(left ? 0 : TRY_DELAY); return !left; };
+  return { left, toggle };
+}
+
 export function NameField({ label, initial, onFinish, onCancel }: { label: string; initial: string; onFinish: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState(initial);
   const cancelled = useRef(false);

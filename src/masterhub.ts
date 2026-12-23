@@ -1,4 +1,5 @@
 import { t } from './i18n.ts';
+import { MUTE_SWITCH } from './obs.ts';
 import { EFFECT, LIGHT_IDS } from './light.ts';
 import { ROOT_PAGE, newFolder } from './keyPages.ts';
 import { STEP_ACTIONS, STEP_LIMIT, newMacro } from './macros.ts';
@@ -82,6 +83,22 @@ function missing(name: string): Result {
 }
 const noKeys = (): Result => ({ note: t('w oryginale nie było ustawionych klawiszy albo są nieobsługiwane') });
 
+/** The file has only the number of the source. */
+const sourceAgain = () => t('wybierz źródło jeszcze raz, bo plik zna tylko jego numer');
+/** Actions of OBS that work here as well. */
+function obsAction(item: Raw, name: string): Result | undefined {
+  switch (name) {
+    case 'record-start-stop': return plain('record', 'Przełącz');
+    case 'record-continue-pause': return plain('recordPause');
+    case 'stream': return plain('stream', 'Przełącz');
+    case 'virtual-camera': return plain('virtualCamera', 'Przełącz');
+    case 'scenes': return text(item.selectSceneId) ? plain('scene', text(item.selectSceneId)) : { action: { type: 'scene' }, note: t('w oryginale nie była wybrana scena') };
+    case 'source-visibility': return { action: { type: 'sourceVisibility' }, note: sourceAgain() };
+    case 'audio-mixer': return item.TypeID === 'Mute' ? { action: { type: 'obsMute', param: `\n${MUTE_SWITCH[Number(item.MuteMode) - 1] ?? MUTE_SWITCH[0]}` }, note: sourceAgain() }
+      : { note: t('na przycisku można wyciszyć źródło, a głośność ustawia pokrętło, fader albo makro') };
+  }
+}
+
 /** Actions with two directions. The original keeps the chosen one as a number. */
 const PAIRS: Record<string, { press: Result[]; turn: ActionType }> = {
   'undo-redo': { press: [plain('undo'), plain('redo')], turn: 'turnUndo' },
@@ -98,6 +115,7 @@ function turnAction(name: string, item: Raw, sides?: [unknown, unknown]): Result
     // A process number means nothing after the program is started again.
     return Number(item.volumeControlProcessId) > 0 ? { action: { type: 'appVolume' }, note: t('wybierz program jeszcze raz, bo plik go nie zapamiętał') } : plain('volume', 'Cały system');
   }
+  if (name === 'audio-mixer') return { action: { type: 'obsVolume' }, note: sourceAgain() };
   if (Object.hasOwn(PAIRS, name)) return plain(PAIRS[name].turn);
   if (!sides || serviceOf(name)) return missing(name);
   const keys = sides.map((side) => list(record(record(side).hotkey).key));
@@ -175,6 +193,8 @@ export function convertMasterHub(source: unknown, empty: Profile): Converted | n
   const pressAction = (item: Raw, name: string): Result => {
     const option = Number(item.dropdownOption) || 0;
     if (Object.hasOwn(PAIRS, name)) return PAIRS[name].press[option] ?? missing(name);
+    const own = obsAction(item, name);
+    if (own) return own;
     const path = text(item.appFilePath);
     switch (name) {
       case 'app-files':

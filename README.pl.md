@@ -20,7 +20,10 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 - **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory, czcionki i położenie tekstu.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
 - **Makra**: kilka akcji, przerw, poziomów głośności i jasności uruchamianych jednym naciśnięciem, nagrywanie klawiszy i kliknięć myszy, powtarzanie.
-- **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem. Profil może włączać się razem z używanym programem.
+- **Reguły**: akcja albo makro uruchamiane przez program, godzinę, odczyt komputera albo zdarzenie w OBS Studio.
+- **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem. Profil i strona przycisków mogą włączać się razem z używanym programem.
+- **OBS Studio**: nagrywanie, stream, wirtualna kamera, sceny, źródła i ich głośność. Ekrany pokazują rzeczywisty stan, także czas nagrania.
+- **Żądania HTTP i lokalne API**: przycisk może wywołać webhook, a inne programy na komputerze mogą uruchamiać makra i profile. [API](docs/api.md) jest domyślnie wyłączone.
 - **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
 - **Pliki profili** jako kopia zapasowa lub sposób przeniesienia na inny komputer.
 - **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.
@@ -35,6 +38,12 @@ Pełna tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej]
 4. Uruchom MasterHUB X i wybierz **Połącz sprzęt**.
 
 Aby zaktualizować aplikację, uruchom instalator nowszej wersji. Profile zostają zachowane.
+
+## Połączenie z OBS Studio
+
+1. W OBS Studio 28 lub nowszym otwórz **Narzędzia > Ustawienia serwera WebSocket**, zaznacz **Włącz serwer WebSocket** i zastosuj.
+2. Wybierz **Pokaż informacje połączenia** i skopiuj hasło serwera.
+3. W MasterHUB X otwórz **Integracje > OBS Studio**, włącz połączenie i wklej hasło.
 
 ## Uruchomienie ze źródeł
 

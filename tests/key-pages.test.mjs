@@ -11,7 +11,8 @@ test('a page replaces only the keys', () => {
   const view = viewPage(profile(), 'p');
   assert.deepEqual(view.bindings, { dial: { turn: { type: 'volume' } }, 'button-1': { press: { type: 'page', param: 'root' } } });
   assert.deepEqual(view.looks, { 'button-1': { label: 'Wróć' } });
-  assert.deepEqual(viewPage(profile(), 'missing'), profile());
+  const own = profile();
+  assert.deepEqual(viewPage(own, 'missing'), own);
 });
 
 test('editing a page keeps the root page, and the dial is shared', () => {

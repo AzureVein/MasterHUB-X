@@ -48,7 +48,7 @@ The connection uses the WebSocket server built into OBS Studio.
 
 ## Local API
 
-The API will be turned off by default, will listen only on this computer and will require a token. It will refuse requests from web pages and will start only actions that the user has already configured.
+Available since version 0.26 and described in [api.md](api.md). It is turned off by default, listens only on this computer and requires a token. It refuses requests from web pages and starts only macros and profiles that the user has already configured.
 
 ## Not planned for now
 

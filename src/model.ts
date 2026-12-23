@@ -1,5 +1,8 @@
 import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, KeyLook, ModuleId } from './types.ts';
+import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
+import type { IntegrationId } from './integrations.ts';
+import { OUTPUT_SWITCH, obsParts } from './obs.ts';
 
 export const MODULE_LABELS: Record<ModuleId, string> = {
   dial: 'IPS Dial', knobs: '3 Knobs', keys: '15 IPS Buttons', faders: '5 Faders', roller: 'Dual Roller',
@@ -8,17 +11,19 @@ export const DEFAULT_ORDER: ModuleId[] = ['dial', 'knobs', 'keys', 'faders', 'ro
 
 /** `press` actions fire once, `turn` actions follow a continuous movement. */
 export type ActionKind = 'press' | 'turn';
-export const CATEGORIES = ['Wszystkie', 'Programy', 'System', 'Edycja', 'Multimedia', 'Streaming'] as const;
+export const CATEGORIES = ['Wszystkie', 'System', 'Edycja', 'Multimedia'] as const;
+/** Actions for turning, on a list that has both kinds. */
+export const TURN_CATEGORY = 'Regulacja';
 
 export interface ActionDefinition {
   /** All texts here are Polish and go through `t` when they are shown. */
   name: string;
   kind: ActionKind;
   category?: string;
+  /** The other program that performs the action. */
+  integration?: IntegrationId;
   /** Default caption on a key. */
   short?: string;
-  /** Can be assigned, but does nothing yet. The engine knows this as well (`plan` in crates/action-engine). */
-  soon?: boolean;
   /** Belongs only to controls with a screen. */
   display?: boolean;
   /** Makes sense only as one of several functions of the dial. */
@@ -27,11 +32,12 @@ export interface ActionDefinition {
 }
 
 export const ACTIONS: Record<ActionType, ActionDefinition> = {
-  app: { name: 'Uruchom program', kind: 'press', category: 'Programy', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
+  app: { name: 'Uruchom program', kind: 'press', category: 'System', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
   keys: { name: 'Skrót klawiszowy', kind: 'press', category: 'System', short: 'Skrót', param: { label: 'Skrót', placeholder: 'np. Ctrl + Z' } },
   macro: { name: 'Makro', kind: 'press', category: 'System', short: 'Makro', param: { label: 'Makro' } },
-  folder: { name: 'Folder na komputerze', kind: 'press', category: 'Programy', short: 'Folder', param: { label: 'Folder', placeholder: 'np. D:\\Materiały' } },
-  web: { name: 'Strona internetowa', kind: 'press', category: 'Programy', short: 'WWW', param: { label: 'Adres', placeholder: 'np. https://youtube.com' } },
+  folder: { name: 'Folder na komputerze', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Folder', placeholder: 'np. D:\\Materiały' } },
+  web: { name: 'Strona internetowa', kind: 'press', category: 'System', short: 'WWW', param: { label: 'Adres', placeholder: 'np. https://youtube.com' } },
+  http: { name: 'Żądanie HTTP', kind: 'press', category: 'System', short: 'HTTP', param: { label: 'Adres' } },
   script: { name: 'Uruchom skrypt', kind: 'press', category: 'System', short: 'Skrypt', param: { label: 'Plik', placeholder: 'np. C:\\Skrypty\\kopia.ps1' } },
   play: { name: 'Odtwarzaj / pauza', kind: 'press', category: 'Multimedia', short: 'Play' },
   stop: { name: 'Zatrzymaj odtwarzanie', kind: 'press', category: 'Multimedia', short: 'Stop' },
@@ -39,8 +45,13 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   next: { name: 'Następny utwór', kind: 'press', category: 'Multimedia', short: 'Dalej' },
   mute: { name: 'Wycisz mikrofon', kind: 'press', category: 'Multimedia', short: 'Mikrofon' },
   sound: { name: 'Odtwórz dźwięk', kind: 'press', category: 'Multimedia', short: 'Dźwięk', param: { label: 'Plik dźwięku', placeholder: 'np. C:\\Dźwięki\\fanfary.mp3' } },
-  record: { name: 'Nagraj w OBS', soon: true, kind: 'press', category: 'Streaming', short: 'REC' },
-  scene: { name: 'Scena w OBS', soon: true, kind: 'press', category: 'Streaming', short: 'Scena', param: { label: 'Nazwa sceny', placeholder: 'np. Kamera' } },
+  record: { name: 'Nagraj w OBS', kind: 'press', integration: 'obs', short: 'REC', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  recordPause: { name: 'Wstrzymaj nagrywanie', kind: 'press', integration: 'obs', short: 'Pauza' },
+  stream: { name: 'Stream w OBS', kind: 'press', integration: 'obs', short: 'LIVE', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  virtualCamera: { name: 'Wirtualna kamera OBS', kind: 'press', integration: 'obs', short: 'Kamera', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  scene: { name: 'Scena w OBS', kind: 'press', integration: 'obs', short: 'Scena', param: { label: 'Scena' } },
+  sourceVisibility: { name: 'Pokaż lub ukryj źródło', kind: 'press', integration: 'obs', short: 'Źródło', param: { label: 'Scena' } },
+  obsMute: { name: 'Wycisz źródło w OBS', kind: 'press', integration: 'obs', short: 'Wycisz', param: { label: 'Źródło dźwięku' } },
   undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
   redo: { name: 'Ponów', kind: 'press', category: 'Edycja', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
   copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja' },
@@ -64,6 +75,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   appVolume: { name: 'Głośność programu', kind: 'turn', param: { label: 'Program' } },
   microphone: { name: 'Poziom mikrofonu', kind: 'turn' },
   brightness: { name: 'Jasność ekranu', kind: 'turn', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
+  obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
   scroll: { name: 'Przewijanie', kind: 'turn' },
   zoom: { name: 'Powiększenie', kind: 'turn' },
   timeline: { name: 'Oś czasu', kind: 'turn' },
@@ -74,6 +86,12 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
 };
 export const actionName = (type: ActionType) => t(ACTIONS[type].name);
 export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];
+
+/** `name` is a category or an integration. The first category has everything but the integrations. */
+export function inLibrary(type: ActionType, name: string): boolean {
+  const { integration, category = TURN_CATEGORY } = ACTIONS[type];
+  return integration ? integration === name : name === CATEGORIES[0] || name === category;
+}
 
 export const KEY_COLORS: [string, string][] = [
   ['#f1eff7', 'Biały'], ['#a98bff', 'Fioletowy'], ['#5fb4ff', 'Niebieski'], ['#5fc78e', 'Zielony'], ['#f5b556', 'Żółty'], ['#f4525a', 'Czerwony'],
@@ -141,6 +159,12 @@ export function turnShortcuts(param = ''): [left: string, right: string] {
 
 const soundName = (file: string) => file.replaceAll('"', '').split(/[\\/]/).pop()!.replace(/\.\w+$/, '');
 
+/** Name of the scene or of the source. */
+function obsTarget({ type, param }: Action): string | undefined {
+  const [first, second] = obsParts(param);
+  return type === 'sourceVisibility' ? second : type === 'scene' || type === 'obsMute' || type === 'obsVolume' ? first : undefined;
+}
+
 /** What `param` is the id of. */
 const NAMED: Partial<Record<ActionType, Parameters<NameLookup>[0]>> = { profile: 'profile', page: 'page', keyFolder: 'page', macro: 'macro' };
 
@@ -150,7 +174,9 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (named) return names(named, action.param);
   if (action.type === 'appVolume') return programName(action.param);
   if (action.type === 'sound') return soundName(action.param);
+  if (action.type === 'http') return requestServer(action.param) || undefined;
   if (action.type === 'turnKeys') return turnShortcuts(action.param).filter(Boolean).join(' / ');
+  if (ACTIONS[action.type].integration === 'obs') return obsTarget(action) || (action.param === OUTPUT_SWITCH[0] ? undefined : t(action.param));
   return ACTIONS[action.type].param?.options ? t(action.param) : action.param;
 }
 
@@ -165,7 +191,8 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (action.type === 'sleep' && param) return t(param);
   if (!param) return short;
   if (action.type === 'app') return (/^"([^"]*)"/.exec(param)?.[1] ?? param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
-  if (action.type === 'scene') return param;
+  const target = obsTarget(action);
+  if (target) return target;
   if (action.type === 'sound') return soundName(param) || short;
   return short;
 }

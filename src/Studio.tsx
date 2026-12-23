@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
-import { ChevronDown, ChevronUp, FolderOpen, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { ChevronDown, ChevronUp, FolderOpen, Pencil, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { ParamField, useProblem } from './ActionFields';
+import { ActionLibrary } from './ActionLibrary';
+import { obsProblem } from './obs';
+import { ObsContext } from './useObs';
 import { Appearance, ContentLibrary } from './Appearance';
 import { layoutOnBase, type Box } from './baseLayout';
 import { MENU_LIMIT, isMenuSlot, lookKey, menuSlots, moveSlot, nextSlot, setDialMenu, type DialState } from './dialMenu';
@@ -12,7 +15,7 @@ import { BaseLight } from './LightGlow';
 import { changeLook, faceOf } from './looks';
 import { LightPanel, type LightTarget } from './LightPanel';
 import {
-  ACTIONS, ACTION_TYPES, actionName, CATEGORIES, MODULE_LABELS, controlName, deviceStateLabel,
+  ACTIONS, ACTION_TYPES, actionName, MODULE_LABELS, controlName, deviceStateLabel,
   gestureFor, gesturesOf, hasScreen, isTimer, kindOf, moduleOf, type ActionKind, type NameLookup,
 } from './model';
 import { ArtDefs, MODULE_CELLS, ModuleArt } from './ModuleArt';
@@ -184,7 +187,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
   ));
   const cells = ({ x, y, width, height }: Box): CSSProperties => ({ left: x * CELL * scale, top: y * CELL * scale, width: width * CELL * scale, height: height * CELL * scale });
   const artOf = (id: ModuleId) => (
-    <ModuleArt id={id} profile={profile} live={hardware.live} dialState={dialState} widget={displays.widget} notice={notice} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
+    <ModuleArt id={id} profile={profile} live={hardware.live} dialState={dialState} content={displays.live} notice={notice} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
       names={names} onSelect={panel === 'light' ? (control) => { if (control in LIGHTS) setLightTarget(control); } : select} onDragOver={setDropTarget}
       onDrop={(control) => { if (dragged) assign(control, dragged, control === selected && !isMenuSlot(gesture) ? gesture : undefined); setDragged(null); setDropTarget(null); }} />
   );
@@ -292,9 +295,6 @@ function LayoutPanel({ profile, edit, upright, placed, settings, onSettings }: L
   );
 }
 
-/** Actions for turning, on a list that has both kinds. */
-const TURN_CATEGORY = 'Regulacja';
-
 interface LibraryProps {
   kind: ActionKind | 'any';
   /** The control has a screen to draw on. */
@@ -305,37 +305,12 @@ interface LibraryProps {
   onDragEnd: () => void;
 }
 
-function Library({ kind, screen, current, onPick, onDragStart, onDragEnd }: LibraryProps) {
-  const [category, setCategory] = useState<string>(CATEGORIES[0]);
-  const [search, setSearch] = useState('');
-  const categories = kind === 'any' ? [CATEGORIES[0], TURN_CATEGORY, ...CATEGORIES.slice(1)] : CATEGORIES;
-  const shown = ACTION_TYPES.filter((type) => {
+function Library({ kind, screen, ...library }: LibraryProps) {
+  const types = ACTION_TYPES.filter((type) => {
     const action = ACTIONS[type];
-    return (screen || !action.display) && (kind === 'any' || !action.menuOnly) && (kind === 'any' || action.kind === kind) && (kind === 'turn' || category === CATEGORIES[0] || (action.category ?? TURN_CATEGORY) === category)
-      && actionName(type).toLowerCase().includes(search.trim().toLowerCase());
+    return (screen || !action.display) && (kind === 'any' || (!action.menuOnly && action.kind === kind));
   });
-  const startDrag = (event: DragEvent, type: ActionType) => {
-    event.dataTransfer.setData('text/plain', actionName(type));
-    event.dataTransfer.effectAllowed = 'copy';
-    onDragStart(type);
-  };
-  return (
-    <section className="drawer" aria-label={t('Biblioteka akcji')}>
-      <div className="drawer-head">
-        <h2>{t('Wybierz akcję')}</h2>
-        {kind !== 'turn' && categories.map((name) => <button key={name} className="chip" aria-pressed={category === name} onClick={() => setCategory(name)}>{t(name)}</button>)}
-        <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Szukaj')} aria-label={t('Szukaj akcji')} /></label>
-      </div>
-      <div className="tiles">
-        {shown.map((type) => (
-          <button key={type} data-action={type} draggable aria-pressed={current === type} onClick={() => onPick(type)} onDragStart={(event) => startDrag(event, type)} onDragEnd={onDragEnd}>
-            <ActionIcon action={{ type }} /><span>{actionName(type)}{ACTIONS[type].soon && <small>{t('wkrótce')}</small>}</span>
-          </button>
-        ))}
-        {!shown.length && <p className="hint">{t('Nie ma takiej akcji. Spróbuj innego słowa albo kategorii.')}</p>}
-      </div>
-    </section>
-  );
+  return <section className="drawer" aria-label={t('Biblioteka akcji')}><ActionLibrary title={t('Wybierz akcję')} types={types} {...library} /></section>;
 }
 
 export type InspectorTab = 'actions' | 'look';
@@ -380,7 +355,9 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
   const action = bindings[gesture];
   const param = action && ACTIONS[action.type].param;
   const press = bindings.press;
-  const problem = useProblem(action?.type === 'macro' && !macros.some((item) => item.id === action.param) ? { type: 'macro' } : action);
+  const obs = useContext(ObsContext);
+  const wrong = useProblem(action?.type === 'macro' && !macros.some((item) => item.id === action.param) ? { type: 'macro' } : action);
+  const problem = wrong ?? obsProblem(action, obs);
   const isDial = control === 'dial';
 
   const setParam = (text: string) => edit((current) => ({
@@ -432,7 +409,7 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
   const adding = isMenu && !action;
 
   const state = isMenu ? { index: Math.max(0, functions.indexOf(gesture as MenuSlot)), active: false } : dialState;
-  const preview = hasScreen(control) && <div className={`screen-preview ${isDial ? 'round' : ''}`}><ScreenFace face={faceOf(profile, control, state, names, displays.widget(control, state))} size={74} withImage /></div>;
+  const preview = hasScreen(control) && <div className={`screen-preview ${isDial ? 'round' : ''}`}><ScreenFace face={faceOf(profile, control, state, names, displays.live(control, state))} size={74} withImage /></div>;
 
   const others = profiles.filter((item) => item.id !== profile.id);
   if (isBack) return (

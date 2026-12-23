@@ -1,6 +1,7 @@
 //! Keeps the application working without its window: the icon next to the clock, closing to the background and starting with Windows.
 
 use crate::actions::Recorder;
+use local_api::Named;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -37,7 +38,11 @@ pub struct Closing(Mutex<CloseMode>);
 
 /// What the menu shows now, and the id of the active profile.
 #[derive(Default)]
-pub struct TrayProfiles(Mutex<(Vec<TrayProfile>, String)>);
+pub struct TrayProfiles(Mutex<(Vec<Named>, String)>);
+
+impl TrayProfiles {
+    pub fn list(&self) -> (Vec<Named>, String) { self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone() }
+}
 
 /// Texts of the menu and of the file dialogs. The UI sends them in the chosen language.
 #[derive(Clone, Debug, Deserialize)]
@@ -121,18 +126,12 @@ pub fn on_close(window: &Window, api: &CloseRequestApi) {
     api.prevent_close();
 }
 
-#[derive(Debug, Deserialize)]
-pub struct TrayProfile {
-    id: String,
-    name: String,
-}
-
-fn tray_menu(app: &AppHandle, profiles: &[TrayProfile], active: &str) -> tauri::Result<Menu<tauri::Wry>> {
+fn tray_menu(app: &AppHandle, profiles: &[Named], active: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let labels = app.state::<Labels>().current();
     let menu = Menu::with_items(app, &[&MenuItem::with_id(app, OPEN, &labels.open, true, None::<&str>)?])?;
     if !profiles.is_empty() {
         let list = Submenu::new(app, &labels.profile, true)?;
-        for TrayProfile { id, name } in profiles {
+        for Named { id, name } in profiles {
             // A single `&` would underline the next letter.
             list.append(&CheckMenuItem::with_id(app, format!("{PROFILE_PREFIX}{id}"), name.replace('&', "&&"), true, id == active, None::<&str>)?)?;
         }
@@ -154,7 +153,7 @@ fn refresh_menu(app: &AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn set_tray_profiles(app: AppHandle, state: State<'_, TrayProfiles>, profiles: Vec<TrayProfile>, active: String) -> Result<(), String> {
+pub fn set_tray_profiles(app: AppHandle, state: State<'_, TrayProfiles>, profiles: Vec<Named>, active: String) -> Result<(), String> {
     *state.0.lock().map_err(|error| error.to_string())? = (profiles, active);
     refresh_menu(&app)
 }

@@ -1,4 +1,5 @@
 import { ActionIcon } from './icons';
+import type { ObsStatus } from './obs';
 import type { Action, IconShape, TextPlace } from './types';
 import type { Widget } from './widgets';
 
@@ -20,6 +21,8 @@ export interface Face {
   /** Percent of the usual size of the caption, and of the icon or the value. */
   textSize?: number;
   mainSize?: number;
+  /** State of the action in OBS. */
+  status?: ObsStatus;
   /** Place on the list of functions of the dial. */
   menu?: { count: number; index: number; active: boolean };
   /** The modules stand on their side. */
@@ -32,6 +35,7 @@ export const DEFAULT_FONT = 'Segoe UI';
 
 const ACCENT = '#a98bff';
 const ALERT = '#ff5a62';
+const STATE_ON = '#5fc78e';
 const QUIET = '#b9b4cc';
 /** Over a picture behind an icon or a gauge, so they stay readable. */
 const SHADE = '#07060bb0';
@@ -77,7 +81,8 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
     <svg xmlns="http://www.w3.org/2000/svg" className="screen-face" width={size} height={size} x={x} y={y} viewBox={`0 0 ${side} ${side}`}>
       {withImage && image && <image href={image} width={side} height={side} preserveAspectRatio="xMidYMid slice" style={{ clipPath: screen === 'dial' ? 'circle(50%)' : 'inset(0 round 10px)' }} />}
       {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx="10" fill={SHADE} />)}
-      {widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}
+      <g opacity={face.status === 'missing' ? 0.35 : 1}>{widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
+      {face.status === 'on' && <Frame screen={screen} />}
       {menu && <Menu {...menu} />}
     </svg>
   );
@@ -125,7 +130,7 @@ function IconBody({ face }: { face: Face }) {
     <>
       {drawn && <g opacity={text && place === 'middle' ? 0.3 : 1}>
         {icon ? <svg {...corner} width={iconSize} height={iconSize} viewBox={`0 0 ${icon.width} ${icon.height}`}><path d={icon.path} fill={face.color} /></svg>
-          : <ActionIcon action={action!} {...corner} size={iconSize} color={face.color} />}
+          : <ActionIcon action={action!} status={face.status} {...corner} size={iconSize} color={face.color} />}
       </g>}
       {image && text && !dial && <rect y={textTop - 2} width="72" height={textHeight + 4} fill="#000000a8" />}
       {text && <Text x={middle} y={titleY} size={text} family={family} fill={face.textColor ?? '#ffffff'}>{clip(title, text, room(titleY, text), family, 600)}</Text>}
@@ -183,6 +188,10 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
     </g>
   );
 }
+
+/** The action is on: OBS records, the scene is live, or the source is visible or muted. */
+const Frame = ({ screen }: Pick<Face, 'screen'>) => screen === 'dial' ? <circle className="state-frame" cx="120" cy="120" r="116" fill="none" stroke={STATE_ON} strokeWidth="5" />
+  : <rect className="state-frame" x="1.5" y="1.5" width="69" height="69" rx="9" fill="none" stroke={STATE_ON} strokeWidth="3" />;
 
 /** A ring when turning controls the function, dots when it chooses one. */
 function Menu({ count, index, active }: NonNullable<Face['menu']>) {

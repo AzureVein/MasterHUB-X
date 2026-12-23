@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dialFunctions, dialSlot, type DialState } from './dialMenu';
 import { ROOT_PAGE } from './keyPages';
-import { hiddenTimers, screenContent } from './looks';
+import { hiddenTimers, screenContent, type Live } from './looks';
+import { countsTime, obsStatus, obsWidget, type ObsState } from './obs';
 import { isTimer } from './model';
 import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays } from './lib';
 import type { Action, Gesture, Profile } from './types';
@@ -13,15 +14,15 @@ const PATIENCE = 4;
 const KEYS = Array.from({ length: 15 }, (_, index) => `button-${index + 1}`);
 
 export interface Displays {
-  /** What the screen of the dial or of a key shows, if it is not an ordinary icon. `state` asks about another function of the dial. */
-  widget: (control: string, state?: DialState) => Widget | undefined;
+  /** What the screen of the dial or of a key shows, if it is not an ordinary icon, and the state in OBS. `state` asks about another function of the dial. */
+  live: (control: string, state?: DialState) => Live;
   /** Starts, pauses or resets a timer. */
   press: (control: string, slot: Gesture, reset: boolean) => void;
   isMissing: (metric: string) => boolean;
 }
 
 /** Runs the gauges, clocks and timers. Timers of other pages and profiles go on in the background. */
-export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, notify: (message: string) => void): Displays {
+export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, obs: ObsState, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
   const [readings, setReadings] = useState<Readings>({});
@@ -81,15 +82,15 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
 
   // All functions of the dial, so that turning to a gauge shows its value at once.
   const states = view.dialMenu ? dialFunctions(view).map((_, index) => ({ index, active: false })) : [dialState];
-  const shown = [...states.map((state) => screenContent(view, 'dial', state)), ...KEYS.map((key) => screenContent(view, key, dialState))].map(({ show }) => show);
-  const metrics = [...new Set(shown.flatMap((show) => show?.type === 'gauge' ? [show.metric] : []))].sort().join();
-  const ticks = shown.some((show) => show?.type === 'clock') || Object.values(timers).some((state) => state.since !== undefined);
+  const shown = [...states.map((state) => screenContent(view, 'dial', state)), ...KEYS.map((key) => screenContent(view, key, dialState))];
+  const metrics = [...new Set(shown.flatMap(({ show }) => show?.type === 'gauge' ? [show.metric] : []))].sort().join();
+  const ticks = shown.some(({ show, action }) => show?.type === 'clock' || (!show && countsTime(action, obs))) || Object.values(timers).some((state) => state.since !== undefined);
   useEffect(() => {
     if (desktop) watchDisplays({ metrics: metrics ? metrics.split(',') : [], ticks }).catch((error) => notify(t('Nie udało się uruchomić wskaźników: {0}', errorText(error))));
   }, [desktop, metrics, ticks, notify]);
 
   const widget = (control: string, state = dialState): Widget | undefined => {
-    const { look, show, timer: slot } = screenContent(view, control, state);
+    const { look, show, action, timer: slot } = screenContent(view, control, state);
     const named = (result: Widget) => {
       if (result.state) return result;
       return look.place === 'none' ? { ...result, label: '' } : look.label ? { ...result, label: look.label } : result;
@@ -99,11 +100,18 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
     if (show?.type === 'timer') return named({ label: t('Minutnik'), value: '–' });
     const started = hiddenTimers(view, control, state).find((gesture) => timers[idOf(control, gesture)]);
-    if (!started) return undefined;
+    const live = show ? undefined : obsWidget(action, obs, now);
+    if (!started) return live && named(live);
     // The chosen caption belongs to the action that is covered.
     const covering = timer(view.bindings[control][started]!, timers[idOf(control, started)], now);
     return look.place === 'none' && !covering.state ? { ...covering, label: '' } : covering;
   };
+  /** A gauge or a clock chosen for the screen has nothing to do with the action. */
+  const status = (control: string, state = dialState) => {
+    const { show, action } = screenContent(view, control, state);
+    return show && show.type !== 'icon' ? undefined : obsStatus(action, obs);
+  };
+  const live = (control: string, state?: DialState): Live => ({ widget: widget(control, state), status: status(control, state) });
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ widget, press, isMissing }), [now, readings, timers, view, pageId, dialState, isMissing, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing }), [now, obs, readings, timers, view, pageId, dialState, isMissing, currentLanguage()]);
 }

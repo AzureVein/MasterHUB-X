@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { DialState } from './dialMenu';
 import type { Readings } from './widgets';
+import type { ObsState } from './obs';
+import type { NativeRule } from './rules';
 import type { Rgb } from './light';
 import type { Action, ActionType, DeviceStatus, HardwareEventPayload, Macro, MacroStep, Profile, ScreenDevice } from './types';
 
@@ -30,6 +32,18 @@ export interface ActionSetup {
 export const setActionBindings = (setup: ActionSetup) => invoke<void>('set_action_bindings', { ...setup });
 /** Performs the action now. Problems arrive through `subscribeActions`. */
 export const tryAction = (action: Action) => invoke<void>('try_action', { action });
+/** Watches for the events of the rules from now on. */
+export const setRules = (rules: NativeRule[]) => invoke<void>('set_rules', { rules });
+/** Performs the action of a rule now. The result comes through `subscribeRules`. */
+export const tryRule = (id: string, action: Action, level?: number) => invoke<void>('try_rule', { id, action, level });
+export async function subscribeRules(onStart: (id: string) => void, onProblem: (id: string, message: string) => void, onReadings: (readings: Readings) => void): Promise<UnlistenFn> {
+  const stops = await Promise.all([
+    listen<string>('rule-started', (event) => onStart(event.payload)),
+    listen<{ id: string; message: string }>('rule-problem', ({ payload }) => onProblem(payload.id, payload.message)),
+    listen<Readings>('rule-readings', (event) => onReadings(event.payload)),
+  ]);
+  return () => stops.forEach((stop) => stop());
+}
 export const stopMacro = (id: string) => invoke<void>('stop_macro', { id });
 /** Left, top, right and bottom in pixels of the window. */
 export type ClickArea = [number, number, number, number];
@@ -68,6 +82,23 @@ export async function subscribeLevels(onLevels: (levels: ControlLevels) => void)
   onLevels(await invoke<ControlLevels>('get_control_levels'));
   return unlisten;
 }
+
+export const setObsConnection = (enabled: boolean, host: string, port: number) => invoke<void>('set_obs_connection', { enabled, host, port });
+export const hasObsPassword = () => invoke<boolean>('has_obs_password');
+/** Null removes it. */
+export const setObsPassword = (password: string | null) => invoke<void>('set_obs_password', { password });
+export async function subscribeObs(onState: (state: ObsState) => void): Promise<UnlistenFn> {
+  const unlisten = await listen<ObsState>('obs-state', (event) => onState(event.payload));
+  onState(await invoke<ObsState>('get_obs_state'));
+  return unlisten;
+}
+
+/** Fails when the port is taken. */
+export const setApi = (enabled: boolean, port: number) => invoke<void>('set_api', { enabled, port });
+export const setApiMacros = (macros: { id: string; name: string }[]) => invoke<void>('set_api_macros', { macros });
+/** Only for copying. */
+export const getApiToken = () => invoke<string>('get_api_token');
+export const renewApiToken = () => invoke<void>('renew_api_token');
 
 export const listAudioPrograms = () => invoke<string[]>('list_audio_programs');
 /** File names of the programs that have a window. */

@@ -8,6 +8,8 @@ flowchart LR
   T -->|events, JSON Lines on stdout| A[src-tauri]
   A -->|screens and lights, JSON Lines on stdin| T
   A --> E[action-engine] --> X[action-executor-windows]
+  A --> O[obs-client] <-->|WebSocket| B[OBS Studio]
+  P[Other programs] -->|HTTP on 127.0.0.1| L[local-api] --> A
   A <-->|Tauri commands and events| U[src: React UI]
 ```
 
@@ -18,8 +20,10 @@ flowchart LR
 | `crates/hardware-transport-windows` | Opens HID devices, handles hot-plug, reads input, sends screens and lights |
 | `crates/usb-ports-windows` | Finds the USB ports that lead to a device |
 | `crates/system-readings-windows` | Reads the use and temperatures of the computer |
-| `crates/action-engine` | Selects the action for a press, double click, hold, turn or fader movement. Independent of Windows and of the hardware |
+| `crates/action-engine` | Selects the action for a press, double click, hold, turn or fader movement, runs macros and decides when a rule starts. Independent of Windows and of the hardware |
 | `crates/action-executor-windows` | Performs actions in Windows |
+| `crates/obs-client` | Connects to OBS Studio, follows its state and sends commands. Independent of Windows and of the UI |
+| `crates/local-api` | Lets other programs on the computer start macros and profiles. Independent of Windows and of the UI |
 | `src-tauri` | Supervises the transport and connects events, actions and the UI |
 | `src` | User interface |
 
@@ -67,11 +71,41 @@ A recording is played on its own thread, because the action thread is not exact 
 
 A profile keeps the file names of its programs (`programs`), and a program belongs to only one profile. `src-tauri/src/foreground.rs` checks the window in front five times a second and sends the `active-program` event when another program stays there for two checks. The taskbar, the list of windows and the Start menu are left out. The thread sleeps when no profile has a program.
 
-`src/programProfiles.ts` decides which profile to activate. The profile from before returns with a program that has no profile of its own, but a profile chosen by the user in the meantime stays. After the window of MasterHUB X was in front, the same program counts as a new one.
+`src/programProfiles.ts` decides which profile and which page of the keys to open. The profile from before returns with a program that has no profile of its own, but a profile chosen by the user in the meantime stays. After the window of MasterHUB X was in front, the same program counts as a new one.
+
+## Rules
+
+Rules are stored under `masterhubx.rules.v1` and are shared by all profiles. The UI sends only those that are turned on and complete (`set_rules`), with limits converted to the units of the readings (`src/rules.ts`).
+
+`crates/action-engine/src/rules.rs` gets the known facts about the computer and OBS and decides which rules start. It is tested without Windows. Each rule keeps its last known state and starts only when this state changes from false to true, so nothing starts because of what was there before. An unknown fact changes nothing. A reading has to stay over the limit for the chosen time, and the rule can start again after the value has been back for at least 10 seconds. A rule that starts more than five times in ten seconds rests for a minute.
+
+The thread in `src-tauri/src/rules.rs` collects only the facts that the rules need: the window in front five times a second, and the clock, the readings and the list of programs once a second. OBS tells about its changes by itself. Without any rule the thread sleeps. The action starts on the action thread in the same way as a step of a macro. A rule never stops a macro that already runs.
+
+The UI follows the `rule-started`, `rule-problem` and `rule-readings` events.
+
+## Local API and HTTP requests
+
+`crates/local-api` is a small HTTP/1.1 server without other libraries: one request for each connection, at most 16 connections, 8 KB of headers and 5 seconds for a request. `routes.rs` first checks where the request comes from, then the token, and only then looks at the command. The commands and the rules are described in [api.md](api.md). The `Host` trait gives it exactly what may be started, so it cannot perform a freely chosen action.
+
+`src-tauri/src/api.rs` keeps the token in the Windows Credential Manager and starts the server again after every change of the port or the token. The profiles come from the menu next to the clock, the names of macros from `set_api_macros`, and running macros from the action thread.
+
+The `http` action keeps the method, the address and the content in one text, in this order, in lines. `crates/action-executor-windows/src/web.rs` sends it with WinHTTP on its own thread. Only the status of the answer counts. Messages leave the address out, because it may contain a secret.
 
 ## Screen brightness
 
 `crates/action-executor-windows/src/brightness.rs` works on its own thread, because a monitor needs over 100 ms for one change. Movements that come in the meantime are joined. The built-in screen is set through WMI (`WmiMonitorBrightnessMethods`), the others through DDC/CI. A known level is used for three seconds and then read again, because the buttons of the monitor may change it.
+
+## OBS Studio
+
+`src/integrations.ts` lists the integrations. An action names its integration in `src/model.ts`, and the action library shows it only on the list of that integration.
+
+`crates/obs-client` speaks version 5 of the obs-websocket protocol on its own thread. `link.rs` keeps the connection: it tries again every three seconds while OBS is closed, and stops trying after a refused password until the user changes it. `state.rs` turns answers and events into one `Snapshot`, and a task into a request. The tests of the crate use a small server instead of OBS. A later integration should be a separate crate of the same shape.
+
+`src-tauri/src/obs.rs` sends every new snapshot to the UI as the `obs-state` event. The UI (`src/obs.ts`) decides from it what the screens show: `on`, `off` or `missing`. A state changes only after OBS confirms it.
+
+A fader moves faster than OBS answers, so only one volume request per source waits at a time, and the newest level follows it. Percent are converted with a cubic curve, so half of the way sounds about half as loud.
+
+The address is a setting of the application. The password goes from the window to the Windows Credential Manager (`crates/action-executor-windows/src/secret.rs`), and no command returns it.
 
 ## Program volume
 
@@ -79,7 +113,7 @@ An `appVolume` action stores the file name of a program and changes only the aud
 
 ## Gauges, clocks and timers
 
-The thread in `src-tauri/src/displays.rs` reads the values shown on the screens once a second with `crates/system-readings-windows`, and sends the `display-tick` event. It also ticks four times a second while a clock is visible or a timer runs. It sleeps when nothing on the screens changes with time. The time comes from this thread, because Windows may slow down the timers of a minimized window.
+The thread in `src-tauri/src/displays.rs` reads the values shown on the screens once a second with `crates/system-readings-windows`, and sends the `display-tick` event. It also ticks four times a second while a clock or the time of a recording is visible, or a timer runs. It sleeps when nothing on the screens changes with time. The time comes from this thread, because Windows may slow down the timers of a minimized window.
 
 Readings use performance counters and other documented Windows interfaces, without administrator rights and without a driver. The processor temperature is requested only from this computer (127.0.0.1:8085).
 
@@ -115,7 +149,7 @@ The native part reports problems in Polish, and `localize` translates the finish
 
 Profiles are stored in the WebView local storage under `masterhubx.profiles.v2`. Data from version 0.6 (`v1`) is migrated on first start and left unchanged.
 
-A profile file is JSON with a `format` and a `version`. It also contains the macros. A macro identical to an existing one is not added again. Its content is checked in the same way as the stored profiles. Loaded profiles get new ids, and actions that change the profile are redirected to them.
+A profile file is JSON with a `format` and a `version`. It also contains the macros and the rules. A macro or a rule identical to an existing one is not added again, and loaded rules are turned off, because a file from someone else must not start anything by itself. Its content is checked in the same way as the stored profiles. Loaded profiles get new ids, and actions that change the profile are redirected to them.
 
 A `.mhz` file of the original MasterHUB is a ZIP archive with one JSON file per profile. `src-tauri/src/masterhub_file.rs` unpacks it with a size limit, `src/masterhub.ts` converts it and lists every assignment that has no counterpart. From then on it is loaded like our own file.
 

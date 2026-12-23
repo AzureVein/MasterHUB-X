@@ -3,6 +3,7 @@ import { turnOf } from './orientation.ts';
 import { DIAL_IDLE_IMAGE, actionName, defaultCaption, isTimer, keyColor, paramText, type NameLookup } from './model.ts';
 import type { Face } from './ScreenFace.tsx';
 import type { Action, Gesture, KeyLook, Profile, Show } from './types.ts';
+import type { ObsStatus } from './obs.ts';
 import type { Widget } from './widgets.ts';
 
 /** Range of both sizes in percent. */
@@ -37,7 +38,10 @@ export function hiddenTimers(profile: Profile, control: string, state: DialState
   return (['press', 'double', 'hold'] as const).filter((gesture) => isTimer(profile.bindings[control]?.[gesture]));
 }
 
-export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, widget?: Widget): Face {
+/** What changes on a screen by itself. */
+export interface Live { widget?: Widget; status?: ObsStatus }
+
+export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status }: Live = {}): Face {
   const { look, action, show } = screenContent(profile, control, state);
   const dial = control === 'dial';
   const count = dial ? dialFunctions(profile).length : 0;
@@ -52,6 +56,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
     image: look.image ?? (dial && !action && !show && !widget && !look.label ? DIAL_IDLE_IMAGE : undefined),
     title: title || undefined, subtitle: dial && captioned && !look.label && described ? paramText(described, names) : undefined,
     color: keyColor(action, look), textColor: look.textColor, gaugeColor: look.gaugeColor, place: look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize,
+    ...(status ? { status } : {}),
     ...(count ? { menu: { count, index: Math.min(state.index, count - 1), active: state.active } } : {}),
   };
 }

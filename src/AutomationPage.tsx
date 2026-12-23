@@ -1,29 +1,49 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronUp, Circle, Hourglass, Keyboard, Play, Plus, Square, Trash2, Workflow } from 'lucide-react';
-import { ParamField } from './ActionFields';
+import { PageField, ParamField, useProblems } from './ActionFields';
 import { errorText, locale, localize, t } from './i18n';
+import { ActionLibrary } from './ActionLibrary';
 import { ActionIcon } from './icons';
-import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
-import { checkSteps, inDesktopApp, setRecordingArea, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction, type ClickArea } from './lib';
+import { ProgramRules } from './ProgramRules';
+import { inDesktopApp, setRecordingArea, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction, type ClickArea } from './lib';
 import { DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro, endsRounds } from './macros';
-import { actionName, controlName } from './model';
+import { actionName, controlName, type NameLookup } from './model';
 import { freeName } from './names';
 import { entries, withGap, withKey, withoutPress } from './recording';
-import type { ActionType, InputEvent, Macro, MacroStep, Profile } from './types';
-import { Segmented, Slider } from './ui';
+import { whenText } from './rules';
+import { RulesTab } from './RulesTab';
+import type { ActionType, InputEvent, Macro, MacroStep, Profile, Rule } from './types';
+import { Segmented, Slider, useCountdown } from './ui';
+import type { RuleLive } from './useRules';
 
 interface AutomationPageProps {
   profiles: Profile[];
+  activeId: string;
   macros: Macro[];
   /** Ids of the macros that run now. */
   running: string[];
   chosenId: string;
   onChoose: (id: string) => void;
-  commit: (change: { macros: Macro[]; profiles?: Profile[] }, options?: { message?: string; group?: string }) => void;
+  rules: Rule[];
+  ruleLive: RuleLive;
+  names: NameLookup;
+  commit: (change: { macros?: Macro[]; profiles?: Profile[]; rules?: Rule[] }, options?: { message?: string; group?: string }) => void;
   notify: (message: string) => void;
 }
 
-export function AutomationPage({ profiles, macros, running, chosenId, onChoose, commit, notify }: AutomationPageProps) {
+export function AutomationPage({ profiles, activeId, commit, notify, ruleLive, names, ...macros }: AutomationPageProps) {
+  const [tab, setTab] = useState<'macros' | 'programs' | 'rules'>('macros');
+  return (
+    <section className="page"><div className="page-content automation">
+      <header><h1>{t('Automatyzacje')}</h1><Segmented label="" value={tab} options={[['macros', t('Makra')], ['programs', t('Profile i strony')], ['rules', t('Reguły')]]} onChange={setTab} /></header>
+      {tab === 'macros' ? <Macros profiles={profiles} commit={commit} notify={notify} {...macros} />
+        : tab === 'rules' ? <RulesTab rules={macros.rules} live={ruleLive} names={names} profiles={profiles} macros={macros.macros} notify={notify} onChange={(rules, options) => commit({ rules }, options)} />
+        : <ProgramRules profiles={profiles} activeId={activeId} notify={notify} onChange={(next, message) => commit({ profiles: next }, { message })} />}
+    </div></section>
+  );
+}
+
+function Macros({ profiles, macros, rules, running, chosenId, onChoose, commit, notify }: Omit<AutomationPageProps, 'activeId' | 'ruleLive' | 'names'>) {
   const chosen = macros.find((item) => item.id === chosenId) ?? macros[0];
   const add = () => {
     const added = newMacro(`macro-${Date.now()}`, freeName(t('Nowe makro'), macros.map((item) => item.name)));
@@ -36,38 +56,24 @@ export function AutomationPage({ profiles, macros, running, chosenId, onChoose, 
       { message: uses ? t('Usunięto makro razem z przypisaniami: {0}', chosen.name) : t('Usunięto makro: {0}', chosen.name) });
   };
   if (!chosen) return (
-    <section className="page"><div className="planned"><Workflow size={34} strokeWidth={1.5} /><h1>{t('Makra')}</h1>
+    <div className="planned"><Workflow size={34} strokeWidth={1.5} />
       <p>{t('Makro uruchamia kilka akcji po kolei jednym naciśnięciem. Na przykład otwiera program, czeka 3 sekundy i ustawia głośność.')}</p>
-      <button className="button primary" onClick={add}><Plus size={18} />{t('Nowe makro')}</button></div></section>
+      <button className="button primary" onClick={add}><Plus size={18} />{t('Nowe makro')}</button></div>
   );
   return (
-    <section className="page"><div className="page-content macros">
+    <div className="macros">
       <div className="macro-list">
-        <h1>{t('Makra')}</h1>
         <nav aria-label={t('Makra')}>
           {macros.map((item) => <button key={item.id} aria-current={item === chosen ? 'true' : undefined} onClick={() => onChoose(item.id)}><span>{item.name}</span>{running.includes(item.id) && <i className="dot busy" title={t('Działa')} />}</button>)}
         </nav>
         <button className="button field-button" onClick={add}><Plus size={18} />{t('Nowe makro')}</button>
       </div>
-      <MacroEditor key={chosen.id} macro={chosen} taken={macros.filter((item) => item !== chosen).map((item) => item.name)} profiles={profiles} running={running.includes(chosen.id)} onRemove={remove} notify={notify}
+      <MacroEditor key={chosen.id} macro={chosen} rules={rules.filter(({ action }) => action?.type === 'macro' && action.param === chosen.id)} taken={macros.filter((item) => item !== chosen).map((item) => item.name)} profiles={profiles} running={running.includes(chosen.id)} onRemove={remove} notify={notify}
         onChange={(change, options) => commit({ macros: macros.map((item) => item === chosen ? { ...item, ...change } : item) }, options)} />
-    </div></section>
+    </div>
   );
 }
 
-/** What is wrong with each step. */
-function useProblems(steps: MacroStep[]): (string | null)[] {
-  const [problems, setProblems] = useState<(string | null)[]>([]);
-  useEffect(() => {
-    if (!inDesktopApp()) return;
-    let current = true;
-    checkSteps(steps).then((result) => { if (current) setProblems(result); }, () => {});
-    return () => { current = false; };
-  }, [steps]);
-  return problems;
-}
-
-const TRY_DELAY = 3;
 /** Milliseconds between two events of a recording. */
 const PAUSE_RANGE = { min: 0, max: 600_000 };
 
@@ -81,20 +87,22 @@ interface MacroEditorProps {
   /** Names of the other macros. */
   taken: string[];
   profiles: Profile[];
+  /** Rules that start this macro. */
+  rules: Rule[];
   running: boolean;
   onChange: (change: Partial<Macro>, options?: { message?: string; group?: string }) => void;
   onRemove: () => void;
   notify: (message: string) => void;
 }
 
-function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, notify }: MacroEditorProps) {
+function MacroEditor({ macro, taken, profiles, rules, running, onChange, onRemove, notify }: MacroEditorProps) {
   const [name, setName] = useState(macro.name);
   // Undo changes the name from outside.
   useEffect(() => setName(macro.name), [macro.name]);
   const problems = useProblems(macro.steps);
   const { steps } = macro;
   const uses = macroUses(profiles, macro.id);
-  const places = uses.map(({ profile, control }) => profiles.length > 1 ? `${controlName(control)} (${profile})` : controlName(control));
+  const places = [...uses.map(({ profile, control }) => profiles.length > 1 ? `${controlName(control)} (${profile})` : controlName(control)), ...rules.map(({ when }) => t('reguła „{0}”', whenText(when)))];
   const setSteps = (next: MacroStep[], options?: { message?: string; group?: string }) => onChange({ steps: next }, options);
   const setStep = (index: number, step: MacroStep, options?: { message?: string }) => setSteps(steps.map((item, at) => at === index ? step : item), options ?? { group: `step:${macro.id}:${index}` });
   const rename = () => {
@@ -123,21 +131,13 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
   const run = (action: Promise<void>) => { action.catch((error) => notify(errorText(error))); };
   const canTry = inDesktopApp() && steps.length > 0;
   const types = steps.some((step) => 'recording' in step || ('action' in step && step.action.type === 'keys'));
-  /** Seconds to the start. Keys go to the active program, so there has to be time to switch to it. */
-  const [countdown, setCountdown] = useState(0);
-  const start = useRef(() => {});
-  start.current = () => run(tryAction({ type: 'macro', param: macro.id }));
-  useEffect(() => {
-    if (!countdown) return;
-    const timer = setTimeout(() => { setCountdown(countdown - 1); if (countdown === 1) start.current(); }, 1000);
-    return () => clearTimeout(timer);
-  }, [countdown]);
+  const start = () => run(tryAction({ type: 'macro', param: macro.id }));
+  const countdown = useCountdown(start);
   const tryMacro = (button: HTMLElement) => {
-    if (!types) { start.current(); return; }
+    if (!types) { start(); return; }
     // Played keys must not press this button again.
     button.blur();
-    setCountdown(countdown ? 0 : TRY_DELAY);
-    if (!countdown) notify(t('Przejdź do programu, w którym chcesz wypróbować makro.'));
+    if (countdown.toggle()) notify(t('Przejdź do programu, w którym chcesz wypróbować makro.'));
   };
   return (
     <div className="macro-editor">
@@ -146,7 +146,7 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
         {inDesktopApp() && <button className="button field-button" onClick={() => { if (!isFull()) setRecorded(steps.length); }}><Circle className="record" size={16} />{t('Nagraj')}</button>}
         {canTry && (running
           ? <button className="button field-button" onClick={() => run(stopMacro(macro.id))}><Square size={18} />{t('Zatrzymaj')}</button>
-          : <button className="button field-button" disabled={problems.some(Boolean)} onClick={(event) => tryMacro(event.currentTarget)}><Play size={18} />{countdown ? t('Za {0} s', countdown) : t('Wypróbuj')}</button>)}
+          : <button className="button field-button" disabled={problems.some(Boolean)} onClick={(event) => tryMacro(event.currentTarget)}><Play size={18} />{countdown.left ? t('Za {0} s', countdown.left) : t('Wypróbuj')}</button>)}
         <button className="icon-button" title={t('Usuń makro')} aria-label={t('Usuń makro')} onClick={onRemove}><Trash2 size={18} /></button>
       </div>
       {recorded !== null && <RecordingDialog onEnd={finishRecording} onError={(error) => { setRecorded(null); notify(errorText(error)); }} />}
@@ -162,11 +162,7 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
       {steps.some((step) => 'action' in step && step.action.type === 'keys') && <p className="hint field-hint">{t('Skrót klawiszowy trafia do programu, który jest wtedy aktywny.')}</p>}
       {steps.some((step) => 'recording' in step) && <p className="hint field-hint">{t('Nagrane klawisze trafiają do programu, który jest wtedy aktywny, a kliknięcia tam, gdzie jest kursor.')}</p>}
 
-      <h2>{t('Dodaj krok')}</h2>
-      <div className="tiles step-tiles">
-        <button data-step="wait" onClick={() => add('wait')}><Hourglass size={20} /><span>{t('Czekaj')}</span></button>
-        {STEP_ACTIONS.map((type) => <button key={type} data-step={type} onClick={() => add(type)}><ActionIcon action={{ type }} /><span>{actionName(type)}</span></button>)}
-      </div>
+      <div className="step-library"><ActionLibrary title={t('Dodaj krok')} types={STEP_ACTIONS} onPick={add} onWait={() => add('wait')} /></div>
 
       <h2>{t('Zachowanie')}</h2>
       {macro.times !== 1 && endsRounds(steps) && <p className="hint field-hint">{t('To makro wykona się tylko raz, bo blokuje albo usypia komputer.')}</p>}
@@ -351,15 +347,5 @@ function NumberField({ label, unit, value, range, autoFocus, late, onChange }: {
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
       onBlur={() => { const next = readWhole(text, range); if (late && next !== null && next !== value) onChange(next); else setText(String(value)); }}
       onChange={(event) => { setText(event.target.value); const next = readWhole(event.target.value, range); if (!late && next !== null && next !== value) onChange(next); }} /><span>{unit}</span></label>
-  );
-}
-
-/** Pages of one profile do not exist in another one, so only the targets that every profile has. */
-function PageField({ target, onChange }: { target: string; onChange: (target: string) => void }) {
-  return (
-    <label className="field"><span>{t('Dokąd')}</span><div className="select"><select className="input" value={target} onChange={(event) => onChange(event.target.value)}>
-      <option value={ROOT_PAGE}>{t('Główna')}</option>
-      {PAGE_TARGETS.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
-    </select><ChevronDown size={18} /></div></label>
   );
 }

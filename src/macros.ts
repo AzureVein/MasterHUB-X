@@ -14,12 +14,12 @@ export const TIMES_RANGE = { min: 2, max: 9999 };
 const EVENT_LIMIT = 3000;
 
 /** Set a volume or the brightness to a given level instead of following a movement. */
-const LEVEL_ACTIONS: ActionType[] = ['volume', 'appVolume', 'microphone', 'brightness'];
+const LEVEL_ACTIONS: ActionType[] = ['volume', 'appVolume', 'microphone', 'brightness', 'obsVolume'];
 export const hasLevel = (type: ActionType) => LEVEL_ACTIONS.includes(type);
 /** A macro inside a macro could run forever, and timers and folders belong to a control. The engine knows this as well (`plan_step`). */
 export const STEP_ACTIONS = ACTION_TYPES.filter((type) => {
-  const { kind, soon, display } = ACTIONS[type];
-  return hasLevel(type) || (kind === 'press' && !soon && !display && type !== 'macro' && type !== 'keyFolder');
+  const { kind, display } = ACTIONS[type];
+  return hasLevel(type) || (kind === 'press' && !display && type !== 'macro' && type !== 'keyFolder');
 });
 /** They end a macro after one round. Otherwise the computer would lock or sleep again at once. */
 export const endsRounds = (steps: MacroStep[]) => steps.some((step) => 'action' in step && (step.action.type === 'lock' || step.action.type === 'sleep'));

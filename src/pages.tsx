@@ -1,26 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Blocks, type LucideIcon } from 'lucide-react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
 import { getStartup, openProfilesFile, saveProfilesFile, setAutostart, tryAction } from './lib';
 import { shrinkPictures } from './faces';
 import { controlName, describeEvent, deviceStateLabel } from './model';
 import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, exportProfiles, importProfiles, type Imported, type Settings } from './storage';
-import type { Macro, Profile } from './types';
+import type { Macro, Profile, Rule } from './types';
 import { Segmented, Slider, Switch } from './ui';
 import type { Hardware } from './useHardware';
 import { LANGUAGES, errorText, locale, localize, t } from './i18n';
 
-const REPOSITORY = 'https://github.com/AzureVein/MasterHUB-X';
+export const REPOSITORY = 'https://github.com/AzureVein/MasterHUB-X';
 
 const timeOf = (timestampMs: number) => new Date(timestampMs).toLocaleTimeString(locale());
-
-function Planned({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text: string }) {
-  return <section className="page"><div className="planned"><Icon size={34} strokeWidth={1.5} /><h1>{title}</h1><p>{text}</p></div></section>;
-}
-
-export const IntegrationsPage = () => <Planned icon={Blocks} title={t('Integracje są w przygotowaniu')}
-  text={t('Tutaj połączysz MasterHUB X z innymi programami. W planach są Bitfocus Companion i OBS Studio.')} />;
 
 function About() {
   return (
@@ -68,16 +60,16 @@ function ImportReport({ report, onClose }: { report: NonNullable<Imported['origi
   );
 }
 
-function ProfilesGroup({ profiles, macros, onImport, notify }: { profiles: Profile[]; macros: Macro[]; onImport: SettingsPageProps['onImport']; notify: (message: string) => void }) {
+function ProfilesGroup({ profiles, macros, rules, onImport, notify }: { profiles: Profile[]; macros: Macro[]; rules: Rule[]; onImport: SettingsPageProps['onImport']; notify: (message: string) => void }) {
   const run = (action: () => Promise<void>) => () => { action().catch((error) => notify(errorText(error))); };
   const save = run(async () => {
-    const path = await saveProfilesFile(exportProfiles(profiles, macros));
+    const path = await saveProfilesFile(exportProfiles(profiles, macros, rules));
     if (path) notify(t('Zapisano profile: {0}', path));
   });
   const open = run(async () => {
     const text = await openProfilesFile();
     if (text === null) return;
-    const { original, ...added } = importProfiles(text, profiles, macros);
+    const { original, ...added } = importProfiles(text, profiles, macros, rules);
     onImport(original ? { ...added, profiles: await Promise.all(added.profiles.map(shrinkPictures)) } : added);
     if (original?.some(({ leftovers }) => leftovers.length)) setReport(original);
   });
@@ -86,7 +78,7 @@ function ProfilesGroup({ profiles, macros, onImport, notify }: { profiles: Profi
     <>
       <h2>{t('Profile')}</h2>
       <div className="group">
-        <div className="row"><span>{t('Zapisz do pliku')}<small>{t('Wszystkie profile z akcjami, wyglądem i obrazkami oraz makra.')}</small></span><button className="button field-button" data-field="export" onClick={save}>{t('Zapisz')}</button></div>
+        <div className="row"><span>{t('Zapisz do pliku')}<small>{t('Wszystkie profile z akcjami, wyglądem i obrazkami oraz makra i reguły.')}</small></span><button className="button field-button" data-field="export" onClick={save}>{t('Zapisz')}</button></div>
         <div className="row"><span>{t('Wczytaj z pliku')}<small>{t('Profile z pliku dołączą do obecnych. Możesz też wybrać plik .mhz z oryginalnego MasterHUB.')}</small></span><button className="button field-button" data-field="import" onClick={open}>{t('Wczytaj')}</button></div>
       </div>
       {report && <ImportReport report={report} onClose={() => setReport(null)} />}
@@ -100,11 +92,12 @@ interface SettingsPageProps {
   hardware: Hardware;
   profiles: Profile[];
   macros: Macro[];
-  onImport: (added: { profiles: Profile[]; macros: Macro[] }) => void;
+  rules: Rule[];
+  onImport: (added: { profiles: Profile[]; macros: Macro[]; rules: Rule[] }) => void;
   notify: (message: string) => void;
 }
 
-export function SettingsPage({ settings, onSettings, hardware, profiles, macros, onImport, notify }: SettingsPageProps) {
+export function SettingsPage({ settings, onSettings, hardware, profiles, macros, rules, onImport, notify }: SettingsPageProps) {
   return (
     <section className="page"><div className="page-content">
       <h1>{t('Ustawienia')}</h1>
@@ -125,7 +118,7 @@ export function SettingsPage({ settings, onSettings, hardware, profiles, macros,
             <Switch label={t('Działaj dalej po zamknięciu okna')} checked={settings.background} onChange={(background) => onSettings({ ...settings, background })} /></div>
           <AutostartRow notify={notify} />
         </div>
-        <ProfilesGroup profiles={profiles} macros={macros} onImport={onImport} notify={notify} />
+        <ProfilesGroup profiles={profiles} macros={macros} rules={rules} onImport={onImport} notify={notify} />
       </>}
       <h2>Dial</h2>
       <div className="group">

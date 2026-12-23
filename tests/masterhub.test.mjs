@@ -62,7 +62,9 @@ test('shortcuts get our names, in our order', () => {
 
 test('what cannot be moved is listed and says why', () => {
   const cases = [
-    [key('record-start-stop'), undefined, /OBS/], [key('keypad-scenes'), undefined, /OBS/], [key('clear-chat'), undefined, /Twitch/], [key('streamlabs-scenes'), undefined, /Streamlabs/],
+    [key('record-start-stop'), { type: 'record', param: 'Przełącz' }, null], [key('record-continue-pause'), { type: 'recordPause' }, null], [key('scenes', { selectSceneId: 'Kamera' }), { type: 'scene', param: 'Kamera' }, null],
+    [key('source-visibility'), { type: 'sourceVisibility' }, /źródło/], [key('audio-mixer', { TypeID: 'Mute', MuteMode: 2 }), { type: 'obsMute', param: '\nWycisz' }, /źródło/], [key('audio-mixer', { TypeID: 'Set' }), undefined, /fader/],
+    [key('replay-buffer'), undefined, /OBS/], [key('clear-chat'), undefined, /Twitch/], [key('streamlabs-scenes'), undefined, /Streamlabs/],
     [key('discord-mute'), undefined, /Discord/], [key('text'), undefined, /jeszcze nie ma/], [key('app-files'), undefined, /plik/], [key('app-files', { appFilePath: 'C:\\x.exe', actionAppMode: 'Close' }), undefined, /zamykania/],
     [key('profile'), { type: 'profile' }, /profil/], [key('timer', { countDownSecondDuration: 90 }), { type: 'timer', param: '2' }, /minut/], [key('timer', { countDownSecondDuration: 300 }), { type: 'timer', param: '5' }, null],
   ];
@@ -74,7 +76,7 @@ test('what cannot be moved is listed and says why', () => {
 });
 
 test('several actions of one key become a macro', () => {
-  const { profile, macros, leftovers } = convert(keys(key('multi-tasking', { actionList: [key('undo-redo'), key('stream'), key('web-url', { url: 'https://example.com' })] }), key('macro', { macro: 'Control+C,Control+V' })));
+  const { profile, macros, leftovers } = convert(keys(key('multi-tasking', { actionList: [key('undo-redo'), key('replay-buffer'), key('web-url', { url: 'https://example.com' })] }), key('macro', { macro: 'Control+C,Control+V' })));
   assert.deepEqual(macros[0].steps, [{ action: { type: 'undo' } }, { wait: 280 }, { action: { type: 'web', param: 'https://example.com' } }]);
   assert.deepEqual(macros[1].steps.map(({ action }) => action.param), ['Ctrl + C', 'Ctrl + V']);
   assert.deepEqual(profile.bindings['button-1'].press, { type: 'macro', param: macros[0].id });
@@ -91,7 +93,7 @@ test('knobs, rollers, faders and the dial keep their places', () => {
   });
   assert.deepEqual(Object.fromEntries(Object.entries(profile.bindings).map(([control, { turn }]) => [control, turn])), {
     'knob-1': { type: 'volume', param: 'Cały system' }, 'knob-2': { type: 'turnUndo' }, 'knob-3': { type: 'turnDesktop' },
-    'roller-1': { type: 'zoom' }, 'roller-2': { type: 'turnKeys', param: '[ | ]' }, 'fader-1': { type: 'volume', param: 'Cały system' }, 'fader-4': { type: 'appVolume' }, dial: { type: 'turnTrack' },
+    'roller-1': { type: 'zoom' }, 'roller-2': { type: 'turnKeys', param: '[ | ]' }, 'fader-1': { type: 'volume', param: 'Cały system' }, 'fader-2': { type: 'obsVolume' }, 'fader-4': { type: 'appVolume' }, dial: { type: 'turnTrack' },
   });
   assert.deepEqual(profile.looks.dial, { show: { type: 'gauge', metric: 'cpu' } });
   assert.deepEqual(leftovers.map(({ control }) => control), ['knob-3', 'fader-2', 'fader-4']);
@@ -114,7 +116,7 @@ test('lights come from the whole device or from each module', () => {
 
 test('a loaded profile is like any other', () => {
   const file = (...profiles) => JSON.stringify({ format: MASTERHUB_FORMAT, profiles });
-  const macro = source(keys(key('multi-tasking', { actionList: [key('undo-redo')] }), key('new-folder', { title: 'Dev', folder: [key('new-folder'), key('stream')] })));
+  const macro = source(keys(key('multi-tasking', { actionList: [key('undo-redo')] }), key('new-folder', { title: 'Dev', folder: [key('new-folder'), key('replay-buffer')] })));
   const { profiles, macros, original } = importProfiles(file(macro, macro), [newProfile('x', 'Praca')], []);
   assert.deepEqual(profiles.map(({ name }) => name), ['Praca 2', 'Praca 3']);
   for (const profile of profiles) assert.ok(macros.some(({ id }) => id === profile.bindings['button-1'].press.param));

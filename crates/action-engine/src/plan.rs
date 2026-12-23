@@ -23,12 +23,31 @@ pub enum Adjust {
     To(u8),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Switch { Toggle, On, Off }
+
+/// For OBS Studio. Scenes and sources are known by their names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ObsTask {
+    Record(Switch),
+    /// Pauses the recording or resumes it.
+    Pause,
+    Stream(Switch),
+    Camera(Switch),
+    Scene(String),
+    /// The scene may also be a group.
+    Source { scene: String, source: String, shown: Switch },
+    Mute { input: String, muted: Switch },
+    Volume { input: String, adjust: Adjust },
+}
+
 /// What the executor has to do. Everything the user typed is already checked here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
     Open { target: String, arguments: String },
     OpenFolder(String),
     PowerShell(String),
+    Http { method: String, address: String, body: String },
     Shortcut(Vec<u16>),
     PlayPause,
     StopMedia,
@@ -41,6 +60,7 @@ pub enum Task {
     /// File name of the program, for example `Spotify.exe`.
     ProgramVolume(String, Adjust),
     Brightness(Screens, Adjust),
+    Obs(ObsTask),
     Lock,
     Suspend { hibernate: bool },
     /// Up is positive.
@@ -64,6 +84,8 @@ const TIMER_MINUTES: std::ops::RangeInclusive<u32> = 1..=599;
 /// `Ok(None)` means that this movement has no effect yet.
 pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
     let param = action.param.as_deref().unwrap_or_default().trim();
+    // Names from OBS may have spaces at the ends. Several settings are kept in lines.
+    let line = |index| action.param.as_deref().unwrap_or_default().split('\n').nth(index).filter(|text| !text.is_empty()).map(String::from);
     let required = |message: &str| if param.is_empty() { Err(message.to_string()) } else { Ok(param.to_string()) };
     let adjust = match motion {
         Motion::Steps(steps) => Some(Adjust::By(steps * VOLUME_STEP)),
@@ -90,6 +112,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::App => { let (target, arguments) = split_command(&required("Wybierz program.")?)?; Some(Task::Open { target, arguments }) }
         ActionType::Folder => Some(Task::OpenFolder(unquote(&required("Wybierz folder.")?))),
         ActionType::Web => Some(Task::Open { target: web_address(&required("Wpisz adres strony.")?)?, arguments: String::new() }),
+        ActionType::Http => Some(http_request(action.param.as_deref().unwrap_or_default())?),
         ActionType::Script => {
             let file = unquote(&required("Wybierz plik skryptu.")?);
             Some(if file.to_lowercase().ends_with(".ps1") { Task::PowerShell(file) } else { Task::Open { target: file, arguments: String::new() } })
@@ -148,10 +171,27 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             either(back, forward)?
         }
         ActionType::Macro => Some(Task::RunMacro(required("Wybierz makro.")?)),
-        ActionType::Record | ActionType::Scene => {
-            return Err("Ta akcja jeszcze nie działa. Pojawi się w kolejnej wersji.".into());
+        ActionType::Record => Some(Task::Obs(ObsTask::Record(switch(param)))),
+        ActionType::RecordPause => Some(Task::Obs(ObsTask::Pause)),
+        ActionType::Stream => Some(Task::Obs(ObsTask::Stream(switch(param)))),
+        ActionType::VirtualCamera => Some(Task::Obs(ObsTask::Camera(switch(param)))),
+        ActionType::Scene => Some(Task::Obs(ObsTask::Scene(line(0).ok_or("Wybierz scenę.")?))),
+        ActionType::SourceVisibility => Some(Task::Obs(ObsTask::Source { scene: line(0).ok_or("Wybierz scenę.")?, source: line(1).ok_or("Wybierz źródło.")?, shown: switch(&line(2).unwrap_or_default()) })),
+        ActionType::ObsMute => Some(Task::Obs(ObsTask::Mute { input: line(0).ok_or("Wybierz źródło dźwięku.")?, muted: switch(&line(1).unwrap_or_default()) })),
+        ActionType::ObsVolume => {
+            let input = line(0).ok_or("Wybierz źródło dźwięku.")?;
+            adjust.map(|adjust| Task::Obs(ObsTask::Volume { input, adjust }))
         }
     })
+}
+
+/// The same texts are in `src/obs.ts`.
+fn switch(param: &str) -> Switch {
+    match param {
+        "Rozpocznij" | "Pokaż" | "Wycisz" => Switch::On,
+        "Zatrzymaj" | "Ukryj" | "Wyłącz wyciszenie" => Switch::Off,
+        _ => Switch::Toggle,
+    }
 }
 
 /// One direction may have no shortcut.
@@ -188,6 +228,19 @@ fn web_address(text: &str) -> Result<String, String> {
     Ok(address)
 }
 
+/// The method, the address and the content, one after another in lines. The same order is in `src/http.ts`.
+fn http_request(param: &str) -> Result<Task, String> {
+    let mut parts = param.splitn(3, '\n');
+    let (method, address, body) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default().trim(), parts.next().unwrap_or_default());
+    if address.is_empty() { return Err("Wpisz adres żądania.".into()); }
+    if !["GET", "POST", "PUT", "PATCH", "DELETE"].contains(&method) { return Err("Wybierz metodę żądania.".into()); }
+    let address = web_address(address)?;
+    // A name and a password in the address would be shown and exported with the profile.
+    let server = address.split_once("://").map_or("", |(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default());
+    if server.contains('@') { return Err("Adres nie może zawierać nazwy użytkownika ani hasła.".into()); }
+    Ok(Task::Http { method: method.into(), address, body: if method == "GET" { String::new() } else { body.into() } })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +266,16 @@ mod tests {
         assert_eq!(task(ActionType::Web, "http://localhost:8080", Motion::Once), open("http://localhost:8080", ""));
         for wrong in ["file:///C:/Windows/notepad.exe", "ms-settings://x", "https://", "a b.pl", ""] {
             assert!(task(ActionType::Web, wrong, Motion::Once).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_request_has_a_method_an_address_and_a_content() {
+        let http = |method: &str, address: &str, body: &str| Ok(Some(Task::Http { method: method.into(), address: address.into(), body: body.into() }));
+        assert_eq!(task(ActionType::Http, "POST\nhttp://192.168.1.5:8123/api/webhook/x\n{\n \"a\": 1\n}", Motion::Once), http("POST", "http://192.168.1.5:8123/api/webhook/x", "{\n \"a\": 1\n}"));
+        assert_eq!(task(ActionType::Http, "GET\n example.com/@a \nleft over", Motion::Once), http("GET", "https://example.com/@a", ""));
+        for wrong in ["", "POST", "POST\n", "https://example.com", "CONNECT\nexample.com", "POST\nfile:///C:/x", "POST\nhttps://me:secret@example.com/x"] {
+            assert!(task(ActionType::Http, wrong, Motion::Once).is_err(), "{wrong}");
         }
     }
 
@@ -300,10 +363,14 @@ mod tests {
     }
 
     #[test]
-    fn unfinished_actions_say_so() {
-        assert_eq!(task(ActionType::Macro, "m", Motion::Once), Ok(Some(Task::RunMacro("m".into()))));
-        for kind in [ActionType::Record, ActionType::Scene] {
-            assert!(task(kind, "x", Motion::Once).unwrap_err().contains("jeszcze nie działa"));
-        }
+    fn obs_actions_name_their_target() {
+        let obs = |kind, param, motion| task(kind, param, motion).map(|task| match task { Some(Task::Obs(task)) => task, other => panic!("{other:?}") });
+        assert_eq!(obs(ActionType::Record, "", Motion::Once), Ok(ObsTask::Record(Switch::Toggle)));
+        assert_eq!(obs(ActionType::Stream, "Zatrzymaj", Motion::Once), Ok(ObsTask::Stream(Switch::Off)));
+        assert_eq!(obs(ActionType::Scene, "Kamera ", Motion::Once), Ok(ObsTask::Scene("Kamera ".into())));
+        assert_eq!(obs(ActionType::SourceVisibility, "Kamera\nObraz\nUkryj", Motion::Once), Ok(ObsTask::Source { scene: "Kamera".into(), source: "Obraz".into(), shown: Switch::Off }));
+        assert_eq!(obs(ActionType::ObsMute, "Mikrofon\nWycisz", Motion::Once), Ok(ObsTask::Mute { input: "Mikrofon".into(), muted: Switch::On }));
+        assert_eq!(obs(ActionType::ObsVolume, "Mikrofon", Motion::Level { value: 30, change: 1 }), Ok(ObsTask::Volume { input: "Mikrofon".into(), adjust: Adjust::To(30) }));
+        for (kind, param) in [(ActionType::Scene, ""), (ActionType::SourceVisibility, "Kamera"), (ActionType::ObsMute, "\nWycisz"), (ActionType::ObsVolume, "")] { assert!(task(kind, param, Motion::Once).is_err()); }
     }
 }

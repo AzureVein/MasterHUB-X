@@ -9,6 +9,7 @@ mod network;
 mod system;
 
 pub use fonts::fonts;
+pub use system::local_time;
 
 use counters::Counters;
 use gpu::Gpu;

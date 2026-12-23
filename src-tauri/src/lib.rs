@@ -1,18 +1,23 @@
 #![forbid(unsafe_code)]
 
 mod actions;
+mod api;
 mod background;
 mod displays;
 mod foreground;
 mod levels;
 mod masterhub_file;
+mod obs;
 mod outputs;
+mod rules;
 
 use actions::ActionRunner;
 use displays::DisplayClock;
 use foreground::ProgramWatcher;
 use levels::LevelWatcher;
+use obs::Obs;
 use outputs::Outputs;
+use rules::RuleWatcher;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -374,11 +379,17 @@ pub fn run() {
         .manage(background::Labels::default())
         .on_window_event(|window, event| if let WindowEvent::CloseRequested { api, .. } = event { background::on_close(window, api); })
         .setup(|app| {
+            // Until the window turns it on, it does not connect.
+            app.manage(Obs::start(app.handle().clone()));
+            // Before the actions, which tell it about running macros. It listens only after the window turns it on.
+            app.manage(api::LocalApi::new(app.handle().clone()));
             app.manage(ActionRunner::start(app.handle().clone()));
             app.manage(LevelWatcher::start(app.handle().clone()));
             // Without any profile that needs it the thread sleeps.
             app.manage(ProgramWatcher::start(app.handle().clone()));
             app.manage(DisplayClock::start(app.handle().clone()));
+            // After the actions and OBS, which it uses.
+            app.manage(RuleWatcher::start(app.handle().clone()));
             background::start(app)?;
             Ok(())
         })
@@ -386,6 +397,14 @@ pub fn run() {
             start_hardware_monitor,
             stop_hardware_monitor,
             get_hardware_status,
+            obs::get_obs_state,
+            obs::set_obs_connection,
+            obs::has_obs_password,
+            obs::set_obs_password,
+            api::set_api,
+            api::set_api_macros,
+            api::get_api_token,
+            api::renew_api_token,
             actions::set_action_bindings,
             actions::try_action,
             actions::stop_macro,
@@ -407,6 +426,8 @@ pub fn run() {
             background::hide_window,
             levels::get_control_levels,
             foreground::watch_programs,
+            rules::set_rules,
+            rules::try_rule,
             displays::watch_displays,
             displays::set_alarm,
             displays::list_fonts,

@@ -43,7 +43,7 @@ export function LightPanel({ profile, edit, target, onTarget }: LightPanelProps)
   const light = profile.lights[ids[0]];
   /** First and second color of the effect. */
   const [colorLabel, color2Label] = COLOR_LABELS[light?.effect ?? EFFECT.solid] ?? ['Kolor'];
-  const withoutVolume = light?.effect === EFFECT.level && ids.some((id) => !['volume', 'appVolume', 'microphone'].includes(profile.bindings[id]?.turn?.type ?? ''));
+  const withoutVolume = light?.effect === EFFECT.level && ids.some((id) => !['volume', 'appVolume', 'microphone', 'obsVolume'].includes(profile.bindings[id]?.turn?.type ?? ''));
   const chooseEffect = (effect: number) => {
     if ((effect === EFFECT.position || effect === EFFECT.level) && light?.effect !== effect) change({ effect, color: '#ff2020', color2: '#00ff50' });
     else change({ effect });

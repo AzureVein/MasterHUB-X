@@ -4,6 +4,80 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-23
+
+### Added
+
+- Local API: other programs on the same computer can start macros and activate profiles. It is turned off by default, listens only on `127.0.0.1`, needs a token and refuses requests from web pages. Turn it on in **Integrations > Local API**. The commands are described in [docs/api.md](docs/api.md).
+- A ready command with the token for a chosen macro or profile, for scripts and shortcuts.
+- HTTP request: an action that sends a request to a chosen address, for example a webhook, from a key, a macro or a rule. It tells when the server answers with an error.
+
+### Security
+
+- The token of the local API is stored in the Windows Credential Manager and never gets into a profile file.
+- An HTTP request never signs in with the Windows account, keeps no cookies and does not accept a user name or a password in the address.
+
+## [0.25.0] - 2026-12-23
+
+### Added
+
+- Rules in **Automation > Rules**: an action or a macro that starts by itself. A rule waits for one of these events:
+  - a program comes to the front, leaves the front, starts or closes,
+  - a time on the chosen days of the week,
+  - a reading of the computer goes above or below a limit for a chosen time,
+  - OBS Studio starts, pauses or stops recording, starts or stops streaming or the virtual camera, activates a scene, connects or disconnects.
+- Every rule can be turned off and tried out. It shows when it last started, what went wrong, and the present value of its reading.
+- Profile files contain the rules. Loaded rules are turned off until the user turns them on.
+- A macro shows which rules start it.
+
+### Notes
+
+- A rule starts when something changes, and not because it was already so when the application or the rule was turned on.
+- A time that passed while the computer was asleep or the application was closed is skipped.
+- A rule that starts more than five times in ten seconds rests for a minute, so rules that start each other do not run without an end.
+
+## [0.24.1] - 2026-12-23
+
+### Added
+
+- A program can open a chosen page of the keys, and not only a profile. After switching to another program, the previous profile and page return.
+- Integrations are shown as tiles or as a list, with the state of the connection. Choosing one opens its settings.
+- The action library has a list of integrations with the recently used first. The search also finds the actions of an integration by its name.
+
+### Changed
+
+- Programs that activate a profile are set in one place: **Automation > Profiles and pages**. The option in the menu of the profile was removed, and the existing settings are kept.
+- Actions of an integration are shown after choosing it, in **Studio** and in the steps of a macro, so the main list stays short.
+- The steps of a macro are chosen by category or with the search, like in **Studio**.
+- Starting a program, opening a folder and opening a website belong to the **System** category. The **Programs** and **Streaming** categories were removed.
+- More space between the elements of the **Automation** page.
+
+### Fixed
+
+- The page shown before the first macro is added is centered again.
+
+## [0.24.0] - 2026-12-23
+
+### Added
+
+- **OBS Studio** on the **Integrations** page. The connection uses the WebSocket server built into OBS (version 28 or newer). OBS may be started later or restarted: the connection returns by itself, and everything else works without it.
+- Actions for OBS: recording, pausing the recording, streaming, the virtual camera, choosing a scene, showing or hiding a source, and muting an audio source. Each of them can switch, or always turn on or off. All of them can be used in macros.
+- **Volume of an OBS source** on a fader, knob, roller or the dial, and as a level in a macro. The dial and the light of a knob follow the volume that is set in OBS.
+- The keys and the dial show the real state from OBS: a green frame for an active action, the time of a recording or a stream, a hidden source and a muted one. An action that cannot work now, because OBS is closed or has no such scene, is dimmed, and its settings say why.
+- Scenes, sources and recording actions are read from the profiles of the original MasterHUB. A source has to be chosen again, because the file has only its number.
+
+### Security
+
+- The OBS password is stored in the Windows Credential Manager. It is never shown again, and it is not a part of profiles or exported files.
+
+### Known limitations
+
+- Scenes and sources are remembered by their names. After a name is changed in OBS, it has to be chosen again.
+- The volume of a source can be set up to 0 dB, like with the slider in OBS.
+- A fader that was moved while OBS was closed does not set the volume later. The next movement does.
+- A connection to OBS on another computer is not encrypted, because the server in OBS does not offer it. The password itself is not sent.
+- Uninstalling the application does not remove the password. It can be removed on the **Integrations** page, or in the Windows Credential Manager.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

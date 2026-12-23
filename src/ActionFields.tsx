@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, FolderOpen, Keyboard } from 'lucide-react';
+import { HTTP_METHODS, readRequest, requestText, type HttpRequest } from './http';
 import { errorText, t } from './i18n';
-import { checkAction, inDesktopApp, listAudioPrograms, pickPath } from './lib';
+import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
+import { checkAction, checkSteps, inDesktopApp, listAudioPrograms, pickPath } from './lib';
 import { ACTIONS, programName, turnShortcuts } from './model';
+import { ObsFields } from './ObsFields';
 import { shortcutText } from './shortcut';
-import type { Action, Profile } from './types';
+import type { Action, MacroStep, Profile } from './types';
 
 /** Asks the action engine whether the action can work, so the user does not find out only on the hardware. */
 export function useProblem(action?: Action): string | null {
@@ -18,6 +21,18 @@ export function useProblem(action?: Action): string | null {
     return () => { current = false; };
   }, [type, param]);
   return problem;
+}
+
+/** What is wrong with each step. */
+export function useProblems(steps: MacroStep[]): (string | null)[] {
+  const [problems, setProblems] = useState<(string | null)[]>([]);
+  useEffect(() => {
+    if (!inDesktopApp()) return;
+    let current = true;
+    checkSteps(steps).then((result) => { if (current) setProblems(result); }, () => {});
+    return () => { current = false; };
+  }, [steps]);
+  return problems;
 }
 
 function PathField({ action, onChange, notify }: { action: Action; onChange: (text: string) => void; notify: (message: string) => void }) {
@@ -99,6 +114,22 @@ function TurnShortcutFields({ action, onChange }: { action: Action; onChange: (t
   );
 }
 
+function HttpFields({ param, onChange }: { param?: string; onChange: (text: string) => void }) {
+  const request = readRequest(param);
+  const change = (part: Partial<HttpRequest>) => onChange(requestText({ ...request, ...part }));
+  return (
+    <>
+      <label className="field"><span>{t('Metoda')}</span><div className="select"><select className="input" value={request.method} onChange={(event) => change({ method: event.target.value })}>
+        {HTTP_METHODS.map((method) => <option key={method}>{method}</option>)}
+      </select><ChevronDown size={18} /></div></label>
+      <label className="field"><span>{t('Adres')}</span><input className="input" spellCheck={false} value={request.address} placeholder={t('np. http://192.168.1.10/webhook')} onChange={(event) => change({ address: event.target.value })} /></label>
+      {request.method !== 'GET' && <label className="field"><span>{t('Treść (niewymagana)')}</span>
+        <textarea className="input" rows={4} spellCheck={false} value={request.body} placeholder={'{ "text": "MasterHUB X" }'} onChange={(event) => change({ body: event.target.value })} /></label>}
+      <p className="hint field-hint">{t('Adres i treść trafiają do pliku z profilami, więc nie udostępniaj go, jeśli zawierają hasła lub klucze.')}</p>
+    </>
+  );
+}
+
 interface ParamFieldProps {
   action: Action;
   /** Profiles that can be chosen. */
@@ -115,8 +146,10 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (!param) return null;
   if (type === 'appVolume') return <ProgramField action={action} inMacro={inMacro} onChange={onChange} notify={notify} />;
   if (type === 'keys') return <ShortcutField value={action.param ?? ''} onChange={onChange} />;
+  if (type === 'http') return <HttpFields param={action.param} onChange={onChange} />;
   if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
   if (type === 'app' || type === 'folder' || type === 'script' || type === 'sound') return <PathField action={action} onChange={onChange} notify={notify} />;
+  if (type === 'scene' || type === 'sourceVisibility' || type === 'obsMute' || type === 'obsVolume') return <ObsFields action={action} onChange={onChange} />;
   if (type === 'profile' || param.options) return (
     <label className="field"><span>{t(param.label)}</span>
       <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => onChange(event.target.value)}>
@@ -125,4 +158,14 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
       </select><ChevronDown size={18} /></div></label>
   );
   return <label className="field"><span>{t(param.label)}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder && t(param.placeholder)} onChange={(event) => onChange(event.target.value)} /></label>;
+}
+
+/** Pages of one profile do not exist in another one, so only the targets that every profile has. */
+export function PageField({ target, onChange }: { target: string; onChange: (target: string) => void }) {
+  return (
+    <label className="field"><span>{t('Dokąd')}</span><div className="select"><select className="input" value={target} onChange={(event) => onChange(event.target.value)}>
+      <option value={ROOT_PAGE}>{t('Główna')}</option>
+      {PAGE_TARGETS.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
+    </select><ChevronDown size={18} /></div></label>
+  );
 }
