@@ -49,6 +49,6 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::Volume(target, adjust) => sound::set_volume(*target, *adjust),
         // `false` means that the program is closed. That is not an error: the control stays assigned to it.
         Task::ProgramVolume(program, adjust) => set_program_volume(program, *adjust).map(|_| ()),
-        Task::SwitchProfile(_) | Task::OpenPage(_) | Task::Timer { .. } => Err("Profile, strony i minutniki zmienia aplikacja, nie Windows.".into()),
+        Task::SwitchProfile(_) | Task::OpenPage(_) | Task::RunMacro(_) | Task::Timer { .. } => Err("Profile, strony, makra i minutniki zmienia aplikacja, nie Windows.".into()),
     }
 }

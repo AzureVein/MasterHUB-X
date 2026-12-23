@@ -1,0 +1,47 @@
+name: Integration request
+description: Suggest a program or a service to connect with MasterHUB X
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Check the [roadmap](https://github.com/AzureVein/MasterHUB-X/blob/main/docs/roadmap.md) first. Do not include passwords or tokens.
+  - type: input
+    id: program
+    attributes:
+      label: Program or service and its version
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: Use
+      description: Describe a specific situation, not only the name of the program.
+    validations:
+      required: true
+  - type: textarea
+    id: actions
+    attributes:
+      label: Actions and states
+      description: What should the controls do, and what should the screens or lights show?
+    validations:
+      required: true
+  - type: input
+    id: api
+    attributes:
+      label: Link to the official API or protocol
+  - type: checkboxes
+    id: modules
+    attributes:
+      label: Your modules
+      options:
+        - label: IPS Dial
+        - label: 15 IPS Buttons
+        - label: 3 Knobs
+        - label: 5 Faders
+        - label: Dual Roller
+  - type: checkboxes
+    id: testing
+    attributes:
+      label: Testing
+      options:
+        - label: I can test beta versions of this integration.

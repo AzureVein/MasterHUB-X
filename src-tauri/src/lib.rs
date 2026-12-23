@@ -376,7 +376,7 @@ pub fn run() {
             stop_hardware_monitor,
             get_hardware_status,
             actions::set_action_bindings,
-            actions::try_action,
+            actions::try_action, actions::stop_macro, actions::check_steps,
             actions::check_action,
             actions::pick_path,
             actions::list_audio_programs,

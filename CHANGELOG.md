@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
+### Added
+
+- Macros on the **Automation** page: several actions started one after another, with waits between them and volumes set to a chosen level. A macro is assigned to a key, a knob or the dial with the **Macro** action and also works while the window is closed.
+- For each macro: whether a failed step stops it, and whether another press stops it or does nothing. A macro never runs twice at the same time.
+- Macros are shared by all profiles and are included in the profile file.
+- [Roadmap](docs/roadmap.md) and a form for integration requests.
+
+### Fixed
+
+- A test that sometimes failed on GitHub Actions.
+
 ## [0.20.0] - 2026-12-23
 
 ### Added

@@ -44,6 +44,16 @@ Until the UI has started, closing the window ends the application, so a broken U
 
 Start with Windows is a value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the `--background` argument. The window is created hidden and is shown only without this argument. The setting is read from Windows, including a program turned off in Task Manager. The uninstaller removes the value.
 
+## Macros
+
+Macros are stored next to the profiles under `masterhubx.macros.v1` and are shared by all of them. A `macro` action keeps the id of the macro.
+
+`crates/action-engine/src/macros.rs` decides which step is due and never performs anything itself, so it is tested without Windows. `src-tauri/src/actions.rs` performs the steps on the action thread. A step that may take long, such as opening a program, runs on its own thread, and the next step starts after its result. There are at least 50 ms between two steps.
+
+A running macro uses a copy of its steps, so editing does not change it. Removing the macro stops it. A macro cannot contain another macro, a timer or a key folder, and it opens only pages that exist in every profile.
+
+The `macros-running` event tells the UI which macros run.
+
 ## Program volume
 
 An `appVolume` action stores the file name of a program and changes only the audio sessions of that program, on all active output devices. When the program is closed, nothing else is changed. The last fader level is remembered and applied when the program plays sound again.
@@ -86,7 +96,7 @@ The native part reports problems in Polish, and `localize` translates the finish
 
 Profiles are stored in the WebView local storage under `masterhubx.profiles.v2`. Data from version 0.6 (`v1`) is migrated on first start and left unchanged.
 
-A profile file is JSON with a `format` and a `version`. Its content is checked in the same way as the stored profiles. Loaded profiles get new ids, and actions that change the profile are redirected to them.
+A profile file is JSON with a `format` and a `version`. It also contains the macros. A macro identical to an existing one is not added again. Its content is checked in the same way as the stored profiles. Loaded profiles get new ids, and actions that change the profile are redirected to them.
 
 ## Diagnostics
 

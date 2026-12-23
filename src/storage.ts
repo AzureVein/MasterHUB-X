@@ -5,10 +5,12 @@ import { GAUGE_FORMATS, isMetric } from './widgets.ts';
 import { ROOT_PAGE } from './keyPages.ts';
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
-import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, ModuleId, Profile, Show } from './types.ts';
+import { STEP_ACTIONS, STEP_LIMIT, WAIT_RANGE, hasLevel, newMacro } from './macros.ts';
+import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, Macro, MacroStep, ModuleId, Profile, Show } from './types.ts';
 import { systemLanguage, t, type Language } from './i18n.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
+const MACROS_KEY = 'masterhubx.macros.v1';
 const ACTIVE_KEY = 'masterhubx.activeProfile.v1';
 const SETTINGS_KEY = 'masterhubx.settings.v1';
 // Written by 0.6 and older. Only read here, never changed, so going back to 0.6 stays possible.
@@ -168,12 +170,32 @@ function readProfile(raw: unknown): Profile | null {
   return profile;
 }
 
+/** Null for a step that this version does not know. */
+function readStep(raw: unknown): MacroStep | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.wait === 'number') return raw.wait >= WAIT_RANGE.min * 1000 && raw.wait <= WAIT_RANGE.max * 1000 ? { wait: Math.round(raw.wait) } : null;
+  const { action } = raw;
+  const type = STEP_ACTIONS.find((item) => isRecord(action) && item === action.type);
+  if (!type || !isRecord(action)) return null;
+  return { action: { type, ...(typeof action.param === 'string' ? { param: action.param } : {}) }, ...(hasLevel(type) ? { level: percent(raw.level, 50) } : {}) };
+}
+
+function readMacros(raw: unknown): Macro[] {
+  return (Array.isArray(raw) ? raw : []).filter((item) => isRecord(item) && typeof item.id === 'string' && typeof item.name === 'string').map((item): Macro => ({
+    ...newMacro(item.id, item.name), onError: item.onError === 'continue' ? 'continue' : 'stop', repeat: item.repeat === 'stop' ? 'stop' : 'ignore',
+    steps: (Array.isArray(item.steps) ? item.steps : []).map(readStep).filter((step: MacroStep | null): step is MacroStep => step !== null).slice(0, STEP_LIMIT),
+  }));
+}
+
+/** Everything but the id, always in the same order. */
+const content = (macro: Macro) => JSON.stringify(readMacros([{ ...macro, id: '' }]));
+
 const FILE_FORMAT = 'masterhub-x-profiles';
 
-export const exportProfiles = (profiles: Profile[]) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles }, null, 2);
+export const exportProfiles = (profiles: Profile[], macros: Macro[]) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles, macros }, null, 2);
 
-/** Profiles from a file, ready to be added to the existing ones. Actions that change the profile still lead to the right one. */
-export function importProfiles(text: string, existing: Profile[]): Profile[] {
+/** Profiles and macros from a file, ready to be added to the existing ones. Actions still lead to the right profile and macro. */
+export function importProfiles(text: string, existing: Profile[], existingMacros: Macro[]): { profiles: Profile[]; macros: Macro[] } {
   let raw: unknown;
   try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(t('To nie jest plik profili MasterHUB X.')); }
   if (!isRecord(raw) || raw.format !== FILE_FORMAT || !Array.isArray(raw.profiles)) throw new Error(t('To nie jest plik profili MasterHUB X.'));
@@ -182,14 +204,29 @@ export function importProfiles(text: string, existing: Profile[]): Profile[] {
   if (!profiles.length) throw new Error(t('W tym pliku nie ma żadnego profilu.'));
   const ids = new Map(profiles.map(({ id }, index) => [id, `profile-${Date.now()}-${index}`]));
   const names = existing.map(({ name }) => name);
+  const macroNames = existingMacros.map(({ name }) => name);
+  const macroIds = new Map<string, string>();
+  const macros: Macro[] = [];
+  for (const read of readMacros(raw.macros)) {
+    const steps = read.steps.map((step) => 'action' in step && step.action.type === 'profile' && step.action.param ? { ...step, action: { ...step.action, param: ids.get(step.action.param) ?? step.action.param } } : step);
+    const macro = { ...read, id: `macro-${Date.now()}-${macros.length}`, name: freeName(read.name, macroNames), steps };
+    // Loading the same file again does not repeat the macros.
+    const same = existingMacros.find((item) => content(item) === content({ ...macro, name: read.name }));
+    macroIds.set(read.id, same?.id ?? macro.id);
+    if (same) continue;
+    macroNames.push(macro.name);
+    macros.push(macro);
+  }
+  const targets: Partial<Record<ActionType, Map<string, string>>> = { profile: ids, macro: macroIds };
   const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [
-    gesture, action?.type === 'profile' && action.param ? { ...action, param: ids.get(action.param) ?? action.param } : action,
+    gesture, action?.param ? { ...action, param: targets[action.type]?.get(action.param) ?? action.param } : action,
   ])) as Bindings]));
-  return profiles.map((profile) => {
+  const added = profiles.map((profile) => {
     const name = freeName(profile.name, names);
     names.push(name);
     return { ...profile, id: ids.get(profile.id)!, name, bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
   });
+  return { profiles: added, macros };
 }
 
 const OLD_ACTIONS: [string, ActionType][] = [
@@ -252,6 +289,9 @@ export function saveProfiles(profiles: Profile[], activeId: string): boolean {
   const saved = write(PROFILES_KEY, JSON.stringify(profiles));
   return write(ACTIVE_KEY, activeId) && saved;
 }
+
+export const loadMacros = () => readMacros(read(MACROS_KEY));
+export const saveMacros = (macros: Macro[]) => write(MACROS_KEY, JSON.stringify(macros));
 
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);

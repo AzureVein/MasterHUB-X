@@ -3,7 +3,7 @@
 use crate::background::Labels;
 use crate::levels::LevelWatcher;
 use crate::HardwareEventPayload;
-use action_engine::{plan, Action, Adjust, ActionType, Bindings, Engine, Input, MenuState, Motion, Task, Timing, Trigger};
+use action_engine::{plan, plan_step, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger};
 use action_executor_windows as executor;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -19,10 +19,13 @@ const SAME_ERROR_PAUSE: Duration = Duration::from_secs(5);
 const CLOSED_PROGRAM_CHECK: Duration = Duration::from_secs(2);
 
 enum Message {
-    Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing },
+    Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro> },
     Input(Input),
     CancelPresses,
     Try(Action),
+    StopMacro(String),
+    /// A slow step of a macro has ended.
+    StepDone { run: u64, control: Option<String>, result: Result<(), String> },
 }
 
 /// Hands work to the action thread. Sending never waits, so hardware reading is not slowed down.
@@ -65,6 +68,7 @@ impl ActionRunner {
 
 #[derive(Default)]
 struct Session {
+    macros: MacroRunner,
     last_error: Option<(String, Instant)>,
     /// Fader levels for programs that are closed now. They are set once the program plays again.
     closed_programs: HashMap<String, u8>,
@@ -98,8 +102,9 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     let mut engine = Engine::default();
     let mut session = Session::default();
     let mut shown = MenuState::default();
+    let mut running = Vec::new();
     loop {
-        let message = match engine.next_deadline().into_iter().chain(session.next_check).min() {
+        let message = match engine.next_deadline().into_iter().chain(session.next_check).chain(session.macros.next_deadline()).min() {
             Some(deadline) => receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())),
             None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
@@ -110,15 +115,18 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         let mut triggers = engine.due(now);
         session.check_closed_programs(now);
         match message {
-            Ok(Message::Setup { bindings, dial_menu, timing }) => {
+            Ok(Message::Setup { bindings, dial_menu, timing, macros }) => {
                 engine.set_bindings(bindings);
                 engine.set_menu(dial_menu);
                 engine.set_timing(timing);
+                session.macros.set_macros(macros);
                 refresh = true;
             }
             Ok(Message::Input(input)) => triggers.extend(engine.handle(input, now)),
             Ok(Message::CancelPresses) => engine.cancel_presses(),
             Ok(Message::Try(action)) => start(app, None, &action, Motion::Once, &mut session),
+            Ok(Message::StopMacro(id)) => session.macros.stop(&id),
+            Ok(Message::StepDone { run, control, result }) => finish_step(app, run, control, result, &mut session),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -128,6 +136,21 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         }
         for Trigger { control, action, motion } in triggers {
             start(app, Some(control), &action, motion, &mut session);
+        }
+        for step in session.macros.due(Instant::now()) {
+            let result = plan_step(&step.action, step.level).map(|task| task.map_or(Some(Ok(())), |task| {
+                let (run, control) = (step.run, step.control.clone());
+                perform(app, &step.control, &step.action, task, &mut session, move |app, result| app.state::<ActionRunner>().send(Message::StepDone { run, control, result }))
+            }));
+            match result {
+                Ok(None) => {}
+                Ok(Some(result)) => finish_step(app, step.run, step.control, result, &mut session),
+                Err(message) => finish_step(app, step.run, step.control, Err(message), &mut session),
+            }
+        }
+        if refresh || session.macros.running() != running {
+            running = session.macros.running();
+            let _ = app.emit("macros-running", &running);
         }
     }
 }
@@ -140,23 +163,40 @@ fn natural_motion(control: Option<&str>, action: &Action, motion: Motion) -> Mot
     }
 }
 
-fn start(app: &AppHandle, control: Option<String>, action: &Action, motion: Motion, session: &mut Session) {
-    let result = match plan(action, natural_motion(control.as_deref(), action, motion)) {
-        Ok(None) => return,
-        Ok(Some(Task::SwitchProfile(id))) => {
+/// Returns nothing when the task takes long. Its result then goes to `later`, on another thread.
+fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Task, session: &mut Session, later: impl FnOnce(&AppHandle, Result<(), String>) + Send + 'static) -> Option<Result<(), String>> {
+    Some(match task {
+        Task::RunMacro(id) => session.macros.start(&id, control.clone(), Instant::now()),
+        Task::SwitchProfile(id) => {
             println!("[ACTION] control={control:?} switch profile");
             app.emit("action-switch-profile", id).map_err(|error| error.to_string())
         }
-        Ok(Some(Task::Timer { reset })) => app.emit("action-timer", TimerPress { control: control.clone(), action: action.clone(), reset }).map_err(|error| error.to_string()),
-        Ok(Some(Task::OpenPage(page))) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
-        Ok(Some(Task::ProgramVolume(program, adjust))) => session.set_program_volume(program, adjust),
-        Ok(Some(task)) if executor::is_slow(&task) => {
+        Task::Timer { reset } => app.emit("action-timer", TimerPress { control: control.clone(), action: action.clone(), reset }).map_err(|error| error.to_string()),
+        Task::OpenPage(page) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
+        Task::ProgramVolume(program, adjust) => session.set_program_volume(program, adjust),
+        task if executor::is_slow(&task) => {
             println!("[ACTION] control={control:?} kind={:?}", action.kind);
             let app = app.clone();
-            thread::spawn(move || if let Err(message) = executor::perform(&task) { report(&app, control, message); });
-            return;
+            thread::spawn(move || later(&app, executor::perform(&task)));
+            return None;
         }
-        Ok(Some(task)) => executor::perform(&task),
+        task => executor::perform(&task),
+    })
+}
+
+fn finish_step(app: &AppHandle, run: u64, control: Option<String>, result: Result<(), String>, session: &mut Session) {
+    if let Some(message) = session.macros.done(run, result, Instant::now()) { report(app, control, message); }
+}
+
+fn start(app: &AppHandle, control: Option<String>, action: &Action, motion: Motion, session: &mut Session) {
+    let result = match plan(action, natural_motion(control.as_deref(), action, motion)) {
+        Ok(None) => return,
+        Ok(Some(task)) => {
+            let name = control.clone();
+            let later = move |app: &AppHandle, result| if let Err(message) = result { report(app, name, message); };
+            let Some(result) = perform(app, &control, action, task, session, later) else { return };
+            result
+        }
         Err(message) => Err(message),
     };
     let Err(message) = result else { return };
@@ -193,15 +233,29 @@ fn to_input(event: &HardwareEventPayload) -> Option<Input> {
 }
 
 #[tauri::command]
-pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing) {
+pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>) {
     levels.watch(&bindings);
-    runner.send(Message::Setup { bindings, dial_menu, timing });
+    runner.send(Message::Setup { bindings, dial_menu, timing, macros });
 }
 
 /// Starts an action from the app, without the hardware.
 #[tauri::command]
 pub fn try_action(runner: State<'_, ActionRunner>, action: Action) {
     runner.send(Message::Try(action));
+}
+
+#[tauri::command]
+pub fn stop_macro(runner: State<'_, ActionRunner>, id: String) {
+    runner.send(Message::StopMacro(id));
+}
+
+/// What is wrong with each step of a macro. Starts nothing.
+#[tauri::command]
+pub fn check_steps(steps: Vec<Step>) -> Vec<Option<String>> {
+    steps.iter().map(|step| match step {
+        Step::Wait { .. } => None,
+        Step::Action { action, level } => plan_step(action, *level).err(),
+    }).collect()
 }
 
 /// Says what is wrong with an action before it is used. Starts nothing.

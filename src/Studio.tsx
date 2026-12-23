@@ -1,24 +1,25 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
-import { ChevronDown, ChevronUp, FolderOpen, Keyboard, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, FolderOpen, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ParamField, useProblem } from './ActionFields';
 import { Appearance, ContentLibrary } from './Appearance';
 import { MENU_LIMIT, isMenuSlot, lookKey, menuSlots, moveSlot, nextSlot, setDialMenu, type DialState } from './dialMenu';
 import { ActionIcon } from './icons';
 import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, newFolder, newPage, targetPage, topPages } from './keyPages';
-import { checkAction, inDesktopApp, listAudioPrograms, pickPath, tryAction } from './lib';
+import { inDesktopApp, tryAction } from './lib';
 import { LIGHTS } from './light';
 import { BaseLight } from './LightGlow';
 import { changeLook, faceOf } from './looks';
 import { LightPanel, type LightTarget } from './LightPanel';
 import {
   ACTIONS, ACTION_TYPES, actionName, CATEGORIES, MODULE_LABELS, controlName, deviceStateLabel,
-  gestureFor, gesturesOf, hasScreen, isTimer, kindOf, moduleOf, programName, type ActionKind, type NameLookup,
+  gestureFor, gesturesOf, hasScreen, isTimer, kindOf, moduleOf, type ActionKind, type NameLookup,
 } from './model';
 import { ART_SIZE, ArtDefs, ModuleArt } from './ModuleArt';
 import { PageStrip } from './PageStrip';
 import { ScreenFace, type Face } from './ScreenFace';
-import { shortcutText } from './shortcut';
+import { newMacro } from './macros';
 import { GAP_RANGE } from './storage';
-import type { Action, ActionType, Gesture, MenuSlot, ModuleId, Profile, Show } from './types';
+import type { ActionType, Gesture, Macro, MenuSlot, ModuleId, Profile, Show } from './types';
 import { freeName } from './names';
 import { Segmented } from './ui';
 import type { Displays } from './useDisplays';
@@ -30,7 +31,7 @@ const CAPTION_HEIGHT = 30;
 export type StudioPanel = 'layout' | 'light';
 
 /** Changes the active profile. `message` offers undo; changes with the same `group` are undone together. */
-export type EditProfile = (change: (profile: Profile) => Profile, options: { message?: string; group?: string }) => void;
+export type EditProfile = (change: (profile: Profile) => Profile, options: { message?: string; group?: string; /** All macros, when they change as well. */ macros?: Macro[] }) => void;
 
 interface StudioProps {
   /** The active profile with the keys of the open page. */
@@ -50,6 +51,9 @@ interface StudioProps {
   edit: EditProfile;
   /** Changes the whole profile, all pages included. */
   editProfile: EditProfile;
+  macros: Macro[];
+  /** Opens the macro in the Automation page. */
+  onMacro: (id: string) => void;
   notify: (message: string) => void;
 }
 
@@ -74,7 +78,7 @@ const firstGesture = (profile: Profile, control: string): Gesture => {
   return menuSlots(profile.bindings.dial)[0] ?? nextSlot(profile.bindings.dial);
 };
 
-export function Studio({ profile, profiles, names, pageId, onPage, hardware, dialState, displays, notice, panel, edit, editProfile, notify }: StudioProps) {
+export function Studio({ profile, profiles, names, pageId, onPage, hardware, dialState, displays, notice, panel, edit, editProfile, macros, onMacro, notify }: StudioProps) {
   const arranging = panel === 'layout';
   const [selected, setSelected] = useState('button-2');
   const [wantedGesture, setGesture] = useState<Gesture>('press');
@@ -211,7 +215,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
       {!panel && <>
           {tab === 'look' ? <ContentLibrary key={chosenLook} current={profile.looks[chosenLook]?.show} onPick={pickContent} /> : <Library key={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} screen={hasScreen(selected)} kind={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} current={profile.bindings[selected]?.[gesture]?.type}
             onPick={(type) => assign(selected, type, gesture)} onDragStart={setDragged} onDragEnd={() => { setDragged(null); setDropTarget(null); }} />}
-          <Inspector tab={tab} onTab={setTab} dialState={dialState} control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} displays={displays} value={hardware.live[selected]?.value} edit={edit} notify={notify} />
+          <Inspector tab={tab} onTab={setTab} dialState={dialState} control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} displays={displays} value={hardware.live[selected]?.value} edit={edit} macros={macros} onMacro={onMacro} notify={notify} />
         </>}
     </div>
   );
@@ -297,21 +301,9 @@ interface InspectorProps {
   displays: Displays;
   value?: number;
   edit: EditProfile;
+  macros: Macro[];
+  onMacro: (id: string) => void;
   notify: (message: string) => void;
-}
-
-/** Asks the action engine whether the action can work, so the user does not find out only on the hardware. */
-function useProblem(action?: Action): string | null {
-  const [problem, setProblem] = useState<string | null>(null);
-  const { type, param } = action ?? {};
-  useEffect(() => {
-    setProblem(null);
-    if (!type || !inDesktopApp()) return;
-    let current = true;
-    checkAction({ type, param }).then((result) => { if (current) setProblem(result); }, () => {});
-    return () => { current = false; };
-  }, [type, param]);
-  return problem;
 }
 
 /** Lets the user try the timer and explains what the module does with it. */
@@ -327,71 +319,12 @@ function TimerHelp({ press, restarts, onPress }: { press: boolean; restarts: boo
   );
 }
 
-function PathField({ action, onChange, notify }: { action: Action; onChange: (text: string) => void; notify: (message: string) => void }) {
-  const { label, placeholder } = ACTIONS[action.type].param!;
-  const browse = async () => {
-    try {
-      const path = await pickPath(action.type);
-      if (path) onChange(path);
-    } catch (error) { notify(errorText(error)); }
-  };
-  return (
-    <div className="field"><span>{t(label)}</span><div className="field-row">
-      <input className="input" aria-label={t(label)} value={action.param ?? ''} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
-      {inDesktopApp() && <button className="button field-button" onClick={() => void browse()}><FolderOpen size={18} />{t('Wybierz')}</button>}
-    </div></div>
-  );
-}
-
-/** Programs that play sound now, the chosen one even when it is closed, or any file. */
-function ProgramField({ action, onChange, notify }: { action: Action; onChange: (text: string) => void; notify: (message: string) => void }) {
-  const [running, setRunning] = useState<string[]>([]);
-  const refresh = () => { if (inDesktopApp()) listAudioPrograms().then(setRunning, (error) => notify(errorText(error))); };
-  useEffect(refresh, []);
-  const chosen = action.param ?? '';
-  const options = [...new Set([...running, ...(chosen ? [chosen] : [])])];
-  const browse = async () => {
-    try {
-      const path = await pickPath(action.type);
-      if (path) onChange(path.split('\\').pop()!.toLowerCase());
-    } catch (error) { notify(errorText(error)); }
-  };
-  return (
-    <div className="field"><span>Program</span><div className="field-row">
-      <div className="select"><select className="input" aria-label="Program" value={chosen} onFocus={refresh} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{t('Wybierz program')}</option>
-        {options.map((file) => <option key={file} value={file}>{programName(file)}</option>)}
-      </select><ChevronDown size={18} /></div>
-      {inDesktopApp() && <button className="button field-button" onClick={() => void browse()} title={t('Wybierz plik programu')} aria-label={t('Wybierz plik programu')}><FolderOpen size={18} /></button>}
-    </div>
-    <p className="hint field-hint">{t('Na liście są programy, które mają teraz dźwięk. Przypisanie zostaje na stałe, także gdy program jest zamknięty.')}</p></div>
-  );
-}
-
-function ShortcutField({ action, onChange }: { action: Action; onChange: (text: string) => void }) {
-  const { label, placeholder } = ACTIONS.keys.param!;
-  const [recording, setRecording] = useState(false);
-  return (
-    <div className="field"><span>{t(label)}</span><div className="field-row">
-      <input className="input" aria-label={t(label)} value={action.param ?? ''} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
-      <button className="button field-button" aria-pressed={recording} onClick={() => setRecording(!recording)} onBlur={() => setRecording(false)}
-        onKeyDown={(event) => {
-          if (!recording) return;
-          event.preventDefault();
-          event.nativeEvent.stopImmediatePropagation();
-          const text = shortcutText(event);
-          if (text) { onChange(text); setRecording(false); }
-        }}><Keyboard size={18} />{recording ? t('Naciśnij skrót') : t('Nagraj')}</button>
-    </div></div>
-  );
-}
-
-function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, displays, value, edit, notify }: InspectorProps) {
+function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, displays, value, edit, macros, onMacro, notify }: InspectorProps) {
   const bindings = profile.bindings[control] ?? {};
   const action = bindings[gesture];
   const param = action && ACTIONS[action.type].param;
-  const problem = useProblem(action);
   const press = bindings.press;
+  const problem = useProblem(action?.type === 'macro' && !macros.some((item) => item.id === action.param) ? { type: 'macro' } : action);
   const isDial = control === 'dial';
 
   const setParam = (text: string) => edit((current) => ({
@@ -404,6 +337,15 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
       const page = newPage(`page-${Date.now()}`, freeName(t('Strona {0}', topPages(current).length + 2), current.pages.map((item) => item.name)));
       return { ...current, pages: [...current.pages, page], bindings: { ...current.bindings, [control]: { ...current.bindings[control], [gesture]: { type: 'page', param: page.id } } } };
     }, { message: t('Dodano nową stronę przycisków') });
+  };
+  const macro = action?.type === 'macro' ? macros.find((item) => item.id === action.param) : undefined;
+  /** A new macro is assigned here at once. */
+  const addMacro = () => {
+    const added = newMacro(`macro-${Date.now()}`, freeName(t('Nowe makro'), macros.map((item) => item.name)));
+    edit((current) => ({
+      ...current, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [gesture]: { type: 'macro', param: added.id } } },
+    }), { message: t('Dodano makro: {0}', added.name), macros: [...macros, added] });
+    onMacro(added.id);
   };
   const setFolderName = (name: string) => edit((current) => ({ ...current, pages: current.pages.map((page) => page.id === action?.param ? { ...page, name } : page) }), { group: `folder:${action?.param}` });
   const remove = (target: Gesture) => {
@@ -488,18 +430,16 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
           {PAGE_TARGETS.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
           <option value="">{t('+ Nowa strona')}</option>
         </select><ChevronDown size={18} /></div></label>
-        : action.type === 'appVolume' ? <ProgramField key={control} action={action} onChange={setParam} notify={notify} />
+        : action.type === 'macro' ? <div className="field"><span>{t(param.label)}</span><div className="field-row">
+          <div className="select"><select className="input" aria-label={t(param.label)} value={macro?.id ?? ''} onChange={(event) => setParam(event.target.value)}>
+            <option value="">{t('Wybierz makro')}</option>
+            {macros.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select><ChevronDown size={18} /></div>
+          <button className="button field-button" data-field="macro" onClick={() => macro ? onMacro(macro.id) : addMacro()}>{macro ? <Pencil size={18} /> : <Plus size={18} />}{macro ? t('Edytuj') : t('Nowe')}</button>
+        </div></div>
         : action.type === 'timer' ? <label className="field"><span>{t(param.label)}</span>
           <input className="input" type="number" min={1} max={599} step={1} value={action.param ?? ''} onChange={(event) => setParam(event.target.value)} /></label>
-        : action.type === 'profile' || param.options
-        ? <label className="field"><span>{t(param.label)}</span>
-          <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setParam(event.target.value)}>
-            {action.type === 'profile' && <option value="">{others.length ? t('Wybierz profil') : t('Najpierw dodaj drugi profil')}</option>}
-            {action.type === 'profile' ? others.map((item) => <option key={item.id} value={item.id}>{item.name}</option>) : param.options!.map((name) => <option key={name} value={name}>{t(name)}</option>)}
-          </select><ChevronDown size={18} /></div></label>
-        : action.type === 'keys' ? <ShortcutField key={`${control}:${gesture}`} action={action} onChange={setParam} />
-          : ['app', 'folder', 'script'].includes(action.type) ? <PathField key={`${control}:${gesture}`} action={action} onChange={setParam} notify={notify} />
-            : <label className="field"><span>{t(param.label)}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder && t(param.placeholder)} onChange={(event) => setParam(event.target.value)} /></label>)}
+        : <ParamField key={`${control}:${gesture}`} action={action} profiles={others} onChange={setParam} notify={notify} />)}
       {action?.type === 'screen' && <p className="hint">{t('Naciśnięcie nic nie robi. Co ma być widać, wybierzesz w zakładce Wygląd.')}</p>}
       {isTimer(action) && <TimerHelp press={gesture !== 'double' && gesture !== 'hold'} restarts={gesture !== 'double' && gesture !== 'hold' && !bindings.hold} onPress={(reset) => displays.press(control, gesture, reset)} />}
       {problem && <p className="problem" role="status">{localize(problem)}</p>}

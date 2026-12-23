@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Blocks, Workflow, type LucideIcon } from 'lucide-react';
+import { Blocks, type LucideIcon } from 'lucide-react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
 import { getStartup, openProfilesFile, saveProfilesFile, setAutostart, tryAction } from './lib';
 import { describeEvent, deviceStateLabel } from './model';
 import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, exportProfiles, importProfiles, type Settings } from './storage';
-import type { Profile } from './types';
+import type { Macro, Profile } from './types';
 import { Segmented, Slider } from './ui';
 import type { Hardware } from './useHardware';
 import { LANGUAGES, errorText, locale, localize, t } from './i18n';
@@ -18,8 +18,6 @@ function Planned({ icon: Icon, title, text }: { icon: LucideIcon; title: string;
   return <section className="page"><div className="planned"><Icon size={34} strokeWidth={1.5} /><h1>{title}</h1><p>{text}</p></div></section>;
 }
 
-export const AutomationPage = () => <Planned icon={Workflow} title={t('Automatyzacje są w przygotowaniu')}
-  text={t('Tutaj ustawisz reguły, na przykład zmianę profilu po uruchomieniu programu. Powstaną w jednej z kolejnych wersji.')} />;
 export const IntegrationsPage = () => <Planned icon={Blocks} title={t('Integracje są w przygotowaniu')}
   text={t('Tutaj połączysz MasterHUB X z innymi programami. W planach są Bitfocus Companion i OBS Studio.')} />;
 
@@ -55,21 +53,21 @@ function AutostartRow({ notify }: { notify: (message: string) => void }) {
   );
 }
 
-function ProfilesGroup({ profiles, onImport, notify }: { profiles: Profile[]; onImport: (profiles: Profile[]) => void; notify: (message: string) => void }) {
+function ProfilesGroup({ profiles, macros, onImport, notify }: { profiles: Profile[]; macros: Macro[]; onImport: SettingsPageProps['onImport']; notify: (message: string) => void }) {
   const run = (action: () => Promise<void>) => () => { action().catch((error) => notify(errorText(error))); };
   const save = run(async () => {
-    const path = await saveProfilesFile(exportProfiles(profiles));
+    const path = await saveProfilesFile(exportProfiles(profiles, macros));
     if (path) notify(t('Zapisano profile: {0}', path));
   });
   const open = run(async () => {
     const text = await openProfilesFile();
-    if (text !== null) onImport(importProfiles(text, profiles));
+    if (text !== null) onImport(importProfiles(text, profiles, macros));
   });
   return (
     <>
       <h2>{t('Profile')}</h2>
       <div className="group">
-        <div className="row"><span>{t('Zapisz do pliku')}<small>{t('Wszystkie profile z akcjami, wyglądem i obrazkami.')}</small></span><button className="button field-button" data-field="export" onClick={save}>{t('Zapisz')}</button></div>
+        <div className="row"><span>{t('Zapisz do pliku')}<small>{t('Wszystkie profile z akcjami, wyglądem i obrazkami oraz makra.')}</small></span><button className="button field-button" data-field="export" onClick={save}>{t('Zapisz')}</button></div>
         <div className="row"><span>{t('Wczytaj z pliku')}<small>{t('Profile z pliku dołączą do obecnych.')}</small></span><button className="button field-button" data-field="import" onClick={open}>{t('Wczytaj')}</button></div>
       </div>
     </>
@@ -81,11 +79,12 @@ interface SettingsPageProps {
   onSettings: (settings: Settings) => void;
   hardware: Hardware;
   profiles: Profile[];
-  onImport: (profiles: Profile[]) => void;
+  macros: Macro[];
+  onImport: (added: { profiles: Profile[]; macros: Macro[] }) => void;
   notify: (message: string) => void;
 }
 
-export function SettingsPage({ settings, onSettings, hardware, profiles, onImport, notify }: SettingsPageProps) {
+export function SettingsPage({ settings, onSettings, hardware, profiles, macros, onImport, notify }: SettingsPageProps) {
   return (
     <section className="page"><div className="page-content">
       <h1>{t('Ustawienia')}</h1>
@@ -106,7 +105,7 @@ export function SettingsPage({ settings, onSettings, hardware, profiles, onImpor
             <Switch label={t('Działaj dalej po zamknięciu okna')} checked={settings.background} onChange={(background) => onSettings({ ...settings, background })} /></div>
           <AutostartRow notify={notify} />
         </div>
-        <ProfilesGroup profiles={profiles} onImport={onImport} notify={notify} />
+        <ProfilesGroup profiles={profiles} macros={macros} onImport={onImport} notify={notify} />
       </>}
       <h2>Dial</h2>
       <div className="group">

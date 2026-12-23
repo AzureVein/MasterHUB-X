@@ -38,6 +38,8 @@ pub enum Task {
     SwitchProfile(String),
     /// Page id, or `root`, `next`, `previous`, `parent`.
     OpenPage(String),
+    /// Id of the macro.
+    RunMacro(String),
     /// Starts or pauses the timer or the stopwatch of the control, or starts it over.
     Timer { reset: bool },
 }
@@ -92,7 +94,8 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Scroll => steps(|steps| Task::Scroll(-steps)),
         ActionType::Zoom => steps(Task::Zoom),
         ActionType::Timeline => steps(Task::Arrow),
-        ActionType::Macro | ActionType::Record | ActionType::Scene | ActionType::Brightness => {
+        ActionType::Macro => Some(Task::RunMacro(required("Wybierz makro.")?)),
+        ActionType::Record | ActionType::Scene | ActionType::Brightness => {
             return Err("Ta akcja jeszcze nie działa. Pojawi się w kolejnej wersji.".into());
         }
     })
@@ -199,7 +202,8 @@ mod tests {
 
     #[test]
     fn unfinished_actions_say_so() {
-        for kind in [ActionType::Macro, ActionType::Record, ActionType::Scene, ActionType::Brightness] {
+        assert_eq!(task(ActionType::Macro, "m", Motion::Once), Ok(Some(Task::RunMacro("m".into()))));
+        for kind in [ActionType::Record, ActionType::Scene, ActionType::Brightness] {
             assert!(task(kind, "x", Motion::Once).unwrap_err().contains("jeszcze nie działa"));
         }
     }

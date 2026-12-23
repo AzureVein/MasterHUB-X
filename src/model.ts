@@ -29,7 +29,7 @@ export interface ActionDefinition {
 export const ACTIONS: Record<ActionType, ActionDefinition> = {
   app: { name: 'Uruchom program', kind: 'press', category: 'Programy', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
   keys: { name: 'Skrót klawiszowy', kind: 'press', category: 'System', short: 'Skrót', param: { label: 'Skrót', placeholder: 'np. Ctrl + Z' } },
-  macro: { name: 'Makro', soon: true, kind: 'press', category: 'System', short: 'Makro', param: { label: 'Nazwa makra', placeholder: 'np. Eksport filmu' } },
+  macro: { name: 'Makro', kind: 'press', category: 'System', short: 'Makro', param: { label: 'Makro' } },
   folder: { name: 'Folder na komputerze', kind: 'press', category: 'Programy', short: 'Folder', param: { label: 'Folder', placeholder: 'np. D:\\Materiały' } },
   web: { name: 'Strona internetowa', kind: 'press', category: 'Programy', short: 'WWW', param: { label: 'Adres', placeholder: 'np. https://youtube.com' } },
   script: { name: 'Uruchom skrypt', kind: 'press', category: 'System', short: 'Skrypt', param: { label: 'Plik', placeholder: 'np. C:\\Skrypty\\kopia.ps1' } },
@@ -104,8 +104,8 @@ export function gestureFor(control: string, type: ActionType, preferred?: Gestur
 /** Shown on the dial while it has no action and no picture of its own. */
 export const DIAL_IDLE_IMAGE = '/dial-idle.jpg';
 
-/** Names of profiles and pages. */
-export type NameLookup = (type: 'profile' | 'page', id: string) => string | undefined;
+/** Names of profiles, pages and macros. */
+export type NameLookup = (type: 'profile' | 'page' | 'macro', id: string) => string | undefined;
 
 /** `spotify.exe` or a full path as `Spotify`. */
 export function programName(file: string): string {
@@ -113,9 +113,13 @@ export function programName(file: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** What `param` is the id of. */
+const NAMED: Partial<Record<ActionType, Parameters<NameLookup>[0]>> = { profile: 'profile', page: 'page', keyFolder: 'page', macro: 'macro' };
+
 export function paramText(action: Action, names: NameLookup): string | undefined {
   if (!action.param) return undefined;
-  if (action.type === 'profile' || action.type === 'page' || action.type === 'keyFolder') return names(action.type === 'profile' ? 'profile' : 'page', action.param);
+  const named = NAMED[action.type];
+  if (named) return names(named, action.param);
   return action.type === 'appVolume' ? programName(action.param) : action.type === 'volume' ? t(action.param) : action.param;
 }
 
@@ -125,7 +129,8 @@ export const keyColor = (action?: Action, look?: KeyLook): string => look?.color
 export function defaultCaption(action: Action, names: NameLookup): string {
   const param = action.param?.trim();
   const short = t(ACTIONS[action.type].short ?? ACTIONS[action.type].name);
-  if (action.type === 'profile' || action.type === 'page' || action.type === 'keyFolder') return (param && names(action.type === 'profile' ? 'profile' : 'page', param)) || short;
+  const named = NAMED[action.type];
+  if (named) return (param && names(named, param)) || short;
   if (!param) return short;
   if (action.type === 'app') return (/^"([^"]*)"/.exec(param)?.[1] ?? param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
   if (action.type === 'scene') return param;

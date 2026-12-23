@@ -42,6 +42,20 @@ export interface Action {
   param?: string;
 }
 
+/** A wait in milliseconds, or an action. `level` is the percent that a volume is set to. */
+export type MacroStep = { wait: number } | { action: Action; level?: number };
+
+/** Several actions started one after another. Shared by all profiles. */
+export interface Macro {
+  id: string;
+  name: string;
+  steps: MacroStep[];
+  /** What happens after a step that did not work. */
+  onError: 'stop' | 'continue';
+  /** What another press does while the macro runs. */
+  repeat: 'ignore' | 'stop';
+}
+
 export type Bindings = Partial<Record<Gesture, Action>>;
 
 /** An icon from the library. The shape is stored, so it does not depend on the version of the library. */

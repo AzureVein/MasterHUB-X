@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Blocks, Check, Copy, Ellipsis, Lightbulb, Move, Pencil, Plus, Power, Settings as SettingsIcon, SlidersVertical, Trash2, Workflow, type LucideIcon } from 'lucide-react';
+import { AutomationPage } from './AutomationPage';
 import type { DialState } from './dialMenu';
 import { BrandMark } from './icons';
 import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { deviceStateLabel, type NameLookup } from './model';
-import { AutomationPage, IntegrationsPage, SettingsPage } from './pages';
-import { loadProfiles, loadSettings, newProfile, saveProfiles, saveSettings, type Settings } from './storage';
+import { IntegrationsPage, SettingsPage } from './pages';
+import { loadMacros, loadProfiles, loadSettings, newProfile, saveMacros, saveProfiles, saveSettings, type Settings } from './storage';
 import { Studio, type EditProfile, type StudioPanel } from './Studio';
-import type { PageId, Profile } from './types';
+import type { Macro, PageId, Profile } from './types';
 import { freeName as findFreeName } from './names';
 import { NameField, useMenu } from './ui';
 import { hideWindow } from './lib';
@@ -27,6 +28,7 @@ const UNDO_LIMIT = 50;
 interface Workspace {
   profiles: Profile[];
   activeId: string;
+  macros: Macro[];
 }
 
 interface Toast {
@@ -34,24 +36,25 @@ interface Toast {
   undo?: boolean;
 }
 
-/** Profiles with undo. Every change is saved at once. */
+/** Profiles and macros with undo. Every change is saved at once. */
 function useWorkspace(showToast: (toast: Toast | null) => void) {
   const [initial] = useState(loadProfiles);
-  const [workspace, setWorkspace] = useState<Workspace>({ profiles: initial.profiles, activeId: initial.activeId });
+  const [workspace, setWorkspace] = useState<Workspace>({ profiles: initial.profiles, activeId: initial.activeId, macros: loadMacros() });
   const history = useRef<Workspace[]>([]);
   const lastGroup = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (!saveProfiles(workspace.profiles, workspace.activeId)) showToast({ text: t('Nie udało się zapisać profili: brakuje miejsca. Usuń część obrazków.') });
+    const saved = saveMacros(workspace.macros);
+    if (!saveProfiles(workspace.profiles, workspace.activeId) || !saved) showToast({ text: t('Nie udało się zapisać profili: brakuje miejsca. Usuń część obrazków.') });
   }, [workspace, showToast]);
   useEffect(() => {
     if (initial.skipped) showToast({ text: t('Profile przeniesiono z wersji 0.6. Pominięto przypisania, które nie pasują do elementu: {0}.', initial.skipped) });
   }, [initial, showToast]);
 
-  const commit = (next: Workspace, { message, group }: { message?: string; group?: string } = {}) => {
+  const commit = (change: Partial<Workspace>, { message, group }: { message?: string; group?: string } = {}) => {
     if (!group || group !== lastGroup.current) history.current = [...history.current, workspace].slice(-UNDO_LIMIT);
     lastGroup.current = group;
-    setWorkspace(next);
+    setWorkspace({ ...workspace, ...change });
     showToast(message ? { text: message, undo: true } : null);
   };
   const undo = () => {
@@ -72,31 +75,33 @@ export default function App() {
   const [panel, setPanel] = useState<StudioPanel | null>(null);
   const [opened, setOpened] = useState({ profileId: '', pageId: ROOT_PAGE });
   const [toast, setToast] = useState<Toast | null>(null);
+  const [macroId, setMacroId] = useState('');
+  const [runningMacros, setRunningMacros] = useState<string[]>([]);
   const [dialState, setDialState] = useState<DialState>({ index: 0, active: false });
   const notify = useCallback((text: string) => setToast({ text }), []);
   const hardware = useHardware(notify, settings.autoConnect);
-  const { profiles, activeId, commit, undo, activate } = useWorkspace(setToast);
+  const { profiles, activeId, macros, commit, undo, activate } = useWorkspace(setToast);
   const profile = profiles.find((item) => item.id === activeId) ?? profiles[0];
 
   // Every profile starts on its first page.
   const pageId = opened.profileId === profile.id && profile.pages.some((item) => item.id === opened.pageId) ? opened.pageId : ROOT_PAGE;
   const openPage = (id: string) => setOpened({ profileId: profile.id, pageId: id });
   const view = useMemo(() => viewPage(profile, pageId), [profile, pageId]);
-  const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : profiles.find((item) => item.id === id)?.name;
+  const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : (type === 'macro' ? macros : profiles).find((item) => item.id === id)?.name;
 
   const displays = useDisplays(profiles, view, pageId, dialState, notify);
   const notice = useVolumeNotice(view, names, hardware.live, settings.volumeNotice, notify);
   useOutputs(view, names, dialState, displays.widget, notice, notify);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
-  useActions(view, settings, (id) => {
+  useActions(view, macros, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
     else notify(t('Nie ma już profilu wybranego w tej akcji.'));
   }, (target) => {
     const id = targetPage(profile, pageId, target);
     if (id) openPage(id);
     else notify(t('Nie ma już strony wybranej w tej akcji.'));
-  }, setDialState, notify);
+  }, setDialState, setRunningMacros, notify);
 
   useEffect(() => {
     if (!toast) return;
@@ -116,7 +121,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const editProfile: EditProfile = (change, options) => commit({ profiles: profiles.map((item) => item.id === profile.id ? change(item) : item), activeId: profile.id }, options);
+  const editProfile: EditProfile = (change, options) => commit({ profiles: profiles.map((item) => item.id === profile.id ? change(item) : item), activeId: profile.id, ...(options.macros ? { macros: options.macros } : {}) }, options);
   const editView: EditProfile = (change, options) => {
     const changed = storePage(profile, pageId, change(viewPage(profile, pageId)));
     const kept = pruneFolders(changed);
@@ -147,11 +152,11 @@ export default function App() {
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} notify={notify} />}
-        {page === 'automation' && <AutomationPage />}
+        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />}
+        {page === 'automation' && <AutomationPage profiles={profiles} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage />}
-        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles}
-          onImport={(added) => commit({ profiles: [...profiles, ...added], activeId: added[0].id }, { message: t('Wczytano profile: {0}', added.map(({ name }) => name).join(', ')) })} />}
+        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros}
+          onImport={(added) => commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros] }, { message: t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', ')) })} />}
       </main>
       {explaining && <CloseDialog onCancel={closeExplanation} onAccept={() => {
         closeExplanation();

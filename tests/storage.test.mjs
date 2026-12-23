@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { gestureFor } from '../src/model.ts';
-import { exportProfiles, importProfiles, loadProfiles, loadSettings, migrateOldProfiles, newProfile, saveProfiles, saveSettings } from '../src/storage.ts';
+import { exportProfiles, importProfiles, loadMacros, loadProfiles, loadSettings, migrateOldProfiles, newProfile, saveMacros, saveProfiles, saveSettings } from '../src/storage.ts';
 
 const store = new Map();
 globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
@@ -92,17 +92,39 @@ test('full storage is reported', () => {
 
 test('profiles from a file join the existing ones', () => {
   const first = { ...newProfile('a', 'Praca'), bindings: { 'button-1': { press: { type: 'profile', param: 'b' } } }, pages: [{ id: 'p', name: 'P', bindings: { 'button-2': { press: { type: 'profile', param: 'gone' } } }, looks: {} }] };
-  const text = exportProfiles([first, newProfile('b', 'Dom')]);
-  const [work, home] = importProfiles(`\uFEFF${text}`, [newProfile('a', 'Praca')]);
+  const text = exportProfiles([first, newProfile('b', 'Dom')], []);
+  const { profiles: [work, home] } = importProfiles(`\uFEFF${text}`, [newProfile('a', 'Praca')], []);
   assert.deepEqual([work.name, home.name], ['Praca 2', 'Dom']);
   assert.ok(![work.id, home.id].includes('a') && work.id !== home.id);
   assert.equal(work.bindings['button-1'].press.param, home.id);
   assert.equal(work.pages[0].bindings['button-2'].press.param, 'gone');
 });
 
+test('macros from a file keep their assignments and are not repeated', () => {
+  const macro = { id: 'm', name: 'Start', onError: 'stop', repeat: 'ignore', steps: [{ action: { type: 'play' } }, { wait: 500 }] };
+  const jump = { ...macro, id: 'n', name: 'Dom', steps: [{ action: { type: 'profile', param: 'a' } }] };
+  const profile = { ...newProfile('a', 'Praca'), bindings: { 'button-1': { press: { type: 'macro', param: 'm' }, hold: { type: 'macro', param: 'n' } } } };
+  const text = exportProfiles([profile], [macro, jump]);
+  const fresh = importProfiles(text, [], [{ ...macro, id: 'x', steps: [] }]);
+  const { press, hold } = fresh.profiles[0].bindings['button-1'];
+  assert.deepEqual(fresh.macros.map(({ id, name }) => [id, name]), [[press.param, 'Start 2'], [hold.param, 'Dom']]);
+  assert.equal(fresh.macros[1].steps[0].action.param, fresh.profiles[0].id);
+  const again = importProfiles(text, [], [{ ...macro, id: 'mine' }]);
+  assert.equal(again.profiles[0].bindings['button-1'].press.param, 'mine');
+  assert.deepEqual(again.macros.map(({ name }) => name), ['Dom']);
+  // A file of an older version has no macros.
+  assert.deepEqual(importProfiles(JSON.stringify({ format: 'masterhub-x-profiles', version: 1, profiles: [profile] }), [], []).macros, []);
+});
+
+test('stored macros are checked', () => {
+  const steps = [{ wait: 200 }, { wait: 5 }, { wait: 'x' }, { action: { type: 'volume', param: 'Cały system' }, level: 30 }, { action: { type: 'volume' }, level: 900 }, { action: { type: 'macro', param: 'm' } }, { action: { type: 'timer' } }, null];
+  assert.equal(saveMacros([{ id: 'm', name: 'M', steps, onError: 'other' }, { id: 1 }, null]), true);
+  assert.deepEqual(loadMacros(), [{ id: 'm', name: 'M', onError: 'stop', repeat: 'ignore', steps: [{ wait: 200 }, { action: { type: 'volume', param: 'Cały system' }, level: 30 }, { action: { type: 'volume' }, level: 50 }] }]);
+});
+
 test('a wrong file is refused', () => {
-  for (const wrong of ['', '[]', '{"format":"other","profiles":[]}', '{"format":"masterhub-x-profiles","version":1,"profiles":[{}]}']) assert.throws(() => importProfiles(wrong, []), /profil/);
-  assert.throws(() => importProfiles('{"format":"masterhub-x-profiles","version":2,"profiles":[]}', []), /nowszej/);
+  for (const wrong of ['', '[]', '{"format":"other","profiles":[]}', '{"format":"masterhub-x-profiles","version":1,"profiles":[{}]}']) assert.throws(() => importProfiles(wrong, [], []), /profil/);
+  assert.throws(() => importProfiles('{"format":"masterhub-x-profiles","version":2,"profiles":[]}', [], []), /nowszej/);
 });
 
 test('closing goes to the background until the user turns it off', () => {

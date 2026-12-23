@@ -19,6 +19,7 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 - **Foldery i strony przycisków**: przycisk otwiera kolejny układ 15 przycisków. Foldery można zagnieżdżać, a lewy górny przycisk folderu zawsze wraca o poziom wyżej.
 - **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory, czcionki i położenie tekstu.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
+- **Makra**: kilka akcji, przerw i poziomów głośności uruchamianych jednym naciśnięciem.
 - **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem.
 - **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
 - **Pliki profili** jako kopia zapasowa lub sposób przeniesienia na inny komputer.

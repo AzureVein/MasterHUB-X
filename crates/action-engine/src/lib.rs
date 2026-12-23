@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 //! Turns control movements into actions (`Engine`) and actions into tasks for the executor (`plan`).
 
+mod macros;
 mod plan;
 mod shortcut;
 
+pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step};
 pub use plan::{plan, Adjust, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 

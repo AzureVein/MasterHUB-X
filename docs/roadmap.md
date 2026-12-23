@@ -1,0 +1,49 @@
+# Roadmap
+
+The order shows priorities. It is not a promise, and versions have no dates. Changes that are already released are listed in the [changelog](../CHANGELOG.md).
+
+## Principles
+
+Every integration should provide three things:
+
+1. **An action** that a key, knob, fader, roller or dial performs.
+2. **A real state** shown on the screen or by the lights: on, off or unavailable. A state that is not known is not shown.
+3. **Resilience**: the other program may be closed, started later or configured differently. MasterHUB X reconnects by itself and other functions keep working.
+
+Open and local protocols come first. Integrations that need accounts, OAuth or the approval of a vendor come later. Passwords and tokens are stored outside of the profile and are never exported.
+
+## Planned versions
+
+| Version | Scope |
+|---|---|
+| 0.21 | Macros: several actions with waits, behavior after a failed step, protection against running twice |
+| 0.22 | Profile selected by the active program, monitor brightness, locking the computer and sleep |
+| 0.23 | OBS Studio: connection, scenes, streaming, recording, audio inputs and their real state |
+| 0.24 | Rules: an action started by a program, a time, a reading or an event in OBS |
+| 0.25 | Local API and an HTTP action |
+| 0.26 | OBS Studio: studio mode, replay buffer, statistics, lights that show the state |
+| 0.27 | Windows audio devices and Voicemeeter |
+| 0.28 | Home Assistant |
+
+Version 1.0 follows OBS Studio and the local API, after tests by other users on their own hardware.
+
+## Later
+
+- Twitch, and Discord through its global shortcuts
+- OSC, MIDI and MQTT, each separately and depending on requests
+- Ready sets of actions for creative programs
+- Plugins as separate processes, once the model of actions and states is stable
+
+## Local API
+
+The API will be turned off by default, will listen only on this computer and will require a token. It will refuse requests from web pages and will start only actions that the user has already configured.
+
+## Not planned for now
+
+- Separate integrations for each lighting brand. Home Assistant and MQTT cover them together.
+- A Spotify integration. Media keys and program volume cover most needs.
+- Unofficial user tokens and other ways around the security of programs.
+
+## Requests
+
+Use the [integration request form](https://github.com/AzureVein/MasterHUB-X/issues/new/choose). A specific use, a link to an official API and an offer to test help the most.

@@ -204,7 +204,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .page h2 { margin: 28px 0 10px; font-size: 15px; font-weight: 600; }
 .planned { min-height: 80%; max-width: 440px; margin: auto; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; color: var(--muted); }
 .planned h1 { color: var(--text); font-size: 24px; }
-.planned svg { color: var(--accent-soft); }
+.planned > svg { color: var(--accent-soft); }
 .group { padding: 0 18px; border-radius: 12px; background: var(--panel); }
 .row { min-height: 60px; padding: 8px 0; display: flex; align-items: center; gap: 16px; }
 .group > * + * { border-top: 1px solid var(--line); }
@@ -231,3 +231,29 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .dialog .hint { margin-top: 10px; }
 .dialog-buttons { margin-top: 22px; display: flex; justify-content: flex-end; gap: 8px; }
 .dialog .field-button { height: 36px; background: var(--active); }
+
+/* Macros */
+.macros { max-width: 1000px; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 36px; align-items: start; }
+.macro-list { position: sticky; top: 0; display: grid; gap: 14px; justify-items: start; }
+.macro-list nav { width: 100%; max-height: 60vh; display: grid; gap: 2px; overflow: auto; }
+.macro-list nav button { height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 8px; color: var(--muted); text-align: left; }
+.macro-list nav button:hover { background: var(--panel); color: var(--text); }
+.macro-list nav button[aria-current] { background: var(--active); color: #fff; }
+.macro-list nav span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.macro-head { display: flex; align-items: center; gap: 8px; }
+.macro-head .input { flex: 1; font-size: 17px; font-weight: 600; }
+.macro-editor > .hint { margin-top: 10px; }
+.steps { list-style: none; }
+.steps li { padding: 12px 0 14px; }
+.step-head { display: flex; align-items: center; gap: 12px; }
+.step-head em { width: 16px; font-style: normal; color: var(--muted); text-align: right; }
+.step-head > svg { color: var(--accent-soft); }
+.step-head b { flex: 1; font-weight: 600; }
+.step-head .icon-button { margin-left: -8px; }
+.steps .field { margin: 8px 0 0 60px; }
+.steps .problem { margin-left: 60px; }
+.steps .field .problem { margin-left: 0; }
+.wait { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.wait .input { width: 90px; color: var(--text); }
+.step-tiles { height: auto; }
+button:disabled { opacity: .4; cursor: default; }
