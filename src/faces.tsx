@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { SCREEN_SIZE, ScreenFace, type Face } from './ScreenFace';
+import { t } from './i18n';
 
 /** Stored larger than the key screen, so the picture stays sharp in Studio. */
 const STORED_SIZE = { key: 144, dial: 240 };
@@ -10,7 +11,7 @@ function loadImage(source: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Nie można odczytać tego obrazu.'));
+    image.onerror = () => reject(new Error(t('Nie można odczytać tego obrazu.')));
     image.src = source;
   });
 }

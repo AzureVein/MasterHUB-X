@@ -10,7 +10,7 @@ import { BaseLight } from './LightGlow';
 import { changeLook, faceOf } from './looks';
 import { LightPanel, type LightTarget } from './LightPanel';
 import {
-  ACTIONS, ACTION_TYPES, CATEGORIES, MODULE_LABELS, controlName, deviceStateLabel,
+  ACTIONS, ACTION_TYPES, actionName, CATEGORIES, MODULE_LABELS, controlName, deviceStateLabel,
   gestureFor, gesturesOf, hasScreen, isTimer, kindOf, moduleOf, programName, type ActionKind, type NameLookup,
 } from './model';
 import { ART_SIZE, ArtDefs, ModuleArt } from './ModuleArt';
@@ -23,6 +23,7 @@ import { freeName } from './names';
 import { Segmented } from './ui';
 import type { Displays } from './useDisplays';
 import type { Hardware } from './useHardware';
+import { errorText, localize, t } from './i18n';
 
 const CAPTION_HEIGHT = 30;
 
@@ -109,12 +110,12 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
     const dial = profile.bindings.dial;
     const target = control === 'dial' && profile.dialMenu ? preferred ?? nextSlot(dial) : gestureFor(control, type, preferred);
     if (!target) return;
-    if (isMenuSlot(target) && !dial?.[target] && menuSlots(dial).length >= MENU_LIMIT) { notify(`Dial mieści najwyżej ${MENU_LIMIT} funkcji.`); return; }
+    if (isMenuSlot(target) && !dial?.[target] && menuSlots(dial).length >= MENU_LIMIT) { notify(t('Dial mieści najwyżej {0} funkcji.', MENU_LIMIT)); return; }
     setSelected(control);
     setGesture(target);
     if (profile.bindings[control]?.[target]?.type === type) return;
-    if (control === back) { notify('W folderze ten przycisk zawsze wraca o poziom wyżej.'); return; }
-    const { name, param } = ACTIONS[type];
+    if (control === back) { notify(t('W folderze ten przycisk zawsze wraca o poziom wyżej.')); return; }
+    const { param } = ACTIONS[type];
     edit((current) => {
       if (type === 'keyFolder') {
         const folder = newFolder(`page-${Date.now()}`, freeName('Folder', current.pages.map((page) => page.name)), pageId);
@@ -122,20 +123,20 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
       }
       if (type === 'page') {
         const elsewhere = topPages(current).find((page) => page.id !== pageId);
-        const page = elsewhere ?? newPage(`page-${Date.now()}`, 'Strona 2');
+        const page = elsewhere ?? newPage(`page-${Date.now()}`, t('Strona {0}', 2));
         const param = pageId === ROOT_PAGE ? page.id : ROOT_PAGE;
         const pages = param === page.id && !elsewhere ? [...current.pages, page] : current.pages;
         return { ...current, pages, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, param } } } };
       }
       const looks = type === 'screen' ? { ...current.looks, [lookKey(control, target)]: { show: { type: 'gauge', metric: 'cpu' } as const } } : current.looks;
       return { ...current, looks, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, ...(param?.options || param?.initial ? { param: param.initial ?? param.options![0] } : {}) } } } };
-    }, { message: `${name}: ${controlName(control)}` });
+    }, { message: `${actionName(type)}: ${controlName(control)}` });
   };
 
   const chosenLook = lookKey(selected, gesture);
   const pickContent = (show: Show | undefined, name: string) => {
-    if (selected === back) { notify('W folderze ten przycisk zawsze wraca o poziom wyżej.'); return; }
-    if (isMenuSlot(gesture) && !profile.bindings.dial?.[gesture]) { notify('Najpierw dodaj funkcję w zakładce Akcje.'); return; }
+    if (selected === back) { notify(t('W folderze ten przycisk zawsze wraca o poziom wyżej.')); return; }
+    if (isMenuSlot(gesture) && !profile.bindings.dial?.[gesture]) { notify(t('Najpierw dodaj funkcję w zakładce Akcje.')); return; }
     edit((current) => {
       const looks = { ...current.looks, [chosenLook]: changeLook(current.looks[chosenLook], { show }) };
       const own = current.bindings[selected] ?? {};
@@ -151,7 +152,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
       const order = current.moduleOrder.filter((id) => id !== draggedModule);
       order.splice(current.moduleOrder.indexOf(target), 0, draggedModule);
       return { ...current, moduleOrder: order };
-    }, { message: 'Zmieniono kolejność modułów' });
+    }, { message: t('Zmieniono kolejność modułów') });
   };
 
   const rows = splitRows(profile);
@@ -170,7 +171,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
 
   return (
     <div className={`studio ${panel ? 'wide' : ''} ${arranging ? 'arranging' : ''}`}>
-      <section className="stage" aria-label="Moduły">
+      <section className="stage" aria-label={t('Moduły')}>
         <ArtDefs />
         {!panel && <PageStrip profile={profile} pageId={pageId} onPage={onPage} edit={editProfile} />}
         <div className="stage-area" ref={areaRef}><div className="rig" style={{ gap }}>
@@ -218,12 +219,12 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
 
 function LayoutPanel({ profile, edit }: { profile: Profile; edit: EditProfile }) {
   return (
-    <section className="drawer" aria-label="Układ modułów">
-      <div className="drawer-head"><h2>Układ modułów</h2><span className="hint">Przeciągnij moduł w nowe miejsce.</span></div>
+    <section className="drawer" aria-label={t('Układ modułów')}>
+      <div className="drawer-head"><h2>{t('Układ modułów')}</h2><span className="hint">{t('Przeciągnij moduł w nowe miejsce.')}</span></div>
       <div className="layout-settings">
-        <Segmented label="Ustawienie" value={profile.rows} options={[[1, 'Jeden rząd'], [2, 'Dwa rzędy']]} onChange={(rows) => edit((current) => ({ ...current, rows }), {})} />
-        <Segmented label="Obrót" value={profile.orientation} options={[['landscape', 'Poziomo'], ['portrait', 'Pionowo']]} onChange={(orientation) => edit((current) => ({ ...current, orientation }), {})} />
-        <label className="setting"><span>Odstęp</span>
+        <Segmented label={t('Ustawienie')} value={profile.rows} options={[[1, t('Jeden rząd')], [2, t('Dwa rzędy')]]} onChange={(rows) => edit((current) => ({ ...current, rows }), {})} />
+        <Segmented label={t('Obrót')} value={profile.orientation} options={[['landscape', t('Poziomo')], ['portrait', t('Pionowo')]]} onChange={(orientation) => edit((current) => ({ ...current, orientation }), {})} />
+        <label className="setting"><span>{t('Odstęp')}</span>
           <input type="range" {...GAP_RANGE} value={profile.moduleGap} onChange={(event) => { const moduleGap = Number(event.target.value); edit((current) => ({ ...current, moduleGap }), { group: 'gap' }); }} />
         </label>
       </div>
@@ -251,27 +252,27 @@ function Library({ kind, screen, current, onPick, onDragStart, onDragEnd }: Libr
   const shown = ACTION_TYPES.filter((type) => {
     const action = ACTIONS[type];
     return (screen || !action.display) && (kind === 'any' || !action.menuOnly) && (kind === 'any' || action.kind === kind) && (kind === 'turn' || category === CATEGORIES[0] || (action.category ?? TURN_CATEGORY) === category)
-      && action.name.toLowerCase().includes(search.trim().toLowerCase());
+      && actionName(type).toLowerCase().includes(search.trim().toLowerCase());
   });
   const startDrag = (event: DragEvent, type: ActionType) => {
-    event.dataTransfer.setData('text/plain', ACTIONS[type].name);
+    event.dataTransfer.setData('text/plain', actionName(type));
     event.dataTransfer.effectAllowed = 'copy';
     onDragStart(type);
   };
   return (
-    <section className="drawer" aria-label="Biblioteka akcji">
+    <section className="drawer" aria-label={t('Biblioteka akcji')}>
       <div className="drawer-head">
-        <h2>Wybierz akcję</h2>
-        {kind !== 'turn' && categories.map((name) => <button key={name} className="chip" aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}
-        <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Szukaj" aria-label="Szukaj akcji" /></label>
+        <h2>{t('Wybierz akcję')}</h2>
+        {kind !== 'turn' && categories.map((name) => <button key={name} className="chip" aria-pressed={category === name} onClick={() => setCategory(name)}>{t(name)}</button>)}
+        <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Szukaj')} aria-label={t('Szukaj akcji')} /></label>
       </div>
       <div className="tiles">
         {shown.map((type) => (
           <button key={type} data-action={type} draggable aria-pressed={current === type} onClick={() => onPick(type)} onDragStart={(event) => startDrag(event, type)} onDragEnd={onDragEnd}>
-            <ActionIcon action={{ type }} /><span>{ACTIONS[type].name}{ACTIONS[type].soon && <small>wkrótce</small>}</span>
+            <ActionIcon action={{ type }} /><span>{actionName(type)}{ACTIONS[type].soon && <small>{t('wkrótce')}</small>}</span>
           </button>
         ))}
-        {!shown.length && <p className="hint">Nie ma takiej akcji. Spróbuj innego słowa albo kategorii.</p>}
+        {!shown.length && <p className="hint">{t('Nie ma takiej akcji. Spróbuj innego słowa albo kategorii.')}</p>}
       </div>
     </section>
   );
@@ -318,10 +319,10 @@ function TimerHelp({ press, restarts, onPress }: { press: boolean; restarts: boo
   return (
     <>
       <div className="field-row timer-buttons">
-        <button className="button field-button" onClick={() => onPress(false)}><Play size={18} />Start / pauza</button>
-        <button className="button field-button" onClick={() => onPress(true)}><RotateCcw size={18} />Od nowa</button>
+        <button className="button field-button" onClick={() => onPress(false)}><Play size={18} />{t('Start / pauza')}</button>
+        <button className="button field-button" onClick={() => onPress(true)}><RotateCcw size={18} />{t('Od nowa')}</button>
       </div>
-      <p className="hint">Uruchamia i wstrzymuje.{restarts && ' Przytrzymanie ustawia czas od nowa.'}{!press && ' Żeby widzieć czas, wybierz Minutnik lub stoper w zakładce Wygląd.'}</p>
+      <p className="hint">{t('Uruchamia i wstrzymuje.')}{restarts && ` ${t('Przytrzymanie ustawia czas od nowa.')}`}{!press && ` ${t('Żeby widzieć czas, wybierz Minutnik lub stoper w zakładce Wygląd.')}`}</p>
     </>
   );
 }
@@ -332,12 +333,12 @@ function PathField({ action, onChange, notify }: { action: Action; onChange: (te
     try {
       const path = await pickPath(action.type);
       if (path) onChange(path);
-    } catch (error) { notify(String(error)); }
+    } catch (error) { notify(errorText(error)); }
   };
   return (
-    <div className="field"><span>{label}</span><div className="field-row">
-      <input className="input" aria-label={label} value={action.param ?? ''} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
-      {inDesktopApp() && <button className="button field-button" onClick={() => void browse()}><FolderOpen size={18} />Wybierz</button>}
+    <div className="field"><span>{t(label)}</span><div className="field-row">
+      <input className="input" aria-label={t(label)} value={action.param ?? ''} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
+      {inDesktopApp() && <button className="button field-button" onClick={() => void browse()}><FolderOpen size={18} />{t('Wybierz')}</button>}
     </div></div>
   );
 }
@@ -345,7 +346,7 @@ function PathField({ action, onChange, notify }: { action: Action; onChange: (te
 /** Programs that play sound now, the chosen one even when it is closed, or any file. */
 function ProgramField({ action, onChange, notify }: { action: Action; onChange: (text: string) => void; notify: (message: string) => void }) {
   const [running, setRunning] = useState<string[]>([]);
-  const refresh = () => { if (inDesktopApp()) listAudioPrograms().then(setRunning, (error) => notify(String(error))); };
+  const refresh = () => { if (inDesktopApp()) listAudioPrograms().then(setRunning, (error) => notify(errorText(error))); };
   useEffect(refresh, []);
   const chosen = action.param ?? '';
   const options = [...new Set([...running, ...(chosen ? [chosen] : [])])];
@@ -353,17 +354,17 @@ function ProgramField({ action, onChange, notify }: { action: Action; onChange: 
     try {
       const path = await pickPath(action.type);
       if (path) onChange(path.split('\\').pop()!.toLowerCase());
-    } catch (error) { notify(String(error)); }
+    } catch (error) { notify(errorText(error)); }
   };
   return (
     <div className="field"><span>Program</span><div className="field-row">
       <div className="select"><select className="input" aria-label="Program" value={chosen} onFocus={refresh} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Wybierz program</option>
+        <option value="">{t('Wybierz program')}</option>
         {options.map((file) => <option key={file} value={file}>{programName(file)}</option>)}
       </select><ChevronDown size={18} /></div>
-      {inDesktopApp() && <button className="button field-button" onClick={() => void browse()} title="Wybierz plik programu" aria-label="Wybierz plik programu"><FolderOpen size={18} /></button>}
+      {inDesktopApp() && <button className="button field-button" onClick={() => void browse()} title={t('Wybierz plik programu')} aria-label={t('Wybierz plik programu')}><FolderOpen size={18} /></button>}
     </div>
-    <p className="hint field-hint">Na liście są programy, które mają teraz dźwięk. Przypisanie zostaje na stałe, także gdy program jest zamknięty.</p></div>
+    <p className="hint field-hint">{t('Na liście są programy, które mają teraz dźwięk. Przypisanie zostaje na stałe, także gdy program jest zamknięty.')}</p></div>
   );
 }
 
@@ -371,8 +372,8 @@ function ShortcutField({ action, onChange }: { action: Action; onChange: (text: 
   const { label, placeholder } = ACTIONS.keys.param!;
   const [recording, setRecording] = useState(false);
   return (
-    <div className="field"><span>{label}</span><div className="field-row">
-      <input className="input" aria-label={label} value={action.param ?? ''} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+    <div className="field"><span>{t(label)}</span><div className="field-row">
+      <input className="input" aria-label={t(label)} value={action.param ?? ''} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
       <button className="button field-button" aria-pressed={recording} onClick={() => setRecording(!recording)} onBlur={() => setRecording(false)}
         onKeyDown={(event) => {
           if (!recording) return;
@@ -380,7 +381,7 @@ function ShortcutField({ action, onChange }: { action: Action; onChange: (text: 
           event.nativeEvent.stopImmediatePropagation();
           const text = shortcutText(event);
           if (text) { onChange(text); setRecording(false); }
-        }}><Keyboard size={18} />{recording ? 'Naciśnij skrót' : 'Nagraj'}</button>
+        }}><Keyboard size={18} />{recording ? t('Naciśnij skrót') : t('Nagraj')}</button>
     </div></div>
   );
 }
@@ -400,9 +401,9 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
   const setPageTarget = (value: string) => {
     if (value) { setParam(value); return; }
     edit((current) => {
-      const page = newPage(`page-${Date.now()}`, freeName(`Strona ${topPages(current).length + 2}`, current.pages.map((item) => item.name)));
+      const page = newPage(`page-${Date.now()}`, freeName(t('Strona {0}', topPages(current).length + 2), current.pages.map((item) => item.name)));
       return { ...current, pages: [...current.pages, page], bindings: { ...current.bindings, [control]: { ...current.bindings[control], [gesture]: { type: 'page', param: page.id } } } };
-    }, { message: 'Dodano nową stronę przycisków' });
+    }, { message: t('Dodano nową stronę przycisków') });
   };
   const setFolderName = (name: string) => edit((current) => ({ ...current, pages: current.pages.map((page) => page.id === action?.param ? { ...page, name } : page) }), { group: `folder:${action?.param}` });
   const remove = (target: Gesture) => {
@@ -414,22 +415,22 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
       const looks = { ...current.looks };
       if (isMenuSlot(target)) delete looks[lookKey(control, target)];
       return { ...current, looks, bindings: { ...current.bindings, [control]: next } };
-    }, { message: `Usunięto akcję: ${controlName(control)}` });
+    }, { message: t('Usunięto akcję: {0}', controlName(control)) });
   };
 
   const move = (slot: MenuSlot, by: 1 | -1) => {
     onGesture(moveSlot(profile, slot, by).slot);
-    edit((current) => moveSlot(current, slot, by).profile, { message: 'Zmieniono kolejność funkcji' });
+    edit((current) => moveSlot(current, slot, by).profile, { message: t('Zmieniono kolejność funkcji') });
   };
   const setMenu = (on: boolean) => {
     if (on === profile.dialMenu) return;
     const next = setDialMenu(profile, on);
     onGesture(firstGesture(next, 'dial'));
-    edit((current) => setDialMenu(current, on), { message: on ? 'Dial: wiele funkcji' : 'Dial: jedna funkcja' });
+    edit((current) => setDialMenu(current, on), { message: on ? t('Dial: wiele funkcji') : t('Dial: jedna funkcja') });
   };
   const isMenu = isDial && profile.dialMenu;
   const functions = menuSlots(bindings);
-  const slots: [Gesture, string][] = isMenu ? functions.map((slot, index) => [slot, `Funkcja ${index + 1}`]) : gesturesOf(control);
+  const slots: [Gesture, string][] = isMenu ? functions.map((slot, index) => [slot, t('Funkcja {0}', index + 1)]) : gesturesOf(control);
   const adding = isMenu && !action;
 
   const state = isMenu ? { index: Math.max(0, functions.indexOf(gesture as MenuSlot)), active: false } : dialState;
@@ -437,24 +438,24 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
 
   const others = profiles.filter((item) => item.id !== profile.id);
   if (isBack) return (
-    <aside className="inspector" aria-label="Ustawienia elementu">
-      <div className="inspector-head">{preview}<div><h1>{controlName(control)}</h1><small>Powrót z folderu</small></div></div>
-      <p className="hint">Ten przycisk zawsze wraca o poziom wyżej, dlatego nie można go zmienić.</p>
-      <button className="button try-button" onClick={() => onPage(targetPage(profile, pageId, PARENT_PAGE)!)}><ActionIcon action={press!} size={18} />Wróć</button>
+    <aside className="inspector" aria-label={t('Ustawienia elementu')}>
+      <div className="inspector-head">{preview}<div><h1>{controlName(control)}</h1><small>{t('Powrót z folderu')}</small></div></div>
+      <p className="hint">{t('Ten przycisk zawsze wraca o poziom wyżej, dlatego nie można go zmienić.')}</p>
+      <button className="button try-button" onClick={() => onPage(targetPage(profile, pageId, PARENT_PAGE)!)}><ActionIcon action={press!} size={18} />{t('Wróć')}</button>
     </aside>
   );
   return (
-    <aside className="inspector" aria-label="Ustawienia elementu">
+    <aside className="inspector" aria-label={t('Ustawienia elementu')}>
       <div className="inspector-head">
         {preview}
         <div><h1>{controlName(control)}</h1><small>{MODULE_LABELS[moduleOf(control)]}{value != null && ` · ${value}%`}</small></div>
       </div>
       {hasScreen(control) && <div className="inspector-tabs" role="tablist">
-        {([['actions', 'Akcje'], ['look', 'Wygląd']] as const).map(([id, name]) => <button key={id} role="tab" data-tab={id} aria-selected={tab === id} onClick={() => onTab(id)}>{name}</button>)}
+        {([['actions', t('Akcje')], ['look', t('Wygląd')]] as const).map(([id, name]) => <button key={id} role="tab" data-tab={id} aria-selected={tab === id} onClick={() => onTab(id)}>{name}</button>)}
       </div>}
       {tab === 'look' ? <Appearance control={control} gesture={gesture} onGesture={onGesture} profile={profile} names={names} displays={displays} edit={edit} notify={notify} /> : <>
-      {isDial && <Segmented label="" value={isMenu ? 'many' : 'one'} options={[['one', 'Jedna funkcja'], ['many', 'Wiele funkcji']]} onChange={(value) => setMenu(value === 'many')} />}
-      {isMenu && <p className="hint">Obrót wybiera funkcję, naciśnięcie ją uruchamia. Przy regulacji, na przykład głośności, następne naciśnięcie wraca do wyboru.</p>}
+      {isDial && <Segmented label="" value={isMenu ? 'many' : 'one'} options={[['one', t('Jedna funkcja')], ['many', t('Wiele funkcji')]]} onChange={(value) => setMenu(value === 'many')} />}
+      {isMenu && <p className="hint">{t('Obrót wybiera funkcję, naciśnięcie ją uruchamia. Przy regulacji, na przykład głośności, następne naciśnięcie wraca do wyboru.')}</p>}
       <div className="slots">
         {slots.map(([id, name], index) => {
           const assigned = bindings[id];
@@ -462,49 +463,49 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
             <div key={id} className={`slot ${gesture === id ? 'selected' : ''}`}>
               <button className="slot-main" data-gesture={id} aria-pressed={gesture === id} onClick={() => onGesture(id)}>
                 {assigned ? <ActionIcon action={assigned} /> : <Plus size={20} />}
-                <span><small>{name}</small><b>{assigned ? ACTIONS[assigned.type].name : 'Brak akcji'}</b></span>
+                <span><small>{name}</small><b>{assigned ? actionName(assigned.type) : t('Brak akcji')}</b></span>
               </button>
               {isMenuSlot(id) && gesture === id && <>
-                {index > 0 && <button className="icon-button" title="Przesuń wyżej" aria-label={`Przesuń wyżej: ${name}`} onClick={() => move(id, -1)}><ChevronUp size={18} /></button>}
-                {index < functions.length - 1 && <button className="icon-button" title="Przesuń niżej" aria-label={`Przesuń niżej: ${name}`} onClick={() => move(id, 1)}><ChevronDown size={18} /></button>}
+                {index > 0 && <button className="icon-button" title={t('Przesuń wyżej')} aria-label={`${t('Przesuń wyżej')}: ${name}`} onClick={() => move(id, -1)}><ChevronUp size={18} /></button>}
+                {index < functions.length - 1 && <button className="icon-button" title={t('Przesuń niżej')} aria-label={`${t('Przesuń niżej')}: ${name}`} onClick={() => move(id, 1)}><ChevronDown size={18} /></button>}
               </>}
-              {assigned && <button className="icon-button" title="Usuń akcję" aria-label={`Usuń akcję: ${name}`} onClick={() => remove(id)}><Trash2 size={18} /></button>}
+              {assigned && <button className="icon-button" title={t('Usuń akcję')} aria-label={`${t('Usuń akcję')}: ${name}`} onClick={() => remove(id)}><Trash2 size={18} /></button>}
             </div>
           );
         })}
         {isMenu && functions.length < MENU_LIMIT && <div className={`slot ${adding ? 'selected' : ''}`}>
-          <button className="slot-main" data-gesture="add" aria-pressed={adding} onClick={() => onGesture(nextSlot(bindings))}><Plus size={20} /><span><b>Dodaj funkcję</b>{adding && <small>Wybierz akcję z listy na dole</small>}</span></button>
+          <button className="slot-main" data-gesture="add" aria-pressed={adding} onClick={() => onGesture(nextSlot(bindings))}><Plus size={20} /><span><b>{t('Dodaj funkcję')}</b>{adding && <small>{t('Wybierz akcję z listy na dole')}</small>}</span></button>
         </div>}
       </div>
-      {(gesture === 'hold' || gesture === 'double') && action && <p className="hint">Czas {gesture === 'hold' ? 'przytrzymania' : 'dwukliku'} zmienisz w Ustawieniach.</p>}
-      {param && (action.type === 'keyFolder' ? <div className="field"><span>{param.label}</span><div className="field-row">
-        <input className="input" aria-label={param.label} maxLength={24} value={names('page', action.param ?? '') ?? ''} placeholder="Folder" onChange={(event) => setFolderName(event.target.value)} />
-        <button className="button field-button" onClick={() => onPage(action.param!)}><FolderOpen size={18} />Otwórz</button>
+      {(gesture === 'hold' || gesture === 'double') && action && <p className="hint">{t(gesture === 'hold' ? 'Czas przytrzymania zmienisz w Ustawieniach.' : 'Czas dwukliku zmienisz w Ustawieniach.')}</p>}
+      {param && (action.type === 'keyFolder' ? <div className="field"><span>{t(param.label)}</span><div className="field-row">
+        <input className="input" aria-label={t(param.label)} maxLength={24} value={names('page', action.param ?? '') ?? ''} placeholder="Folder" onChange={(event) => setFolderName(event.target.value)} />
+        <button className="button field-button" onClick={() => onPage(action.param!)}><FolderOpen size={18} />{t('Otwórz')}</button>
       </div></div>
-        : action.type === 'page' ? <label className="field"><span>Dokąd</span>
+        : action.type === 'page' ? <label className="field"><span>{t('Dokąd')}</span>
         <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setPageTarget(event.target.value)}>
-          {[{ id: ROOT_PAGE, name: 'Główna' }, ...profile.pages.filter((page) => !page.parent || page.id === action.param)].filter((page) => page.id !== pageId || page.id === action.param).map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}
-          {PAGE_TARGETS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          <option value="">+ Nowa strona</option>
+          {[{ id: ROOT_PAGE, name: t('Główna') }, ...profile.pages.filter((page) => !page.parent || page.id === action.param)].filter((page) => page.id !== pageId || page.id === action.param).map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}
+          {PAGE_TARGETS.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
+          <option value="">{t('+ Nowa strona')}</option>
         </select><ChevronDown size={18} /></div></label>
         : action.type === 'appVolume' ? <ProgramField key={control} action={action} onChange={setParam} notify={notify} />
-        : action.type === 'timer' ? <label className="field"><span>{param.label}</span>
+        : action.type === 'timer' ? <label className="field"><span>{t(param.label)}</span>
           <input className="input" type="number" min={1} max={599} step={1} value={action.param ?? ''} onChange={(event) => setParam(event.target.value)} /></label>
         : action.type === 'profile' || param.options
-        ? <label className="field"><span>{param.label}</span>
+        ? <label className="field"><span>{t(param.label)}</span>
           <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setParam(event.target.value)}>
-            {action.type === 'profile' && <option value="">{others.length ? 'Wybierz profil' : 'Najpierw dodaj drugi profil'}</option>}
-            {action.type === 'profile' ? others.map((item) => <option key={item.id} value={item.id}>{item.name}</option>) : param.options!.map((name) => <option key={name}>{name}</option>)}
+            {action.type === 'profile' && <option value="">{others.length ? t('Wybierz profil') : t('Najpierw dodaj drugi profil')}</option>}
+            {action.type === 'profile' ? others.map((item) => <option key={item.id} value={item.id}>{item.name}</option>) : param.options!.map((name) => <option key={name} value={name}>{t(name)}</option>)}
           </select><ChevronDown size={18} /></div></label>
         : action.type === 'keys' ? <ShortcutField key={`${control}:${gesture}`} action={action} onChange={setParam} />
           : ['app', 'folder', 'script'].includes(action.type) ? <PathField key={`${control}:${gesture}`} action={action} onChange={setParam} notify={notify} />
-            : <label className="field"><span>{param.label}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder} onChange={(event) => setParam(event.target.value)} /></label>)}
-      {action?.type === 'screen' && <p className="hint">Naciśnięcie nic nie robi. Co ma być widać, wybierzesz w zakładce Wygląd.</p>}
+            : <label className="field"><span>{t(param.label)}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder && t(param.placeholder)} onChange={(event) => setParam(event.target.value)} /></label>)}
+      {action?.type === 'screen' && <p className="hint">{t('Naciśnięcie nic nie robi. Co ma być widać, wybierzesz w zakładce Wygląd.')}</p>}
       {isTimer(action) && <TimerHelp press={gesture !== 'double' && gesture !== 'hold'} restarts={gesture !== 'double' && gesture !== 'hold' && !bindings.hold} onPress={(reset) => displays.press(control, gesture, reset)} />}
-      {problem && <p className="problem" role="status">{problem}</p>}
+      {problem && <p className="problem" role="status">{localize(problem)}</p>}
       {/* A shortcut started from here would only reach this window. */}
       {action && !problem && ACTIONS[action.type].kind === 'press' && action.type !== 'keys' && action.type !== 'keyFolder' && !ACTIONS[action.type].display && inDesktopApp()
-        && <button className="button try-button" onClick={() => { tryAction(action).catch((error) => notify(String(error))); }}><Play size={18} />Wypróbuj</button>}
+        && <button className="button try-button" onClick={() => { tryAction(action).catch((error) => notify(errorText(error))); }}><Play size={18} />{t('Wypróbuj')}</button>}
       </>}
     </aside>
   );

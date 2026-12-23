@@ -1,4 +1,5 @@
 import type { Action, Bindings, KeyLook, KeyPage, Profile } from './types.ts';
+import { t } from './i18n.ts';
 
 /** The first page of the keys. It is stored in the profile itself. */
 export const ROOT_PAGE = 'root';
@@ -105,6 +106,7 @@ export function targetPage(profile: Profile, current: string, target: string): s
 }
 
 export function pageName(profile: Profile, id: string): string | undefined {
-  if (id === ROOT_PAGE) return 'Główna';
-  return PAGE_TARGETS.find(([target]) => target === id)?.[2] ?? profile.pages.find((page) => page.id === id)?.name;
+  if (id === ROOT_PAGE) return t('Główna');
+  const target = PAGE_TARGETS.find(([value]) => value === id);
+  return target ? t(target[2]) : profile.pages.find((page) => page.id === id)?.name;
 }

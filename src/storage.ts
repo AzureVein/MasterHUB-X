@@ -6,6 +6,7 @@ import { ROOT_PAGE } from './keyPages.ts';
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, ModuleId, Profile, Show } from './types.ts';
+import { systemLanguage, t, type Language } from './i18n.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
 const ACTIVE_KEY = 'masterhubx.activeProfile.v1';
@@ -18,6 +19,7 @@ export const DEFAULT_GAP = 18;
 export const GAP_RANGE = { min: 8, max: 44 };
 
 export interface Settings {
+  language: Language;
   autoConnect: boolean;
   /** Closing the window leaves the application next to the clock. */
   background: boolean;
@@ -173,11 +175,11 @@ export const exportProfiles = (profiles: Profile[]) => JSON.stringify({ format: 
 /** Profiles from a file, ready to be added to the existing ones. Actions that change the profile still lead to the right one. */
 export function importProfiles(text: string, existing: Profile[]): Profile[] {
   let raw: unknown;
-  try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('To nie jest plik profili MasterHUB X.'); }
-  if (!isRecord(raw) || raw.format !== FILE_FORMAT || !Array.isArray(raw.profiles)) throw new Error('To nie jest plik profili MasterHUB X.');
-  if (raw.version !== 1) throw new Error('Ten plik pochodzi z nowszej wersji MasterHUB X. Zaktualizuj aplikację.');
+  try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(t('To nie jest plik profili MasterHUB X.')); }
+  if (!isRecord(raw) || raw.format !== FILE_FORMAT || !Array.isArray(raw.profiles)) throw new Error(t('To nie jest plik profili MasterHUB X.'));
+  if (raw.version !== 1) throw new Error(t('Ten plik pochodzi z nowszej wersji MasterHUB X. Zaktualizuj aplikację.'));
   const profiles = raw.profiles.map(readProfile).filter((profile): profile is Profile => profile !== null);
-  if (!profiles.length) throw new Error('W tym pliku nie ma żadnego profilu.');
+  if (!profiles.length) throw new Error(t('W tym pliku nie ma żadnego profilu.'));
   const ids = new Map(profiles.map(({ id }, index) => [id, `profile-${Date.now()}-${index}`]));
   const names = existing.map(({ name }) => name);
   const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [
@@ -240,7 +242,7 @@ export function loadProfiles(): { profiles: Profile[]; activeId: string; skipped
   let profiles = (Array.isArray(stored) ? stored : []).map(readProfile).filter((profile): profile is Profile => profile !== null);
   let skipped = 0;
   if (!profiles.length) ({ profiles, skipped } = migrateOldProfiles(read(OLD_PROFILES_KEY), read(OLD_LABELS_KEY)));
-  if (!profiles.length) profiles = [{ ...newProfile('production', 'Produkcja'), bindings: { 'button-2': { press: { type: 'play' } } } }];
+  if (!profiles.length) profiles = [{ ...newProfile('production', t('Produkcja')), bindings: { 'button-2': { press: { type: 'play' } } } }];
   let activeId: string | null = null;
   try { activeId = localStorage.getItem(ACTIVE_KEY); } catch { /* storage may be disabled */ }
   return { profiles, activeId: profiles.find((profile) => profile.id === activeId)?.id ?? profiles[0].id, skipped };
@@ -256,6 +258,7 @@ export function loadSettings(): Settings {
   const settings = isRecord(stored) ? stored : {};
   const time = (value: unknown, { min, max }: { min: number; max: number }, fallback: number) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
   return {
+    language: settings.language === 'pl' || settings.language === 'en' ? settings.language : systemLanguage(),
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
     volumeNotice: settings.volumeNotice !== false,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),

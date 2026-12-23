@@ -10,7 +10,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 ![Studio with the module layout, action library and inspector](docs/images/studio.png)
 
 > [!NOTE]
-> MasterHUB X is beta software, tested on one set of modules. The user interface is currently available in Polish only.
+> MasterHUB X is beta software, tested on one set of modules. The user interface is available in English and Polish.
 
 ## Features
 

@@ -1,5 +1,6 @@
 //! Connects hardware events with the action engine. Works also when the window is minimized.
 
+use crate::background::Labels;
 use crate::levels::LevelWatcher;
 use crate::HardwareEventPayload;
 use action_engine::{plan, Action, Adjust, ActionType, Bindings, Engine, Input, MenuState, Motion, Task, Timing, Trigger};
@@ -9,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 /// A moved fader repeats the same problem many times a second.
 const SAME_ERROR_PAUSE: Duration = Duration::from_secs(5);
@@ -226,7 +227,7 @@ pub fn pick_path(window: WebviewWindow, kind: ActionType) -> Result<Option<Strin
         ActionType::Folder => executor::PickKind::Folder,
         _ => return Err("Ta akcja nie używa pliku.".into()),
     };
-    executor::pick(kind, owner(&window)?)
+    pick(&window, kind)
 }
 
 /// More would not fit in the storage of the application anyway.
@@ -236,10 +237,20 @@ fn owner(window: &WebviewWindow) -> Result<isize, String> {
     window.hwnd().map(|handle| handle.0 as isize).map_err(|error| error.to_string())
 }
 
+fn pick(window: &WebviewWindow, kind: executor::PickKind) -> Result<Option<String>, String> {
+    let labels = window.state::<Labels>().current();
+    let files = match kind {
+        executor::PickKind::Program => labels.programs,
+        executor::PickKind::Script => labels.scripts,
+        executor::PickKind::Folder | executor::PickKind::OpenProfiles | executor::PickKind::SaveProfiles => labels.profiles,
+    };
+    executor::pick(kind, files, labels.all_files, owner(window)?)
+}
+
 /// Returns the path of the saved file, or nothing when the user cancelled.
 #[tauri::command(async)]
 pub fn save_profiles_file(window: WebviewWindow, content: String) -> Result<Option<String>, String> {
-    let Some(path) = executor::pick(executor::PickKind::SaveProfiles, owner(&window)?)? else { return Ok(None) };
+    let Some(path) = pick(&window, executor::PickKind::SaveProfiles)? else { return Ok(None) };
     std::fs::write(&path, content).map_err(|error| format!("Nie udało się zapisać pliku: {error}"))?;
     Ok(Some(path))
 }
@@ -247,7 +258,7 @@ pub fn save_profiles_file(window: WebviewWindow, content: String) -> Result<Opti
 /// Returns the text of the chosen file, or nothing when the user cancelled.
 #[tauri::command(async)]
 pub fn open_profiles_file(window: WebviewWindow) -> Result<Option<String>, String> {
-    let Some(path) = executor::pick(executor::PickKind::OpenProfiles, owner(&window)?)? else { return Ok(None) };
+    let Some(path) = pick(&window, executor::PickKind::OpenProfiles)? else { return Ok(None) };
     let read = || {
         if std::fs::metadata(&path)?.len() > PROFILES_FILE_LIMIT { return Err(std::io::Error::other("plik jest za duży")); }
         std::fs::read_to_string(&path)

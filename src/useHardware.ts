@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { connectHardware, disconnectHardware, getStartup, getHardwareStatus, inDesktopApp, subscribeHardware, subscribeLevels, type ControlLevels } from './lib';
 import { INITIAL_STATUSES } from './model';
 import type { DeviceStatus, HardwareEventPayload, LiveControlState } from './types';
+import { errorText, localize, t } from './i18n';
 
 export type LiveStates = Record<string, LiveControlState>;
 
@@ -47,10 +48,10 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
       // Statuses arrive through hardware-status; the returned snapshot may already be older.
       const statuses = await connectHardware();
       setPhase('on');
-      if (!statuses.some((device) => device.connected && device.supported)) notify('Nie znaleziono modułów. Podłącz hub, aplikacja wykryje go sama.');
+      if (!statuses.some((device) => device.connected && device.supported)) notify(t('Nie znaleziono modułów. Podłącz hub, aplikacja wykryje go sama.'));
     } catch (error) {
       setPhase('off');
-      notify(`Nie udało się połączyć ze sprzętem: ${String(error)}`);
+      notify(t('Nie udało się połączyć ze sprzętem: {0}', errorText(error)));
     }
   }, [notify]);
 
@@ -59,7 +60,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
       await disconnectHardware();
       setPhase('off');
     } catch (error) {
-      notify(`Nie udało się rozłączyć sprzętu: ${String(error)}`);
+      notify(t('Nie udało się rozłączyć sprzętu: {0}', errorText(error)));
     }
   }, [notify]);
 
@@ -78,7 +79,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
       const prefixes = removed.map((device) => LIVE_PREFIXES[device.id]).filter(Boolean);
       setLive((current) => Object.fromEntries(Object.entries(current).filter(([control]) => !prefixes.some((prefix) => control.startsWith(prefix)))));
       // All modules at once means the monitor stopped, which has its own message.
-      if (statuses.some((device) => device.connected)) notify(`Odłączono: ${removed.map((device) => device.label).join(', ')}.`);
+      if (statuses.some((device) => device.connected)) notify(t('Odłączono: {0}.', removed.map((device) => device.label).join(', ')));
     };
 
     const start = async () => {
@@ -89,8 +90,8 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
             setLive((current) => applyEvent(current, event));
           },
           onStatus,
-          notify,
-          () => { setPhase('off'); notify('Utracono połączenie ze sprzętem. Kliknij „Połącz sprzęt”, aby spróbować ponownie.'); },
+          (message) => notify(localize(message)),
+          () => { setPhase('off'); notify(t('Utracono połączenie ze sprzętem. Kliknij „Połącz sprzęt”, aby spróbować ponownie.')); },
         );
         if (disposed) { callbacks.forEach((unlisten) => unlisten()); return; }
         unlisteners = callbacks;
@@ -102,7 +103,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
         // Without the window nobody could click the button.
         if (autoConnectRef.current || startup.background) void connect();
       } catch (error) {
-        if (!disposed) notify(`Nie udało się uruchomić obsługi sprzętu: ${String(error)}`);
+        if (!disposed) notify(t('Nie udało się uruchomić obsługi sprzętu: {0}', errorText(error)));
       }
     };
     void start();
@@ -115,7 +116,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
     let unlisten: (() => void) | undefined;
     subscribeLevels((next) => { if (!disposed) setLevels(next); })
       .then((stop) => { if (disposed) stop(); else unlisten = stop; })
-      .catch((error) => { if (!disposed) notify(`Nie udało się odczytać głośności: ${String(error)}`); });
+      .catch((error) => { if (!disposed) notify(t('Nie udało się odczytać głośności: {0}', errorText(error))); });
     return () => { disposed = true; unlisten?.(); };
   }, [desktop, notify]);
 

@@ -1,4 +1,5 @@
 import type { Action } from './types.ts';
+import { currentLanguage, locale, t } from './i18n.ts';
 
 /** What a screen shows instead of an icon: a gauge, a clock or a timer. */
 export interface Widget {
@@ -36,8 +37,9 @@ const HOT = 90;
 const FULL = 0.9;
 const GIGABYTE = 1024 ** 3;
 
+const decimal = (text: string) => currentLanguage() === 'pl' ? text.replace('.', ',') : text;
 /** Two or three digits, so the text does not jump in size. */
-const short = (value: number) => (value < 10 ? value.toFixed(1) : String(Math.round(value))).replace('.', ',');
+const short = (value: number) => decimal(value < 10 ? value.toFixed(1) : String(Math.round(value)));
 const two = (value: number) => String(value).padStart(2, '0');
 
 function speed(bytes: number): [string, string] {
@@ -50,7 +52,7 @@ export type GaugeFormat = 'percent' | 'value' | 'both';
 export const GAUGE_FORMATS: Partial<Record<Metric, GaugeFormat>> = { ram: 'both', gpuMemory: 'both', diskFree: 'value', download: 'value', upload: 'value' };
 
 export function gauge(metric: Metric, reading?: Reading | null, format = GAUGE_FORMATS[metric]): Widget {
-  const label = METRICS[metric][1];
+  const label = t(METRICS[metric][1]);
   if (!reading) return { label, value: '–' };
   const { value, of } = reading;
   const inPercent = format === 'percent' || format === 'both';
@@ -59,12 +61,12 @@ export function gauge(metric: Metric, reading?: Reading | null, format = GAUGE_F
     case 'cpu': case 'gpu': case 'disk': return { label, value: String(Math.round(value)), unit: '%', fraction: share, alert: share >= FULL };
     case 'battery': return { label, value: String(Math.round(value)), unit: '%', fraction: share, alert: value <= 15 };
     case 'cpuTemp': case 'gpuTemp': return { label, value: String(Math.round(value)), unit: '°C', fraction: share, alert: value >= HOT };
-    case 'cpuClock': return { label, value: value.toFixed(1).replace('.', ','), unit: 'GHz' };
+    case 'cpuClock': return { label, value: decimal(value.toFixed(1)), unit: 'GHz' };
     case 'ram': case 'gpuMemory': case 'diskFree': {
       const [part, whole] = [short(value / GIGABYTE), short(of! / GIGABYTE)];
       const state = { label, fraction: share, alert: metric === 'diskFree' ? share <= 1 - FULL : share >= FULL };
-      if (!inPercent) return { ...state, value: part, unit: 'GB', detail: `z ${whole} GB` };
-      return { ...state, value: String(Math.round(share * 100)), unit: '%', detail: format === 'both' ? `${part} z ${whole} GB` : undefined };
+      if (!inPercent) return { ...state, value: part, unit: 'GB', detail: t('z {0} GB', whole) };
+      return { ...state, value: String(Math.round(share * 100)), unit: '%', detail: format === 'both' ? t('{0} z {1} GB', part, whole) : undefined };
     }
     case 'uptime': {
       const minutes = Math.floor(value / 60);
@@ -86,7 +88,7 @@ export function clock(now: number, style?: string): Widget {
   const time = `${two(date.getHours())}:${two(date.getMinutes())}`;
   if (style === CLOCK_STYLES[1]) return { label: '', value: `${time}:${two(date.getSeconds())}` };
   if (style === CLOCK_STYLES[2]) return { label: '', value: time };
-  return { label: date.toLocaleDateString('pl-PL', { weekday: 'short' }), value: time, detail: date.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) };
+  return { label: date.toLocaleDateString(locale(), { weekday: 'short' }), value: time, detail: date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) };
 }
 
 /** A running or paused timer, or a stopwatch. A missing one has not started. */
@@ -120,13 +122,13 @@ export function timer(action: Action, state: TimerState | undefined, now: number
   const elapsed = elapsedAt(state, now);
   const detail = state ? undefined : 'Start';
   const paused = state !== undefined && state.since === undefined;
-  const named = (name: string) => paused ? { label: 'Pauza', state: true } : { label: name };
-  if (action.type === 'stopwatch') return { ...named('Stoper'), value: duration(Math.floor(elapsed / 1000)), detail };
+  const named = (name: string) => paused ? { label: t('Pauza'), state: true } : { label: name };
+  if (action.type === 'stopwatch') return { ...named(t('Stoper')), value: duration(Math.floor(elapsed / 1000)), detail };
   const length = timerLength(action);
-  if (!(length > 0)) return { label: 'Minutnik', value: '–' };
-  if (isOver(action, state, now)) return { label: 'Koniec', state: true, value: '00:00', fraction: 0, alert: true, dim: Math.floor(now / 500) % 2 === 1 };
+  if (!(length > 0)) return { label: t('Minutnik'), value: '–' };
+  if (isOver(action, state, now)) return { label: t('Koniec'), state: true, value: '00:00', fraction: 0, alert: true, dim: Math.floor(now / 500) % 2 === 1 };
   // The full time stays for the first second, and zero comes together with the sound.
   const left = Math.ceil((length - elapsed) / 1000);
   // The bar moves with the seconds, so the screen is sent once a second.
-  return { ...named('Minutnik'), value: duration(left), detail, fraction: left * 1000 / length };
+  return { ...named(t('Minutnik')), value: duration(left), detail, fraction: left * 1000 / length };
 }

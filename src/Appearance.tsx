@@ -6,13 +6,14 @@ import { iconFilter } from './iconSearch';
 import type { IconEntry } from './iconSet';
 import { inDesktopApp, listFonts } from './lib';
 import { SIZE_RANGE, changeLook, withStyle } from './looks';
-import { ACTIONS, KEY_COLORS, controlName, defaultCaption, gesturesOf, isTimer, keyColor, type NameLookup } from './model';
+import { KEY_COLORS, actionName, controlName, defaultCaption, gesturesOf, isTimer, keyColor, type NameLookup } from './model';
 import { DEFAULT_FONT } from './ScreenFace';
 import type { EditProfile } from './Studio';
 import type { Gesture, KeyLook, Profile, Show, TextPlace } from './types';
 import { ColorSwatches, Segmented, Slider } from './ui';
 import type { Displays } from './useDisplays';
 import { CLOCK_STYLES, GAUGE_FORMATS, METRICS, type GaugeFormat, type Metric } from './widgets';
+import { errorText, t } from './i18n';
 
 /** Used until the list of installed fonts arrives. */
 const COMMON_FONTS = ['Arial', 'Calibri', 'Consolas', 'Georgia', 'Impact', 'Segoe UI', 'Verdana'];
@@ -43,26 +44,26 @@ export function ContentLibrary({ current, onPick }: { current?: Show; onPick: (s
     const fits = iconFilter(search);
     return section === 'contents' ? [] : sets?.[section].filter(({ words }) => fits(words)) ?? [];
   }, [section, sets, search]);
-  const contents = CONTENTS.filter(({ name }) => name.toLowerCase().includes(search.trim().toLowerCase()));
+  const contents = CONTENTS.filter(({ name }) => t(name).toLowerCase().includes(search.trim().toLowerCase()));
   const empty = section === 'contents' ? !contents.length : sets && !icons.length;
   const start = () => setLimit(ICONS_AT_ONCE);
   return (
-    <section className="drawer" aria-label="Zawartość ekranu">
+    <section className="drawer" aria-label={t('Zawartość ekranu')}>
       <div className="drawer-head">
-        <h2>Co pokazać</h2>
-        {SECTIONS.map(([id, name]) => <button key={id} className="chip" data-section={id} aria-pressed={section === id} onClick={() => { setSection(id); start(); }}>{name}</button>)}
-        <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => { setSearch(event.target.value); start(); }} placeholder={section === 'contents' ? 'Szukaj' : 'np. muzyka'} aria-label="Szukaj" /></label>
+        <h2>{t('Co pokazać')}</h2>
+        {SECTIONS.map(([id, name]) => <button key={id} className="chip" data-section={id} aria-pressed={section === id} onClick={() => { setSection(id); start(); }}>{t(name)}</button>)}
+        <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => { setSearch(event.target.value); start(); }} placeholder={section === 'contents' ? t('Szukaj') : t('np. muzyka')} aria-label={t('Szukaj')} /></label>
       </div>
       <div key={section} className={section === 'contents' ? 'tiles' : 'tiles icon-tiles'} onScroll={({ currentTarget: list }) => { if (list.scrollHeight - list.scrollTop - list.clientHeight < 300 && limit < icons.length) setLimit(limit + ICONS_AT_ONCE); }}>
         {section === 'contents' && contents.map(({ show, name, Icon }) => (
-          <button key={name} data-show={show?.type === 'gauge' ? show.metric : show?.type ?? 'auto'} aria-pressed={sameShow(show, current)} onClick={() => onPick(show, name)}><Icon size={20} /><span>{name}</span></button>
+          <button key={name} data-show={show?.type === 'gauge' ? show.metric : show?.type ?? 'auto'} aria-pressed={sameShow(show, current)} onClick={() => onPick(show, t(name))}><Icon size={20} /><span>{t(name)}</span></button>
         ))}
         {icons.slice(0, limit).map(({ words: _, ...shape }) => (
-          <button key={shape.name} data-icon={shape.name} title={shape.name} aria-label={shape.name} aria-pressed={current?.type === 'icon' && current.name === shape.name} onClick={() => onPick({ type: 'icon', ...shape }, `Ikona ${shape.name}`)}>
+          <button key={shape.name} data-icon={shape.name} title={shape.name} aria-label={shape.name} aria-pressed={current?.type === 'icon' && current.name === shape.name} onClick={() => onPick({ type: 'icon', ...shape }, t('Ikona {0}', shape.name))}>
             <svg viewBox={`0 0 ${shape.width} ${shape.height}`} width="22" height="22" aria-hidden><path d={shape.path} fill="currentColor" /></svg>
           </button>
         ))}
-        {empty && <p className="hint">Nic nie znaleziono. Spróbuj innego słowa, także po angielsku.</p>}
+        {empty && <p className="hint">{t('Nic nie znaleziono. Spróbuj innego słowa, także po angielsku.')}</p>}
       </div>
     </section>
   );
@@ -72,13 +73,13 @@ function PictureField({ screen, image, onChange, notify }: { screen: 'key' | 'di
   const input = useRef<HTMLInputElement>(null);
   const load = async (file?: File) => {
     if (!file) return;
-    try { onChange(await readPicture(file, screen)); } catch (error) { notify(error instanceof Error ? error.message : String(error)); }
+    try { onChange(await readPicture(file, screen)); } catch (error) { notify(errorText(error)); }
   };
   return (
-    <div className="field"><span>Obrazek w tle</span><div className="field-row">
+    <div className="field"><span>{t('Obrazek w tle')}</span><div className="field-row">
       {image && <img className={`picture ${screen}`} src={image} alt="" />}
-      <button className="button field-button" onClick={() => input.current?.click()}><ImagePlus size={18} />{image ? 'Zmień' : 'Wybierz obrazek'}</button>
-      {image && <button className="button field-button" onClick={() => onChange(undefined)} aria-label="Usuń obrazek" title="Usuń obrazek"><Trash2 size={18} /></button>}
+      <button className="button field-button" onClick={() => input.current?.click()}><ImagePlus size={18} />{image ? t('Zmień') : t('Wybierz obrazek')}</button>
+      {image && <button className="button field-button" onClick={() => onChange(undefined)} aria-label={t('Usuń obrazek')} title={t('Usuń obrazek')}><Trash2 size={18} /></button>}
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml" hidden onChange={(event) => { void load(event.target.files?.[0]); event.target.value = ''; }} />
     </div></div>
   );
@@ -89,9 +90,9 @@ function FontField({ value, onChange }: { value?: string; onChange: (font?: stri
   useEffect(() => { if (inDesktopApp()) listFonts().then(setInstalled, () => {}); }, []);
   const fonts = value && !installed.includes(value) ? [value, ...installed] : installed;
   return (
-    <label className="field"><span>Czcionka</span><div className="select">
+    <label className="field"><span>{t('Czcionka')}</span><div className="select">
       <select className="input" data-field="font" style={{ fontFamily: value }} value={value ?? ''} onChange={(event) => onChange(event.target.value || undefined)}>
-        <option value="">Domyślna ({DEFAULT_FONT})</option>
+        <option value="">{t('Domyślna ({0})', DEFAULT_FONT)}</option>
         {fonts.map((font) => <option key={font} value={font} style={{ fontFamily: `'${font}'` }}>{font}</option>)}
       </select><ChevronDown size={18} />
     </div></label>
@@ -128,50 +129,50 @@ export function Appearance({ control, gesture, onGesture, profile, names, displa
   const hasIcon = show?.type === 'icon' || (!show && !isWidget && action && !look.image);
 
   const change = (part: Partial<KeyLook>, group: string) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], part) } }), { group: `${group}:${key}` });
-  const setImage = (image?: string) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], { image }) } }), { message: image ? `Ustawiono obrazek: ${controlName(control)}` : `Usunięto obrazek: ${controlName(control)}` });
+  const setImage = (image?: string) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], { image }) } }), { message: image ? t('Ustawiono obrazek: {0}', controlName(control)) : t('Usunięto obrazek: {0}', controlName(control)) });
   const reset = () => edit((current) => {
     const { [key]: _, ...looks } = current.looks;
     return { ...current, looks };
-  }, { message: `Przywrócono domyślny wygląd: ${controlName(control)}` });
+  }, { message: t('Przywrócono domyślny wygląd: {0}', controlName(control)) });
   const styleAll = () => edit((current) => ({
     ...current, looks: { ...current.looks, ...Object.fromEntries(Array.from({ length: 15 }, (_, index) => `button-${index + 1}`).map((id) => [id, withStyle(current.looks[id], look)])) },
-  }), { message: 'Ustawiono styl wszystkich przycisków na tej stronie' });
+  }), { message: t('Ustawiono styl wszystkich przycisków na tej stronie') });
 
-  if (isMenu && !action) return <p className="hint">Najpierw dodaj funkcję w zakładce Akcje.</p>;
-  const places: [TextPlace, string][] = [['top', 'Góra'], ...(isWidget ? [] : [['middle', 'Środek'] as [TextPlace, string]]), ['bottom', 'Dół'], ['none', 'Brak']];
+  if (isMenu && !action) return <p className="hint">{t('Najpierw dodaj funkcję w zakładce Akcje.')}</p>;
+  const places: [TextPlace, string][] = [['top', t('Góra')], ...(isWidget ? [] : [['middle', t('Środek')] as [TextPlace, string]]), ['bottom', t('Dół')], ['none', t('Brak')]];
   const place = look.place === 'middle' && isWidget ? 'top' : look.place ?? (isWidget ? 'top' : 'bottom');
-  const caption = isWidget ? 'Domyślny' : !action || look.image || show?.type === 'none' ? 'Bez tekstu' : dial ? ACTIONS[action.type].name : defaultCaption(action, names);
+  const caption = isWidget ? t('Domyślny') : !action || look.image || show?.type === 'none' ? t('Bez tekstu') : dial ? actionName(action.type) : defaultCaption(action, names);
   const hasText = look.place !== 'none';
   return (
     <>
-      {isMenu && <label className="field"><span>Wygląd funkcji</span><div className="select"><select className="input" value={gesture} onChange={(event) => onGesture(event.target.value as Gesture)}>
-        {functions.map((slot, index) => <option key={slot} value={slot}>{index + 1}. {ACTIONS[bindings[slot]!.type].name}</option>)}
+      {isMenu && <label className="field"><span>{t('Wygląd funkcji')}</span><div className="select"><select className="input" value={gesture} onChange={(event) => onGesture(event.target.value as Gesture)}>
+        {functions.map((slot, index) => <option key={slot} value={slot}>{index + 1}. {actionName(bindings[slot]!.type)}</option>)}
       </select><ChevronDown size={18} /></div></label>}
 
-      {isGauge && <label className="field"><span>Wskaźnik</span><div className="select"><select className="input" data-field="metric" value={show.metric} onChange={(event) => change({ show: { type: 'gauge', metric: event.target.value as Metric } }, 'show')}>
-        {Object.entries(METRICS).map(([id, [name]]) => <option key={id} value={id}>{name}</option>)}
+      {isGauge && <label className="field"><span>{t('Wskaźnik')}</span><div className="select"><select className="input" data-field="metric" value={show.metric} onChange={(event) => change({ show: { type: 'gauge', metric: event.target.value as Metric } }, 'show')}>
+        {Object.entries(METRICS).map(([id, [name]]) => <option key={id} value={id}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>}
-      {isGauge && GAUGE_FORMATS[show.metric] && <div className="field"><span>Wartość</span><Segmented label="" value={show.format ?? GAUGE_FORMATS[show.metric]!} options={FORMAT_NAMES} onChange={(format) => change({ show: { ...show, format } }, 'show')} /></div>}
+      {isGauge && GAUGE_FORMATS[show.metric] && <div className="field"><span>{t('Wartość')}</span><Segmented label="" value={show.format ?? GAUGE_FORMATS[show.metric]!} options={FORMAT_NAMES.map(([id, name]) => [id, t(name)])} onChange={(format) => change({ show: { ...show, format } }, 'show')} /></div>}
       {isGauge && displays.isMissing(show.metric) && <p className="problem" role="status">{show.metric === 'cpuTemp'
-        ? 'Windows nie udostępnia tej temperatury. Zainstaluj bezpłatny LibreHardwareMonitor i włącz w nim Options > Remote Web Server > Run.'
-        : 'Ten komputer nie podaje tej wartości.'}</p>}
-      {show?.type === 'clock' && <label className="field"><span>Zegar</span><div className="select"><select className="input" data-field="clock" value={show.style ?? CLOCK_STYLES[0]} onChange={(event) => change({ show: { type: 'clock', style: event.target.value } }, 'show')}>
-        {CLOCK_STYLES.map((name) => <option key={name}>{name}</option>)}
+        ? t('Windows nie udostępnia tej temperatury. Zainstaluj bezpłatny LibreHardwareMonitor i włącz w nim Options > Remote Web Server > Run.')
+        : t('Ten komputer nie podaje tej wartości.')}</p>}
+      {show?.type === 'clock' && <label className="field"><span>{t('Zegar')}</span><div className="select"><select className="input" data-field="clock" value={show.style ?? CLOCK_STYLES[0]} onChange={(event) => change({ show: { type: 'clock', style: event.target.value } }, 'show')}>
+        {CLOCK_STYLES.map((name) => <option key={name} value={name}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>}
-      {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">Przypisz akcję Minutnik albo Stoper w zakładce Akcje, na przykład do dwukliku.</p>}
+      {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik albo Stoper w zakładce Akcje, na przykład do dwukliku.')}</p>}
 
-      <label className="field"><span>{isWidget ? 'Nazwa' : 'Tekst'}</span><input className="input" data-field="label" maxLength={24} value={look.label ?? ''} placeholder={caption} disabled={!hasText} onChange={(event) => change({ label: event.target.value || undefined }, 'label')} /></label>
-      <div className="field"><span>Miejsce tekstu</span><Segmented label="" value={place} options={places} onChange={(value) => change({ place: value }, 'place')} /></div>
+      <label className="field"><span>{isWidget ? t('Nazwa') : t('Tekst')}</span><input className="input" data-field="label" maxLength={24} value={look.label ?? ''} placeholder={caption} disabled={!hasText} onChange={(event) => change({ label: event.target.value || undefined }, 'label')} /></label>
+      <div className="field"><span>{t('Miejsce tekstu')}</span><Segmented label="" value={place} options={places} onChange={(value) => change({ place: value }, 'place')} /></div>
       <FontField value={look.font} onChange={(font) => change({ font }, 'font')} />
-      {hasText && <div className="field"><span>Rozmiar tekstu</span><Slider label="" name="Rozmiar tekstu" {...SIZE_RANGE} step={5} value={look.textSize ?? 100} onChange={(textSize) => change({ textSize }, 'textSize')} /></div>}
-      {(hasIcon || isWidget) && <div className="field"><span>{isWidget ? 'Rozmiar wartości' : 'Rozmiar ikony'}</span><Slider label="" name="Rozmiar ikony lub wartości" {...SIZE_RANGE} step={5} value={look.mainSize ?? 100} onChange={(mainSize) => change({ mainSize }, 'mainSize')} /></div>}
-      {hasIcon && <div className="field"><span>Kolor ikony</span><ColorSwatches label="Kolor ikony" colors={KEY_COLORS} value={keyColor(action, look)} onChange={(color) => change({ color }, 'color')} /></div>}
-      {isWidget && <div className="field"><span>Kolor wskaźnika</span><ColorSwatches label="Kolor wskaźnika" colors={KEY_COLORS} value={look.gaugeColor} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
-      {(hasText || isWidget) && <div className="field"><span>Kolor tekstu</span><ColorSwatches label="Kolor tekstu" colors={KEY_COLORS} value={look.textColor} onChange={(textColor) => change({ textColor }, 'textColor')} /></div>}
+      {hasText && <div className="field"><span>{t('Rozmiar tekstu')}</span><Slider label="" name={t('Rozmiar tekstu')} {...SIZE_RANGE} step={5} value={look.textSize ?? 100} onChange={(textSize) => change({ textSize }, 'textSize')} /></div>}
+      {(hasIcon || isWidget) && <div className="field"><span>{isWidget ? t('Rozmiar wartości') : t('Rozmiar ikony')}</span><Slider label="" name={t('Rozmiar ikony lub wartości')} {...SIZE_RANGE} step={5} value={look.mainSize ?? 100} onChange={(mainSize) => change({ mainSize }, 'mainSize')} /></div>}
+      {hasIcon && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, look)} onChange={(color) => change({ color }, 'color')} /></div>}
+      {isWidget && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
+      {(hasText || isWidget) && <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={look.textColor} onChange={(textColor) => change({ textColor }, 'textColor')} /></div>}
       <PictureField screen={dial ? 'dial' : 'key'} image={look.image} onChange={setImage} notify={notify} />
       <div className="look-buttons">
-        {!dial && <button className="button field-button" data-field="style-all" onClick={styleAll}>Ten styl na wszystkie przyciski</button>}
-        {Object.keys(look).length > 0 && <button className="button field-button" data-field="reset" onClick={reset}><RotateCcw size={18} />Domyślny wygląd</button>}
+        {!dial && <button className="button field-button" data-field="style-all" onClick={styleAll}>{t('Ten styl na wszystkie przyciski')}</button>}
+        {Object.keys(look).length > 0 && <button className="button field-button" data-field="reset" onClick={reset}><RotateCcw size={18} />{t('Domyślny wygląd')}</button>}
       </div>
     </>
   );

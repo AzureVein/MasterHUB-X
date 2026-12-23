@@ -362,6 +362,7 @@ pub fn run() {
         .manage(Outputs::default())
         .manage(background::Closing::default())
         .manage(background::TrayProfiles::default())
+        .manage(background::Labels::default())
         .on_window_event(|window, event| if let WindowEvent::CloseRequested { api, .. } = event { background::on_close(window, api); })
         .setup(|app| {
             app.manage(ActionRunner::start(app.handle().clone()));
@@ -385,6 +386,7 @@ pub fn run() {
             background::set_autostart,
             background::set_close_mode,
             background::set_tray_profiles,
+            background::set_native_labels,
             background::hide_window,
             levels::get_control_levels,
             displays::watch_displays,
@@ -395,7 +397,7 @@ pub fn run() {
             outputs::set_screen_brightness
         ])
         .run(tauri::generate_context!())
-        .expect("Nie udało się uruchomić MasterHUB X");
+        .expect("MasterHUB X could not start");
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ import type { NameLookup } from './model';
 import type { Face } from './ScreenFace';
 import { LIGHT_IDS, toRgb } from './light';
 import type { Profile, ScreenDevice } from './types';
+import { errorText, t } from './i18n';
 
 /** Dragging a slider or typing a caption must not send every step. */
 const SCREEN_DELAY = 150;
@@ -42,7 +43,7 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
         for (const [screen, face] of JSON.parse(done) as [string, Face][]) {
           const key = JSON.stringify(face);
           if (shown.current.get(screen) === key) continue;
-          try { await setScreen(screen, await renderFace(face)); } catch (error) { notify(`Nie udało się przygotować ekranu: ${String(error)}`); }
+          try { await setScreen(screen, await renderFace(face)); } catch (error) { notify(t('Nie udało się przygotować ekranu: {0}', errorText(error))); }
           // Also after a failure, so that the same problem is not reported on every change.
           shown.current.set(screen, key);
         }
@@ -64,14 +65,14 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
         const light = view.lights[id];
         return { ...light, element: Number(id.split('-')[1] ?? 1), color: toRgb(light.color), color2: toRgb(light.color2) };
       });
-      if (elements.length) setLight(device, elements).catch((error) => notify(`Nie udało się ustawić oświetlenia: ${String(error)}`));
+      if (elements.length) setLight(device, elements).catch((error) => notify(t('Nie udało się ustawić oświetlenia: {0}', errorText(error))));
     }
   }, [desktop, view.lights, notify]);
 
   useEffect(() => {
     if (!desktop) return;
     for (const [device, percent] of Object.entries(view.screens)) {
-      setScreenBrightness(device as ScreenDevice, percent).catch((error) => notify(`Nie udało się ustawić jasności: ${String(error)}`));
+      setScreenBrightness(device as ScreenDevice, percent).catch((error) => notify(t('Nie udało się ustawić jasności: {0}', errorText(error))));
     }
   }, [desktop, view.screens, notify]);
 }

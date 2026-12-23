@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from './i18n';
 
 /** Closes a menu on Escape or on a click outside of it. */
 export function useMenu() {
@@ -41,8 +42,8 @@ export function Segmented<T extends string | number>({ label, value, options, on
 export function ColorSwatches({ label, colors, value, onChange }: { label: string; colors: [string, string][]; value?: string; onChange: (color: string, custom?: boolean) => void }) {
   return (
     <div className="swatches" role="group" aria-label={label}>
-      {colors.map(([hex, name]) => <button key={hex} style={{ background: hex }} title={name} aria-label={name} aria-pressed={value === hex} onClick={() => onChange(hex)} />)}
-      <input type="color" title="Dowolny kolor" aria-label={`${label}: dowolny`} value={value ?? '#ffffff'} onChange={(event) => onChange(event.target.value, true)} />
+      {colors.map(([hex, name]) => <button key={hex} style={{ background: hex }} title={t(name)} aria-label={t(name)} aria-pressed={value === hex} onClick={() => onChange(hex)} />)}
+      <input type="color" title={t('Dowolny kolor')} aria-label={t('{0}: dowolny', label)} value={value ?? '#ffffff'} onChange={(event) => onChange(event.target.value, true)} />
     </div>
   );
 }

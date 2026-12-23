@@ -7,7 +7,7 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 ![Studio: układ modułów, biblioteka akcji i inspektor](docs/images/studio.png)
 
 > [!NOTE]
-> Projekt jest w fazie beta. Sprawdzono go na jednym zestawie modułów.
+> Projekt jest w fazie beta. Sprawdzono go na jednym zestawie modułów. Interfejs jest dostępny po polsku i po angielsku.
 
 ## Funkcje
 

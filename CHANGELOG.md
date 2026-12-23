@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-23
+
+### Added
+
+- English user interface. The language is chosen in Settings and changes at once, also on the screens of the modules, in the menu next to the clock and in messages. The first start uses the language of Windows: Polish, or English for every other language.
+
 ## [0.19.0] - 2026-12-23
 
 ### Added

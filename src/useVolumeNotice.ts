@@ -5,6 +5,7 @@ import type { Face } from './ScreenFace';
 import type { Profile } from './types';
 import type { LiveStates } from './useHardware';
 import { MovementWatch, NOTICE_TIME, volumeFace } from './volumeNotice';
+import { errorText, t } from './i18n';
 
 /** For a moment replaces the screen of the dial with the name and the volume of the program whose fader or knob is moved. */
 export function useVolumeNotice(view: Profile, names: NameLookup, live: LiveStates, enabled: boolean, notify: (message: string) => void): Face | undefined {
@@ -22,7 +23,7 @@ export function useVolumeNotice(view: Profile, names: NameLookup, live: LiveStat
       window.clearTimeout(timeout);
       if (control) timeout = window.setTimeout(() => { watch.stop(); setMoved(null); }, NOTICE_TIME);
     });
-    stop.catch((error) => notify(`Nie udało się śledzić faderów i pokręteł: ${String(error)}`));
+    stop.catch((error) => notify(t('Nie udało się śledzić faderów i pokręteł: {0}', errorText(error))));
     return () => { window.clearTimeout(timeout); setMoved(null); void stop.then((unlisten) => unlisten(), () => {}); };
   }, [active, notify]);
 

@@ -4,6 +4,7 @@ import { inDesktopApp, setActionBindings, subscribeActions } from './lib';
 import { controlName } from './model';
 import type { Settings } from './storage';
 import type { Profile } from './types';
+import { errorText, localize, t } from './i18n';
 
 /** Gives the action engine the active profile and handles what it reports back. */
 export function useActions(profile: Profile, { holdTime, doubleTime }: Settings, onSwitchProfile: (id: string) => void, onOpenPage: (target: string) => void, onDial: (state: DialState) => void, notify: (message: string) => void) {
@@ -17,16 +18,16 @@ export function useActions(profile: Profile, { holdTime, doubleTime }: Settings,
     if (!desktop) return;
     const { dial: _, ...others } = profile.bindings;
     const setup = { bindings: profile.dialMenu ? others : profile.bindings, dialMenu: dialFunctions(profile), timing: { holdMs: holdTime, doubleMs: doubleTime } };
-    setActionBindings(setup).catch((error) => notify(`Nie udało się włączyć akcji profilu: ${String(error)}`));
+    setActionBindings(setup).catch((error) => notify(t('Nie udało się włączyć akcji profilu: {0}', errorText(error))));
   }, [desktop, profile.bindings, profile.dialMenu, holdTime, doubleTime, notify]);
 
   useEffect(() => {
     if (!desktop) return;
     let disposed = false;
     let unlisteners: (() => void)[] = [];
-    subscribeActions((id) => onSwitch.current(id), (target) => onPage.current(target), onDial, ({ control, message }) => notify(control ? `${controlName(control)}: ${message}` : message))
+    subscribeActions((id) => onSwitch.current(id), (target) => onPage.current(target), onDial, ({ control, message }) => notify(control ? `${controlName(control)}: ${localize(message)}` : localize(message)))
       .then((callbacks) => { if (disposed) callbacks.forEach((unlisten) => unlisten()); else unlisteners = callbacks; })
-      .catch((error) => notify(`Nie udało się uruchomić obsługi akcji: ${String(error)}`));
+      .catch((error) => notify(t('Nie udało się uruchomić obsługi akcji: {0}', errorText(error))));
     return () => { disposed = true; unlisteners.forEach((unlisten) => unlisten()); };
   }, [desktop, onDial, notify]);
 }

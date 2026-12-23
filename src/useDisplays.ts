@@ -6,6 +6,7 @@ import { isTimer } from './model';
 import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays } from './lib';
 import type { Action, Gesture, Profile } from './types';
 import { clock, gauge, isMetric, isOver, pressTimer, timer, timerLength, type Metric, type Readings, type TimerState, type Widget } from './widgets';
+import { currentLanguage, errorText, t } from './i18n';
 
 /** Asks this many times before saying that the computer does not provide a value. */
 const PATIENCE = 4;
@@ -58,7 +59,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
       setReadings(new_);
       setMisses((old) => Object.fromEntries(Object.entries(new_).map(([metric, reading]) => [metric, reading ? 0 : (old[metric as Metric] ?? 0) + 1])));
     }, (control, action, reset) => onPress.current(control, action, reset));
-    stop.catch((error) => notify(`Nie udało się uruchomić wskaźników: ${String(error)}`));
+    stop.catch((error) => notify(t('Nie udało się uruchomić wskaźników: {0}', errorText(error))));
     return () => { void stop.then((unlisten) => unlisten()); };
   }, [desktop, notify]);
 
@@ -73,7 +74,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
       else if (!state.rung && isOver(action, state, now)) {
         setTimers((all) => ({ ...all, [id]: { ...state, rung: true } }));
         void setAlarm(true);
-        notify(`Minutnik: minęło ${timerLength(action) / 60_000} min.`);
+        notify(t('Minutnik: minęło {0} min.', timerLength(action) / 60_000));
       }
     }
   }, [timers, now, profiles, notify]);
@@ -84,7 +85,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const metrics = [...new Set(shown.flatMap((show) => show?.type === 'gauge' ? [show.metric] : []))].sort().join();
   const ticks = shown.some((show) => show?.type === 'clock') || Object.values(timers).some((state) => state.since !== undefined);
   useEffect(() => {
-    if (desktop) watchDisplays({ metrics: metrics ? metrics.split(',') : [], ticks }).catch((error) => notify(`Nie udało się uruchomić wskaźników: ${String(error)}`));
+    if (desktop) watchDisplays({ metrics: metrics ? metrics.split(',') : [], ticks }).catch((error) => notify(t('Nie udało się uruchomić wskaźników: {0}', errorText(error))));
   }, [desktop, metrics, ticks, notify]);
 
   const widget = (control: string, state = dialState): Widget | undefined => {
@@ -96,8 +97,8 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     if (show?.type === 'gauge') return named(gauge(show.metric, readings[show.metric], show.format));
     if (show?.type === 'clock') return named(clock(now, show.style));
     if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
-    return show?.type === 'timer' ? named({ label: 'Minutnik', value: '–' }) : undefined;
+    return show?.type === 'timer' ? named({ label: t('Minutnik'), value: '–' }) : undefined;
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ widget, press, isMissing }), [now, readings, timers, view, pageId, dialState, isMissing]);
+  return useMemo(() => ({ widget, press, isMissing }), [now, readings, timers, view, pageId, dialState, isMissing, currentLanguage()]);
 }

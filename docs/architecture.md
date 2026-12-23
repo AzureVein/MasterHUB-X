@@ -74,6 +74,14 @@ The list of functions is stored next to the other actions of the dial as `menu-1
 
 Folders and pages are stored in one flat list in the profile (`src/keyPages.ts`). A folder also has a `parent`: the page above it. The key that leads back is added when the folder is shown and is not stored. A folder that no action opens any more is removed.
 
+## Languages
+
+The Polish text is the key of its translation. `t` in `src/i18n.ts` returns the text in the chosen language from the dictionary in `src/en.ts`. Tables such as `ACTIONS` keep Polish texts and are translated when they are shown. Values stored in profiles, for example `Cały system`, do not depend on the language.
+
+The native part reports problems in Polish, and `localize` translates the finished message, also with a path or an error inside. The texts of the menu next to the clock and of the file dialogs come from the UI (`set_native_labels`). Errors that Windows describes itself stay in the language of Windows.
+
+`tests/i18n.test.mjs` fails when a text in the UI or in the Rust code has no translation.
+
 ## Storage
 
 Profiles are stored in the WebView local storage under `masterhubx.profiles.v2`. Data from version 0.6 (`v1`) is migrated on first start and left unchanged.

@@ -38,6 +38,36 @@ pub struct Closing(Mutex<CloseMode>);
 #[derive(Default)]
 pub struct TrayProfiles(Mutex<(Vec<TrayProfile>, String)>);
 
+/// Texts of the menu and of the file dialogs. The UI sends them in the chosen language.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeLabels {
+    open: String,
+    profile: String,
+    quit: String,
+    pub all_files: String,
+    pub programs: String,
+    pub scripts: String,
+    pub profiles: String,
+}
+
+/// Used until the UI has started.
+impl Default for NativeLabels {
+    fn default() -> Self {
+        let [open, profile, quit, all_files, programs, scripts, profiles] = ["Open MasterHUB X", "Profile", "Quit", "All files", "Programs and shortcuts", "Scripts", "MasterHUB X profiles"].map(String::from);
+        Self { open, profile, quit, all_files, programs, scripts, profiles }
+    }
+}
+
+#[derive(Default)]
+pub struct Labels(Mutex<NativeLabels>);
+
+impl Labels {
+    pub fn current(&self) -> NativeLabels {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+}
+
 fn runs_in_background() -> bool {
     std::env::args().any(|argument| argument == BACKGROUND_ARGUMENT)
 }
@@ -90,9 +120,10 @@ pub struct TrayProfile {
 }
 
 fn tray_menu(app: &AppHandle, profiles: &[TrayProfile], active: &str) -> tauri::Result<Menu<tauri::Wry>> {
-    let menu = Menu::with_items(app, &[&MenuItem::with_id(app, OPEN, "Otwórz MasterHUB X", true, None::<&str>)?])?;
+    let labels = app.state::<Labels>().current();
+    let menu = Menu::with_items(app, &[&MenuItem::with_id(app, OPEN, &labels.open, true, None::<&str>)?])?;
     if !profiles.is_empty() {
-        let list = Submenu::new(app, "Profil", true)?;
+        let list = Submenu::new(app, &labels.profile, true)?;
         for TrayProfile { id, name } in profiles {
             // A single `&` would underline the next letter.
             list.append(&CheckMenuItem::with_id(app, format!("{PROFILE_PREFIX}{id}"), name.replace('&', "&&"), true, id == active, None::<&str>)?)?;
@@ -100,7 +131,7 @@ fn tray_menu(app: &AppHandle, profiles: &[TrayProfile], active: &str) -> tauri::
         menu.append(&list)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, QUIT, "Zakończ", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, QUIT, &labels.quit, true, None::<&str>)?)?;
     Ok(menu)
 }
 
@@ -117,6 +148,12 @@ fn refresh_menu(app: &AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn set_tray_profiles(app: AppHandle, state: State<'_, TrayProfiles>, profiles: Vec<TrayProfile>, active: String) -> Result<(), String> {
     *state.0.lock().map_err(|error| error.to_string())? = (profiles, active);
+    refresh_menu(&app)
+}
+
+#[tauri::command]
+pub fn set_native_labels(app: AppHandle, state: State<'_, Labels>, labels: NativeLabels) -> Result<(), String> {
+    *state.0.lock().map_err(|error| error.to_string())? = labels;
     refresh_menu(&app)
 }
 

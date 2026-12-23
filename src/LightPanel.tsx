@@ -3,6 +3,7 @@ import { controlName } from './model';
 import type { EditProfile } from './Studio';
 import type { Light, Profile, ScreenDevice } from './types';
 import { ColorSwatches, Segmented, Slider } from './ui';
+import { t } from './i18n';
 
 const EFFECTS: [number, string][] = [
   [EFFECT.solid, 'Stały kolor'], [EFFECT.gradient, 'Gradient'], [EFFECT.rainbow, 'Tęcza'], [EFFECT.breathing, 'Oddychanie'], [EFFECT.strobe, 'Miganie'],
@@ -53,24 +54,24 @@ export function LightPanel({ profile, edit, target, onTarget }: LightPanelProps)
   const setScreen = (device: ScreenDevice, percent: number) => edit((current) => ({ ...current, screens: { ...current.screens, [device]: percent } }), { group: `screen:${device}` });
 
   return (
-    <section className="drawer" aria-label="Oświetlenie">
+    <section className="drawer" aria-label={t('Oświetlenie')}>
       <div className="drawer-head">
-        <h2>Oświetlenie</h2>
-        <Segmented label="" value={group} options={[['all', 'Wszystko'], ['base', 'Baza'], ['knob', 'Pokrętła'], ['fader', 'Fadery']]} onChange={onTarget} />
-        {elements.length > 0 && <Segmented label="" value={target} options={[[group, 'Wszystkie'], ...elements.map((id): [string, string] => [id, id.split('-')[1]])]} onChange={onTarget} />}
-        <span className="hint">{withoutVolume ? 'Świecą tylko pokrętła, które regulują głośność.' : light ? (target.includes('-') ? controlName(target) : 'Kliknij pokrętło lub fader, aby ustawić je osobno.') : 'Moduły używają teraz własnego oświetlenia. Wybierz efekt, aby je zmienić.'}</span>
+        <h2>{t('Oświetlenie')}</h2>
+        <Segmented label="" value={group} options={[['all', t('Wszystko')], ['base', t('Baza')], ['knob', t('Pokrętła')], ['fader', t('Fadery')]]} onChange={onTarget} />
+        {elements.length > 0 && <Segmented label="" value={target} options={[[group, t('Wszystkie')], ...elements.map((id): [string, string] => [id, id.split('-')[1]])]} onChange={onTarget} />}
+        <span className="hint">{withoutVolume ? t('Świecą tylko pokrętła, które regulują głośność.') : light ? (target.includes('-') ? controlName(target) : t('Kliknij pokrętło lub fader, aby ustawić je osobno.')) : t('Moduły używają teraz własnego oświetlenia. Wybierz efekt, aby je zmienić.')}</span>
       </div>
-      <div className="effects" role="group" aria-label="Efekt">
-        {EFFECTS.filter(([id]) => fits(id, group)).map(([id, name]) => <button key={id} aria-pressed={light?.effect === id} onClick={() => chooseEffect(id)}>{name}</button>)}
+      <div className="effects" role="group" aria-label={t('Efekt')}>
+        {EFFECTS.filter(([id]) => fits(id, group)).map(([id, name]) => <button key={id} aria-pressed={light?.effect === id} onClick={() => chooseEffect(id)}>{t(name)}</button>)}
       </div>
       <div className="layout-settings">
-        {light && usesColor(light.effect) && <ColorField label={colorLabel} value={light.color} onChange={(color, custom) => change({ color }, custom ? 'color' : undefined)} />}
-        {light && color2Label && <ColorField label={color2Label} value={light.color2} onChange={(color2, custom) => change({ color2 }, custom ? 'color2' : undefined)} />}
-        {light && isDirected(light.effect) && <Segmented label="Kierunek" value={light.reverse ? 'left' : 'right'} options={[['left', 'W lewo'], ['right', 'W prawo']]} onChange={(direction) => change({ reverse: direction === 'left' })} />}
-        {light && hasSpeed(light.effect) && <Slider label="Tempo" value={light.speed} onChange={(speed) => change({ speed }, 'speed')} />}
-        {light && light.effect !== EFFECT.off && <Slider label="Jasność" value={light.brightness} min={5} onChange={(brightness) => change({ brightness }, 'brightness')} />}
-        <Slider label="Ekrany przycisków" value={profile.screens.keys ?? DEFAULT_SCREEN} min={5} onChange={(percent) => setScreen('keys', percent)} />
-        <Slider label="Ekran dialu" value={profile.screens.dial ?? DEFAULT_SCREEN} min={5} onChange={(percent) => setScreen('dial', percent)} />
+        {light && usesColor(light.effect) && <ColorField label={t(colorLabel)} value={light.color} onChange={(color, custom) => change({ color }, custom ? 'color' : undefined)} />}
+        {light && color2Label && <ColorField label={t(color2Label)} value={light.color2} onChange={(color2, custom) => change({ color2 }, custom ? 'color2' : undefined)} />}
+        {light && isDirected(light.effect) && <Segmented label={t('Kierunek')} value={light.reverse ? 'left' : 'right'} options={[['left', t('W lewo')], ['right', t('W prawo')]]} onChange={(direction) => change({ reverse: direction === 'left' })} />}
+        {light && hasSpeed(light.effect) && <Slider label={t('Tempo')} value={light.speed} onChange={(speed) => change({ speed }, 'speed')} />}
+        {light && light.effect !== EFFECT.off && <Slider label={t('Jasność')} value={light.brightness} min={5} onChange={(brightness) => change({ brightness }, 'brightness')} />}
+        <Slider label={t('Ekrany przycisków')} value={profile.screens.keys ?? DEFAULT_SCREEN} min={5} onChange={(percent) => setScreen('keys', percent)} />
+        <Slider label={t('Ekran dialu')} value={profile.screens.dial ?? DEFAULT_SCREEN} min={5} onChange={(percent) => setScreen('dial', percent)} />
       </div>
     </section>
   );

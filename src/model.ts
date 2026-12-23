@@ -1,4 +1,5 @@
 import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, KeyLook, ModuleId } from './types.ts';
+import { t } from './i18n.ts';
 
 export const MODULE_LABELS: Record<ModuleId, string> = {
   dial: 'IPS Dial', knobs: '3 Knobs', keys: '15 IPS Buttons', faders: '5 Faders', roller: 'Dual Roller',
@@ -10,6 +11,7 @@ export type ActionKind = 'press' | 'turn';
 export const CATEGORIES = ['Wszystkie', 'Programy', 'System', 'Multimedia', 'Streaming'] as const;
 
 export interface ActionDefinition {
+  /** All texts here are Polish and go through `t` when they are shown. */
   name: string;
   kind: ActionKind;
   category?: string;
@@ -50,6 +52,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   zoom: { name: 'Powiększenie', kind: 'turn' },
   timeline: { name: 'Oś czasu', kind: 'turn' },
 };
+export const actionName = (type: ActionType) => t(ACTIONS[type].name);
 export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];
 
 export const KEY_COLORS: [string, string][] = [
@@ -71,19 +74,19 @@ export function controlName(control: string): string {
   const index = control.split('-')[1];
   switch (moduleOf(control)) {
     case 'dial': return 'Dial';
-    case 'knobs': return `Pokrętło ${index}`;
+    case 'knobs': return t('Pokrętło {0}', index);
     case 'faders': return `Fader ${index}`;
-    case 'roller': return index === '1' ? 'Lewa rolka' : 'Prawa rolka';
-    default: return `Przycisk ${index}`;
+    case 'roller': return index === '1' ? t('Lewa rolka') : t('Prawa rolka');
+    default: return t('Przycisk {0}', index);
   }
 }
 
 export function gesturesOf(control: string): [Gesture, string][] {
   switch (moduleOf(control)) {
-    case 'keys': return [['press', 'Naciśnięcie'], ['double', 'Dwuklik'], ['hold', 'Przytrzymanie']];
-    case 'faders': return [['turn', 'Przesunięcie']];
-    case 'roller': return [['turn', 'Obrót']];
-    default: return [['turn', 'Obrót'], ['press', 'Naciśnięcie']];
+    case 'keys': return [['press', t('Naciśnięcie')], ['double', t('Dwuklik')], ['hold', t('Przytrzymanie')]];
+    case 'faders': return [['turn', t('Przesunięcie')]];
+    case 'roller': return [['turn', t('Obrót')]];
+    default: return [['turn', t('Obrót')], ['press', t('Naciśnięcie')]];
   }
 }
 
@@ -113,7 +116,7 @@ export function programName(file: string): string {
 export function paramText(action: Action, names: NameLookup): string | undefined {
   if (!action.param) return undefined;
   if (action.type === 'profile' || action.type === 'page' || action.type === 'keyFolder') return names(action.type === 'profile' ? 'profile' : 'page', action.param);
-  return action.type === 'appVolume' ? programName(action.param) : action.param;
+  return action.type === 'appVolume' ? programName(action.param) : action.type === 'volume' ? t(action.param) : action.param;
 }
 
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : KEY_COLORS[0][0]);
@@ -121,7 +124,7 @@ export const keyColor = (action?: Action, look?: KeyLook): string => look?.color
 /** Caption shown on a key when the user has not typed one. */
 export function defaultCaption(action: Action, names: NameLookup): string {
   const param = action.param?.trim();
-  const short = ACTIONS[action.type].short ?? ACTIONS[action.type].name;
+  const short = t(ACTIONS[action.type].short ?? ACTIONS[action.type].name);
   if (action.type === 'profile' || action.type === 'page' || action.type === 'keyFolder') return (param && names(action.type === 'profile' ? 'profile' : 'page', param)) || short;
   if (!param) return short;
   if (action.type === 'app') return (/^"([^"]*)"/.exec(param)?.[1] ?? param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
@@ -139,23 +142,24 @@ export const INITIAL_STATUSES: DeviceStatus[] = [
 ];
 
 export function deviceStateLabel(device: DeviceStatus): string {
-  if (device.state === 'error') return 'Wymaga uwagi';
-  if (device.state === 'initializing') return 'Uruchamianie…';
-  return device.connected ? 'Połączony' : 'Odłączony';
+  if (device.state === 'error') return t('Wymaga uwagi');
+  if (device.state === 'initializing') return t('Uruchamianie…');
+  return device.connected ? t('Połączony') : t('Odłączony');
 }
 
 export function describeEvent(event: HardwareEventPayload): string {
   const index = event.controlIndex ?? '';
-  const turned = event.direction === 'clockwise' ? 'obrót w prawo' : event.direction === 'counterClockwise' ? 'obrót w lewo' : `obrót, kierunek ${event.rawDirection ?? '?'}`;
+  const pressed = controlName(`${event.controlType === 'knobButton' ? 'knob' : 'button'}-${index}`);
+  const turned = event.direction === 'clockwise' ? t('obrót w prawo') : event.direction === 'counterClockwise' ? t('obrót w lewo') : t('obrót, kierunek {0}', event.rawDirection ?? '?');
   switch (event.eventType) {
-    case 'buttonPressed': return `${event.controlType === 'knobButton' ? 'Pokrętło' : 'Przycisk'} ${index}: naciśnięcie`;
-    case 'buttonReleased': return `${event.controlType === 'knobButton' ? 'Pokrętło' : 'Przycisk'} ${index}: zwolnienie`;
+    case 'buttonPressed': return `${pressed}: ${t('naciśnięcie')}`;
+    case 'buttonReleased': return `${pressed}: ${t('zwolnienie')}`;
     case 'faderValueChanged': return `Fader ${index}: ${event.value ?? 0}%`;
-    case 'knobRotated': return `Pokrętło ${index}: ${turned}`;
-    case 'rollerRotated': return `${controlName(`roller-${index}`)}: ${event.direction === 'up' ? 'w górę' : 'w dół'}`;
+    case 'knobRotated': return `${controlName(`knob-${index}`)}: ${turned}`;
+    case 'rollerRotated': return `${controlName(`roller-${index}`)}: ${event.direction === 'up' ? t('w górę') : t('w dół')}`;
     case 'dialRotated': return `Dial: ${turned}`;
-    case 'dialButtonPressed': return 'Dial: naciśnięcie';
-    case 'dialButtonReleased': return 'Dial: zwolnienie';
+    case 'dialButtonPressed': return `Dial: ${t('naciśnięcie')}`;
+    case 'dialButtonReleased': return `Dial: ${t('zwolnienie')}`;
     default: return `${event.deviceId}: ${event.eventType}`;
   }
 }
