@@ -58,25 +58,17 @@ export function readEvents(raw: unknown): InputEvent[] | null {
   if (!Array.isArray(raw) || raw.length > EVENT_LIMIT) return null;
   const events = raw.map((item): InputEvent | null => {
     if (typeof item !== 'object' || item === null || !whole(item.after, 0, LARGEST)) return null;
-    const { after, key, scan, button, wheel, x, y } = item;
+    const { after, key, scan, button, wheel } = item;
     const up = item.up === true ? { up: true as const } : {};
     if (whole(key, 1, 255) && whole(scan, 0, 65535)) return { after, key, scan, ...(item.extended === true ? { extended: true as const } : {}), ...up };
-    if (!whole(x, -LARGEST, LARGEST) || !whole(y, -LARGEST, LARGEST)) return null;
-    if (BUTTONS.includes(button)) return { after, button, x, y, ...up };
-    return whole(wheel, -LARGEST, LARGEST) ? { after, wheel, ...(item.horizontal === true ? { horizontal: true as const } : {}), x, y } : null;
+    if (BUTTONS.includes(button)) return { after, button, ...up };
+    return whole(wheel, -LARGEST, LARGEST) ? { after, wheel, ...(item.horizontal === true ? { horizontal: true as const } : {}) } : null;
   });
   return events.every((event) => event !== null) ? events : null;
 }
 
-/** What a recording contains. A held key repeats its press, but counts once. */
-export function recordingSummary(events: InputEvent[], gap: number | null): { keys: number; clicks: number; wheel: number; ms: number } {
-  return {
-    keys: events.filter((event) => 'key' in event && event.up).length,
-    clicks: events.filter((event) => 'button' in event && event.up).length,
-    wheel: events.filter((event) => 'wheel' in event).length,
-    ms: gap === null ? events.reduce((sum, { after }) => sum + after, 0) : gap * Math.max(0, events.length - 1),
-  };
-}
+/** How long the recording plays, in milliseconds. */
+export const recordingTime = (events: InputEvent[], gap: number | null) => gap === null ? events.reduce((sum, { after }) => sum + after, 0) : gap * Math.max(0, events.length - 1);
 
 const starts = (action: Action | undefined, id: string) => action?.type === 'macro' && action.param === id;
 

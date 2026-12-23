@@ -10,7 +10,7 @@ mod sound;
 
 pub use alarm::set_alarm;
 pub use input::play;
-pub use record::{Recording, StopShortcut};
+pub use record::{set_click_area, Recording, StopShortcut};
 pub use dialog::{pick, PickKind};
 pub use sound::{audio_programs, set_program_volume};
 

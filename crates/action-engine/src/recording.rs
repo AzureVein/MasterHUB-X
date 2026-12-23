@@ -7,13 +7,14 @@ use std::collections::HashMap;
 #[serde(rename_all = "camelCase")]
 pub enum MouseButton { Left, Right, Middle, X1, X2 }
 
-/// `after` is the time in milliseconds since the previous event. Positions are pixels of the whole desktop.
+/// `after` is the time in milliseconds since the previous event. A recording belongs to no program and no place on the screen,
+/// so clicks have no position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum InputEvent {
     Key { after: u32, key: u16, scan: u16, #[serde(default)] extended: bool, #[serde(default)] up: bool },
-    Button { after: u32, button: MouseButton, x: i32, y: i32, #[serde(default)] up: bool },
-    Wheel { after: u32, wheel: i32, #[serde(default)] horizontal: bool, x: i32, y: i32 },
+    Button { after: u32, button: MouseButton, #[serde(default)] up: bool },
+    Wheel { after: u32, wheel: i32, #[serde(default)] horizontal: bool },
 }
 
 /// A key or a button that can be held down.
@@ -71,7 +72,7 @@ mod tests {
     use super::*;
 
     fn key(after: u32, key: u16, up: bool) -> InputEvent { InputEvent::Key { after, key, scan: 1, extended: false, up } }
-    fn button(after: u32, up: bool) -> InputEvent { InputEvent::Button { after, button: MouseButton::Left, x: -5, y: 7, up } }
+    fn button(after: u32, up: bool) -> InputEvent { InputEvent::Button { after, button: MouseButton::Left, up } }
 
     #[test]
     fn keys_without_a_pair_are_removed_and_the_time_is_kept() {
@@ -82,18 +83,18 @@ mod tests {
 
     #[test]
     fn repeats_of_a_held_key_and_wheel_stay() {
-        let wheel = InputEvent::Wheel { after: 5, wheel: -120, horizontal: false, x: 1, y: 2 };
+        let wheel = InputEvent::Wheel { after: 5, wheel: -120, horizontal: false };
         let events = [key(0, 8, false), key(500, 8, false), key(30, 8, false), wheel, key(9, 8, true)];
         assert_eq!(balanced(&events), events);
     }
 
     #[test]
     fn events_have_the_form_used_by_the_ui() {
-        let json = r#"[{"after":0,"key":65,"scan":30},{"after":9,"button":"right","x":-5,"y":7,"up":true},{"after":1,"wheel":-120,"x":1,"y":2}]"#;
+        let json = r#"[{"after":0,"key":65,"scan":30},{"after":9,"button":"right","up":true},{"after":1,"wheel":-120}]"#;
         let events: Vec<InputEvent> = serde_json::from_str(json).unwrap();
         assert_eq!(events[0], InputEvent::Key { after: 0, key: 65, scan: 30, extended: false, up: false });
-        assert_eq!(events[1], InputEvent::Button { after: 9, button: MouseButton::Right, x: -5, y: 7, up: true });
-        assert_eq!(events[2], InputEvent::Wheel { after: 1, wheel: -120, horizontal: false, x: 1, y: 2 });
+        assert_eq!(events[1], InputEvent::Button { after: 9, button: MouseButton::Right, up: true });
+        assert_eq!(events[2], InputEvent::Wheel { after: 1, wheel: -120, horizontal: false });
         assert_eq!(serde_json::from_str::<Vec<InputEvent>>(&serde_json::to_string(&events).unwrap()).unwrap(), events);
     }
 }

@@ -117,7 +117,7 @@ test('macros from a file keep their assignments and are not repeated', () => {
 });
 
 test('recordings and repeating survive saving and a file', () => {
-  const recording = [{ after: 0, key: 65, scan: 30 }, { after: 80, key: 65, scan: 30, up: true }, { after: 9, button: 'left', x: -5, y: 7 }, { after: 9, button: 'left', x: -5, y: 7, up: true }, { after: 1, wheel: -120, x: 1, y: 2 }];
+  const recording = [{ after: 0, key: 65, scan: 30 }, { after: 80, key: 65, scan: 30, up: true }, { after: 9, button: 'left' }, { after: 9, button: 'left', up: true }, { after: 1, wheel: -120 }];
   const macro = { id: 'm', name: 'M', onError: 'stop', repeat: 'ignore', times: 0, steps: [{ recording, gap: 10 }] };
   saveMacros([macro, { ...macro, times: -1, steps: [{ recording, gap: 0 }, { recording: [{ after: 0, key: 'x' }], gap: null }] }]);
   const [same, repaired] = loadMacros();

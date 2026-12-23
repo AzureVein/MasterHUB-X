@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 /// Opens a program, a shortcut, a file or a web address, as a double click would.
@@ -14,12 +14,24 @@ pub fn open(target: &str, arguments: &str) -> Result<(), String> {
     let folder = path.parent().filter(|folder| folder.is_absolute()).map(|folder| HSTRING::from(folder.as_os_str()));
     let (file, parameters) = (HSTRING::from(target), HSTRING::from(arguments));
 
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        // The thread ends right after the call, so the program has to be started before it returns.
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(parameters.as_ptr()),
+        lpDirectory: folder.as_ref().map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
     // SAFETY: the strings outlive the call; COM is initialized only for this call on this thread.
     let code = unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        let instance = ShellExecuteW(None, w!("open"), &file, &parameters, folder.as_ref().map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())), SW_SHOWNORMAL);
+        // The reason of a failure is in `hInstApp`.
+        let _ = ShellExecuteExW(&mut info);
         if com.is_ok() { CoUninitialize(); }
-        instance.0 as usize
+        info.hInstApp.0 as usize
     };
     match code {
         33.. => Ok(()),

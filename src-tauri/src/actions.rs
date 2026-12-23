@@ -294,14 +294,20 @@ impl Recorder {
     }
 }
 
-/// The result comes with the `recording-ended` event.
+/// Every event comes at once with `recording-event`, and the result with `recording-ended`. `area` is described in `set_recording_area`.
 #[tauri::command(async)]
-pub fn start_recording(app: AppHandle, recorder: State<'_, Recorder>) -> Result<(), String> {
+pub fn start_recording(app: AppHandle, recorder: State<'_, Recorder>, area: [i32; 4]) -> Result<(), String> {
     let mut current = recorder.0.lock().map_err(|error| error.to_string())?;
     if current.as_ref().is_some_and(|recording| !recording.is_finished()) { return Err("Nagrywanie już trwa.".into()); }
-    *current = Some(executor::Recording::start(move |events: Vec<InputEvent>| { let _ = app.emit("recording-ended", events); })?);
+    executor::set_click_area(area);
+    let live = app.clone();
+    *current = Some(executor::Recording::start(move |event: InputEvent| { let _ = live.emit("recording-event", event); }, move |events: Vec<InputEvent>| { let _ = app.emit("recording-ended", events); })?);
     Ok(())
 }
+
+/// The part of the window where clicks are recorded: left, top, right and bottom in pixels.
+#[tauri::command]
+pub fn set_recording_area(area: [i32; 4]) { executor::set_click_area(area); }
 
 #[tauri::command]
 pub fn stop_recording(recorder: State<'_, Recorder>) { recorder.stop(); }

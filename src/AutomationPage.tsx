@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Circle, Hourglass, MousePointerClick, Play, Plus, Square, Trash2, Workflow } from 'lucide-react';
+import { ChevronDown, ChevronUp, Circle, Hourglass, Keyboard, Play, Plus, Square, Trash2, Workflow } from 'lucide-react';
 import { ParamField } from './ActionFields';
 import { errorText, locale, localize, t } from './i18n';
 import { ActionIcon } from './icons';
 import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
-import { checkSteps, inDesktopApp, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction } from './lib';
-import { DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingSummary, withoutMacro } from './macros';
+import { checkSteps, inDesktopApp, setRecordingArea, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction, type ClickArea } from './lib';
+import { DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro } from './macros';
 import { actionName, controlName } from './model';
 import { freeName } from './names';
+import { presses } from './recording';
 import type { ActionType, InputEvent, Macro, MacroStep, Profile } from './types';
 import { Segmented, Slider } from './ui';
 
@@ -66,6 +67,8 @@ function useProblems(steps: MacroStep[]): (string | null)[] {
   return problems;
 }
 
+const TRY_DELAY = 3;
+
 type Recording = Extract<MacroStep, { recording: InputEvent[] }>;
 const stepKind = (step: MacroStep) => 'wait' in step ? 'wait' : 'recording' in step ? 'recording' : step.action.type;
 
@@ -115,6 +118,23 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
   };
   const run = (action: Promise<void>) => { action.catch((error) => notify(errorText(error))); };
   const canTry = inDesktopApp() && steps.length > 0;
+  const types = steps.some((step) => 'recording' in step || ('action' in step && step.action.type === 'keys'));
+  /** Seconds to the start. Keys go to the active program, so there has to be time to switch to it. */
+  const [countdown, setCountdown] = useState(0);
+  const start = useRef(() => {});
+  start.current = () => run(tryAction({ type: 'macro', param: macro.id }));
+  useEffect(() => {
+    if (!countdown) return;
+    const timer = setTimeout(() => { setCountdown(countdown - 1); if (countdown === 1) start.current(); }, 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
+  const tryMacro = (button: HTMLElement) => {
+    if (!types) { start.current(); return; }
+    // Played keys must not press this button again.
+    button.blur();
+    setCountdown(countdown ? 0 : TRY_DELAY);
+    if (!countdown) notify(t('Przejdź do programu, w którym chcesz wypróbować makro.'));
+  };
   return (
     <div className="macro-editor">
       <div className="macro-head">
@@ -122,7 +142,7 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
         {inDesktopApp() && <button className="button field-button" onClick={() => { if (!isFull()) setRecorded(steps.length); }}><Circle className="record" size={16} />{t('Nagraj')}</button>}
         {canTry && (running
           ? <button className="button field-button" onClick={() => run(stopMacro(macro.id))}><Square size={18} />{t('Zatrzymaj')}</button>
-          : <button className="button field-button" disabled={problems.some(Boolean)} onClick={() => run(tryAction({ type: 'macro', param: macro.id }))}><Play size={18} />{t('Wypróbuj')}</button>)}
+          : <button className="button field-button" disabled={problems.some(Boolean)} onClick={(event) => tryMacro(event.currentTarget)}><Play size={18} />{countdown ? t('Za {0} s', countdown) : t('Wypróbuj')}</button>)}
         <button className="icon-button" title={t('Usuń makro')} aria-label={t('Usuń makro')} onClick={onRemove}><Trash2 size={18} /></button>
       </div>
       {recorded !== null && <RecordingDialog onEnd={finishRecording} onError={(error) => { setRecorded(null); notify(errorText(error)); }} />}
@@ -136,7 +156,7 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
       </ol>}
       {!steps.length && <p className="hint">{t('Dodaj pierwszy krok albo nagraj klawisze i kliknięcia. Kroki wykonują się od góry do dołu.')}</p>}
       {steps.some((step) => 'action' in step && step.action.type === 'keys') && <p className="hint field-hint">{t('Skrót klawiszowy trafia do programu, który jest wtedy aktywny.')}</p>}
-      {steps.some((step) => 'recording' in step) && <p className="hint field-hint">{t('Nagrane klawisze trafiają do programu, który jest wtedy aktywny, a kliknięcia w te same miejsca ekranu.')}</p>}
+      {steps.some((step) => 'recording' in step) && <p className="hint field-hint">{t('Nagrane klawisze trafiają do programu, który jest wtedy aktywny, a kliknięcia tam, gdzie jest kursor.')}</p>}
 
       <h2>{t('Dodaj krok')}</h2>
       <div className="tiles step-tiles">
@@ -179,7 +199,7 @@ function StepRow({ step, number, last, problem, profiles, onChange, onRecord, on
     <button className="icon-button" title={label} aria-label={`${label}: ${number}. ${title}`} disabled={disabled} onClick={onClick}><Icon size={18} /></button>;
   return (
     <li>
-      <div className="step-head"><em>{number}</em>{'wait' in step ? <Hourglass size={20} /> : 'recording' in step ? <MousePointerClick size={20} /> : <ActionIcon action={step.action} />}<b>{title}</b>
+      <div className="step-head"><em>{number}</em>{'wait' in step ? <Hourglass size={20} /> : 'recording' in step ? <Keyboard size={20} /> : <ActionIcon action={step.action} />}<b>{title}</b>
         {button(t('Przesuń wyżej'), ChevronUp, number === 1, () => onMove(-1))}
         {button(t('Przesuń niżej'), ChevronDown, last, () => onMove(1))}
         {button(t('Usuń krok'), Trash2, false, onRemove)}</div>
@@ -206,44 +226,66 @@ function WaitField({ wait, onChange }: { wait: number; onChange: (wait: number) 
   );
 }
 
+const duration = (ms: number) => ms < 1000 ? `${ms} ms` : `${(ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 2 })} s`;
+
+/** Pressed keys, with the times between them. */
+function PressList({ events, times }: { events: InputEvent[]; times: boolean }) {
+  return <>{presses(events).map(({ name, gap, count }, index) => <span className="press" key={index}>{times && index > 0 && <small>{duration(gap)}</small>}<kbd>{name}{count > 1 && ` ×${count}`}</kbd></span>)}</>;
+}
+
 function RecordingFields({ step, onChange, onRecord }: { step: Recording; onChange: (step: Recording) => void; onRecord: () => void }) {
-  const { keys, clicks, wheel, ms } = recordingSummary(step.recording, step.gap);
-  const parts = [keys && t('klawisze: {0}', keys), clicks && t('kliknięcia: {0}', clicks), wheel && t('ruchy kółka: {0}', wheel), t('czas: {0} s', (ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }))];
   return (
     <>
-      <div className="field recorded"><span>{parts.filter(Boolean).join(' · ')}</span><button className="button field-button" onClick={onRecord}><Circle className="record" size={16} />{t('Nagraj od nowa')}</button></div>
+      <div className="field presses" tabIndex={0} aria-label={t('Nagrane klawisze')}><PressList events={step.recording} times={step.gap === null} /></div>
       <div className="field gaps"><Segmented label={t('Odstępy')} value={step.gap === null ? 'recorded' : 'fixed'} options={[['recorded', t('Jak w nagraniu')], ['fixed', t('Stałe')]]} onChange={(mode) => onChange({ ...step, gap: mode === 'recorded' ? null : step.gap ?? DEFAULT_GAP })} />
         {step.gap !== null && <NumberField label={t('Odstęp w milisekundach')} unit="ms" value={step.gap} range={EVENT_GAP} onChange={(gap) => onChange({ ...step, gap })} />}</div>
+      <div className="field recorded"><span>{t('Czas: {0}', duration(recordingTime(step.recording, step.gap)))}</span><button className="button field-button" onClick={onRecord}><Circle className="record" size={16} />{t('Nagraj od nowa')}</button></div>
     </>
   );
 }
 
-/** Covers the window, so that nothing is changed by accident. Clicks in this window are not recorded. */
+/** Covers the window, so that recorded keys and clicks change nothing in it. */
 function RecordingDialog({ onEnd, onError }: { onEnd: (events: unknown) => void; onError: (error: unknown) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLDivElement>(null);
   const handlers = useRef({ onEnd, onError });
   handlers.current = { onEnd, onError };
+  const [events, setEvents] = useState<InputEvent[]>([]);
   useEffect(() => {
     let current = true;
     ref.current?.showModal();
-    // Keys that are being recorded must not press a button here.
-    const block = (event: KeyboardEvent) => { event.preventDefault(); event.stopImmediatePropagation(); };
+    const area = (): ClickArea => {
+      const { left, top, right, bottom } = field.current!.getBoundingClientRect();
+      return [left, top, right, bottom].map((edge) => Math.round(edge * devicePixelRatio)) as ClickArea;
+    };
+    const moved = () => { setRecordingArea(area()).catch(() => {}); };
+    const block = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation(); };
     window.addEventListener('keydown', block, true);
     window.addEventListener('keyup', block, true);
-    const listening = subscribeRecording((events) => { if (current) handlers.current.onEnd(events); });
-    listening.then(() => { if (current) return startRecording(); }).catch((error) => { if (current) handlers.current.onError(error); });
+    window.addEventListener('contextmenu', block, true);
+    window.addEventListener('resize', moved);
+    const listening = subscribeRecording((raw) => {
+      const next = readEvents([raw]);
+      if (current && next) setEvents((all) => [...all, ...next]);
+    }, (all) => { if (current) handlers.current.onEnd(all); });
+    listening.then(() => { if (current) return startRecording(area()); }).catch((error) => { if (current) handlers.current.onError(error); });
     return () => {
       current = false;
       window.removeEventListener('keydown', block, true);
       window.removeEventListener('keyup', block, true);
-      listening.then((stop) => stop(), () => {});
+      window.removeEventListener('contextmenu', block, true);
+      window.removeEventListener('resize', moved);
+      listening.then((stops) => stops.forEach((stop) => stop()), () => {});
       stopRecording().catch(() => {});
     };
   }, []);
+  // The newest key is always visible.
+  useEffect(() => { field.current?.scrollTo(0, field.current.scrollHeight); }, [events]);
   return (
-    <dialog className="dialog" ref={ref} onCancel={(event) => event.preventDefault()} aria-labelledby="recording-title">
+    <dialog className="dialog recording" ref={ref} onCancel={(event) => event.preventDefault()} aria-labelledby="recording-title">
       <h2 id="recording-title"><Circle className="record" size={16} />{t('Nagrywanie trwa')}</h2>
-      <p>{t('Pisz i klikaj w dowolnym programie. To okno możesz zminimalizować. Kliknięcia w nim się nie nagrywają.')}</p>
+      <p>{t('Naciskaj klawisze, nie musisz przechodzić do innego programu.')}</p>
+      <div className="presses live" ref={field} onMouseDown={(event) => event.preventDefault()}>{events.length ? <PressList events={events} times /> : <span className="hint">{t('Tu pojawią się klawisze i przerwy między nimi. Kliknięcia myszy zapisują się tylko w tym polu.')}</span>}</div>
       <p className="hint">{t('Zapisują się wszystkie klawisze, więc nie wpisuj teraz haseł.')}</p>
       <div className="dialog-buttons"><span className="hint">{t('Kończy też Ctrl + Shift + F9')}</span><button className="button primary" onClick={() => { stopRecording().catch(onError); }}><Square size={16} />{t('Zakończ nagrywanie')}</button></div>
     </dialog>

@@ -43,11 +43,11 @@ export interface Action {
 }
 
 export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2';
-/** `after` is the time in milliseconds since the previous event. Without `up` the key or the button goes down. */
+/** `after` is the time in milliseconds since the previous event. Without `up` the key or the button goes down. Clicks have no position: they happen where the pointer is. */
 export type InputEvent = { after: number } & (
   | { key: number; scan: number; extended?: true; up?: true }
-  | { button: MouseButton; x: number; y: number; up?: true }
-  | { wheel: number; horizontal?: true; x: number; y: number });
+  | { button: MouseButton; up?: true }
+  | { wheel: number; horizontal?: true });
 
 /** A wait in milliseconds, an action, or recorded keys and clicks. `level` is the percent that a volume is set to, `gap` in milliseconds replaces the recorded times. */
 export type MacroStep = { wait: number } | { action: Action; level?: number } | { recording: InputEvent[]; gap: number | null };

@@ -17,13 +17,14 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | Version | Scope |
 |---|---|
 | 0.21 | Macros: several actions with waits, behavior after a failed step, recorded keys and clicks, repeating |
-| 0.22 | Profile selected by the active program, monitor brightness, locking the computer and sleep |
-| 0.23 | OBS Studio: connection, scenes, streaming, recording, audio inputs and their real state |
-| 0.24 | Rules: an action started by a program, a time, a reading or an event in OBS |
-| 0.25 | Local API and an HTTP action |
-| 0.26 | OBS Studio: studio mode, replay buffer, statistics, lights that show the state |
-| 0.27 | Windows audio devices and Voicemeeter |
-| 0.28 | Home Assistant |
+| 0.22 | Modules shown where they are connected to the base, fader positions known right after the start, screens turned when the base lies or stands |
+| 0.23 | Profile selected by the active program, monitor brightness, locking the computer and sleep |
+| 0.24 | OBS Studio: connection, scenes, streaming, recording, audio inputs and their real state |
+| 0.25 | Rules: an action started by a program, a time, a reading or an event in OBS |
+| 0.26 | Local API and an HTTP action |
+| 0.27 | OBS Studio: studio mode, replay buffer, statistics, lights that show the state |
+| 0.28 | Windows audio devices and Voicemeeter |
+| 0.29 | Home Assistant |
 
 Version 1.0 follows OBS Studio and the local API, after tests by other users on their own hardware.
 

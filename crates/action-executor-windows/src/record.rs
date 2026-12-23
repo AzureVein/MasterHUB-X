@@ -1,12 +1,13 @@
-//! Records the keyboard and the mouse, only between the start and the end that the user chooses. Nothing leaves the application.
+//! Records the keyboard in any program and the mouse in one field of the application, only between the start and the end that the user chooses. Nothing leaves the application.
 
 use crate::input::OWN_INPUT;
-use action_engine::{balanced, InputEvent, MouseButton};
+use action_engine::{balanced, Held, InputEvent, MouseButton};
 use std::cell::RefCell;
-use std::sync::mpsc;
+use std::sync::{mpsc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, RegisterHotKey, HOT_KEY_MODIFIERS, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT};
@@ -24,7 +25,15 @@ const MODIFIERS: [u32; 8] = [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C];
 /// Windows adds this Ctrl to the right Alt by itself, also while playing.
 const ALT_GR_CTRL: u32 = 0x21D;
 
-struct Capture { events: Vec<InputEvent>, last: Instant }
+struct Capture { events: Vec<InputEvent>, last: Instant, on_event: Box<dyn Fn(InputEvent)> }
+
+/// Left, top, right and bottom in pixels of the window.
+static CLICK_AREA: Mutex<[i32; 4]> = Mutex::new([0; 4]);
+
+/// Only clicks in this part of the window of the application are recorded. Other clicks only switch windows or end the recording.
+pub fn set_click_area(area: [i32; 4]) {
+    *CLICK_AREA.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = area;
+}
 
 thread_local! { static CAPTURE: RefCell<Option<Capture>> = const { RefCell::new(None) }; }
 
@@ -60,11 +69,11 @@ impl MessageThread {
 pub struct Recording(MessageThread);
 
 impl Recording {
-    /// `on_end` gets everything that was recorded, on another thread.
-    pub fn start(on_end: impl FnOnce(Vec<InputEvent>) + Send + 'static) -> Result<Self, String> {
-        let prepare = || {
+    /// `on_event` gets every event at once and has to be quick. `on_end` gets the whole recording. Both run on another thread.
+    pub fn start(on_event: impl Fn(InputEvent) + Send + 'static, on_end: impl FnOnce(Vec<InputEvent>) + Send + 'static) -> Result<Self, String> {
+        let prepare = move || {
             let hooks = Hooks::install()?;
-            CAPTURE.set(Some(Capture { events: Vec::new(), last: Instant::now() }));
+            CAPTURE.set(Some(Capture { events: Vec::new(), last: Instant::now(), on_event: Box::new(on_event) }));
             // SAFETY: a timer of this thread, without a callback.
             unsafe { SetTimer(None, 0, TIME_LIMIT_MS, None) };
             Ok(hooks)
@@ -111,16 +120,18 @@ fn record(event: impl FnOnce(u32) -> InputEvent) {
         let now = Instant::now();
         let after = u32::try_from(now.duration_since(capture.last).as_millis()).unwrap_or(u32::MAX);
         capture.last = now;
-        capture.events.push(event(after));
+        let event = event(after);
+        capture.events.push(event);
+        (capture.on_event)(event);
         // SAFETY: only ends the message loop of this thread.
         if capture.events.len() == EVENT_LIMIT { unsafe { PostQuitMessage(0) }; }
     });
 }
 
-/// Whether the key is the last recorded one that went down, so this is only its repeat.
-fn repeats(key: u32) -> bool {
+/// Whether the key or the button went down in this recording and is still down.
+fn is_held(wanted: Held) -> bool {
     CAPTURE.with_borrow(|capture| capture.as_ref().is_some_and(|capture| capture.events.iter().rev()
-        .find_map(|event| match *event { InputEvent::Key { key: other, up, .. } if u32::from(other) == key => Some(!up), _ => None }).unwrap_or(false)))
+        .find_map(|event| event.held().filter(|(held, _)| *held == wanted)).is_some_and(|(_, down)| down)))
 }
 
 fn is_down(key: i32) -> bool {
@@ -139,8 +150,11 @@ unsafe extern "system" fn on_key(code: i32, message: WPARAM, data: LPARAM) -> LR
                 unsafe { PostQuitMessage(0) };
                 return LRESULT(1);
             }
-            if up || !MODIFIERS.contains(&info.vkCode) || !repeats(info.vkCode) {
-                record(|after| InputEvent::Key { after, key: info.vkCode as u16, scan: info.scanCode as u16, extended: info.flags.contains(LLKHF_EXTENDED), up });
+            let (key, extended) = (info.vkCode as u16, info.flags.contains(LLKHF_EXTENDED));
+            let held = is_held(Held::Key { key, extended });
+            // A release without a press belongs to a key from before the recording, and a held modifier does not need its repeats.
+            if if up { held } else { !held || !MODIFIERS.contains(&info.vkCode) } {
+                record(|after| InputEvent::Key { after, key, scan: info.scanCode as u16, extended, up });
             }
         }
     }
@@ -153,7 +167,6 @@ unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> 
         // SAFETY: for this hook Windows passes a valid MSLLHOOKSTRUCT.
         let info = unsafe { *(data.0 as *const MSLLHOOKSTRUCT) };
         let high = (info.mouseData >> 16) as i16;
-        let POINT { x, y } = info.pt;
         let side = if high == 1 { MouseButton::X1 } else { MouseButton::X2 };
         let pressed = match message.0 as u32 {
             WM_LBUTTONDOWN => Some((MouseButton::Left, false)), WM_LBUTTONUP => Some((MouseButton::Left, true)),
@@ -165,10 +178,9 @@ unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> 
         let horizontal = message.0 as u32 == WM_MOUSEHWHEEL;
         if info.dwExtraInfo != OWN_INPUT {
             match pressed {
-                // A release without a press is removed at the end.
-                Some((button, up)) => if up || !over_own_window(info.pt) { record(|after| InputEvent::Button { after, button, x, y, up }); },
-                None => if (horizontal || message.0 as u32 == WM_MOUSEWHEEL) && !over_own_window(info.pt) {
-                    record(|after| InputEvent::Wheel { after, wheel: i32::from(high), horizontal, x, y });
+                Some((button, up)) => if if up { is_held(Held::Button(button)) } else { in_click_area(info.pt) } { record(|after| InputEvent::Button { after, button, up }); },
+                None => if (horizontal || message.0 as u32 == WM_MOUSEWHEEL) && in_click_area(info.pt) {
+                    record(|after| InputEvent::Wheel { after, wheel: i32::from(high), horizontal });
                 },
             }
         }
@@ -177,15 +189,16 @@ unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> 
     unsafe { CallNextHookEx(None, code, message, data) }
 }
 
-/// The button that ends the recording must not become a part of it.
-fn over_own_window(point: POINT) -> bool {
+fn in_click_area(mut point: POINT) -> bool {
     let mut process = 0;
-    // SAFETY: `process` is valid for the call. A missing window gives zero.
-    unsafe {
+    // SAFETY: `process` and `point` are valid for the calls. A missing window gives zero.
+    let own = unsafe {
         let window: HWND = GetAncestor(WindowFromPoint(point), GA_ROOT);
         GetWindowThreadProcessId(window, Some(&mut process));
-        process == GetCurrentProcessId()
-    }
+        process == GetCurrentProcessId() && ScreenToClient(window, &mut point).as_bool()
+    };
+    let [left, top, right, bottom] = *CLICK_AREA.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    own && (left..right).contains(&point.x) && (top..bottom).contains(&point.y)
 }
 
 /// Ctrl + Shift + F9 for as long as this exists. A macro that clicks all the time could not be stopped with the mouse.

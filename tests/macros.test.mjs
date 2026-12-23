@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STEP_ACTIONS, macroUses, moveStep, newStep, readEvents, readWait, readWhole, recordingSummary, withoutMacro } from '../src/macros.ts';
+import { STEP_ACTIONS, macroUses, moveStep, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro } from '../src/macros.ts';
 import { defaultCaption } from '../src/model.ts';
+import { presses } from '../src/recording.ts';
 import { newProfile } from '../src/storage.ts';
 
 test('a macro contains only actions that make sense without a control', () => {
@@ -18,13 +19,22 @@ test('a wait is typed in seconds, with a comma or a point', () => {
 });
 
 test('a recording is described and checked as a whole', () => {
-  const raw = [{ after: 0, key: 65, scan: 30, extended: false, up: false }, { after: 500, key: 65, scan: 30, up: false }, { after: 100, key: 65, scan: 30, up: true }, { after: 400, wheel: 120, horizontal: false, x: 1, y: 1 }];
+  const raw = [{ after: 0, key: 65, scan: 30, extended: false, up: false }, { after: 500, key: 65, scan: 30, up: false }, { after: 100, key: 65, scan: 30, up: true }, { after: 400, wheel: 120, horizontal: false, x: 1, y: 1 }, { after: 5, wheel: 120 }, { after: 50, button: 'left', x: 3, y: 4 }];
   const events = readEvents(raw);
   assert.deepEqual(events[0], { after: 0, key: 65, scan: 30 });
-  assert.deepEqual(recordingSummary(events, null), { keys: 1, clicks: 0, wheel: 1, ms: 1000 });
-  assert.equal(recordingSummary(events, 10).ms, 30);
-  assert.equal(recordingSummary([], 10).ms, 0);
+  // Version 0.21.1 also saved positions.
+  assert.deepEqual(events[5], { after: 50, button: 'left' });
+  assert.deepEqual(presses(events), [{ name: 'A', gap: 0, count: 1 }, { name: 'Kółko w górę', gap: 1000, count: 2 }, { name: 'Lewy klik', gap: 50, count: 1 }]);
+  assert.equal(recordingTime(events, null), 1055);
+  assert.equal(recordingTime(events, 10), 50);
+  assert.equal(recordingTime([], 10), 0);
   for (const wrong of ['x', [null], [{ after: -1, key: 65, scan: 30 }], [...raw, { after: 0, button: 'other', x: 1, y: 1 }], Array(3001).fill(raw[0])]) assert.equal(readEvents(wrong), null);
+});
+
+test('keys pressed together are shown with the time since the previous press', () => {
+  const key = (after, code, up) => ({ after, key: code, scan: 1, ...(up ? { up: true } : {}) });
+  const events = [key(0, 0xA2), key(120, 67), key(60, 67, true), key(20, 0xA2, true), key(400, 0x20), key(30, 0x20, true), key(10, 0x71)];
+  assert.deepEqual(presses(events).map(({ name, gap }) => [name, gap]), [['Ctrl', 0], ['C', 120], ['Spacja', 480], ['F2', 40]]);
 });
 
 test('whole numbers are typed within a range', () => {

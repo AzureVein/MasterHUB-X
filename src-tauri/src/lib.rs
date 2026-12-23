@@ -358,6 +358,8 @@ pub fn run() {
     tauri::Builder::default()
         // It has to be the first one. A second start shows the window of the running application.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| background::show(app)))
+        // Raw input of the window would keep keys away from a recording while the window is active.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .manage(AppState::default())
         .manage(Outputs::default())
         .manage(actions::Recorder::default())
@@ -381,6 +383,7 @@ pub fn run() {
             actions::stop_macro,
             actions::check_steps,
             actions::start_recording,
+            actions::set_recording_area,
             actions::stop_recording,
             actions::check_action,
             actions::pick_path,

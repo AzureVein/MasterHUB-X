@@ -3,10 +3,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
-    MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY, VK_PACKET,
+    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
+    MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY, VK_PACKET,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
 /// Marks keys and clicks sent from here, so that a recording does not contain them.
 pub const OWN_INPUT: usize = 0x4D48_5558;
@@ -29,7 +29,7 @@ pub fn repeat(key: u16, times: u32) -> Result<(), String> {
 
 /// Scrolls under the mouse pointer. With Ctrl most programs zoom.
 pub fn wheel(steps: i32, with_ctrl: bool) -> Result<(), String> {
-    let wheel = mouse_input(MOUSEEVENTF_WHEEL, steps * WHEEL_STEP, (0, 0));
+    let wheel = mouse_input(MOUSEEVENTF_WHEEL, steps * WHEEL_STEP);
     if with_ctrl { send(&[key_input(CTRL, false), wheel, key_input(CTRL, true)]) } else { send(&[wheel]) }
 }
 
@@ -46,8 +46,8 @@ fn key_input(key: u16, release: bool) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(key), wScan: scan, dwFlags: flags, dwExtraInfo: OWN_INPUT, ..Default::default() } } }
 }
 
-fn mouse_input(flags: MOUSE_EVENT_FLAGS, data: i32, (dx, dy): (i32, i32)) -> INPUT {
-    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, dwExtraInfo: OWN_INPUT, ..Default::default() } } }
+fn mouse_input(flags: MOUSE_EVENT_FLAGS, data: i32) -> INPUT {
+    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { mouseData: data as u32, dwFlags: flags, dwExtraInfo: OWN_INPUT, ..Default::default() } } }
 }
 
 /// Without this flag arrows and navigation keys count as the numeric keypad.
@@ -100,7 +100,7 @@ fn play_rounds(events: &[InputEvent], gap: Option<Duration>, times: u32, cancell
             }
             // After a pause of the computer the delayed events must not come all at once.
             if due.elapsed() > ROUND_GAP { due = Instant::now(); }
-            send(&recorded_input(event))?;
+            send(&[recorded_input(event)])?;
             match event.held() {
                 Some((key, true)) => if !held.contains(&key) { held.push(key); },
                 Some((key, false)) => held.retain(|other| *other != key),
@@ -112,11 +112,12 @@ fn play_rounds(events: &[InputEvent], gap: Option<Duration>, times: u32, cancell
     Ok(())
 }
 
-fn recorded_input(event: &InputEvent) -> Vec<INPUT> {
+/// Clicks happen where the pointer is.
+fn recorded_input(event: &InputEvent) -> INPUT {
     match *event {
-        InputEvent::Key { key, scan, extended, up, .. } => vec![recorded_key(key, scan, extended, up)],
-        InputEvent::Button { button, x, y, up, .. } => vec![move_input(x, y), button_input(button, up)],
-        InputEvent::Wheel { wheel, horizontal, x, y, .. } => vec![move_input(x, y), mouse_input(if horizontal { MOUSEEVENTF_HWHEEL } else { MOUSEEVENTF_WHEEL }, wheel, (0, 0))],
+        InputEvent::Key { key, scan, extended, up, .. } => recorded_key(key, scan, extended, up),
+        InputEvent::Button { button, up, .. } => button_input(button, up),
+        InputEvent::Wheel { wheel, horizontal, .. } => mouse_input(if horizontal { MOUSEEVENTF_HWHEEL } else { MOUSEEVENTF_WHEEL }, wheel),
     }
 }
 
@@ -146,19 +147,7 @@ fn button_input(button: MouseButton, up: bool) -> INPUT {
         MouseButton::X1 => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, 1),
         MouseButton::X2 => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, 2),
     };
-    mouse_input(if up { up_flag } else { down_flag }, data, (0, 0))
-}
-
-fn move_input(x: i32, y: i32) -> INPUT {
-    // SAFETY: plain calls without pointers.
-    let [left, top, width, height] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|metric| unsafe { GetSystemMetrics(metric) });
-    mouse_input(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, 0, (absolute(x - left, width), absolute(y - top, height)))
-}
-
-/// Windows wants 65536 units for the whole desktop. The middle of the pixel survives its rounding.
-fn absolute(position: i32, size: i32) -> i32 {
-    let size = i64::from(size.max(1));
-    ((i64::from(position).clamp(0, size - 1) * 65536 + 32768) / size) as i32
+    mouse_input(if up { up_flag } else { down_flag }, data)
 }
 
 #[cfg(test)]
@@ -172,11 +161,6 @@ mod tests {
             (key.wVk.0, key.dwFlags.contains(KEYEVENTF_KEYUP))
         }).collect();
         assert_eq!(keys, [(CTRL, false), (0x10, false), (0x5A, false), (0x5A, true), (0x10, true), (CTRL, true)]);
-    }
-
-    #[test]
-    fn every_pixel_survives_the_conversion() {
-        for size in [800, 1920, 2560, 5760, 7680] { for pixel in 0..size { assert_eq!(i64::from(absolute(pixel, size)) * i64::from(size) / 65536, i64::from(pixel)); } }
     }
 
     #[test]

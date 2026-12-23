@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-23
+
+### Changed
+
+- A recording is a sequence of keys that belongs to no program and no place on the screen. It is recorded in the window of the application, which shows every key and the time since the previous one at once. The step shows the same list.
+- Mouse clicks and wheel movements are recorded only in the recording field and are played where the pointer is. Clicks that switch windows are no longer a part of a recording. Positions saved by version 0.21.1 are ignored.
+- **Try it** waits three seconds when a macro presses keys, so that there is time to switch to another program.
+
+### Fixed
+
+- Keys were not recorded while the window of the application was active.
+- A step that opens a program or a script waits until Windows has started it. Before, the next steps could overtake it.
+
 ## [0.21.1] - 2026-12-23
 
 ### Added
@@ -19,7 +32,6 @@ All notable changes to this project are documented in this file. The format is b
 ### Known limitations
 
 - A recording contains every pressed key, including passwords, and is saved as plain text next to the profiles and in the profile file.
-- Clicks go to the same places on the screen, so windows have to be where they were during the recording.
 - Windows does not pass keys and clicks between this application and programs that run as administrator.
 
 ## [0.21.0] - 2026-12-23

@@ -31,10 +31,16 @@ export const setActionBindings = (setup: ActionSetup) => invoke<void>('set_actio
 /** Performs the action now. Problems arrive through `subscribeActions`. */
 export const tryAction = (action: Action) => invoke<void>('try_action', { action });
 export const stopMacro = (id: string) => invoke<void>('stop_macro', { id });
-/** Records the keyboard and the mouse in all programs until it is stopped, also with Ctrl + Shift + F9. The result arrives through `subscribeRecording`. */
-export const startRecording = () => invoke<void>('start_recording');
+/** Left, top, right and bottom in pixels of the window. */
+export type ClickArea = [number, number, number, number];
+/** Records keys, and clicks in the given part of the window, until it is stopped, also with Ctrl + Shift + F9. The events arrive through `subscribeRecording`. */
+export const startRecording = (area: ClickArea) => invoke<void>('start_recording', { area });
+export const setRecordingArea = (area: ClickArea) => invoke<void>('set_recording_area', { area });
 export const stopRecording = () => invoke<void>('stop_recording');
-export const subscribeRecording = (onEnd: (events: unknown) => void): Promise<UnlistenFn> => listen<unknown>('recording-ended', (event) => onEnd(event.payload));
+export const subscribeRecording = (onEvent: (event: unknown) => void, onEnd: (events: unknown) => void): Promise<UnlistenFn[]> => Promise.all([
+  listen<unknown>('recording-event', (event) => onEvent(event.payload)),
+  listen<unknown>('recording-ended', (event) => onEnd(event.payload)),
+]);
 /** What is wrong with each step, or null. Starts nothing. */
 export const checkSteps = (steps: MacroStep[]) => invoke<(string | null)[]>('check_steps', { steps });
 /** What is wrong with the action, or null. Starts nothing. */
