@@ -17,20 +17,31 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | Version | Scope |
 |---|---|
 | 0.21 | Macros: several actions with waits, behavior after a failed step, recorded keys and clicks, repeating |
-| 0.22 | Modules shown where they are connected to the base, fader positions known right after the start, screens turned when the base lies or stands |
+| 0.22 | Modules shown where they stand on the base, fader positions known right after the start, screens turned with the base, more editing and media actions, sounds, profiles from the original MasterHUB |
 | 0.23 | Profile selected by the active program, monitor brightness, locking the computer and sleep |
-| 0.24 | OBS Studio: connection, scenes, streaming, recording, audio inputs and their real state |
+| 0.24 | OBS Studio, the first part: see below |
 | 0.25 | Rules: an action started by a program, a time, a reading or an event in OBS |
 | 0.26 | Local API and an HTTP action |
-| 0.27 | OBS Studio: studio mode, replay buffer, statistics, lights that show the state |
+| 0.27 | OBS Studio, the second part: see below |
 | 0.28 | Windows audio devices and Voicemeeter |
 | 0.29 | Home Assistant |
 
 Version 1.0 follows OBS Studio and the local API, after tests by other users on their own hardware.
 
+## OBS Studio
+
+The connection uses the WebSocket server built into OBS Studio.
+
+| Part | Actions | State |
+|---|---|---|
+| First (0.24) | Start and stop recording, pause and resume recording, streaming, virtual camera, scene, source visibility, audio mixer: volume and mute of a source on a fader, knob or key | Active scene, recording and streaming with their time, real level and mute of a source |
+| Second (0.27) | Replay buffer and saving it, scene collection, OBS profile, media source, studio mode, transition and scene transition, filter, screenshot, splitting the recording file, chapter marker, refreshing a browser source, any OBS hotkey by its name, text of a source, projector | Preview and program scenes, dropped frames and other statistics, lights that follow the state |
+
 ## Later
 
-- Twitch, and Discord through its global shortcuts
+- **Twitch**, which needs an account of the user: chat message, clearing the chat, followers-only, subscribers-only, emote-only and slow chat, shield mode, playing an ad, stream title and game, stream marker, creating a clip and opening the last one
+- **Streamlabs Desktop**, through its local API with a token: recording, streaming, scene, source visibility, audio mixer, studio mode, transition
+- Discord through its global shortcuts
 - OSC, MIDI and MQTT, each separately and depending on requests
 - Ready sets of actions for creative programs
 - Plugins as separate processes, once the model of actions and states is stable

@@ -82,7 +82,7 @@ export const setAutostart = (on: boolean) => invoke<boolean>('set_autostart', { 
 /** What closing the window does. */
 export const setCloseMode = (mode: 'exit' | 'explain' | 'hide') => invoke<void>('set_close_mode', { mode });
 /** Texts of the menu next to the clock and of the file dialogs. */
-export interface NativeLabels { open: string; profile: string; quit: string; allFiles: string; programs: string; scripts: string; profiles: string }
+export interface NativeLabels { open: string; profile: string; quit: string; allFiles: string; programs: string; scripts: string; sounds: string; profiles: string }
 export const setNativeLabels = (labels: NativeLabels) => invoke<void>('set_native_labels', { labels });
 export const setTrayProfiles = (profiles: { id: string; name: string }[], active: string) => invoke<void>('set_tray_profiles', { profiles, active });
 export const hideWindow = () => invoke<void>('hide_window');

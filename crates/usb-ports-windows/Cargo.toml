@@ -1,0 +1,13 @@
+[package]
+name = "usb-ports-windows"
+version = "0.22.0"
+edition = "2021"
+license = "MIT"
+description = "Tells which USB ports a HID device is connected through in Windows"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+] }

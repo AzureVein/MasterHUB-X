@@ -4,6 +4,8 @@ use crate::{parse_shortcut, Action, ActionType, Motion};
 const VOLUME_STEP: i32 = 2;
 /// A fader sends up to 100 steps for a full slide, so its relative actions are slowed down.
 const FADER_UNITS_PER_STEP: i32 = 4;
+/// One notch of the wheel is too little for a press.
+const SCROLL_PRESS: i32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VolumeTarget { System, ActiveProgram, Microphone }
@@ -24,7 +26,11 @@ pub enum Task {
     PowerShell(String),
     Shortcut(Vec<u16>),
     PlayPause,
+    StopMedia,
+    PreviousTrack,
     NextTrack,
+    /// Plays a file, or stops it when it is still playing.
+    Sound(String),
     ToggleMicrophone,
     Volume(VolumeTarget, Adjust),
     /// File name of the program, for example `Spotify.exe`.
@@ -57,14 +63,20 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         Motion::Once | Motion::Reset => None,
     };
     let volume = |target| adjust.map(|adjust| Task::Volume(target, adjust));
-    let steps = |task: fn(i32) -> Task| {
-        let steps = match motion {
-            Motion::Steps(steps) => steps,
-            Motion::Level { value, change } => crossed_steps(value, change),
-            Motion::Once | Motion::Reset => 0,
-        };
-        (steps != 0).then(|| task(steps))
+    let moved = match motion {
+        Motion::Steps(steps) => steps,
+        Motion::Level { value, change } => crossed_steps(value, change),
+        Motion::Once | Motion::Reset => 0,
     };
+    let steps = |task: fn(i32) -> Task| (moved != 0).then(|| task(moved));
+    // Once for a movement, also a fast one, because these are easy to overdo.
+    let either = |back: &str, forward: &str| match moved.signum() {
+        -1 => either_shortcut(back),
+        1 => either_shortcut(forward),
+        _ => Ok(None),
+    };
+
+    let shortcut = |keys: &str| parse_shortcut(keys).map(|keys| Some(Task::Shortcut(keys)));
 
     Ok(match action.kind {
         ActionType::App => { let (target, arguments) = split_command(&required("Wybierz program.")?)?; Some(Task::Open { target, arguments }) }
@@ -76,7 +88,22 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         }
         ActionType::Keys => Some(Task::Shortcut(parse_shortcut(param)?)),
         ActionType::Play => Some(Task::PlayPause),
+        ActionType::Stop => Some(Task::StopMedia),
+        ActionType::Previous => Some(Task::PreviousTrack),
         ActionType::Next => Some(Task::NextTrack),
+        ActionType::Sound => Some(Task::Sound(unquote(&required("Wybierz plik dźwięku.")?))),
+        ActionType::Undo => shortcut("Ctrl + Z")?,
+        // Graphics programs use the other one.
+        ActionType::Redo => shortcut(if param == "Ctrl + Shift + Z" { param } else { "Ctrl + Y" })?,
+        ActionType::Copy => shortcut("Ctrl + C")?,
+        ActionType::Cut => shortcut("Ctrl + X")?,
+        ActionType::Paste => shortcut("Ctrl + V")?,
+        ActionType::Desktop => shortcut(match param { "Poprzedni" => "Ctrl + Win + Left", "Pokaż pulpit" => "Win + D", _ => "Ctrl + Win + Right" })?,
+        ActionType::Screenshot => shortcut(match param { "Cały ekran do pliku" => "Win + PrintScreen", "Aktywne okno do schowka" => "Alt + PrintScreen", _ => "Win + Shift + S" })?,
+        ActionType::ZoomIn => Some(Task::Zoom(1)),
+        ActionType::ZoomOut => Some(Task::Zoom(-1)),
+        ActionType::ScrollUp => Some(Task::Scroll(SCROLL_PRESS)),
+        ActionType::ScrollDown => Some(Task::Scroll(-SCROLL_PRESS)),
         ActionType::Mute => Some(Task::ToggleMicrophone),
         ActionType::Profile => Some(Task::SwitchProfile(required("Wybierz profil.")?)),
         ActionType::Page | ActionType::KeyFolder => Some(Task::OpenPage(required("Wybierz stronę.")?)),
@@ -94,11 +121,28 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Scroll => steps(|steps| Task::Scroll(-steps)),
         ActionType::Zoom => steps(Task::Zoom),
         ActionType::Timeline => steps(Task::Arrow),
+        ActionType::TurnTrack => match moved.signum() { -1 => Some(Task::PreviousTrack), 1 => Some(Task::NextTrack), _ => None },
+        ActionType::TurnUndo => either("Ctrl + Z", "Ctrl + Y")?,
+        ActionType::TurnDesktop => either("Ctrl + Win + Left", "Ctrl + Win + Right")?,
+        ActionType::TurnKeys => {
+            let (back, forward) = param.split_once('|').unwrap_or((param, ""));
+            if back.trim().is_empty() && forward.trim().is_empty() { return Err("Ustaw skrót klawiszowy.".into()); }
+            // Both are checked, so that a mistake shows before anything is turned.
+            either_shortcut(back)?;
+            either_shortcut(forward)?;
+            either(back, forward)?
+        }
         ActionType::Macro => Some(Task::RunMacro(required("Wybierz makro.")?)),
         ActionType::Record | ActionType::Scene | ActionType::Brightness => {
             return Err("Ta akcja jeszcze nie działa. Pojawi się w kolejnej wersji.".into());
         }
     })
+}
+
+/// One direction may have no shortcut.
+fn either_shortcut(keys: &str) -> Result<Option<Task>, String> {
+    if keys.trim().is_empty() { return Ok(None); }
+    parse_shortcut(keys).map(|keys| Some(Task::Shortcut(keys)))
 }
 
 /// Counts whole steps crossed by a fader, so slow and fast slides give the same total.
@@ -198,6 +242,38 @@ mod tests {
         assert_eq!(task(ActionType::Stopwatch, "", Motion::Reset), Ok(Some(Task::Timer { reset: true })));
         for wrong in ["", "0", "600", "1.5", "-3", "x"] { assert!(task(ActionType::Timer, wrong, Motion::Once).is_err(), "{wrong}"); }
         assert_eq!(task(ActionType::Screen, "", Motion::Once), Ok(None));
+    }
+
+    #[test]
+    fn ready_shortcuts_press_their_keys() {
+        let keys = |kind, param| match task(kind, param, Motion::Once) { Ok(Some(Task::Shortcut(keys))) => keys, other => panic!("{other:?}") };
+        assert_eq!(keys(ActionType::Undo, ""), [0x11, 0x5A]);
+        assert_eq!((keys(ActionType::Redo, ""), keys(ActionType::Redo, "Ctrl + Shift + Z")), (vec![0x11, 0x59], vec![0x11, 0x10, 0x5A]));
+        assert_eq!([ActionType::Copy, ActionType::Cut, ActionType::Paste].map(|kind| keys(kind, "")[1]), [0x43, 0x58, 0x56]);
+        assert_eq!(["Następny", "Poprzedni", "Pokaż pulpit"].map(|param| keys(ActionType::Desktop, param)), [vec![0x11, 0x5B, 0x27], vec![0x11, 0x5B, 0x25], vec![0x5B, 0x44]]);
+        assert_eq!(["Wybrany fragment", "Cały ekran do pliku", "Aktywne okno do schowka"].map(|param| keys(ActionType::Screenshot, param)), [vec![0x5B, 0x10, 0x53], vec![0x5B, 0x2C], vec![0x12, 0x2C]]);
+    }
+
+    #[test]
+    fn a_turn_chooses_between_two_actions() {
+        let keys = |keys: &[u16]| Ok(Some(Task::Shortcut(keys.to_vec())));
+        assert_eq!([-3, 2].map(|steps| task(ActionType::TurnTrack, "", Motion::Steps(steps))), [Ok(Some(Task::PreviousTrack)), Ok(Some(Task::NextTrack))]);
+        assert_eq!([-1, 1].map(|steps| task(ActionType::TurnUndo, "", Motion::Steps(steps))), [keys(&[0x11, 0x5A]), keys(&[0x11, 0x59])]);
+        assert_eq!([-1, 1].map(|steps| task(ActionType::TurnDesktop, "", Motion::Steps(steps))), [keys(&[0x11, 0x5B, 0x25]), keys(&[0x11, 0x5B, 0x27])]);
+        assert_eq!([-1, 1].map(|steps| task(ActionType::TurnKeys, "[ | Shift + ]", Motion::Steps(steps))), [keys(&[0xDB]), keys(&[0x10, 0xDD])]);
+        assert_eq!([-1, 1].map(|steps| task(ActionType::TurnKeys, " | F5", Motion::Steps(steps))), [Ok(None), keys(&[0x74])]);
+        for wrong in ["", " | ", "A | Qq"] { assert!(task(ActionType::TurnKeys, wrong, Motion::Steps(-1)).is_err(), "{wrong}"); }
+        assert_eq!(task(ActionType::TurnTrack, "", Motion::Level { value: 2, change: 1 }), Ok(None));
+    }
+
+    #[test]
+    fn a_press_scrolls_zooms_and_plays() {
+        for (kind, expected) in [(ActionType::ScrollUp, Task::Scroll(3)), (ActionType::ScrollDown, Task::Scroll(-3)), (ActionType::ZoomIn, Task::Zoom(1)), (ActionType::ZoomOut, Task::Zoom(-1)),
+            (ActionType::Stop, Task::StopMedia), (ActionType::Previous, Task::PreviousTrack)] {
+            assert_eq!(task(kind, "", Motion::Once), Ok(Some(expected)));
+        }
+        assert_eq!(task(ActionType::Sound, r#""C:\a b\x.mp3""#, Motion::Once), Ok(Some(Task::Sound(r"C:\a b\x.mp3".into()))));
+        assert_eq!(task(ActionType::Sound, "", Motion::Once), Err("Wybierz plik dźwięku.".into()));
     }
 
     #[test]

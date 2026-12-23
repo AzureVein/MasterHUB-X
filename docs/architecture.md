@@ -16,6 +16,7 @@ flowchart LR
 | `crates/hardware-protocol` | Decodes input reports and builds the permitted output reports |
 | `crates/hardware-core` | Keeps a separate decoder state for each device |
 | `crates/hardware-transport-windows` | Opens HID devices, handles hot-plug, reads input, sends screens and lights |
+| `crates/usb-ports-windows` | Finds the USB ports that lead to a device |
 | `crates/system-readings-windows` | Reads the use and temperatures of the computer |
 | `crates/action-engine` | Selects the action for a press, double click, hold, turn or fader movement. Independent of Windows and of the hardware |
 | `crates/action-executor-windows` | Performs actions in Windows |
@@ -25,6 +26,8 @@ flowchart LR
 ## Input
 
 Each HID device has at most one worker thread. A supervisor checks the device list every second, starts a worker for a new device and retries failed ones with an increasing delay. A failure of one module does not affect the others.
+
+The transport also sends the place of each module on the base (`place` in its status), the fader positions read after connecting (`faderPosition`) and the position of the base (`baseTurned`). They only change the view and never start an action. When the screens match the modules, `src/orientation.ts` adds the turn of each module to the view, and the stored profile stays unchanged.
 
 Actions run in the Rust process, so they also work while the window is minimized.
 
@@ -103,6 +106,8 @@ The native part reports problems in Polish, and `localize` translates the finish
 Profiles are stored in the WebView local storage under `masterhubx.profiles.v2`. Data from version 0.6 (`v1`) is migrated on first start and left unchanged.
 
 A profile file is JSON with a `format` and a `version`. It also contains the macros. A macro identical to an existing one is not added again. Its content is checked in the same way as the stored profiles. Loaded profiles get new ids, and actions that change the profile are redirected to them.
+
+A `.mhz` file of the original MasterHUB is a ZIP archive with one JSON file per profile. `src-tauri/src/masterhub_file.rs` unpacks it with a size limit, `src/masterhub.ts` converts it and lists every assignment that has no counterpart. From then on it is loaded like our own file.
 
 ## Diagnostics
 

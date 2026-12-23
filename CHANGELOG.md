@@ -4,6 +4,32 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-23
+
+### Added
+
+- Actions: stop playing, previous track, undo, redo, copy, cut, paste, zoom in and out, scroll up and down, switching the desktop, a screenshot, and playing a sound from a file on the disk.
+- Actions for turning and faders: changing the track, undo and redo, changing the desktop, and two shortcuts of your own, one for each direction.
+- Loading profiles from the original MasterHUB (`.mhz` files) with their actions, folders, pictures, dial screen and lighting. After loading, a list shows what has no counterpart or has to be chosen again. Existing profiles stay unchanged.
+- **As on the base** layout: each module is shown where it stands on the base. A module that is not on the base stands below it, or beside it when the base stands on its short side.
+- Fader positions are read once after the module is connected, so the preview is right from the start. Reading them changes no volume.
+- **Position of the base** in the layout panel: horizontal, on the left side, on the right side, upside down, or automatic. The pictures on the keys and the dial stay straight in each of them.
+- **Match the screens to modules attached sideways** in the layout panel, off by default.
+
+### Changed
+
+- The modules are drawn with their real proportions, which fit the grid of the base.
+
+### Fixed
+
+- The vertical layout turned the screens to the wrong side. It now agrees with the **VERTICAL** mark on the base: the base is turned counterclockwise. In a folder the way back is therefore on the upper right key of the horizontal layout, which is then in the upper left corner.
+
+### Known limitations
+
+- The place of the Dual Roller on the base follows the documentation of the cmh-sdk project and has not been confirmed on a real base yet. The other modules have been.
+- The automatic position depends on the sensor of the base. It reports only the left side, and it may stay silent for several seconds after a movement. The other positions have to be chosen by hand.
+- Switching between several functions of a knob is not carried over from the original program. The function in use is loaded.
+
 ## [0.21.3] - 2026-12-23
 
 ### Added

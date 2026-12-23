@@ -3,14 +3,20 @@ import type { DialState } from './dialMenu';
 import { FaderLight, LightPath } from './LightGlow';
 import { faceOf } from './looks';
 import { controlName, gestureFor, type NameLookup } from './model';
+import { turnOf } from './orientation';
 import { ScreenFace, type Face } from './ScreenFace';
 import type { ActionType, ModuleId, Profile } from './types';
 import type { Displays } from './useDisplays';
 import type { LiveStates } from './useHardware';
 
-/** Drawing size of each module. Everything scales from these units. */
-export const ART_SIZE: Record<ModuleId, [width: number, height: number]> = {
-  dial: [164, 164], knobs: [164, 164], keys: [300, 192], faders: [236, 164], roller: [190, 62],
+/** Cells of the base covered by each module. A cell is 31.5 mm wide: the dial and the knobs measure 63 × 63 mm, the keys 126.4 × 94.4 mm, the faders 126.5 × 63 mm and the roller 126 × 31.5 mm. */
+export const MODULE_CELLS: Record<ModuleId, [width: number, height: number]> = {
+  dial: [2, 2], knobs: [2, 2], keys: [4, 3], faders: [4, 2], roller: [4, 1],
+};
+
+/** Units used inside of each drawing. The proportions are the same as in `MODULE_CELLS`. */
+const ART_SIZE: Record<ModuleId, [width: number, height: number]> = {
+  dial: [164, 164], knobs: [164, 164], keys: [300, 225], faders: [328, 164], roller: [248, 62],
 };
 
 const DEGREES_PER_STEP = 15;
@@ -57,7 +63,7 @@ export function ArtDefs() {
         <Gradient id="art-cap" stops={[[0, '#d6d3de'], [0.32, '#8b8796'], [0.5, '#4a4654'], [0.54, '#777382'], [1, '#2a2731']]} />
         <Gradient id="art-roll" stops={[[0, '#0a090d'], [0.4, '#8a8695'], [1, '#0a090d']]} />
         <filter id="art-shadow" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="8" /></filter>
-        <filter id="art-glow" x="-20" y="-20" width="340" height="240" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="5" /></filter>
+        <filter id="art-glow" x="-20" y="-20" width="380" height="240" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="5" /></filter>
         <filter id="art-soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2" /></filter>
       </defs>
     </svg>
@@ -109,8 +115,9 @@ function Control({ id, art, children }: { id: string; art: ArtProps; children: R
 }
 
 /** Keeps the contents of a screen upright when the modules are rotated. */
-function Upright({ art, x, y, children }: { art: ArtProps; x: number; y: number; children: ReactNode }) {
-  return <g transform={art.profile.orientation === 'portrait' ? `rotate(-90 ${x} ${y})` : undefined}>{children}</g>;
+function Upright({ art, id, x, y, children }: { art: ArtProps; id: ModuleId; x: number; y: number; children: ReactNode }) {
+  const turn = turnOf(art.profile, id);
+  return <g transform={turn ? `rotate(${-turn} ${x} ${y})` : undefined}>{children}</g>;
 }
 
 function DialArt(art: ArtProps) {
@@ -128,7 +135,7 @@ function DialArt(art: ArtProps) {
         <circle cx="82" cy="82" r="62.5" fill="#050409" />
         <circle cx="82" cy="82" r="60" fill={live?.pressed ? 'url(#art-key-pressed)' : 'url(#art-screen)'} />
         {!widget && !face.menu && <path d={ring(82, 82, 50)} fill="none" stroke={turns ? ACCENT : UNASSIGNED} strokeWidth="4" strokeLinecap="round" />}
-        <Upright art={art} x={82} y={82}><ScreenFace face={face} size={120} x={22} y={22} withImage /></Upright>
+        <Upright art={art} id="dial" x={82} y={82}><ScreenFace face={face} size={120} x={22} y={22} withImage /></Upright>
         <circle className="outline" cx="82" cy="82" r="72" />
       </Control>
     </>
@@ -168,13 +175,13 @@ function KeysArt(art: ArtProps) {
       {Array.from({ length: 15 }, (_, index) => {
         const id = `button-${index + 1}`;
         const x = 17 + (index % 5) * 54;
-        const y = 16 + Math.floor(index / 5) * 54.5;
+        const y = 28 + Math.floor(index / 5) * 60;
         const face = faceOf(art.profile, id, art.dialState, art.names, art.widget(id));
         return (
           <Control key={id} id={id} art={art}>
             <rect x={x - 1.5} y={y} width="53" height="52" rx="9" fill="#040307" />
             <rect x={x} y={y} width="50" height="48" rx="8" fill={art.live[id]?.pressed ? 'url(#art-key-pressed)' : 'url(#art-key)'} stroke="#4b475b" strokeWidth=".8" />
-            <Upright art={art} x={x + 25} y={y + 24}>
+            <Upright art={art} id="keys" x={x + 25} y={y + 24}>
               <ScreenFace face={face} size={48} x={x + 1} y={y} withImage />
             </Upright>
             <path d={`M${x + 8} ${y + 1.2}h34`} stroke="#fff" opacity=".25" strokeLinecap="round" />
@@ -190,14 +197,14 @@ function FadersArt(art: ArtProps) {
   return (
     <>
       <Body size={ART_SIZE.faders} />
-      {[36, 77, 118, 159, 200].map((x, index) => {
+      {[48, 106, 164, 222, 280].map((x, index) => {
         const id = `fader-${index + 1}`;
         const value = art.live[id]?.value;
         // The position is unknown until the fader is moved: the cap stays faint.
         const y = 128 - Math.max(0, Math.min(100, value ?? 0)) * 0.92;
         return (
           <Control key={id} id={id} art={art}>
-            <rect x={x - 19} y="14" width="38" height="136" fill="transparent" />
+            <rect x={x - 26} y="14" width="52" height="136" fill="transparent" />
             {art.profile.lights[id] && <FaderLight id={id} light={art.profile.lights[id]} x={x} position={value == null ? undefined : value / 100} />}
             <rect x={x - 3} y="21" width="6" height="122" rx="3" fill="#040307" stroke="#3d394c" strokeWidth=".7" />
             {value != null && <rect x={x - 1.3} y={y} width="2.6" height={141 - y} rx="1.3" fill={ACCENT} />}
@@ -207,7 +214,7 @@ function FadersArt(art: ArtProps) {
               <path d="M-12 -8.5h24M-13 -5.5h26M-13 6h26M-13 9h26" stroke="#000" opacity=".35" />
               <path d="M-14 0h28" stroke="#fff" strokeWidth="1.8" />
             </g>
-            <rect className="outline" x={x - 19} y="14" width="38" height="136" rx="8" />
+            <rect className="outline" x={x - 26} y="14" width="52" height="136" rx="8" />
           </Control>
         );
       })}
@@ -219,16 +226,16 @@ function RollerArt(art: ArtProps) {
   return (
     <>
       <Body size={ART_SIZE.roller} inset={7} />
-      {[16, 97].map((x, index) => {
+      {[17, 127].map((x, index) => {
         const id = `roller-${index + 1}`;
         // One notch moves the grooves by a third of their distance.
         const shift = (((-(art.live[id]?.turn ?? 0) * 3) % 9) + 9) % 9;
         return (
           <Control key={id} id={id} art={art}>
-            <rect x={x} y="16" width="77" height="30" rx="5" fill="url(#art-roll)" stroke="#050408" />
-            <path d={[0, 1, 2, 3].map((row) => row * 9 + shift).filter((y) => y > 1 && y < 29).map((y) => `M${x + 1} ${16 + y}h75`).join('')} stroke="#000" strokeWidth="1.6" opacity=".45" />
-            <path d={`M${x + 26} 49.5h25`} stroke={art.profile.bindings[id]?.turn ? ACCENT : UNASSIGNED} strokeWidth="2.5" strokeLinecap="round" />
-            <rect className="outline" x={x - 3} y="13" width="83" height="36" rx="7" />
+            <rect x={x} y="16" width="104" height="30" rx="5" fill="url(#art-roll)" stroke="#050408" />
+            <path d={[0, 1, 2, 3].map((row) => row * 9 + shift).filter((y) => y > 1 && y < 29).map((y) => `M${x + 1} ${16 + y}h102`).join('')} stroke="#000" strokeWidth="1.6" opacity=".45" />
+            <path d={`M${x + 39} 49.5h26`} stroke={art.profile.bindings[id]?.turn ? ACCENT : UNASSIGNED} strokeWidth="2.5" strokeLinecap="round" />
+            <rect className="outline" x={x - 3} y="13" width="110" height="36" rx="7" />
           </Control>
         );
       })}

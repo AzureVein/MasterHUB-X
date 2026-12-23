@@ -1,4 +1,5 @@
 import { actionName, paramText, type NameLookup } from './model.ts';
+import { turnOf } from './orientation.ts';
 import type { Face } from './ScreenFace.tsx';
 import type { Action, HardwareEventPayload, Profile } from './types.ts';
 
@@ -38,6 +39,6 @@ export function volumeFace(profile: Profile, control: string, names: NameLookup,
   const action = profile.bindings[control]?.turn;
   if (!action || !controlsVolume(action)) return undefined;
   const name = paramText(action, names) ?? actionName(action.type);
-  const face: Face = { screen: 'dial', rotated: profile.orientation === 'portrait', color: '#ffffff', textColor: '#ffffff', textSize: 130 };
+  const face: Face = { screen: 'dial', turn: turnOf(profile, 'dial'), color: '#ffffff', textColor: '#ffffff', textSize: 130 };
   return level === undefined ? { ...face, action, title: name } : { ...face, widget: { label: name, value: String(level), unit: '%', fraction: level / 100 } };
 }

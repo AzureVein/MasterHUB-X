@@ -1,6 +1,6 @@
 import {
-  AlarmClock, AppWindow, AudioLines, Clapperboard, CornerLeftUp, Film, Folder, Globe, HardDrive, Keyboard, Layers, ListOrdered, Mic, MicOff, Monitor, Mouse, PanelsTopLeft, Play,
-  SkipForward, SquareTerminal, Sun, Timer, Undo2, Volume2, ZoomIn, type LucideIcon,
+  AlarmClock, AppWindow, ArrowLeftRight, AudioLines, Camera, ChevronsDown, ChevronsUp, Clapperboard, ClipboardPaste, Copy, CornerLeftUp, Film, Folder, GalleryHorizontalEnd, Globe, HardDrive, History, Keyboard, Layers, ListMusic, ListOrdered, Mic, MicOff, Monitor, Mouse, Music, PanelsTopLeft, Play,
+  Redo2, Scissors, SkipBack, SkipForward, Square, SquareTerminal, Sun, Timer, Undo2, Volume2, ZoomIn, ZoomOut, type LucideIcon,
 } from 'lucide-react';
 import { PARENT_PAGE } from './keyPages';
 import { RECORD_COLOR } from './model';
@@ -8,9 +8,11 @@ import type { Action, ActionType } from './types';
 
 const ICONS: Record<Exclude<ActionType, 'record'>, LucideIcon> = {
   app: AppWindow, keys: Keyboard, macro: ListOrdered, folder: HardDrive, keyFolder: Folder, web: Globe, script: SquareTerminal,
-  play: Play, next: SkipForward, mute: MicOff, scene: Clapperboard, profile: Layers, page: PanelsTopLeft,
-  screen: Monitor, timer: AlarmClock, stopwatch: Timer,
+  play: Play, stop: Square, previous: SkipBack, next: SkipForward, sound: Music, mute: MicOff, scene: Clapperboard, profile: Layers, page: PanelsTopLeft,
+  undo: Undo2, redo: Redo2, copy: Copy, cut: Scissors, paste: ClipboardPaste, zoomIn: ZoomIn, zoomOut: ZoomOut, scrollUp: ChevronsUp, scrollDown: ChevronsDown,
+  desktop: GalleryHorizontalEnd, screenshot: Camera, screen: Monitor, timer: AlarmClock, stopwatch: Timer,
   volume: Volume2, appVolume: AudioLines, microphone: Mic, brightness: Sun, scroll: Mouse, zoom: ZoomIn, timeline: Film,
+  turnTrack: ListMusic, turnUndo: History, turnDesktop: GalleryHorizontalEnd, turnKeys: ArrowLeftRight,
 };
 
 interface IconProps {

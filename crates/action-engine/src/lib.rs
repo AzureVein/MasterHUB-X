@@ -39,11 +39,14 @@ impl Timing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
-    App, Keys, Macro, Folder, Web, Script, Play, Next, Mute, Record, Scene, Profile, Page, KeyFolder,
+    App, Keys, Macro, Folder, Web, Script, Play, Stop, Previous, Next, Mute, Sound, Record, Scene, Profile, Page, KeyFolder,
+    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot,
     /// Only shows something on the screen of the dial.
     Screen,
     Timer, Stopwatch,
     Volume, AppVolume, Microphone, Brightness, Scroll, Zoom, Timeline,
+    /// Two opposite actions, one for each direction.
+    TurnTrack, TurnUndo, TurnDesktop, TurnKeys,
 }
 
 impl ActionType {
@@ -52,7 +55,8 @@ impl ActionType {
 
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
-        matches!(self, Self::Volume | Self::AppVolume | Self::Microphone | Self::Brightness | Self::Scroll | Self::Zoom | Self::Timeline)
+        matches!(self, Self::Volume | Self::AppVolume | Self::Microphone | Self::Brightness | Self::Scroll | Self::Zoom | Self::Timeline
+            | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
     }
 }
 

@@ -1,8 +1,10 @@
+import { isOrientation } from './orientation.ts';
 import { ACTIONS, DEFAULT_ORDER, gestureFor, gesturesOf } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
 import { SIZE_RANGE } from './looks.ts';
 import { GAUGE_FORMATS, isMetric } from './widgets.ts';
 import { ROOT_PAGE } from './keyPages.ts';
+import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.ts';
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
@@ -29,6 +31,8 @@ export interface Settings {
   backgroundExplained: boolean;
   /** The dial shows the name of the program whose fader or knob is moved. */
   volumeNotice: boolean;
+  /** The screens turn with a module that is attached sideways. */
+  followBase: boolean;
   /** Milliseconds. */
   holdTime: number;
   doubleTime: number;
@@ -57,8 +61,8 @@ function readCommon(raw: Record<string, unknown>): Profile | null {
   const gap = Number(raw.moduleGap);
   return {
     ...newProfile(raw.id, raw.name),
-    orientation: raw.orientation === 'portrait' ? 'portrait' : 'landscape',
-    rows: raw.rows === 1 ? 1 : 2,
+    orientation: isOrientation(raw.orientation) ? raw.orientation : 'landscape',
+    rows: raw.rows === 1 || raw.rows === 'base' ? raw.rows : 2,
     moduleOrder: readOrder(raw.moduleOrder),
     moduleGap: raw.moduleGap != null && Number.isFinite(gap) ? Math.min(GAP_RANGE.max, Math.max(GAP_RANGE.min, gap)) : DEFAULT_GAP,
     createdAt: Number.isFinite(raw.createdAt) ? Number(raw.createdAt) : Date.now(),
@@ -200,10 +204,35 @@ const FILE_FORMAT = 'masterhub-x-profiles';
 
 export const exportProfiles = (profiles: Profile[], macros: Macro[]) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles, macros }, null, 2);
 
+export interface Imported {
+  profiles: Profile[];
+  macros: Macro[];
+  /** The file comes from the original program. What did not fit is listed for each profile. */
+  original?: { profile: string; leftovers: Leftover[] }[];
+}
+
+/** The same fields as in our own file. */
+function convertOriginal(raw: Record<string, unknown>): { file: Record<string, unknown>; leftovers: Leftover[][] } {
+  const converted = (Array.isArray(raw.profiles) ? raw.profiles : []).map((source, index) => convertMasterHub(source, newProfile(`original-${index}`, ''))).filter((item) => item !== null);
+  if (!converted.length) throw new Error(t('W tym pliku nie ma żadnego profilu.'));
+  // Every profile counts its macros from one.
+  const own = (index: number, id: string) => `${id}-${index}`;
+  const profiles = converted.map(({ profile, macros }, index) => {
+    const text = macros.reduce((all, { id }) => all.replaceAll(`"param":"${id}"`, () => `"param":"${own(index, id)}"`), JSON.stringify(profile));
+    return JSON.parse(text) as Profile;
+  });
+  return {
+    file: { format: FILE_FORMAT, version: 1, profiles, macros: converted.flatMap(({ macros }, index) => macros.map((macro) => ({ ...macro, id: own(index, macro.id) }))) },
+    leftovers: converted.map(({ leftovers }) => leftovers),
+  };
+}
+
 /** Profiles and macros from a file, ready to be added to the existing ones. Actions still lead to the right profile and macro. */
-export function importProfiles(text: string, existing: Profile[], existingMacros: Macro[]): { profiles: Profile[]; macros: Macro[] } {
+export function importProfiles(text: string, existing: Profile[], existingMacros: Macro[]): Imported {
   let raw: unknown;
   try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(t('To nie jest plik profili MasterHUB X.')); }
+  const original = isRecord(raw) && raw.format === MASTERHUB_FORMAT ? convertOriginal(raw) : undefined;
+  if (original) raw = original.file;
   if (!isRecord(raw) || raw.format !== FILE_FORMAT || !Array.isArray(raw.profiles)) throw new Error(t('To nie jest plik profili MasterHUB X.'));
   if (raw.version !== 1) throw new Error(t('Ten plik pochodzi z nowszej wersji MasterHUB X. Zaktualizuj aplikację.'));
   const profiles = raw.profiles.map(readProfile).filter((profile): profile is Profile => profile !== null);
@@ -232,7 +261,7 @@ export function importProfiles(text: string, existing: Profile[], existingMacros
     names.push(name);
     return { ...profile, id: ids.get(profile.id)!, name, bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
   });
-  return { profiles: added, macros };
+  return { profiles: added, macros, ...(original ? { original: added.map(({ name }, index) => ({ profile: name, leftovers: original.leftovers[index] })) } : {}) };
 }
 
 const OLD_ACTIONS: [string, ActionType][] = [
@@ -306,7 +335,7 @@ export function loadSettings(): Settings {
   return {
     language: settings.language === 'pl' || settings.language === 'en' ? settings.language : systemLanguage(),
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
-    volumeNotice: settings.volumeNotice !== false,
+    volumeNotice: settings.volumeNotice !== false, followBase: settings.followBase === true,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
   };
 }

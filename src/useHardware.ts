@@ -19,7 +19,7 @@ function applyEvent(states: LiveStates, event: HardwareEventPayload): LiveStates
   switch (event.eventType) {
     case 'buttonPressed': case 'dialButtonPressed': return { ...states, [control]: { ...old, pressed: true } };
     case 'buttonReleased': case 'dialButtonReleased': return { ...states, [control]: { ...old, pressed: false } };
-    case 'faderValueChanged': return { ...states, [control]: { ...old, value: event.value ?? 0 } };
+    case 'faderValueChanged': case 'faderPosition': return { ...states, [control]: { ...old, value: event.value ?? 0 } };
     case 'knobRotated': case 'dialRotated': case 'rollerRotated': {
       const step = ['clockwise', 'up'].includes(event.direction ?? '') ? 1 : ['counterClockwise', 'down'].includes(event.direction ?? '') ? -1 : 0;
       return { ...states, [control]: { ...old, turn: (old.turn ?? 0) + step } };
@@ -35,6 +35,8 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
   const [events, setEvents] = useState<HardwareEventPayload[]>([]);
   const [states, setLive] = useState<LiveStates>({});
   const [levels, setLevels] = useState<ControlLevels>({});
+  /** The base stands on its short side. Unknown until it says so. */
+  const [upright, setUpright] = useState<boolean | null>(null);
   const live = useMemo(() => {
     const merged = { ...states };
     for (const [control, value] of Object.entries(levels)) if (value != null) merged[control] = { ...merged[control], value };
@@ -76,6 +78,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
       setDevices(statuses);
       const removed = statuses.filter((device) => !device.connected && previous.some((old) => old.id === device.id && old.connected));
       if (!removed.length) return;
+      if (removed.some((device) => device.id === 'base')) setUpright(null);
       const prefixes = removed.map((device) => LIVE_PREFIXES[device.id]).filter(Boolean);
       setLive((current) => Object.fromEntries(Object.entries(current).filter(([control]) => !prefixes.some((prefix) => control.startsWith(prefix)))));
       // All modules at once means the monitor stopped, which has its own message.
@@ -87,6 +90,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
         const callbacks = await subscribeHardware(
           (event) => {
             setEvents((current) => [event, ...current].slice(0, 30));
+            if (event.eventType === 'baseTurned') setUpright(event.direction === 'upright');
             setLive((current) => applyEvent(current, event));
           },
           onStatus,
@@ -120,7 +124,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
     return () => { disposed = true; unlisten?.(); };
   }, [desktop, notify]);
 
-  return { desktop, devices, phase, events, live, connect, disconnect };
+  return { desktop, devices, phase, events, live, upright, connect, disconnect };
 }
 
 export type Hardware = ReturnType<typeof useHardware>;

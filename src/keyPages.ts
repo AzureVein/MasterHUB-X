@@ -1,4 +1,5 @@
 import type { Action, Bindings, KeyLook, KeyPage, Profile } from './types.ts';
+import { turnOf } from './orientation.ts';
 import { t } from './i18n.ts';
 
 /** The first page of the keys. It is stored in the profile itself. */
@@ -15,11 +16,14 @@ const isFolder = (page: KeyPage) => page.parent !== undefined;
 /** Pages that are not folders. */
 export const topPages = (profile: Profile): KeyPage[] => profile.pages.filter((page) => !isFolder(page));
 
+/** The key in the upper left corner for each turn of the module. */
+const UPPER_LEFT: Record<number, string> = { 0: 'button-1', 90: 'button-11', 180: 'button-15', 270: 'button-5' };
+
 /** The key that leads out of the open folder: the upper left one, also when the modules stand on their side. */
 export function backKey(profile: Profile, pageId: string): string | null {
   const page = profile.pages.find((item) => item.id === pageId);
   if (!page || !isFolder(page)) return null;
-  return profile.orientation === 'portrait' ? 'button-11' : 'button-1';
+  return UPPER_LEFT[turnOf(profile, 'keys')] ?? 'button-1';
 }
 
 /** From the first page or a page of its own down to the given one. */

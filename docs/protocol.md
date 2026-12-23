@@ -24,6 +24,20 @@ Two `03 3A` Feature reports, 4 seconds apart, with selector `00` and then `01`.
 
 The rollers need no startup sequence. Each notch produces one report: `01 2A 04 00 01 02 <right> <left>`, where `00` is up, `01` is down and `FF` means that the roller did not move. The rollers have no push switch and no lights. Verified on a physical module.
 
+## Input: base (`2516:01F6`)
+
+The base repeats `01 2B 01 00 <flat>` about twice a second, where `01` means that it lies flat and `00` that it stands on its left side. MasterHUB X reports only a change. Confirmed on a real base: the right side and the upside-down position are not reported as `00`, and the reports can stop for more than ten seconds after the base is moved.
+
+## Fader positions (`2516:0200`)
+
+The faders report only movements. Their positions after connecting are read once with `GET_FEATURE 33`. The answer is `33 05 <5 values>`, 0–100 (decimal), from the leftmost fader. MasterHUB X shows them and performs no action. When the answer is different, the positions stay unknown until a fader is moved. Documented by cmh-sdk and confirmed on a real module.
+
+## Place on the base
+
+The base is a chain of USB hubs and each of its 27 pads is a separate port. Windows knows the ports that lead to a module, so its place and turn are found without any command to the hardware. The controller of the base is at `1.4.4` below its first hub. The base has marks for both positions: **VERTICAL** means that it is turned counterclockwise and stands on its left side. The positions of all 27 pads and of the module contacts agree with photos of a physical set. The numbers of the ports come from cmh-sdk, and the resulting layout was confirmed on a real base with the keys, faders, knobs and dial. The original program turns the base the same way. The table of the pads and the sizes of the modules are in `crates/hardware-protocol/src/placement.rs`.
+
+The base has four USB-C ports in two pairs, on the upper and the left edge of the horizontal position. One port of each pair is marked as DisplayPort. Its purpose and the purpose of the 12-pin block are not known, and none of the supported modules uses them.
+
 ## Screens
 
 Pictures are baseline JPEG files without chroma subsampling: 72×72 pixels for a key, 240×240 for the dial. They are split into 320-byte Output reports:
@@ -73,3 +87,5 @@ The screen and lighting formats were compared with the work of these projects:
 - [bitfocus/companion-surface-coolermaster-masterhub](https://github.com/bitfocus/companion-surface-coolermaster-masterhub)
 - [sergeron/opendeck-masterhub](https://github.com/sergeron/opendeck-masterhub)
 - ryu-decks, hubdeck and openmasterhub
+
+The place on the base, the positions of the faders and the report of the base come from [infinitygp/cmh-sdk](https://github.com/infinitygp/cmh-sdk) (Apache-2.0 or MIT).

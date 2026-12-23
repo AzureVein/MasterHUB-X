@@ -26,7 +26,7 @@ export function useBackground(profiles: Profile[], activeId: string, { backgroun
     if (!desktop) return;
     const labels = {
       open: t('Otwórz MasterHUB X'), profile: t('Profil'), quit: t('Zakończ'),
-      allFiles: t('Wszystkie pliki'), programs: t('Programy i skróty'), scripts: t('Skrypty'), profiles: t('Profile MasterHUB X'),
+      allFiles: t('Wszystkie pliki'), programs: t('Programy i skróty'), scripts: t('Skrypty'), sounds: t('Dźwięki'), profiles: t('Profile MasterHUB X'),
     };
     setNativeLabels(labels).catch((error) => notify(t('Nie udało się zmienić menu przy zegarze: {0}', errorText(error))));
   }, [desktop, language, notify]);

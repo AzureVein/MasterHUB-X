@@ -1,7 +1,8 @@
 import type { GaugeFormat, Metric } from './widgets.ts';
 
 export type ModuleId = 'dial' | 'knobs' | 'keys' | 'faders' | 'roller';
-export type Orientation = 'landscape' | 'portrait';
+/** Which side the base stands on. `portrait` is the left one, `auto` asks the base. */
+export type Orientation = 'landscape' | 'portrait' | 'portraitRight' | 'flipped' | 'auto';
 export type PageId = 'studio' | 'automation' | 'integrations' | 'settings';
 
 export type DeviceState = 'offline' | 'initializing' | 'ready' | 'error';
@@ -14,6 +15,18 @@ export interface DeviceStatus {
   supported: boolean;
   state?: DeviceState;
   detail: string;
+  /** Known only for a module on the base. */
+  place?: ModulePlace | null;
+}
+
+/** Cells of the base taken by a module, from 1. They may reach beyond the base. */
+export interface ModulePlace {
+  column: number;
+  row: number;
+  width: number;
+  height: number;
+  /** Clockwise, in degrees. */
+  turn: number;
 }
 
 export interface HardwareEventPayload {
@@ -34,8 +47,9 @@ export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'next' | 'mute' | 'record' | 'scene' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
-  | 'volume' | 'appVolume' | 'microphone' | 'brightness' | 'scroll' | 'zoom' | 'timeline';
+  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'sound' | 'record' | 'scene' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
+  | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot'
+  | 'volume' | 'appVolume' | 'microphone' | 'brightness' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
 export interface Action {
   type: ActionType;
@@ -127,7 +141,10 @@ export interface Profile {
   id: string;
   name: string;
   orientation: Orientation;
-  rows: 1 | 2;
+  /** Clockwise turn of each module on the base, in degrees. Known only while the hardware is connected and never stored. */
+  turns?: Partial<Record<ModuleId, number>>;
+  /** Number of rows, or the places where the modules stand on the base. */
+  rows: 1 | 2 | 'base';
   moduleOrder: ModuleId[];
   moduleGap: number;
   /** Keyed by control id: `dial`, `knob-1`, `button-1`, `fader-1`. */

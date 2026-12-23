@@ -5,7 +5,7 @@ use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PickKind { Program, Script, Folder, OpenProfiles, SaveProfiles }
+pub enum PickKind { Program, Script, Sound, Folder, OpenProfiles, SaveProfiles }
 
 /// Shows the system file dialog above the `owner` window. `None` means that the user cancelled.
 /// `files` and `all_files` name the two entries of the file type list.
@@ -35,11 +35,14 @@ unsafe fn show(kind: PickKind, files: &HSTRING, all_files: &HSTRING, owner: HWND
     match kind {
         PickKind::Program => dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(files.as_ptr()), pszSpec: w!("*.exe;*.lnk;*.url") }, all])?,
         PickKind::Script => dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(files.as_ptr()), pszSpec: w!("*.ps1;*.bat;*.cmd;*.py;*.ahk") }, all])?,
+        PickKind::Sound => dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(files.as_ptr()), pszSpec: w!("*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus") }, all])?,
         PickKind::Folder => options |= FOS_PICKFOLDERS,
-        PickKind::OpenProfiles | PickKind::SaveProfiles => {
+        // The other one is exported by the original program.
+        PickKind::OpenProfiles => dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(files.as_ptr()), pszSpec: w!("*.json;*.mhz") }])?,
+        PickKind::SaveProfiles => {
             dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(files.as_ptr()), pszSpec: w!("*.json") }])?;
             dialog.SetDefaultExtension(w!("json"))?;
-            if kind == PickKind::SaveProfiles { dialog.SetFileName(w!("MasterHUB X - profile.json"))?; }
+            dialog.SetFileName(w!("MasterHUB X - profile.json"))?;
         }
     }
     dialog.SetOptions(options)?;

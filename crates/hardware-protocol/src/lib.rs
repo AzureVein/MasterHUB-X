@@ -3,6 +3,7 @@
 use std::fmt;
 
 pub mod output;
+pub mod placement;
 
 /// Known Cooler Master MasterHUB modules identified by VID/PID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,6 +50,8 @@ pub enum ControlId {
     DialButton,
     /// 1 is the left roller, 2 the right one.
     Roller(u8),
+    /// The Base 4×6 itself.
+    Base,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +68,10 @@ pub enum EventKind {
         previous: Option<u8>,
         value: u8,
     },
+    /// Where a fader stands, asked for after the start. Nobody moved it.
+    FaderPosition { value: u8 },
+    /// The base was put on its short side, or laid flat.
+    BaseTurned { upright: bool },
     /// One M003K encoder detent. A fresh event is emitted for every active
     /// input report; 0xFF means that the knob has no event in this report.
     KnobRotated {
@@ -118,6 +125,7 @@ pub struct ProtocolDecoder {
     fader_values: [Option<u8>; 5],
     dial_button: Option<bool>,
     knob_button_states: [Option<bool>; 3],
+    base_upright: Option<bool>,
 }
 
 impl ProtocolDecoder {
@@ -125,17 +133,32 @@ impl ProtocolDecoder {
         Self::default()
     }
 
+    /// The base repeats `01 2B 01 00 <flat>` about twice a second. Other values were never seen, so they mean nothing.
+    fn decode_base(&mut self, report: &[u8]) -> Option<HardwareEvent> {
+        let upright = match report { [0x01, 0x2B, 0x01, 0x00, flat @ (0 | 1), ..] => *flat == 0, _ => return None };
+        (self.base_upright.replace(upright) != Some(upright))
+            .then_some(HardwareEvent { device: DeviceKind::Base4x6, control: ControlId::Base, kind: EventKind::BaseTurned { upright } })
+    }
+
+    /// Reads the answer to `GET_FEATURE 33`. From now on only a fader that really moves makes an event.
+    pub fn read_fader_positions(&mut self, report: &[u8]) -> Vec<HardwareEvent> {
+        let [0x33, 0x05, values @ ..] = report else { return Vec::new() };
+        if values.len() < 5 || values[..5].iter().any(|value| *value > 100) { return Vec::new(); }
+        (1..).zip(&values[..5]).map(|(fader, value)| {
+            self.fader_values[usize::from(fader - 1u8)] = Some(*value);
+            HardwareEvent { device: DeviceKind::Faders5, control: ControlId::Fader(fader), kind: EventKind::FaderPosition { value: *value } }
+        }).collect()
+    }
+
     pub fn decode(
         &mut self,
         device: DeviceKind,
         report: &[u8],
     ) -> Result<Vec<HardwareEvent>, DecodeError> {
-        if matches!(device, DeviceKind::Unknown { .. } | DeviceKind::Base4x6) {
-            return if matches!(device, DeviceKind::Base4x6) {
-                Ok(Vec::new())
-            } else {
-                Err(DecodeError::UnknownDevice)
-            };
+        match device {
+            DeviceKind::Unknown { .. } => return Err(DecodeError::UnknownDevice),
+            DeviceKind::Base4x6 => return Ok(self.decode_base(report).into_iter().collect()),
+            _ => {}
         }
 
         let minimum = match device {
@@ -396,6 +419,45 @@ mod tests {
         assert_eq!(decode(0x01, 0xFF), [(ControlId::Roller(2), down.clone())]);
         assert_eq!(decode(0x01, 0x00), [(ControlId::Roller(1), up), (ControlId::Roller(2), down)]);
         assert_eq!(decode(0xFF, 0xFF), []);
+    }
+
+    #[test]
+    fn known_fader_positions_leave_only_real_movements() {
+        let mut decoder = ProtocolDecoder::new();
+        let mut answer = [0u8; 64];
+        answer[..7].copy_from_slice(&[0x33, 0x05, 0x2C, 0x2D, 0x39, 0x3A, 0x38]);
+        let positions: Vec<_> = decoder.read_fader_positions(&answer).into_iter().map(|event| (event.control, event.kind)).collect();
+        assert_eq!(positions.len(), 5);
+        assert_eq!(positions[0], (ControlId::Fader(1), EventKind::FaderPosition { value: 0x2C }));
+        let mut report = report();
+        report[..11].copy_from_slice(&[0x01, 0x2A, 0x07, 0x00, 0x02, 0x05, 0x2C, 0x2D, 0x3C, 0x3A, 0x38]);
+        let moved = decoder.decode(DeviceKind::Faders5, &report).unwrap();
+        assert_eq!(moved.len(), 1);
+        assert_eq!(moved[0].kind, EventKind::FaderValueChanged { previous: Some(0x39), value: 0x3C });
+    }
+
+    #[test]
+    fn a_wrong_answer_about_the_faders_changes_nothing() {
+        for wrong in [&[][..], &[0x33, 0x05, 1, 2, 3], &[0x33, 0x04, 1, 2, 3, 4, 5], &[0x33, 0x05, 1, 2, 3, 4, 101], &[0x2E, 0x05, 1, 2, 3, 4, 5]] {
+            let mut decoder = ProtocolDecoder::new();
+            assert!(decoder.read_fader_positions(wrong).is_empty(), "{wrong:?}");
+            assert_eq!(decoder.fader_values, [None; 5]);
+        }
+    }
+
+    #[test]
+    fn the_base_tells_only_when_it_is_turned() {
+        let mut decoder = ProtocolDecoder::new();
+        let mut turned = |flat: u8| {
+            let mut report = report();
+            report[..5].copy_from_slice(&[0x01, 0x2B, 0x01, 0x00, flat]);
+            decoder.decode(DeviceKind::Base4x6, &report).unwrap().into_iter().map(|event| event.kind).collect::<Vec<_>>()
+        };
+        assert_eq!(turned(1), [EventKind::BaseTurned { upright: false }]);
+        assert!(turned(1).is_empty());
+        assert!(turned(7).is_empty());
+        assert_eq!(turned(0), [EventKind::BaseTurned { upright: true }]);
+        assert!(decoder.decode(DeviceKind::Base4x6, &[]).unwrap().is_empty());
     }
 
     #[test]

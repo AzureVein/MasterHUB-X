@@ -45,6 +45,11 @@ impl HardwareCore {
         decoder.decode(kind, report)
     }
 
+    /// Passes the answer to `GET_FEATURE 33` of the faders into the core.
+    pub fn ingest_fader_positions(&mut self, device: &DeviceIdentity, report: &[u8]) -> Vec<HardwareEvent> {
+        self.decoders.entry(device.clone()).or_default().read_fader_positions(report)
+    }
+
     pub fn registered_device_count(&self) -> usize {
         self.decoders.len()
     }

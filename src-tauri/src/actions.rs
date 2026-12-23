@@ -2,6 +2,7 @@
 
 use crate::background::Labels;
 use crate::levels::LevelWatcher;
+use crate::masterhub_file;
 use crate::HardwareEventPayload;
 use action_engine::{plan, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, Work};
 use action_executor_windows as executor;
@@ -332,6 +333,7 @@ pub fn pick_path(window: WebviewWindow, kind: ActionType) -> Result<Option<Strin
     let kind = match kind {
         ActionType::App | ActionType::AppVolume => executor::PickKind::Program,
         ActionType::Script => executor::PickKind::Script,
+        ActionType::Sound => executor::PickKind::Sound,
         ActionType::Folder => executor::PickKind::Folder,
         _ => return Err("Ta akcja nie używa pliku.".into()),
     };
@@ -350,6 +352,7 @@ fn pick(window: &WebviewWindow, kind: executor::PickKind) -> Result<Option<Strin
     let files = match kind {
         executor::PickKind::Program => labels.programs,
         executor::PickKind::Script => labels.scripts,
+        executor::PickKind::Sound => labels.sounds,
         executor::PickKind::Folder | executor::PickKind::OpenProfiles | executor::PickKind::SaveProfiles => labels.profiles,
     };
     executor::pick(kind, files, labels.all_files, owner(window)?)
@@ -369,7 +372,9 @@ pub fn open_profiles_file(window: WebviewWindow) -> Result<Option<String>, Strin
     let Some(path) = pick(&window, executor::PickKind::OpenProfiles)? else { return Ok(None) };
     let read = || {
         if std::fs::metadata(&path)?.len() > PROFILES_FILE_LIMIT { return Err(std::io::Error::other("plik jest za duży")); }
-        std::fs::read_to_string(&path)
+        let bytes = std::fs::read(&path)?;
+        if masterhub_file::is_archive(&bytes) { return masterhub_file::read(&bytes).map_err(std::io::Error::other); }
+        String::from_utf8(bytes).map_err(|_| std::io::Error::other("to nie jest plik tekstowy"))
     };
     read().map(Some).map_err(|error| format!("Nie udało się odczytać pliku: {error}"))
 }
@@ -377,6 +382,12 @@ pub fn open_profiles_file(window: WebviewWindow) -> Result<Option<String>, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_position_read_after_connecting_moves_nothing() {
+        assert!(to_input(&event("fader", Some(1), "faderPosition", None)).is_none());
+        assert!(to_input(&event("base", None, "baseTurned", Some("upright"))).is_none());
+    }
 
     fn event(control_type: &str, index: Option<u8>, event_type: &str, direction: Option<&str>) -> HardwareEventPayload {
         HardwareEventPayload {

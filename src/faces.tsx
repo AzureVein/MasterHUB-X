@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { SCREEN_SIZE, ScreenFace, type Face } from './ScreenFace';
+import type { Profile } from './types';
 import { t } from './i18n';
 
 /** Stored larger than the key screen, so the picture stays sharp in Studio. */
@@ -49,20 +50,32 @@ export async function renderFace(face: Face): Promise<Uint8Array> {
   const { context } = canvasOf(size);
   context.fillStyle = '#07060b';
   context.fillRect(0, 0, size, size);
-  if (face.rotated) { context.translate(0, size); context.rotate(-Math.PI / 2); }
+  if (face.turn) { context.translate(size / 2, size / 2); context.rotate(-face.turn * Math.PI / 180); context.translate(-size / 2, -size / 2); }
   if (picture) drawCover(context, picture, size);
   context.drawImage(drawing, 0, 0);
   return new Uint8Array(context.getImageData(0, 0, size, size).data.buffer);
 }
 
-/** Reads a picture chosen by the user as a small square JPEG for the profile. */
+/** A small square JPEG for the profile. */
+async function storedPicture(url: string, screen: 'key' | 'dial'): Promise<string> {
+  const { canvas, context } = canvasOf(STORED_SIZE[screen]);
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  drawCover(context, await loadImage(url), canvas.width);
+  return canvas.toDataURL('image/jpeg', 0.88);
+}
+
+/** Reads a picture chosen by the user. */
 export async function readPicture(file: File, screen: 'key' | 'dial'): Promise<string> {
   const url = URL.createObjectURL(file);
-  try {
-    const { canvas, context } = canvasOf(STORED_SIZE[screen]);
-    context.fillStyle = '#000';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    drawCover(context, await loadImage(url), canvas.width);
-    return canvas.toDataURL('image/jpeg', 0.88);
-  } finally { URL.revokeObjectURL(url); }
+  try { return await storedPicture(url, screen); } finally { URL.revokeObjectURL(url); }
+}
+
+/** Pictures from the original program are larger than needed. One that cannot be read is left out. */
+export async function shrinkPictures(profile: Profile): Promise<Profile> {
+  const shrink = async (looks: Profile['looks']) => Object.fromEntries(await Promise.all(Object.entries(looks).map(async ([key, { image, ...look }]) => {
+    const small = image && await storedPicture(image, key.startsWith('dial') ? 'dial' : 'key').catch(() => undefined);
+    return [key, small ? { ...look, image: small } : look] as const;
+  })));
+  return { ...profile, looks: await shrink(profile.looks), pages: await Promise.all(profile.pages.map(async (page) => ({ ...page, looks: await shrink(page.looks) }))) };
 }

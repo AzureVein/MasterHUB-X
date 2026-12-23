@@ -41,6 +41,8 @@ pub struct WorkerUpdate {
 }
 
 pub struct ModuleStatus {
+    /// Only of a connected module.
+    pub path: Option<String>,
     pub connected: bool,
     pub state: DeviceState,
     pub detail: String,
@@ -188,12 +190,13 @@ impl Supervisor {
             DeviceState::Ready => 3,
         };
         self.slots
-            .values()
-            .filter(|slot| slot.product_id == product_id)
-            .max_by_key(|slot| rank(slot.state))
+            .iter()
+            .filter(|(_, slot)| slot.product_id == product_id)
+            .max_by_key(|(_, slot)| rank(slot.state))
             .map_or(
-                ModuleStatus { connected: false, state: DeviceState::Offline, detail: "Odłączony".into() },
-                |slot| ModuleStatus {
+                ModuleStatus { path: None, connected: false, state: DeviceState::Offline, detail: "Odłączony".into() },
+                |(path, slot)| ModuleStatus {
+                    path: (slot.worker.is_some() && !slot.stopping).then(|| path.clone()),
                     connected: slot.worker.is_some() && !slot.stopping,
                     state: slot.state,
                     detail: slot.detail.clone(),

@@ -1,4 +1,5 @@
 import { dialFunctions, dialSlot, isMenuSlot, lookKey, type DialState } from './dialMenu.ts';
+import { turnOf } from './orientation.ts';
 import { DIAL_IDLE_IMAGE, actionName, defaultCaption, isTimer, keyColor, paramText, type NameLookup } from './model.ts';
 import type { Face } from './ScreenFace.tsx';
 import type { Action, Gesture, KeyLook, Profile, Show } from './types.ts';
@@ -46,7 +47,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const captioned = !widget && look.place !== 'none';
   const title = captioned ? look.label || (described && (dial ? actionName(described.type) : defaultCaption(described, names))) : undefined;
   return {
-    screen: dial ? 'dial' : 'key', rotated: profile.orientation === 'portrait',
+    screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'),
     action: show || widget ? undefined : described, icon: widget ? undefined : icon, widget,
     image: look.image ?? (dial && !action && !show && !widget && !look.label ? DIAL_IDLE_IMAGE : undefined),
     title: title || undefined, subtitle: dial && captioned && !look.label && described ? paramText(described, names) : undefined,

@@ -49,14 +49,15 @@ pub struct NativeLabels {
     pub all_files: String,
     pub programs: String,
     pub scripts: String,
+    pub sounds: String,
     pub profiles: String,
 }
 
 /// Used until the UI has started.
 impl Default for NativeLabels {
     fn default() -> Self {
-        let [open, profile, quit, all_files, programs, scripts, profiles] = ["Open MasterHUB X", "Profile", "Quit", "All files", "Programs and shortcuts", "Scripts", "MasterHUB X profiles"].map(String::from);
-        Self { open, profile, quit, all_files, programs, scripts, profiles }
+        let [open, profile, quit, all_files, programs, scripts, sounds, profiles] = ["Open MasterHUB X", "Profile", "Quit", "All files", "Programs and shortcuts", "Scripts", "Sounds", "MasterHUB X profiles"].map(String::from);
+        Self { open, profile, quit, all_files, programs, scripts, sounds, profiles }
     }
 }
 

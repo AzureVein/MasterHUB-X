@@ -87,6 +87,10 @@ small { font-size: 13px; }
 .arranging .module-art svg { pointer-events: none; }
 .wide .stage, .wide .drawer { grid-column: 1 / -1; }
 .rig { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.rig.beside { flex-direction: row; }
+.base-grid { position: relative; }
+.base-plate { position: absolute; border-radius: 16px; background: #121018; box-shadow: inset 0 0 0 1px #3a354b; }
+.module.on-base { position: absolute; margin: 0; }
 .light { fill: none; stroke: var(--light); }
 .climbing { animation: climbing .8s linear infinite backwards; }
 @keyframes climbing { 0%, 100% { opacity: .1; } 25%, 55% { opacity: 1; } }
@@ -280,4 +284,9 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .dialog h2 .record { margin-right: 10px; vertical-align: -1px; }
 .dialog-buttons > .hint { margin: 0 auto 0 0; align-self: center; }
 .step-tiles { height: auto; }
+.setting > span > small { display: block; color: var(--dim); font-size: 12px; }
+.import-report ul { max-height: 46vh; margin: 14px 0 0; padding: 0; overflow: auto; list-style: none; }
+.import-report li { padding: 9px 0; display: grid; gap: 2px; border-top: 1px solid var(--line); }
+.import-report li span { color: var(--muted); }
+.import-report h3 { margin: 16px 0 0; font-size: 14px; }
 button:disabled { opacity: .4; cursor: default; }

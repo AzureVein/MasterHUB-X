@@ -4,6 +4,7 @@ mod actions;
 mod background;
 mod displays;
 mod levels;
+mod masterhub_file;
 mod outputs;
 
 use actions::ActionRunner;
@@ -29,6 +30,9 @@ struct DeviceStatus {
     supported: bool,
     state: String,
     detail: String,
+    /// Where the module stands on the base. Only the UI uses it.
+    #[serde(default)]
+    place: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -125,12 +129,12 @@ impl Default for AppState {
 
 fn initial_device_statuses() -> Vec<DeviceStatus> {
     vec![
-        DeviceStatus { id: "base".into(), label: "Base 4×6".into(), product_id: Some(0x01F6), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
-        DeviceStatus { id: "keys".into(), label: "15 IPS Buttons".into(), product_id: Some(0x01FE), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
-        DeviceStatus { id: "faders".into(), label: "5 Faders".into(), product_id: Some(0x0200), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
-        DeviceStatus { id: "knobs".into(), label: "3 Knobs".into(), product_id: Some(0x0202), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
-        DeviceStatus { id: "dial".into(), label: "IPS Dial".into(), product_id: Some(0x0206), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
-        DeviceStatus { id: "roller".into(), label: "Dual Roller".into(), product_id: Some(0x0204), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into() },
+        DeviceStatus { id: "base".into(), label: "Base 4×6".into(), product_id: Some(0x01F6), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
+        DeviceStatus { id: "keys".into(), label: "15 IPS Buttons".into(), product_id: Some(0x01FE), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
+        DeviceStatus { id: "faders".into(), label: "5 Faders".into(), product_id: Some(0x0200), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
+        DeviceStatus { id: "knobs".into(), label: "3 Knobs".into(), product_id: Some(0x0202), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
+        DeviceStatus { id: "dial".into(), label: "IPS Dial".into(), product_id: Some(0x0206), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
+        DeviceStatus { id: "roller".into(), label: "Dual Roller".into(), product_id: Some(0x0204), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
     ]
 }
 

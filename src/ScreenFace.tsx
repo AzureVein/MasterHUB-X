@@ -23,7 +23,7 @@ export interface Face {
   /** Place on the list of functions of the dial. */
   menu?: { count: number; index: number; active: boolean };
   /** The modules stand on their side. */
-  rotated: boolean;
+  turn: number;
 }
 
 /** Pixels of the real screens. */

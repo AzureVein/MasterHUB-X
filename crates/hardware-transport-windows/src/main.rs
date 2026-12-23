@@ -8,12 +8,13 @@ use hardware_core::{
     ControlId, DeviceIdentity, DeviceKind, EventKind, HardwareCore, HardwareEvent,
     RotationDirection,
 };
-use hardware_protocol::output::HostReport;
+use hardware_protocol::{output::HostReport, placement::{base_ports, placement}};
 use hidapi::{HidApi, HidDevice, HidError};
 use outputs::{Outputs, SentOutputs};
 use serde::{Deserialize, Serialize};
 use supervisor::{Backend, DeviceState, FoundDevice, Supervisor, Worker, WorkerUpdate};
 use std::{
+    collections::HashMap,
     fmt,
     fs::{self, File},
     io::{self, BufRead, BufWriter, Write},
@@ -29,6 +30,8 @@ use std::{
 const VENDOR_ID: u16 = 0x2516;
 const DIAL_PRODUCT_ID: u16 = 0x0206;
 const KNOBS_PRODUCT_ID: u16 = 0x0202;
+const FADERS_PRODUCT_ID: u16 = 0x0200;
+const BASE_PRODUCT_ID: u16 = 0x01F6;
 const KEYS_PRODUCT_ID: u16 = 0x01FE;
 // The original Master Hub capture shows these two 32-byte Feature reports
 // sent to PID 01FE, report ID 0x03, command 0x3A, with selector 0x00 then 0x01.
@@ -58,6 +61,8 @@ const SCAN_INTERVAL: Duration = Duration::from_millis(1000);
 const SUPERVISOR_TICK: Duration = Duration::from_millis(50);
 /// Set to any value to write raw reports to `captures/` in bridge mode.
 const CAPTURE_VARIABLE: &str = "MASTERHUBX_CAPTURE";
+/// Feature report with the positions of the faders. It is only read, once after the start.
+const FADER_POSITIONS_REPORT_ID: u8 = 0x33;
 const DIAL_FEATURE_REPORT_LENGTH: usize = 32;
 const DIAL_FIRMWARE_VERSION_REPORT_ID: u8 = 0x48;
 const DIAL_MODE_SETTLE_MS: u64 = 200;
@@ -74,9 +79,9 @@ const DIAL_REPLUG_MESSAGE: &str = "IPS Dial nie przeszedł w tryb software. Odł
 const JSONL_BRIDGE_ARGUMENT: &str = "--jsonl-bridge";
 
 const KNOWN_PRODUCTS: &[(u16, &'static str, &'static str)] = &[
-    (0x01F6, "base", "Base 4×6"),
+    (BASE_PRODUCT_ID, "base", "Base 4×6"),
     (0x01FE, "keys", "15 IPS Buttons"),
-    (0x0200, "faders", "5 Faders"),
+    (FADERS_PRODUCT_ID, "faders", "5 Faders"),
     (0x0202, "knobs", "3 Knobs"),
     (DIAL_PRODUCT_ID, "dial", "IPS Dial"),
     (0x0204, "roller", "Dual Roller"),
@@ -101,6 +106,20 @@ struct DeviceStatus {
     supported: bool,
     state: DeviceState,
     detail: String,
+    /// Known only for a module on the base.
+    place: Option<ModulePlace>,
+}
+
+/// Cells of the base taken by a module, from 1. They may reach beyond the base.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModulePlace {
+    column: i8,
+    row: i8,
+    width: i8,
+    height: i8,
+    /// Clockwise, in degrees.
+    turn: u16,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -195,6 +214,7 @@ fn event_to_payload(event: HardwareEvent) -> HardwareEventPayload {
         ControlId::DialRotation => ("dialRotation", None),
         ControlId::DialButton => ("dialButton", None),
         ControlId::Roller(index) => ("roller", Some(index)),
+        ControlId::Base => ("base", None),
     };
 
     let mut payload = HardwareEventPayload {
@@ -216,6 +236,14 @@ fn event_to_payload(event: HardwareEvent) -> HardwareEventPayload {
             payload.event_type = "faderValueChanged".into();
             payload.previous = previous;
             payload.value = Some(value);
+        }
+        EventKind::FaderPosition { value } => {
+            payload.event_type = "faderPosition".into();
+            payload.value = Some(value);
+        }
+        EventKind::BaseTurned { upright } => {
+            payload.event_type = "baseTurned".into();
+            payload.direction = Some(if upright { "upright" } else { "flat" }.into());
         }
         EventKind::KnobRotated { direction, raw_direction } => {
             payload.event_type = "knobRotated".into();
@@ -483,6 +511,23 @@ fn run_device_worker(
     let mut send_failed = false;
     let mut lights_failed = false;
 
+    // The faders tell where they stand only when asked, so without this the first movement would act for all five.
+    if product_id == FADERS_PRODUCT_ID {
+        let mut answer = [0u8; 256];
+        answer[0] = FADER_POSITIONS_REPORT_ID;
+        match device.handle.get_feature_report(&mut answer) {
+            Ok(length) => {
+                let events = core.ingest_fader_positions(&device.identity, &answer[..length.min(answer.len())]);
+                log_line(log, mode, &format!("[FADERS-POSITIONS] length={length} hex={} understood={}", hex(&answer[..length.min(8)]), !events.is_empty()));
+                for event in events {
+                    if let (ControlId::Fader(fader), EventKind::FaderPosition { value }) = (&event.control, &event.kind) { sent.fader_moved(*fader, *value); }
+                    if let Some(sender) = bridge { let _ = send_bridge_message(sender, &BridgeMessage::Event(event_to_payload(event))); }
+                }
+            }
+            Err(error) => log_line(log, mode, &format!("[FADERS-POSITIONS-ERROR] {error}; the positions stay unknown until a fader moves.")),
+        }
+    }
+
     while !stop.load(Ordering::Relaxed) {
         // A module that did not start correctly gets nothing.
         let next = if problem.is_none() { outputs.take_next(product_id, &mut sent) } else { None };
@@ -580,6 +625,8 @@ impl Worker for HidWorker {
 
 struct HidBackend {
     api: HidApi,
+    /// USB ports of the connected devices by HID path. Empty when Windows does not tell them.
+    ports: HashMap<String, Vec<u8>>,
     context: WorkerContext,
 }
 
@@ -589,10 +636,18 @@ impl Backend for HidBackend {
         self.api.reset_devices()
             .and_then(|()| self.api.add_devices(VENDOR_ID, 0))
             .map_err(|error| error.to_string())?;
-        Ok(self.api.device_list()
+        let found: Vec<_> = self.api.device_list()
             .filter(|info| label_for(info.product_id()).is_some())
             .map(|info| FoundDevice { path: info.path().to_string_lossy().into_owned(), product_id: info.product_id() })
-            .collect())
+            .collect();
+        self.ports.retain(|path, _| found.iter().any(|device| device.path == *path));
+        for device in &found {
+            if self.ports.contains_key(&device.path) { continue; }
+            let ports = usb_ports_windows::port_chain(&device.path);
+            log_line(&self.context.log, self.context.mode, &format!("[USB-PORTS] PID={:04X} {ports:?}", device.product_id));
+            self.ports.insert(device.path.clone(), ports.unwrap_or_default());
+        }
+        Ok(found)
     }
 
     fn start(&mut self, device: &FoundDevice, generation: u64, hotplugged: bool) -> Result<Box<dyn Worker>, String> {
@@ -624,12 +679,18 @@ impl Backend for HidBackend {
     }
 }
 
-fn device_statuses(supervisor: &Supervisor) -> Vec<DeviceStatus> {
+/// `ports` are the USB ports of the connected devices by HID path.
+fn device_statuses(supervisor: &Supervisor, ports: &HashMap<String, Vec<u8>>) -> Vec<DeviceStatus> {
+    let ports_of = |path: Option<String>| ports.get(&path?);
+    let base = ports_of(supervisor.module(BASE_PRODUCT_ID).path).and_then(|ports| base_ports(ports));
     KNOWN_PRODUCTS.iter().map(|&(product_id, id, label)| {
         let module = supervisor.module(product_id);
+        let kind = DeviceKind::from_vid_pid(VENDOR_ID, product_id);
+        let place = base.zip(ports_of(module.path)).and_then(|(base, ports)| placement(kind, base, ports))
+            .map(|place| ModulePlace { column: place.column, row: place.row, width: place.width, height: place.height, turn: place.turn });
         DeviceStatus {
             id: id.into(), label: label.into(), product_id: Some(product_id),
-            connected: module.connected, supported: true, state: module.state, detail: module.detail,
+            connected: module.connected, supported: true, state: module.state, detail: module.detail, place,
         }
     }).collect()
 }
@@ -644,7 +705,7 @@ fn supervise(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (updates, incoming) = mpsc::channel();
     let context = WorkerContext { log: Arc::clone(&log), mode, bridge: bridge.clone(), updates, outputs };
-    let mut backend = HidBackend { api: HidApi::new()?, context };
+    let mut backend = HidBackend { api: HidApi::new()?, ports: HashMap::new(), context };
     let mut supervisor = Supervisor::default();
     let mut published: Vec<DeviceStatus> = Vec::new();
     let mut last_scan_error: Option<String> = None;
@@ -663,7 +724,7 @@ fn supervise(
             next_scan = Instant::now() + SCAN_INTERVAL;
         }
 
-        let statuses = device_statuses(&supervisor);
+        let statuses = device_statuses(&supervisor, &backend.ports);
         if statuses != published {
             for status in statuses.iter().filter(|status| status.supported && !published.contains(status)) {
                 log_line(&log, mode, &format!("[STATUS] {} connected={} state={:?} | {}", status.label, status.connected, status.state, status.detail));
@@ -747,7 +808,7 @@ mod tests {
     /// The UI finds a module by its id, so a second entry would look like a disconnected module.
     #[test]
     fn every_module_is_reported_once() {
-        let ids: Vec<_> = device_statuses(&Supervisor::default()).into_iter().map(|status| status.id).collect();
+        let ids: Vec<_> = device_statuses(&Supervisor::default(), &HashMap::new()).into_iter().map(|status| status.id).collect();
         assert_eq!(ids, ["base", "keys", "faders", "knobs", "dial", "roller"]);
     }
 

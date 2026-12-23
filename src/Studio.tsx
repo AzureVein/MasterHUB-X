@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
 import { ChevronDown, ChevronUp, FolderOpen, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { ParamField, useProblem } from './ActionFields';
 import { Appearance, ContentLibrary } from './Appearance';
+import { layoutOnBase, type Box } from './baseLayout';
 import { MENU_LIMIT, isMenuSlot, lookKey, menuSlots, moveSlot, nextSlot, setDialMenu, type DialState } from './dialMenu';
 import { ActionIcon } from './icons';
 import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, newFolder, newPage, targetPage, topPages } from './keyPages';
@@ -14,19 +15,22 @@ import {
   ACTIONS, ACTION_TYPES, actionName, CATEGORIES, MODULE_LABELS, controlName, deviceStateLabel,
   gestureFor, gesturesOf, hasScreen, isTimer, kindOf, moduleOf, type ActionKind, type NameLookup,
 } from './model';
-import { ART_SIZE, ArtDefs, ModuleArt } from './ModuleArt';
+import { ArtDefs, MODULE_CELLS, ModuleArt } from './ModuleArt';
+import { baseTurn, turnOf } from './orientation';
 import { PageStrip } from './PageStrip';
 import { ScreenFace, type Face } from './ScreenFace';
 import { newMacro } from './macros';
-import { GAP_RANGE } from './storage';
-import type { ActionType, Gesture, Macro, MenuSlot, ModuleId, Profile, Show } from './types';
+import { GAP_RANGE, type Settings } from './storage';
+import type { ActionType, Gesture, Macro, MenuSlot, ModuleId, Orientation, Profile, Show } from './types';
 import { freeName } from './names';
-import { Segmented } from './ui';
+import { Segmented, Switch } from './ui';
 import type { Displays } from './useDisplays';
 import type { Hardware } from './useHardware';
 import { errorText, localize, t } from './i18n';
 
 const CAPTION_HEIGHT = 30;
+/** Width of one cell of the base before scaling. */
+const CELL = 75;
 
 export type StudioPanel = 'layout' | 'light';
 
@@ -54,12 +58,14 @@ interface StudioProps {
   macros: Macro[];
   /** Opens the macro in the Automation page. */
   onMacro: (id: string) => void;
+  settings: Settings;
+  onSettings: (settings: Settings) => void;
   notify: (message: string) => void;
 }
 
 const moduleSize = (id: ModuleId, profile: Profile): [number, number] => {
-  const [width, height] = ART_SIZE[id];
-  return profile.orientation === 'portrait' ? [height, width] : [width, height];
+  const [width, height] = MODULE_CELLS[id].map((cells) => cells * CELL);
+  return turnOf(profile, id) % 180 ? [height, width] : [width, height];
 };
 
 /** Splits the modules into rows so that the widest row is as narrow as possible. */
@@ -78,7 +84,7 @@ const firstGesture = (profile: Profile, control: string): Gesture => {
   return menuSlots(profile.bindings.dial)[0] ?? nextSlot(profile.bindings.dial);
 };
 
-export function Studio({ profile, profiles, names, pageId, onPage, hardware, dialState, displays, notice, panel, edit, editProfile, macros, onMacro, notify }: StudioProps) {
+export function Studio({ profile, profiles, names, pageId, onPage, hardware, dialState, displays, notice, panel, edit, editProfile, macros, onMacro, settings, onSettings, notify }: StudioProps) {
   const arranging = panel === 'layout';
   const [selected, setSelected] = useState('button-2');
   const [wantedGesture, setGesture] = useState<Gesture>('press');
@@ -159,13 +165,29 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
     }, { message: t('Zmieniono kolejność modułów') });
   };
 
-  const rows = splitRows(profile);
+  const places = useMemo(() => hardware.devices.flatMap(({ id, place }) => place ? [{ id: id as ModuleId, place }] : []), [hardware.devices]);
+  const onBase = profile.rows === 'base' && places.length > 0 ? layoutOnBase(places, baseTurn(profile)) : null;
+  // Modules that are not on the base stand below it, or beside it when it is taller than wide.
+  const loose = profile.moduleOrder.filter((id) => !places.some((item) => item.id === id));
+  const rows = onBase ? (loose.length ? [loose] : []) : splitRows(profile);
   const gap = profile.moduleGap;
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  const beside = onBase !== null && rows.length > 0 && baseTurn(profile) % 180 !== 0;
+  const blocks = beside ? 1 : rows.length + (onBase ? 1 : 0);
+  const baseWidth = onBase ? onBase.columns * CELL : 0;
+  const baseHeight = onBase ? onBase.rows * CELL : 0;
+  const rowsHeight = sum(rows.map((row) => Math.max(...row.map((id) => moduleSize(id, profile)[1]))));
   const scale = Math.max(0.3, Math.min(1.7,
-    ...rows.map((row) => (area.width - 56 - gap * (row.length - 1)) / sum(row.map((id) => moduleSize(id, profile)[0]))),
-    (area.height - 48 - gap * (rows.length - 1) - CAPTION_HEIGHT * rows.length) / sum(rows.map((row) => Math.max(...row.map((id) => moduleSize(id, profile)[1])))),
+    ...rows.map((row) => (area.width - 56 - gap * (row.length - (beside ? 0 : 1))) / ((beside ? baseWidth : 0) + sum(row.map((id) => moduleSize(id, profile)[0])))),
+    ...(onBase ? [(area.width - 56) / baseWidth] : []),
+    (area.height - 48 - gap * (blocks - 1) - CAPTION_HEIGHT * rows.length) / (beside ? Math.max(baseHeight, rowsHeight) : baseHeight + rowsHeight),
   ));
+  const cells = ({ x, y, width, height }: Box): CSSProperties => ({ left: x * CELL * scale, top: y * CELL * scale, width: width * CELL * scale, height: height * CELL * scale });
+  const artOf = (id: ModuleId) => (
+    <ModuleArt id={id} profile={profile} live={hardware.live} dialState={dialState} widget={displays.widget} notice={notice} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
+      names={names} onSelect={panel === 'light' ? (control) => { if (control in LIGHTS) setLightTarget(control); } : select} onDragOver={setDropTarget}
+      onDrop={(control) => { if (dragged) assign(control, dragged, control === selected && !isMenuSlot(gesture) ? gesture : undefined); setDragged(null); setDropTarget(null); }} />
+  );
 
   const moduleNote = (id: ModuleId) => {
     const device = hardware.devices.find((item) => item.id === id);
@@ -174,22 +196,38 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
   };
 
   return (
-    <div className={`studio ${panel ? 'wide' : ''} ${arranging ? 'arranging' : ''}`}>
+    <div className={`studio ${panel ? 'wide' : ''} ${arranging && !onBase ? 'arranging' : ''}`}>
       <section className="stage" aria-label={t('Moduły')}>
         <ArtDefs />
         {!panel && <PageStrip profile={profile} pageId={pageId} onPage={onPage} edit={editProfile} />}
-        <div className="stage-area" ref={areaRef}><div className="rig" style={{ gap }}>
-          {profile.lights.base && <BaseLight light={profile.lights.base} />}
+        <div className="stage-area" ref={areaRef}><div className={`rig ${beside ? 'beside' : ''}`} style={{ gap }}>
+          {onBase ? (
+            <div className="base-grid" style={{ width: baseWidth * scale, height: baseHeight * scale }}>
+              <div className="base-plate" style={cells(onBase.base)}>{profile.lights.base && <BaseLight light={profile.lights.base} />}</div>
+              {onBase.modules.map(({ id, turn, ...box }) => {
+                // A narrow gap shows where one module ends.
+                const [width, height] = MODULE_CELLS[id].map((size) => size * CELL * scale * 0.98);
+                return (
+                  <figure key={id} data-module={id} aria-label={MODULE_LABELS[id]} className={`module on-base ${!panel && moduleOf(selected) === id ? 'current' : ''}`} style={cells(box)}>
+                    <div className="module-art" style={{ height: '100%' }} onDoubleClick={follow}>
+                      <div style={{ position: 'absolute', left: '50%', top: '50%', width, height, transform: `translate(-50%, -50%) rotate(${turn}deg)` }}>{artOf(id)}</div>
+                    </div>
+                  </figure>
+                );
+              })}
+            </div>
+          ) : profile.lights.base && <BaseLight light={profile.lights.base} />}
           {rows.map((row) => (
             <div className="module-row" key={row.join()} style={{ gap }}>
               {row.map((id) => {
                 const [width, height] = moduleSize(id, profile).map((size) => size * scale);
                 const note = moduleNote(id);
-                const art: CSSProperties = profile.orientation === 'portrait'
-                  ? { position: 'absolute', left: '50%', top: '50%', width: height, height: width, transform: 'translate(-50%, -50%) rotate(90deg)' }
+                const turn = turnOf(profile, id);
+                const art: CSSProperties = turn
+                  ? { position: 'absolute', left: '50%', top: '50%', width: turn % 180 ? height : width, height: turn % 180 ? width : height, transform: `translate(-50%, -50%) rotate(${turn}deg)` }
                   : { width, height };
                 return (
-                  <figure key={id} data-module={id} draggable={arranging} style={{ width }}
+                  <figure key={id} data-module={id} draggable={arranging && !onBase} style={{ width }}
                     className={`module ${draggedModule === id ? 'dragged' : ''} ${!panel && moduleOf(selected) === id ? 'current' : ''}`}
                     onDragStart={(event) => { event.dataTransfer.setData('text/plain', id); event.dataTransfer.effectAllowed = 'move'; setDraggedModule(id); }}
                     onDragEnd={() => setDraggedModule(null)}
@@ -197,9 +235,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
                     onDrop={(event) => { if (draggedModule) { event.preventDefault(); dropModule(id); setDraggedModule(null); } }}>
                     <div className="module-art" style={{ height }} onDoubleClick={follow}>
                       <div style={art}>
-                        <ModuleArt id={id} profile={profile} live={hardware.live} dialState={dialState} widget={displays.widget} notice={notice} selected={panel === 'light' ? lightTarget : panel ? null : selected} dragged={dragged} dropTarget={dropTarget}
-                          names={names} onSelect={panel === 'light' ? (control) => { if (control in LIGHTS) setLightTarget(control); } : select} onDragOver={setDropTarget}
-                          onDrop={(control) => { if (dragged) assign(control, dragged, control === selected && !isMenuSlot(gesture) ? gesture : undefined); setDragged(null); setDropTarget(null); }} />
+                        {artOf(id)}
                       </div>
                     </div>
                     <figcaption style={{ height: CAPTION_HEIGHT }}><span>{MODULE_LABELS[id]}</span>{note && <small>{note}</small>}</figcaption>
@@ -210,7 +246,7 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
           ))}
         </div></div>
       </section>
-      {panel === 'layout' && <LayoutPanel profile={profile} edit={editProfile} />}
+      {panel === 'layout' && <LayoutPanel profile={profiles.find((item) => item.id === profile.id) ?? profile} edit={editProfile} upright={hardware.upright} placed={places.length > 0} settings={settings} onSettings={onSettings} />}
       {panel === 'light' && <LightPanel profile={profile} edit={editProfile} target={lightTarget} onTarget={setLightTarget} />}
       {!panel && <>
           {tab === 'look' ? <ContentLibrary key={chosenLook} current={profile.looks[chosenLook]?.show} onPick={pickContent} /> : <Library key={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} screen={hasScreen(selected)} kind={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} current={profile.bindings[selected]?.[gesture]?.type}
@@ -221,16 +257,36 @@ export function Studio({ profile, profiles, names, pageId, onPage, hardware, dia
   );
 }
 
-function LayoutPanel({ profile, edit }: { profile: Profile; edit: EditProfile }) {
+const ORIENTATIONS: [Orientation, string][] = [['landscape', 'Poziomo'], ['portrait', 'Na lewym boku'], ['portraitRight', 'Na prawym boku'], ['flipped', 'Do góry nogami'], ['auto', 'Automatycznie']];
+
+interface LayoutPanelProps {
+  profile: Profile;
+  edit: EditProfile;
+  /** The base stands on its left side. */
+  upright: boolean | null;
+  /** The base told where the modules are. */
+  placed: boolean;
+  settings: Settings;
+  onSettings: (settings: Settings) => void;
+}
+
+function LayoutPanel({ profile, edit, upright, placed, settings, onSettings }: LayoutPanelProps) {
+  const onBase = profile.rows === 'base';
+  const follow = t('Dopasuj ekrany do modułów wpiętych bokiem');
   return (
     <section className="drawer" aria-label={t('Układ modułów')}>
-      <div className="drawer-head"><h2>{t('Układ modułów')}</h2><span className="hint">{t('Przeciągnij moduł w nowe miejsce.')}</span></div>
+      <div className="drawer-head"><h2>{t('Układ modułów')}</h2><span className="hint">{!onBase ? t('Przeciągnij moduł w nowe miejsce.') : placed ? t('Moduły są tam, gdzie stoją na bazie.') : t('Połącz sprzęt, a moduły pojawią się tam, gdzie stoją na bazie.')}</span></div>
       <div className="layout-settings">
-        <Segmented label={t('Ustawienie')} value={profile.rows} options={[[1, t('Jeden rząd')], [2, t('Dwa rzędy')]]} onChange={(rows) => edit((current) => ({ ...current, rows }), {})} />
-        <Segmented label={t('Obrót')} value={profile.orientation} options={[['landscape', t('Poziomo')], ['portrait', t('Pionowo')]]} onChange={(orientation) => edit((current) => ({ ...current, orientation }), {})} />
-        <label className="setting"><span>{t('Odstęp')}</span>
-          <input type="range" {...GAP_RANGE} value={profile.moduleGap} onChange={(event) => { const moduleGap = Number(event.target.value); edit((current) => ({ ...current, moduleGap }), { group: 'gap' }); }} />
+        <Segmented label={t('Ustawienie')} value={profile.rows} options={[[1, t('Jeden rząd')], [2, t('Dwa rzędy')], ['base', t('Jak na bazie')]]} onChange={(rows) => edit((current) => ({ ...current, rows }), {})} />
+        <label className="setting"><span>{t('Położenie bazy')}{profile.orientation === 'auto' && upright !== null && <small>{upright ? t('Baza stoi na lewym boku') : t('Baza leży')}</small>}</span>
+          <div className="select"><select className="input" value={profile.orientation} onChange={(event) => { const orientation = event.target.value as Orientation; edit((current) => ({ ...current, orientation }), {}); }}>
+            {ORIENTATIONS.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
+          </select><ChevronDown size={16} /></div>
         </label>
+        <div className="setting"><span>{follow}</span><Switch label={follow} checked={settings.followBase} onChange={(followBase) => onSettings({ ...settings, followBase })} /></div>
+        {!onBase && <label className="setting"><span>{t('Odstęp')}</span>
+          <input type="range" {...GAP_RANGE} value={profile.moduleGap} onChange={(event) => { const moduleGap = Number(event.target.value); edit((current) => ({ ...current, moduleGap }), { group: 'gap' }); }} />
+        </label>}
       </div>
     </section>
   );

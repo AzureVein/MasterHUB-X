@@ -7,5 +7,6 @@ members = [
     "crates/system-readings-windows",
     "crates/hardware-core",
     "crates/hardware-transport-windows",
+    "crates/usb-ports-windows",
     "src-tauri",
 ]

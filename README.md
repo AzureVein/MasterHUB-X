@@ -14,7 +14,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 
 ## Features
 
-- **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media keys, microphone mute, scrolling, zoom and volume.
+- **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media keys, sounds, screenshots, undo, copy and paste, virtual desktops, microphone mute, scrolling, zoom and volume.
 - **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed. The dial can show its name while the volume changes.
 - **Gauges, clock, timer and stopwatch** on the dial and on the keys: processor, graphics card, memory, disks, network and battery.
 - **Dial with several functions**: turning chooses a function and a press starts it.
@@ -26,6 +26,8 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 - **Profiles** with their own actions, pages, pictures and lighting.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
 - **Profile files** for a backup or another computer.
+- **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting. The application lists what has to be set again.
+- **Layout as on the base**: the application shows each module where it stands. The pictures can stay straight when the base stands on its side or a module is attached sideways.
 - **Hot-plug**: modules can be connected and disconnected at any time.
 
 ## Supported hardware

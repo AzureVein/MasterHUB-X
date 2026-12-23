@@ -8,7 +8,7 @@ export const DEFAULT_ORDER: ModuleId[] = ['dial', 'knobs', 'keys', 'faders', 'ro
 
 /** `press` actions fire once, `turn` actions follow a continuous movement. */
 export type ActionKind = 'press' | 'turn';
-export const CATEGORIES = ['Wszystkie', 'Programy', 'System', 'Multimedia', 'Streaming'] as const;
+export const CATEGORIES = ['Wszystkie', 'Programy', 'System', 'Edycja', 'Multimedia', 'Streaming'] as const;
 
 export interface ActionDefinition {
   /** All texts here are Polish and go through `t` when they are shown. */
@@ -34,10 +34,24 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   web: { name: 'Strona internetowa', kind: 'press', category: 'Programy', short: 'WWW', param: { label: 'Adres', placeholder: 'np. https://youtube.com' } },
   script: { name: 'Uruchom skrypt', kind: 'press', category: 'System', short: 'Skrypt', param: { label: 'Plik', placeholder: 'np. C:\\Skrypty\\kopia.ps1' } },
   play: { name: 'Odtwarzaj / pauza', kind: 'press', category: 'Multimedia', short: 'Play' },
+  stop: { name: 'Zatrzymaj odtwarzanie', kind: 'press', category: 'Multimedia', short: 'Stop' },
+  previous: { name: 'Poprzedni utwór', kind: 'press', category: 'Multimedia', short: 'Wstecz' },
   next: { name: 'Następny utwór', kind: 'press', category: 'Multimedia', short: 'Dalej' },
   mute: { name: 'Wycisz mikrofon', kind: 'press', category: 'Multimedia', short: 'Mikrofon' },
+  sound: { name: 'Odtwórz dźwięk', kind: 'press', category: 'Multimedia', short: 'Dźwięk', param: { label: 'Plik dźwięku', placeholder: 'np. C:\\Dźwięki\\fanfary.mp3' } },
   record: { name: 'Nagraj w OBS', soon: true, kind: 'press', category: 'Streaming', short: 'REC' },
   scene: { name: 'Scena w OBS', soon: true, kind: 'press', category: 'Streaming', short: 'Scena', param: { label: 'Nazwa sceny', placeholder: 'np. Kamera' } },
+  undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
+  redo: { name: 'Ponów', kind: 'press', category: 'Edycja', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
+  copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja' },
+  cut: { name: 'Wytnij', kind: 'press', category: 'Edycja' },
+  paste: { name: 'Wklej', kind: 'press', category: 'Edycja' },
+  zoomIn: { name: 'Powiększ', kind: 'press', category: 'Edycja' },
+  zoomOut: { name: 'Oddal', kind: 'press', category: 'Edycja' },
+  scrollUp: { name: 'Przewiń w górę', kind: 'press', category: 'Edycja', short: 'W górę' },
+  scrollDown: { name: 'Przewiń w dół', kind: 'press', category: 'Edycja', short: 'W dół' },
+  desktop: { name: 'Przełącz pulpit', kind: 'press', category: 'System', short: 'Pulpit', param: { label: 'Pulpit', options: ['Następny', 'Poprzedni', 'Pokaż pulpit'] } },
+  screenshot: { name: 'Zrzut ekranu', kind: 'press', category: 'System', short: 'Zrzut', param: { label: 'Co zapisać', options: ['Wybrany fragment', 'Cały ekran do pliku', 'Aktywne okno do schowka'] } },
   profile: { name: 'Zmień profil', kind: 'press', category: 'System', short: 'Profil', param: { label: 'Profil' } },
   keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Nazwa folderu' } },
   page: { name: 'Strona przycisków', kind: 'press', category: 'System', short: 'Strona', param: { label: 'Strona' } },
@@ -51,6 +65,10 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   scroll: { name: 'Przewijanie', kind: 'turn' },
   zoom: { name: 'Powiększenie', kind: 'turn' },
   timeline: { name: 'Oś czasu', kind: 'turn' },
+  turnTrack: { name: 'Zmiana utworu', kind: 'turn' },
+  turnUndo: { name: 'Cofanie i ponawianie', kind: 'turn' },
+  turnDesktop: { name: 'Zmiana pulpitu', kind: 'turn' },
+  turnKeys: { name: 'Dwa skróty', kind: 'turn', param: { label: 'Skróty' } },
 };
 export const actionName = (type: ActionType) => t(ACTIONS[type].name);
 export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];
@@ -113,6 +131,14 @@ export function programName(file: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** Shortcuts for turning left (or down) and right (or up), kept in one text as `[ | ]`. */
+export function turnShortcuts(param = ''): [left: string, right: string] {
+  const [left, right = ''] = param.split('|').map((text) => text.trim());
+  return [left, right];
+}
+
+const soundName = (file: string) => file.replaceAll('"', '').split(/[\\/]/).pop()!.replace(/\.\w+$/, '');
+
 /** What `param` is the id of. */
 const NAMED: Partial<Record<ActionType, Parameters<NameLookup>[0]>> = { profile: 'profile', page: 'page', keyFolder: 'page', macro: 'macro' };
 
@@ -120,7 +146,10 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (!action.param) return undefined;
   const named = NAMED[action.type];
   if (named) return names(named, action.param);
-  return action.type === 'appVolume' ? programName(action.param) : action.type === 'volume' ? t(action.param) : action.param;
+  if (action.type === 'appVolume') return programName(action.param);
+  if (action.type === 'sound') return soundName(action.param);
+  if (action.type === 'turnKeys') return turnShortcuts(action.param).filter(Boolean).join(' / ');
+  return ACTIONS[action.type].param?.options ? t(action.param) : action.param;
 }
 
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : KEY_COLORS[0][0]);
@@ -134,6 +163,7 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (!param) return short;
   if (action.type === 'app') return (/^"([^"]*)"/.exec(param)?.[1] ?? param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
   if (action.type === 'scene') return param;
+  if (action.type === 'sound') return soundName(param) || short;
   return short;
 }
 
@@ -160,6 +190,8 @@ export function describeEvent(event: HardwareEventPayload): string {
     case 'buttonPressed': return `${pressed}: ${t('naciśnięcie')}`;
     case 'buttonReleased': return `${pressed}: ${t('zwolnienie')}`;
     case 'faderValueChanged': return `Fader ${index}: ${event.value ?? 0}%`;
+    case 'faderPosition': return `Fader ${index}: ${event.value ?? 0}% (${t('położenie po połączeniu')})`;
+    case 'baseTurned': return event.direction === 'upright' ? t('Baza stoi na lewym boku') : t('Baza leży');
     case 'knobRotated': return `${controlName(`knob-${index}`)}: ${turned}`;
     case 'rollerRotated': return `${controlName(`roller-${index}`)}: ${event.direction === 'up' ? t('w górę') : t('w dół')}`;
     case 'dialRotated': return `Dial: ${turned}`;

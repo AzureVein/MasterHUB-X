@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Blocks, type LucideIcon } from 'lucide-react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
 import { getStartup, openProfilesFile, saveProfilesFile, setAutostart, tryAction } from './lib';
-import { describeEvent, deviceStateLabel } from './model';
-import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, exportProfiles, importProfiles, type Settings } from './storage';
+import { shrinkPictures } from './faces';
+import { controlName, describeEvent, deviceStateLabel } from './model';
+import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, exportProfiles, importProfiles, type Imported, type Settings } from './storage';
 import type { Macro, Profile } from './types';
-import { Segmented, Slider } from './ui';
+import { Segmented, Slider, Switch } from './ui';
 import type { Hardware } from './useHardware';
 import { LANGUAGES, errorText, locale, localize, t } from './i18n';
 
@@ -38,10 +39,6 @@ function About() {
   );
 }
 
-function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <button className="switch" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />;
-}
-
 /** Windows keeps this setting, so it is read from there. */
 function AutostartRow({ notify }: { notify: (message: string) => void }) {
   const [on, setOn] = useState<boolean | null>(null);
@@ -53,6 +50,24 @@ function AutostartRow({ notify }: { notify: (message: string) => void }) {
   );
 }
 
+/** What the user has to finish by hand after loading a profile of the original program. */
+function ImportReport({ report, onClose }: { report: NonNullable<Imported['original']>; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog className="dialog import-report" ref={ref} onClose={onClose} aria-labelledby="import-title">
+      <h2 id="import-title">{t('Profil wczytany, kilka rzeczy wymaga uwagi')}</h2>
+      {report.filter(({ leftovers }) => leftovers.length).map(({ profile, leftovers }) => (
+        <section key={profile}>
+          {report.length > 1 && <h3>{profile}</h3>}
+          <ul>{leftovers.map(({ control, page, action, reason }, index) => <li key={index}><b>{page && `${page}, `}{controlName(control)}</b><span>{action}: {reason}</span></li>)}</ul>
+        </section>
+      ))}
+      <div className="dialog-buttons"><button className="button primary" autoFocus onClick={onClose}>{t('Rozumiem')}</button></div>
+    </dialog>
+  );
+}
+
 function ProfilesGroup({ profiles, macros, onImport, notify }: { profiles: Profile[]; macros: Macro[]; onImport: SettingsPageProps['onImport']; notify: (message: string) => void }) {
   const run = (action: () => Promise<void>) => () => { action().catch((error) => notify(errorText(error))); };
   const save = run(async () => {
@@ -61,15 +76,20 @@ function ProfilesGroup({ profiles, macros, onImport, notify }: { profiles: Profi
   });
   const open = run(async () => {
     const text = await openProfilesFile();
-    if (text !== null) onImport(importProfiles(text, profiles, macros));
+    if (text === null) return;
+    const { original, ...added } = importProfiles(text, profiles, macros);
+    onImport(original ? { ...added, profiles: await Promise.all(added.profiles.map(shrinkPictures)) } : added);
+    if (original?.some(({ leftovers }) => leftovers.length)) setReport(original);
   });
+  const [report, setReport] = useState<NonNullable<Imported['original']> | null>(null);
   return (
     <>
       <h2>{t('Profile')}</h2>
       <div className="group">
         <div className="row"><span>{t('Zapisz do pliku')}<small>{t('Wszystkie profile z akcjami, wyglądem i obrazkami oraz makra.')}</small></span><button className="button field-button" data-field="export" onClick={save}>{t('Zapisz')}</button></div>
-        <div className="row"><span>{t('Wczytaj z pliku')}<small>{t('Profile z pliku dołączą do obecnych.')}</small></span><button className="button field-button" data-field="import" onClick={open}>{t('Wczytaj')}</button></div>
+        <div className="row"><span>{t('Wczytaj z pliku')}<small>{t('Profile z pliku dołączą do obecnych. Możesz też wybrać plik .mhz z oryginalnego MasterHUB.')}</small></span><button className="button field-button" data-field="import" onClick={open}>{t('Wczytaj')}</button></div>
       </div>
+      {report && <ImportReport report={report} onClose={() => setReport(null)} />}
     </>
   );
 }

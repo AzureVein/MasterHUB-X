@@ -4,6 +4,7 @@ import { AutomationPage } from './AutomationPage';
 import type { DialState } from './dialMenu';
 import { BrandMark } from './icons';
 import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
+import { alignToBase } from './orientation';
 import { deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage, SettingsPage } from './pages';
 import { loadMacros, loadProfiles, loadSettings, newProfile, saveMacros, saveProfiles, saveSettings, type Settings } from './storage';
@@ -86,7 +87,9 @@ export default function App() {
   // Every profile starts on its first page.
   const pageId = opened.profileId === profile.id && profile.pages.some((item) => item.id === opened.pageId) ? opened.pageId : ROOT_PAGE;
   const openPage = (id: string) => setOpened({ profileId: profile.id, pageId: id });
-  const view = useMemo(() => viewPage(profile, pageId), [profile, pageId]);
+  /** The screens may match the real position of the base and of each module. The profile keeps its own setting. */
+  const shown = useMemo(() => alignToBase(profile, settings.followBase ? hardware.devices : [], hardware.upright), [profile, settings.followBase, hardware.devices, hardware.upright]);
+  const view = useMemo(() => viewPage(shown, pageId), [shown, pageId]);
   const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : (type === 'macro' ? macros : profiles).find((item) => item.id === id)?.name;
 
   const displays = useDisplays(profiles, view, pageId, dialState, notify);
@@ -123,7 +126,7 @@ export default function App() {
 
   const editProfile: EditProfile = (change, options) => commit({ profiles: profiles.map((item) => item.id === profile.id ? change(item) : item), activeId: profile.id, ...(options.macros ? { macros: options.macros } : {}) }, options);
   const editView: EditProfile = (change, options) => {
-    const changed = storePage(profile, pageId, change(viewPage(profile, pageId)));
+    const changed = { ...storePage(shown, pageId, change(view)), orientation: profile.orientation, turns: undefined };
     const kept = pruneFolders(changed);
     const removed = changed.pages.find((item) => !kept.pages.includes(item) && !kept.pages.some((other) => other.id === item.id));
     editProfile(() => kept, removed ? { ...options, message: t('Usunięto folder z zawartością: {0}', removed.name || 'Folder') } : options);
@@ -152,7 +155,7 @@ export default function App() {
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />}
+        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />}
         {page === 'automation' && <AutomationPage profiles={profiles} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage />}
         {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros}

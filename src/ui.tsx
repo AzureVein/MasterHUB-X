@@ -38,6 +38,10 @@ export function Segmented<T extends string | number>({ label, value, options, on
   );
 }
 
+export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return <button className="switch" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />;
+}
+
 /** Ready colors and a field with the full palette. */
 export function ColorSwatches({ label, colors, value, onChange }: { label: string; colors: [string, string][]; value?: string; onChange: (color: string, custom?: boolean) => void }) {
   return (

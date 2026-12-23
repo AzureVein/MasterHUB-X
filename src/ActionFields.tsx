@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, FolderOpen, Keyboard } from 'lucide-react';
 import { errorText, t } from './i18n';
 import { checkAction, inDesktopApp, listAudioPrograms, pickPath } from './lib';
-import { ACTIONS, programName } from './model';
+import { ACTIONS, programName, turnShortcuts } from './model';
 import { shortcutText } from './shortcut';
 import type { Action, Profile } from './types';
 
@@ -32,7 +32,7 @@ function PathField({ action, onChange, notify }: { action: Action; onChange: (te
     <div className="field"><span>{t(label)}</span><div className="field-row">
       <input className="input" aria-label={t(label)} value={action.param ?? ''} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
       {inDesktopApp() && <button className="button field-button" onClick={() => void browse()}><FolderOpen size={18} />{t('Wybierz')}</button>}
-    </div></div>
+    </div>{action.type === 'sound' && <p className="hint field-hint">{t('Kolejne naciśnięcie zatrzymuje dźwięk.')}</p>}</div>
   );
 }
 
@@ -61,12 +61,12 @@ function ProgramField({ action, inMacro, onChange, notify }: { action: Action; i
   );
 }
 
-function ShortcutField({ action, onChange }: { action: Action; onChange: (text: string) => void }) {
-  const { label, placeholder } = ACTIONS.keys.param!;
+function ShortcutField({ value, label = ACTIONS.keys.param!.label, onChange }: { value: string; label?: string; onChange: (text: string) => void }) {
+  const { placeholder } = ACTIONS.keys.param!;
   const [recording, setRecording] = useState(false);
   return (
     <div className="field"><span>{t(label)}</span><div className="field-row">
-      <input className="input" aria-label={t(label)} value={action.param ?? ''} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
+      <input className="input" aria-label={t(label)} value={value} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
       <button className="button field-button" aria-pressed={recording} onClick={() => setRecording(!recording)} onBlur={() => setRecording(false)}
         onKeyDown={(event) => {
           if (!recording) return;
@@ -76,6 +76,17 @@ function ShortcutField({ action, onChange }: { action: Action; onChange: (text: 
           if (text) { onChange(text); setRecording(false); }
         }}><Keyboard size={18} />{recording ? t('Naciśnij skrót') : t('Nagraj')}</button>
     </div></div>
+  );
+}
+
+/** One shortcut for each direction. */
+function TurnShortcutFields({ action, onChange }: { action: Action; onChange: (text: string) => void }) {
+  const [left, right] = turnShortcuts(action.param);
+  return (
+    <>
+      <ShortcutField label={'W lewo lub w dół'} value={left} onChange={(text) => onChange(`${text.replaceAll('|', '')} | ${right}`)} />
+      <ShortcutField label={'W prawo lub w górę'} value={right} onChange={(text) => onChange(`${left} | ${text.replaceAll('|', '')}`)} />
+    </>
   );
 }
 
@@ -94,8 +105,9 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   const { param } = ACTIONS[type];
   if (!param) return null;
   if (type === 'appVolume') return <ProgramField action={action} inMacro={inMacro} onChange={onChange} notify={notify} />;
-  if (type === 'keys') return <ShortcutField action={action} onChange={onChange} />;
-  if (type === 'app' || type === 'folder' || type === 'script') return <PathField action={action} onChange={onChange} notify={notify} />;
+  if (type === 'keys') return <ShortcutField value={action.param ?? ''} onChange={onChange} />;
+  if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
+  if (type === 'app' || type === 'folder' || type === 'script' || type === 'sound') return <PathField action={action} onChange={onChange} notify={notify} />;
   if (type === 'profile' || param.options) return (
     <label className="field"><span>{t(param.label)}</span>
       <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => onChange(event.target.value)}>

@@ -1,6 +1,6 @@
 [package]
 name = "hardware-transport-windows"
-version = "0.21.3"
+version = "0.22.0"
 edition = "2021"
 license = "MIT"
 description = "Windows HID transport for MasterHUB X"
@@ -8,6 +8,7 @@ description = "Windows HID transport for MasterHUB X"
 [dependencies]
 hardware-core = { path = "../hardware-core" }
 hardware-protocol = { path = "../hardware-protocol" }
+usb-ports-windows = { path = "../usb-ports-windows" }
 hidapi = { version = "=2.6.7", features = ["windows-native"] }
 ctrlc = "3.4"
 serde = { version = "1", features = ["derive"] }

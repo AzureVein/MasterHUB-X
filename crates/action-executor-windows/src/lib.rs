@@ -4,6 +4,7 @@
 mod alarm;
 mod dialog;
 mod input;
+mod player;
 mod record;
 mod shell;
 mod sound;
@@ -34,7 +35,7 @@ pub fn level(task: &Task) -> Option<u8> {
 
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
-    matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_))
+    matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_))
 }
 
 pub fn perform(task: &Task) -> Result<(), String> {
@@ -44,6 +45,9 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::PowerShell(path) => shell::run_powershell(path),
         Task::Shortcut(keys) => input::press(keys),
         Task::PlayPause => input::press(&[input::MEDIA_PLAY_PAUSE]),
+        Task::StopMedia => input::press(&[input::MEDIA_STOP]),
+        Task::PreviousTrack => input::press(&[input::MEDIA_PREVIOUS]),
+        Task::Sound(path) => player::toggle(path),
         Task::NextTrack => input::press(&[input::MEDIA_NEXT]),
         Task::Arrow(steps) => input::repeat(if *steps > 0 { input::RIGHT } else { input::LEFT }, steps.unsigned_abs()),
         Task::Scroll(steps) => input::wheel(*steps, false),
