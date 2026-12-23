@@ -32,7 +32,8 @@ fn fetch(port: u16) -> Option<String> {
     stream.set_read_timeout(Some(TIMEOUT)).ok()?;
     stream.set_write_timeout(Some(TIMEOUT)).ok()?;
     // Version 1.0, so the answer comes in one piece. The program needs the encoding header.
-    write!(stream, "GET /data.json HTTP/1.0\r\nHost: localhost:{port}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n").ok()?;
+    let request = format!("GET /data.json HTTP/1.0\r\nHost: localhost:{port}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).ok()?;
     let mut answer = Vec::new();
     stream.take(SIZE_LIMIT).read_to_end(&mut answer).ok()?;
     let answer = String::from_utf8_lossy(&answer);
@@ -86,9 +87,13 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0; 512];
-            let length = stream.read(&mut request).unwrap();
-            assert!(request[..length].starts_with(b"GET /data.json HTTP/1.0\r\n"));
+            // Closing with a part of the request unread would reset the connection.
+            let (mut request, mut byte) = (Vec::new(), [0]);
+            while !request.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            assert!(request.starts_with(b"GET /data.json HTTP/1.0\r\n"));
             write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{TREE}").unwrap();
         });
         assert_eq!(fetch(port).and_then(|text| parse(&text)), Some(63.5));
