@@ -22,7 +22,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 - **Key folders and pages**: a key opens another layout of the 15 keys. Folders can be nested, and their upper left key always leads one level up.
 - **Appearance** of every screen, independent of the action: pictures, about 2000 icons, colors, fonts and text position.
 - **Lighting** for the base and for each knob and fader: static colors, flowing gradients, fader colors that follow the position, knob colors that follow the volume and other effects, with a live preview.
-- **Macros**: several actions, waits and volume levels started with one press.
+- **Macros**: several actions, waits and volume levels started with one press, recorded keys and mouse clicks, repeating.
 - **Profiles** with their own actions, pages, pictures and lighting.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
 - **Profile files** for a backup or another computer.

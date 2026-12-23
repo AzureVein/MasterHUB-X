@@ -101,7 +101,7 @@ test('profiles from a file join the existing ones', () => {
 });
 
 test('macros from a file keep their assignments and are not repeated', () => {
-  const macro = { id: 'm', name: 'Start', onError: 'stop', repeat: 'ignore', steps: [{ action: { type: 'play' } }, { wait: 500 }] };
+  const macro = { id: 'm', name: 'Start', onError: 'stop', repeat: 'ignore', times: 1, steps: [{ action: { type: 'play' } }, { wait: 500 }] };
   const jump = { ...macro, id: 'n', name: 'Dom', steps: [{ action: { type: 'profile', param: 'a' } }] };
   const profile = { ...newProfile('a', 'Praca'), bindings: { 'button-1': { press: { type: 'macro', param: 'm' }, hold: { type: 'macro', param: 'n' } } } };
   const text = exportProfiles([profile], [macro, jump]);
@@ -116,10 +116,20 @@ test('macros from a file keep their assignments and are not repeated', () => {
   assert.deepEqual(importProfiles(JSON.stringify({ format: 'masterhub-x-profiles', version: 1, profiles: [profile] }), [], []).macros, []);
 });
 
+test('recordings and repeating survive saving and a file', () => {
+  const recording = [{ after: 0, key: 65, scan: 30 }, { after: 80, key: 65, scan: 30, up: true }, { after: 9, button: 'left', x: -5, y: 7 }, { after: 9, button: 'left', x: -5, y: 7, up: true }, { after: 1, wheel: -120, x: 1, y: 2 }];
+  const macro = { id: 'm', name: 'M', onError: 'stop', repeat: 'ignore', times: 0, steps: [{ recording, gap: 10 }] };
+  saveMacros([macro, { ...macro, times: -1, steps: [{ recording, gap: 0 }, { recording: [{ after: 0, key: 'x' }], gap: null }] }]);
+  const [same, repaired] = loadMacros();
+  assert.deepEqual(same, macro);
+  assert.deepEqual([repaired.times, repaired.steps], [1, [{ recording, gap: null }]]);
+  assert.deepEqual(importProfiles(exportProfiles([newProfile('a', 'A')], [macro]), [], []).macros[0].steps, macro.steps);
+});
+
 test('stored macros are checked', () => {
   const steps = [{ wait: 200 }, { wait: 5 }, { wait: 'x' }, { action: { type: 'volume', param: 'Cały system' }, level: 30 }, { action: { type: 'volume' }, level: 900 }, { action: { type: 'macro', param: 'm' } }, { action: { type: 'timer' } }, null];
   assert.equal(saveMacros([{ id: 'm', name: 'M', steps, onError: 'other' }, { id: 1 }, null]), true);
-  assert.deepEqual(loadMacros(), [{ id: 'm', name: 'M', onError: 'stop', repeat: 'ignore', steps: [{ wait: 200 }, { action: { type: 'volume', param: 'Cały system' }, level: 30 }, { action: { type: 'volume' }, level: 50 }] }]);
+  assert.deepEqual(loadMacros(), [{ id: 'm', name: 'M', onError: 'stop', repeat: 'ignore', times: 1, steps: [{ wait: 200 }, { action: { type: 'volume', param: 'Cały system' }, level: 30 }, { action: { type: 'volume' }, level: 50 }] }]);
 });
 
 test('a wrong file is refused', () => {

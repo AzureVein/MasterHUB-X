@@ -1,13 +1,18 @@
 //! Macros: several actions started one after another. Only decides what starts when; the caller performs the steps.
 
-use crate::{plan, Action, ActionType, Motion, Task};
+use crate::{plan, Action, ActionType, InputEvent, Motion, Task};
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Between two steps. Programs miss keys that come without any pause, and the UI needs a moment to change the profile.
 const STEP_GAP: Duration = Duration::from_millis(50);
 const LONGEST_WAIT_MS: u64 = 600_000;
+/// Between two rounds of a macro that opens something. Without it a mistake could open hundreds of windows at once.
+const OPENING_GAP: Duration = Duration::from_secs(1);
+const GAP_RANGE_MS: (u64, u64) = (1, 60_000);
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
@@ -16,6 +21,23 @@ pub enum Step {
     Wait { wait: u64 },
     /// `level` is the percent that a volume is set to.
     Action { action: Action, #[serde(default)] level: Option<u8> },
+    /// Keys and mouse clicks. `gap` in milliseconds replaces the recorded times.
+    Recording { recording: Vec<InputEvent>, gap: Option<u64> },
+}
+
+impl Step {
+    /// What is wrong with the step. Starts nothing.
+    pub fn problem(&self) -> Option<String> {
+        match self {
+            Self::Wait { .. } => None,
+            Self::Action { action, level } => plan_step(action, *level).err(),
+            Self::Recording { recording, .. } => recording.is_empty().then(|| "To nagranie jest puste.".into()),
+        }
+    }
+
+    fn opens(&self) -> bool {
+        matches!(self, Self::Action { action, .. } if matches!(action.kind, ActionType::App | ActionType::Folder | ActionType::Web | ActionType::Script))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -34,15 +56,26 @@ pub struct Macro {
     pub steps: Vec<Step>,
     pub on_error: OnError,
     pub repeat: Repeat,
+    /// How many times the steps run. Zero means until it is stopped.
+    #[serde(default = "once")]
+    pub times: u32,
 }
 
+fn once() -> u32 { 1 }
+
 /// A step to perform now. The caller has to answer with `MacroRunner::done`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct DueStep {
     pub run: u64,
     pub control: Option<String>,
-    pub action: Action,
-    pub level: Option<u8>,
+    pub work: Work,
+}
+
+#[derive(Clone, Debug)]
+pub enum Work {
+    Action { action: Action, level: Option<u8> },
+    /// Takes long. Has to end soon after `cancelled` becomes true.
+    Play { events: Vec<InputEvent>, gap: Option<u64>, times: u32, cancelled: Arc<AtomicBool> },
 }
 
 struct Run {
@@ -52,8 +85,20 @@ struct Run {
     steps: Macro,
     control: Option<String>,
     next: usize,
+    /// Rounds after the current one. `None` means without an end.
+    left: Option<u32>,
+    cancelled: Arc<AtomicBool>,
     /// `None` while a step is being performed.
     at: Option<Instant>,
+}
+
+impl Run {
+    fn is_last(&self) -> bool { self.next >= self.steps.steps.len() && self.left == Some(0) }
+}
+
+/// Every way to end a run also ends the recording that it plays.
+impl Drop for Run {
+    fn drop(&mut self) { self.cancelled.store(true, Ordering::Relaxed); }
 }
 
 #[derive(Default)]
@@ -73,16 +118,19 @@ impl MacroRunner {
     pub fn start(&mut self, id: &str, control: Option<String>, now: Instant) -> Result<(), String> {
         let found = self.macros.get(id).ok_or("Nie ma już makra wybranego w tej akcji.")?;
         if self.runs.iter().any(|run| run.id == id) {
-            if found.repeat == Repeat::Stop { self.stop(id); }
+            // A macro without an end has to have one.
+            if found.repeat == Repeat::Stop || self.runs.iter().any(|run| run.id == id && run.steps.times == 0) { self.stop(id); }
             return Ok(());
         }
         if found.steps.is_empty() { return Err("To makro nie ma jeszcze żadnego kroku.".into()); }
         self.started += 1;
-        self.runs.push(Run { number: self.started, id: id.into(), steps: found.clone(), control, next: 0, at: Some(now) });
+        self.runs.push(Run { number: self.started, id: id.into(), steps: found.clone(), control, next: 0, left: found.times.checked_sub(1), cancelled: Arc::default(), at: Some(now) });
         Ok(())
     }
 
     pub fn stop(&mut self, id: &str) { self.runs.retain(|run| run.id != id); }
+
+    pub fn stop_all(&mut self) { self.runs.clear(); }
 
     pub fn running(&self) -> Vec<String> { self.runs.iter().map(|run| run.id.clone()).collect() }
 
@@ -92,17 +140,30 @@ impl MacroRunner {
         for run in &mut self.runs {
             while run.at.is_some_and(|at| now >= at) {
                 match run.steps.steps.get(run.next) {
-                    Some(Step::Wait { wait }) => run.at = Some(now + Duration::from_millis((*wait).min(LONGEST_WAIT_MS))),
+                    Some(Step::Wait { wait }) => run.at = Some(now + Duration::from_millis((*wait).clamp(1, LONGEST_WAIT_MS))),
                     Some(Step::Action { action, level }) => {
                         run.at = None;
-                        due.push(DueStep { run: run.number, control: run.control.clone(), action: action.clone(), level: *level });
+                        due.push(DueStep { run: run.number, control: run.control.clone(), work: Work::Action { action: action.clone(), level: *level } });
                     }
-                    None => break,
+                    Some(Step::Recording { recording, gap }) => {
+                        run.at = None;
+                        // A recording alone repeats by itself, because this thread is not exact enough for short times.
+                        let times = if run.steps.steps.len() == 1 { run.left.replace(0).map_or(0, |left| left.saturating_add(1)) } else { 1 };
+                        let gap = gap.map(|gap| gap.clamp(GAP_RANGE_MS.0, GAP_RANGE_MS.1));
+                        due.push(DueStep { run: run.number, control: run.control.clone(), work: Work::Play { events: recording.clone(), gap, times, cancelled: run.cancelled.clone() } });
+                    }
+                    None if run.left == Some(0) => break,
+                    None => {
+                        run.left = run.left.map(|left| left - 1);
+                        run.next = 0;
+                        run.at = Some(if run.steps.steps.iter().any(Step::opens) { now + OPENING_GAP } else { now });
+                        continue;
+                    }
                 }
                 run.next += 1;
             }
         }
-        self.runs.retain(|run| run.at.is_none_or(|at| now < at || run.next < run.steps.steps.len()));
+        self.runs.retain(|run| run.at.is_none_or(|at| now < at || !run.is_last()));
         due
     }
 
@@ -112,7 +173,7 @@ impl MacroRunner {
         let index = self.runs.iter().position(|run| run.number == number)?;
         let run = &mut self.runs[index];
         let problem = result.err().map(|message| format!("Makro „{}”, krok {}: {}", run.steps.name, run.next, message));
-        if run.next >= run.steps.steps.len() || (problem.is_some() && run.steps.on_error == OnError::Stop) { self.runs.remove(index); }
+        if run.is_last() || (problem.is_some() && run.steps.on_error == OnError::Stop) { self.runs.remove(index); }
         else { run.at = Some(now + STEP_GAP); }
         problem
     }
@@ -150,7 +211,7 @@ mod tests {
     const STRICT: &str = r#""onError": "stop", "repeat": "ignore""#;
     const LOOSE: &str = r#""onError": "continue", "repeat": "stop""#;
 
-    fn kinds(steps: &[DueStep]) -> Vec<ActionType> { steps.iter().map(|step| step.action.kind).collect() }
+    fn kinds(steps: &[DueStep]) -> Vec<ActionType> { steps.iter().map(|step| match &step.work { Work::Action { action, .. } => action.kind, Work::Play { .. } => panic!("not an action") }).collect() }
 
     #[test]
     fn steps_run_in_order_with_the_wait_between_them() {
@@ -202,6 +263,52 @@ mod tests {
                 assert_eq!(runner.done(step.run, Err("x".into()), start), None);
                 assert_eq!(runner.due(start).len(), 1);
             }
+        }
+    }
+
+    #[test]
+    fn a_macro_repeats_the_given_number_of_times_or_until_stopped() {
+        for (times, expected) in [(1, 1), (3, 3), (0, 20)] {
+            let mut runner = MacroRunner::default();
+            let json = format!(r#"{{"m": {{"name": "x", "onError": "stop", "repeat": "ignore", "times": {times}, "steps": [{{"action": {{"type": "play"}}}}, {{"wait": 100}}]}}}}"#);
+            runner.set_macros(serde_json::from_str(&json).unwrap());
+            let mut now = Instant::now();
+            runner.start("m", None, now).unwrap();
+            let mut played = 0;
+            while let Some(at) = runner.next_deadline().filter(|_| played < 20) {
+                now = at;
+                for step in runner.due(now) { played += 1; runner.done(step.run, Ok(()), now); }
+            }
+            assert_eq!(played, expected);
+            // Another press stops the endless one, although it is set to do nothing.
+            if times == 0 { runner.start("m", None, now).unwrap(); }
+            assert!(runner.running().is_empty());
+        }
+    }
+
+    #[test]
+    fn programs_are_not_opened_faster_than_once_a_second() {
+        let (mut runner, start) = (MacroRunner::default(), Instant::now());
+        runner.set_macros(serde_json::from_str(r#"{"m": {"name": "x", "onError": "stop", "repeat": "stop", "times": 0, "steps": [{"action": {"type": "app", "param": "a.exe"}}]}}"#).unwrap());
+        runner.start("m", None, start).unwrap();
+        let step = runner.due(start).remove(0);
+        runner.done(step.run, Ok(()), start);
+        assert!(runner.due(start + STEP_GAP).is_empty());
+        assert_eq!(runner.next_deadline(), Some(start + STEP_GAP + OPENING_GAP));
+    }
+
+    #[test]
+    fn a_recording_repeats_itself_and_ends_with_its_macro() {
+        for (steps, given) in [(r#"[{"recording": [{"after": 0, "key": 65, "scan": 30}], "gap": 10}]"#, 4), (r#"[{"recording": [], "gap": null}, {"wait": 5}]"#, 1)] {
+            let (mut runner, start) = (MacroRunner::default(), Instant::now());
+            runner.set_macros(serde_json::from_str(&format!(r#"{{"m": {{"name": "x", "onError": "stop", "repeat": "stop", "times": 4, "steps": {steps}}}}}"#)).unwrap());
+            runner.start("m", None, start).unwrap();
+            let step = runner.due(start).remove(0);
+            let Work::Play { times, cancelled, .. } = step.work else { panic!("a recording was expected") };
+            assert_eq!(times, given);
+            assert!(!cancelled.load(Ordering::Relaxed));
+            runner.start("m", None, start).unwrap();
+            assert!(cancelled.load(Ordering::Relaxed));
         }
     }
 

@@ -1,5 +1,6 @@
 //! Keeps the application working without its window: the icon next to the clock, closing to the background and starting with Windows.
 
+use crate::actions::Recorder;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -103,12 +104,18 @@ pub fn show(app: &AppHandle) {
     }
 }
 
+/// Nothing shows that a recording runs once the window is gone, so it ends.
+fn hide(window: &Window) -> tauri::Result<()> {
+    window.state::<Recorder>().stop();
+    window.hide()
+}
+
 pub fn on_close(window: &Window, api: &CloseRequestApi) {
     let mode = window.state::<Closing>().0.lock().map(|mode| *mode).unwrap_or_default();
     match mode {
         CloseMode::Exit => return,
         CloseMode::Explain => { let _ = window.emit("close-explain", ()); }
-        CloseMode::Hide => if window.hide().is_err() { return; },
+        CloseMode::Hide => if hide(window).is_err() { return; },
     }
     api.prevent_close();
 }
@@ -164,7 +171,7 @@ pub fn set_close_mode(closing: State<'_, Closing>, mode: CloseMode) {
 
 #[tauri::command]
 pub fn hide_window(window: Window) -> Result<(), String> {
-    window.hide().map_err(|error| error.to_string())
+    hide(&window).map_err(|error| error.to_string())
 }
 
 #[derive(Debug, Serialize)]

@@ -42,8 +42,15 @@ export interface Action {
   param?: string;
 }
 
-/** A wait in milliseconds, or an action. `level` is the percent that a volume is set to. */
-export type MacroStep = { wait: number } | { action: Action; level?: number };
+export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2';
+/** `after` is the time in milliseconds since the previous event. Without `up` the key or the button goes down. */
+export type InputEvent = { after: number } & (
+  | { key: number; scan: number; extended?: true; up?: true }
+  | { button: MouseButton; x: number; y: number; up?: true }
+  | { wheel: number; horizontal?: true; x: number; y: number });
+
+/** A wait in milliseconds, an action, or recorded keys and clicks. `level` is the percent that a volume is set to, `gap` in milliseconds replaces the recorded times. */
+export type MacroStep = { wait: number } | { action: Action; level?: number } | { recording: InputEvent[]; gap: number | null };
 
 /** Several actions started one after another. Shared by all profiles. */
 export interface Macro {
@@ -54,6 +61,8 @@ export interface Macro {
   onError: 'stop' | 'continue';
   /** What another press does while the macro runs. */
   repeat: 'ignore' | 'stop';
+  /** How many times the steps run. Zero means until the macro is stopped. */
+  times: number;
 }
 
 export type Bindings = Partial<Record<Gesture, Action>>;

@@ -360,6 +360,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| background::show(app)))
         .manage(AppState::default())
         .manage(Outputs::default())
+        .manage(actions::Recorder::default())
         .manage(background::Closing::default())
         .manage(background::TrayProfiles::default())
         .manage(background::Labels::default())
@@ -376,7 +377,11 @@ pub fn run() {
             stop_hardware_monitor,
             get_hardware_status,
             actions::set_action_bindings,
-            actions::try_action, actions::stop_macro, actions::check_steps,
+            actions::try_action,
+            actions::stop_macro,
+            actions::check_steps,
+            actions::start_recording,
+            actions::stop_recording,
             actions::check_action,
             actions::pick_path,
             actions::list_audio_programs,
@@ -396,8 +401,9 @@ pub fn run() {
             outputs::set_light,
             outputs::set_screen_brightness
         ])
-        .run(tauri::generate_context!())
-        .expect("MasterHUB X could not start");
+        .build(tauri::generate_context!())
+        .expect("MasterHUB X could not start")
+        .run(|app, event| if let tauri::RunEvent::Exit = event { app.state::<ActionRunner>().shut_down(); });
 }
 
 #[cfg(test)]

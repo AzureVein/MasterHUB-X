@@ -5,7 +5,7 @@ import { GAUGE_FORMATS, isMetric } from './widgets.ts';
 import { ROOT_PAGE } from './keyPages.ts';
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
-import { STEP_ACTIONS, STEP_LIMIT, WAIT_RANGE, hasLevel, newMacro } from './macros.ts';
+import { EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
 import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, Macro, MacroStep, ModuleId, Profile, Show } from './types.ts';
 import { systemLanguage, t, type Language } from './i18n.ts';
 
@@ -174,6 +174,11 @@ function readProfile(raw: unknown): Profile | null {
 function readStep(raw: unknown): MacroStep | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.wait === 'number') return raw.wait >= WAIT_RANGE.min * 1000 && raw.wait <= WAIT_RANGE.max * 1000 ? { wait: Math.round(raw.wait) } : null;
+  if ('recording' in raw) {
+    const recording = readEvents(raw.recording);
+    const { gap } = raw;
+    return recording && { recording, gap: typeof gap === 'number' && Number.isInteger(gap) && gap >= EVENT_GAP.min && gap <= EVENT_GAP.max ? gap : null };
+  }
   const { action } = raw;
   const type = STEP_ACTIONS.find((item) => isRecord(action) && item === action.type);
   if (!type || !isRecord(action)) return null;
@@ -183,6 +188,7 @@ function readStep(raw: unknown): MacroStep | null {
 function readMacros(raw: unknown): Macro[] {
   return (Array.isArray(raw) ? raw : []).filter((item) => isRecord(item) && typeof item.id === 'string' && typeof item.name === 'string').map((item): Macro => ({
     ...newMacro(item.id, item.name), onError: item.onError === 'continue' ? 'continue' : 'stop', repeat: item.repeat === 'stop' ? 'stop' : 'ignore',
+    times: typeof item.times === 'number' && Number.isInteger(item.times) && item.times >= 0 && item.times <= TIMES_RANGE.max ? item.times : 1,
     steps: (Array.isArray(item.steps) ? item.steps : []).map(readStep).filter((step: MacroStep | null): step is MacroStep => step !== null).slice(0, STEP_LIMIT),
   }));
 }

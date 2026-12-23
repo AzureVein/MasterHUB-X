@@ -1,14 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Hourglass, Play, Plus, Square, Trash2, Workflow } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronUp, Circle, Hourglass, MousePointerClick, Play, Plus, Square, Trash2, Workflow } from 'lucide-react';
 import { ParamField } from './ActionFields';
 import { errorText, locale, localize, t } from './i18n';
 import { ActionIcon } from './icons';
 import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
-import { checkSteps, inDesktopApp, stopMacro, tryAction } from './lib';
-import { STEP_ACTIONS, STEP_LIMIT, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readWait, withoutMacro } from './macros';
+import { checkSteps, inDesktopApp, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction } from './lib';
+import { DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingSummary, withoutMacro } from './macros';
 import { actionName, controlName } from './model';
 import { freeName } from './names';
-import type { ActionType, Macro, MacroStep, Profile } from './types';
+import type { ActionType, InputEvent, Macro, MacroStep, Profile } from './types';
 import { Segmented, Slider } from './ui';
 
 interface AutomationPageProps {
@@ -66,6 +66,9 @@ function useProblems(steps: MacroStep[]): (string | null)[] {
   return problems;
 }
 
+type Recording = Extract<MacroStep, { recording: InputEvent[] }>;
+const stepKind = (step: MacroStep) => 'wait' in step ? 'wait' : 'recording' in step ? 'recording' : step.action.type;
+
 interface MacroEditorProps {
   macro: Macro;
   /** Names of the other macros. */
@@ -94,9 +97,21 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
     setName(free);
     onChange({ name: free });
   };
-  const add = (type: ActionType | 'wait') => {
-    if (steps.length >= STEP_LIMIT) { notify(t('Makro mieści najwyżej {0} kroków.', STEP_LIMIT)); return; }
-    setSteps([...steps, newStep(type)]);
+  const isFull = () => {
+    if (steps.length >= STEP_LIMIT) notify(t('Makro mieści najwyżej {0} kroków.', STEP_LIMIT));
+    return steps.length >= STEP_LIMIT;
+  };
+  const add = (type: ActionType | 'wait') => { if (!isFull()) setSteps([...steps, newStep(type)]); };
+  /** The step that is recorded now. The number of steps means a new one. */
+  const [recorded, setRecorded] = useState<number | null>(null);
+  const finishRecording = (raw: unknown) => {
+    const events = readEvents(raw);
+    const index = recorded!;
+    setRecorded(null);
+    if (!events?.length) { notify(t('Nic nie nagrano.')); return; }
+    const previous = steps[index];
+    const next: Recording = { recording: events, gap: previous && 'recording' in previous ? previous.gap : null };
+    setSteps(previous ? steps.map((item, at) => at === index ? next : item) : [...steps, next], { message: t('Nagrano krok {0}', index + 1) });
   };
   const run = (action: Promise<void>) => { action.catch((error) => notify(errorText(error))); };
   const canTry = inDesktopApp() && steps.length > 0;
@@ -104,21 +119,24 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
     <div className="macro-editor">
       <div className="macro-head">
         <input className="input" aria-label={t('Nazwa makra')} maxLength={24} value={name} onChange={(event) => setName(event.target.value)} onBlur={rename} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+        {inDesktopApp() && <button className="button field-button" onClick={() => { if (!isFull()) setRecorded(steps.length); }}><Circle className="record" size={16} />{t('Nagraj')}</button>}
         {canTry && (running
           ? <button className="button field-button" onClick={() => run(stopMacro(macro.id))}><Square size={18} />{t('Zatrzymaj')}</button>
           : <button className="button field-button" disabled={problems.some(Boolean)} onClick={() => run(tryAction({ type: 'macro', param: macro.id }))}><Play size={18} />{t('Wypróbuj')}</button>)}
         <button className="icon-button" title={t('Usuń makro')} aria-label={t('Usuń makro')} onClick={onRemove}><Trash2 size={18} /></button>
       </div>
+      {recorded !== null && <RecordingDialog onEnd={finishRecording} onError={(error) => { setRecorded(null); notify(errorText(error)); }} />}
       <p className="hint">{places.length ? t('Uruchamia je: {0}', places.join(', ')) : t('Żeby uruchamiać makro przyciskiem, wybierz w Studio akcję Makro.')}</p>
 
       <h2>{t('Kroki')}</h2>
       {steps.length > 0 && <ol className="group steps">
-        {steps.map((step, index) => <StepRow key={`${index}:${'wait' in step ? 'wait' : step.action.type}`} step={step} number={index + 1} last={index === steps.length - 1} problem={problems[index]} profiles={profiles} notify={notify}
-          onChange={(next) => setStep(index, next)} onMove={(by) => setSteps(moveStep(steps, index, by))}
+        {steps.map((step, index) => <StepRow key={`${index}:${stepKind(step)}`} step={step} number={index + 1} last={index === steps.length - 1} problem={problems[index]} profiles={profiles} notify={notify}
+          onChange={(next) => setStep(index, next)} onRecord={() => setRecorded(index)} onMove={(by) => setSteps(moveStep(steps, index, by))}
           onRemove={() => setSteps(steps.filter((_, at) => at !== index), { message: t('Usunięto krok {0}', index + 1) })} />)}
       </ol>}
-      {!steps.length && <p className="hint">{t('Dodaj pierwszy krok. Kroki wykonują się od góry do dołu.')}</p>}
+      {!steps.length && <p className="hint">{t('Dodaj pierwszy krok albo nagraj klawisze i kliknięcia. Kroki wykonują się od góry do dołu.')}</p>}
       {steps.some((step) => 'action' in step && step.action.type === 'keys') && <p className="hint field-hint">{t('Skrót klawiszowy trafia do programu, który jest wtedy aktywny.')}</p>}
+      {steps.some((step) => 'recording' in step) && <p className="hint field-hint">{t('Nagrane klawisze trafiają do programu, który jest wtedy aktywny, a kliknięcia w te same miejsca ekranu.')}</p>}
 
       <h2>{t('Dodaj krok')}</h2>
       <div className="tiles step-tiles">
@@ -130,8 +148,11 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
       <div className="group">
         <Option title={t('Gdy krok się nie uda')} text={t('Zobaczysz komunikat z numerem kroku.')}>
           <Segmented label="" value={macro.onError} options={[['stop', t('Przerwij makro')], ['continue', t('Wykonaj następny')]]} onChange={(onError) => onChange({ onError })} /></Option>
-        <Option title={t('Ponowne naciśnięcie w trakcie')} text={t('Makro nigdy nie uruchomi się drugi raz naraz.')}>
-          <Segmented label="" value={macro.repeat} options={[['ignore', t('Nic nie robi')], ['stop', t('Zatrzymuje makro')]]} onChange={(repeat) => onChange({ repeat })} /></Option>
+        <Option title={t('Powtarzanie')} text={macro.times === 0 ? t('Zatrzyma je ponowne naciśnięcie albo Ctrl + Shift + F9.') : t('Zatrzyma je też Ctrl + Shift + F9.')}>
+          {macro.times > 1 && <NumberField label={t('Ile razy')} unit={t('razy')} value={macro.times} range={TIMES_RANGE} onChange={(times) => onChange({ times }, { group: `times:${macro.id}` })} />}
+          <Segmented label="" value={Math.min(macro.times, 2)} options={[[1, t('Raz')], [2, t('Kilka razy')], [0, t('Bez końca')]]} onChange={(mode) => { if (mode !== Math.min(macro.times, 2)) onChange({ times: mode }); }} /></Option>
+        {macro.times !== 0 && <Option title={t('Ponowne naciśnięcie w trakcie')} text={t('Makro nigdy nie uruchomi się drugi raz naraz.')}>
+          <Segmented label="" value={macro.repeat} options={[['ignore', t('Nic nie robi')], ['stop', t('Zatrzymuje makro')]]} onChange={(repeat) => onChange({ repeat })} /></Option>}
       </div>
     </div>
   );
@@ -146,22 +167,24 @@ interface StepRowProps {
   problem?: string | null;
   profiles: Profile[];
   onChange: (step: MacroStep) => void;
+  onRecord: () => void;
   onMove: (by: 1 | -1) => void;
   onRemove: () => void;
   notify: (message: string) => void;
 }
 
-function StepRow({ step, number, last, problem, profiles, onChange, onMove, onRemove, notify }: StepRowProps) {
-  const title = 'wait' in step ? t('Czekaj') : actionName(step.action.type);
+function StepRow({ step, number, last, problem, profiles, onChange, onRecord, onMove, onRemove, notify }: StepRowProps) {
+  const title = 'wait' in step ? t('Czekaj') : 'recording' in step ? t('Nagranie') : actionName(step.action.type);
   const button = (label: string, Icon: typeof ChevronUp, disabled: boolean, onClick: () => void) =>
     <button className="icon-button" title={label} aria-label={`${label}: ${number}. ${title}`} disabled={disabled} onClick={onClick}><Icon size={18} /></button>;
   return (
     <li>
-      <div className="step-head"><em>{number}</em>{'wait' in step ? <Hourglass size={20} /> : <ActionIcon action={step.action} />}<b>{title}</b>
+      <div className="step-head"><em>{number}</em>{'wait' in step ? <Hourglass size={20} /> : 'recording' in step ? <MousePointerClick size={20} /> : <ActionIcon action={step.action} />}<b>{title}</b>
         {button(t('Przesuń wyżej'), ChevronUp, number === 1, () => onMove(-1))}
         {button(t('Przesuń niżej'), ChevronDown, last, () => onMove(1))}
         {button(t('Usuń krok'), Trash2, false, onRemove)}</div>
       {'wait' in step ? <WaitField wait={step.wait} onChange={(wait) => onChange({ wait })} />
+        : 'recording' in step ? <RecordingFields step={step} onChange={onChange} onRecord={onRecord} />
         : step.action.type === 'page' ? <PageField target={step.action.param ?? ''} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} />
           : <ParamField inMacro action={step.action} profiles={profiles} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} notify={notify} />}
       {'level' in step && <div className="field"><Slider label={t('Poziom')} value={step.level!} onChange={(level) => onChange({ ...step, level })} /></div>}
@@ -180,6 +203,60 @@ function WaitField({ wait, onChange }: { wait: number; onChange: (wait: number) 
     <div className="field"><label className="wait"><input className="input" inputMode="decimal" aria-label={t('Liczba sekund')} aria-invalid={wrong} value={text} onBlur={() => setText(shown)}
       onChange={(event) => { setText(event.target.value); const next = readWait(event.target.value); if (next !== null && next !== wait) onChange(next); }} /><span>{t('sekund')}</span></label>
       {wrong && <p className="problem" role="status">{t('Wpisz czas od {0} do {1} sekund.', WAIT_RANGE.min.toLocaleString(locale()), WAIT_RANGE.max)}</p>}</div>
+  );
+}
+
+function RecordingFields({ step, onChange, onRecord }: { step: Recording; onChange: (step: Recording) => void; onRecord: () => void }) {
+  const { keys, clicks, wheel, ms } = recordingSummary(step.recording, step.gap);
+  const parts = [keys && t('klawisze: {0}', keys), clicks && t('kliknięcia: {0}', clicks), wheel && t('ruchy kółka: {0}', wheel), t('czas: {0} s', (ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }))];
+  return (
+    <>
+      <div className="field recorded"><span>{parts.filter(Boolean).join(' · ')}</span><button className="button field-button" onClick={onRecord}><Circle className="record" size={16} />{t('Nagraj od nowa')}</button></div>
+      <div className="field gaps"><Segmented label={t('Odstępy')} value={step.gap === null ? 'recorded' : 'fixed'} options={[['recorded', t('Jak w nagraniu')], ['fixed', t('Stałe')]]} onChange={(mode) => onChange({ ...step, gap: mode === 'recorded' ? null : step.gap ?? DEFAULT_GAP })} />
+        {step.gap !== null && <NumberField label={t('Odstęp w milisekundach')} unit="ms" value={step.gap} range={EVENT_GAP} onChange={(gap) => onChange({ ...step, gap })} />}</div>
+    </>
+  );
+}
+
+/** Covers the window, so that nothing is changed by accident. Clicks in this window are not recorded. */
+function RecordingDialog({ onEnd, onError }: { onEnd: (events: unknown) => void; onError: (error: unknown) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const handlers = useRef({ onEnd, onError });
+  handlers.current = { onEnd, onError };
+  useEffect(() => {
+    let current = true;
+    ref.current?.showModal();
+    // Keys that are being recorded must not press a button here.
+    const block = (event: KeyboardEvent) => { event.preventDefault(); event.stopImmediatePropagation(); };
+    window.addEventListener('keydown', block, true);
+    window.addEventListener('keyup', block, true);
+    const listening = subscribeRecording((events) => { if (current) handlers.current.onEnd(events); });
+    listening.then(() => { if (current) return startRecording(); }).catch((error) => { if (current) handlers.current.onError(error); });
+    return () => {
+      current = false;
+      window.removeEventListener('keydown', block, true);
+      window.removeEventListener('keyup', block, true);
+      listening.then((stop) => stop(), () => {});
+      stopRecording().catch(() => {});
+    };
+  }, []);
+  return (
+    <dialog className="dialog" ref={ref} onCancel={(event) => event.preventDefault()} aria-labelledby="recording-title">
+      <h2 id="recording-title"><Circle className="record" size={16} />{t('Nagrywanie trwa')}</h2>
+      <p>{t('Pisz i klikaj w dowolnym programie. To okno możesz zminimalizować. Kliknięcia w nim się nie nagrywają.')}</p>
+      <p className="hint">{t('Zapisują się wszystkie klawisze, więc nie wpisuj teraz haseł.')}</p>
+      <div className="dialog-buttons"><span className="hint">{t('Kończy też Ctrl + Shift + F9')}</span><button className="button primary" onClick={() => { stopRecording().catch(onError); }}><Square size={16} />{t('Zakończ nagrywanie')}</button></div>
+    </dialog>
+  );
+}
+
+/** Keeps the text while it is being typed. */
+function NumberField({ label, unit, value, range, onChange }: { label: string; unit: string; value: number; range: { min: number; max: number }; onChange: (value: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText((current) => readWhole(current, range) === value ? current : String(value)), [value, range]);
+  return (
+    <label className="wait"><input className="input" inputMode="numeric" aria-label={label} title={t('Od {0} do {1}', range.min, range.max)} aria-invalid={readWhole(text, range) === null} value={text} onBlur={() => setText(String(value))}
+      onChange={(event) => { setText(event.target.value); const next = readWhole(event.target.value, range); if (next !== null && next !== value) onChange(next); }} /><span>{unit}</span></label>
   );
 }
 

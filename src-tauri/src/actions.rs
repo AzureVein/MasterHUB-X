@@ -3,10 +3,11 @@
 use crate::background::Labels;
 use crate::levels::LevelWatcher;
 use crate::HardwareEventPayload;
-use action_engine::{plan, plan_step, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger};
+use action_engine::{plan, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, Work};
 use action_executor_windows as executor;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -24,6 +25,7 @@ enum Message {
     CancelPresses,
     Try(Action),
     StopMacro(String),
+    StopMacros,
     /// A slow step of a macro has ended.
     StepDone { run: u64, control: Option<String>, result: Result<(), String> },
 }
@@ -59,6 +61,12 @@ impl ActionRunner {
         if let Some(input) = to_input(event) { self.send(Message::Input(input)); }
     }
 
+    /// Ends all macros, so that none leaves a key held down when the application quits.
+    pub fn shut_down(&self) {
+        self.send(Message::StopMacros);
+        thread::sleep(Duration::from_millis(80));
+    }
+
     pub fn cancel_presses(&self) { self.send(Message::CancelPresses); }
 
     fn send(&self, message: Message) {
@@ -69,6 +77,7 @@ impl ActionRunner {
 #[derive(Default)]
 struct Session {
     macros: MacroRunner,
+    stop_shortcut: Option<executor::StopShortcut>,
     last_error: Option<(String, Instant)>,
     /// Fader levels for programs that are closed now. They are set once the program plays again.
     closed_programs: HashMap<String, u8>,
@@ -126,6 +135,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             Ok(Message::CancelPresses) => engine.cancel_presses(),
             Ok(Message::Try(action)) => start(app, None, &action, Motion::Once, &mut session),
             Ok(Message::StopMacro(id)) => session.macros.stop(&id),
+            Ok(Message::StopMacros) => session.macros.stop_all(),
             Ok(Message::StepDone { run, control, result }) => finish_step(app, run, control, result, &mut session),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
@@ -138,9 +148,20 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             start(app, Some(control), &action, motion, &mut session);
         }
         for step in session.macros.due(Instant::now()) {
-            let result = plan_step(&step.action, step.level).map(|task| task.map_or(Some(Ok(())), |task| {
+            let (action, level) = match step.work {
+                Work::Action { action, level } => (action, level),
+                Work::Play { events, gap, times, cancelled } => {
+                    let app = app.clone();
+                    thread::spawn(move || {
+                        let result = executor::play(&events, gap, times, &cancelled);
+                        app.state::<ActionRunner>().send(Message::StepDone { run: step.run, control: step.control, result });
+                    });
+                    continue;
+                }
+            };
+            let result = plan_step(&action, level).map(|task| task.map_or(Some(Ok(())), |task| {
                 let (run, control) = (step.run, step.control.clone());
-                perform(app, &step.control, &step.action, task, &mut session, move |app, result| app.state::<ActionRunner>().send(Message::StepDone { run, control, result }))
+                perform(app, &step.control, &action, task, &mut session, move |app, result| app.state::<ActionRunner>().send(Message::StepDone { run, control, result }))
             }));
             match result {
                 Ok(None) => {}
@@ -150,6 +171,12 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         }
         if refresh || session.macros.running() != running {
             running = session.macros.running();
+            // Taken from other programs only as long as it is needed.
+            if running.is_empty() { session.stop_shortcut = None; } else if session.stop_shortcut.is_none() {
+                let app = app.clone();
+                session.stop_shortcut = executor::StopShortcut::listen(move || app.state::<ActionRunner>().send(Message::StopMacros))
+                    .map_err(|error| eprintln!("[STOP-SHORTCUT] {error}")).ok();
+            }
             let _ = app.emit("macros-running", &running);
         }
     }
@@ -185,7 +212,7 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
 }
 
 fn finish_step(app: &AppHandle, run: u64, control: Option<String>, result: Result<(), String>, session: &mut Session) {
-    if let Some(message) = session.macros.done(run, result, Instant::now()) { report(app, control, message); }
+    if let Some(message) = session.macros.done(run, result, Instant::now()) { report_once(app, control, message, session); }
 }
 
 fn start(app: &AppHandle, control: Option<String>, action: &Action, motion: Motion, session: &mut Session) {
@@ -199,7 +226,10 @@ fn start(app: &AppHandle, control: Option<String>, action: &Action, motion: Moti
         }
         Err(message) => Err(message),
     };
-    let Err(message) = result else { return };
+    if let Err(message) = result { report_once(app, control, message, session); }
+}
+
+fn report_once(app: &AppHandle, control: Option<String>, message: String, session: &mut Session) {
     let repeated = session.last_error.as_ref().is_some_and(|(last, at)| *last == message && at.elapsed() < SAME_ERROR_PAUSE);
     if control.is_some() && repeated { return; }
     session.last_error = Some((message.clone(), Instant::now()));
@@ -252,11 +282,29 @@ pub fn stop_macro(runner: State<'_, ActionRunner>, id: String) {
 /// What is wrong with each step of a macro. Starts nothing.
 #[tauri::command]
 pub fn check_steps(steps: Vec<Step>) -> Vec<Option<String>> {
-    steps.iter().map(|step| match step {
-        Step::Wait { .. } => None,
-        Step::Action { action, level } => plan_step(action, *level).err(),
-    }).collect()
+    steps.iter().map(Step::problem).collect()
 }
+
+#[derive(Default)]
+pub struct Recorder(Mutex<Option<executor::Recording>>);
+
+impl Recorder {
+    pub fn stop(&self) {
+        if let Ok(Some(recording)) = self.0.lock().as_deref() { recording.stop(); }
+    }
+}
+
+/// The result comes with the `recording-ended` event.
+#[tauri::command(async)]
+pub fn start_recording(app: AppHandle, recorder: State<'_, Recorder>) -> Result<(), String> {
+    let mut current = recorder.0.lock().map_err(|error| error.to_string())?;
+    if current.as_ref().is_some_and(|recording| !recording.is_finished()) { return Err("Nagrywanie już trwa.".into()); }
+    *current = Some(executor::Recording::start(move |events: Vec<InputEvent>| { let _ = app.emit("recording-ended", events); })?);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stop_recording(recorder: State<'_, Recorder>) { recorder.stop(); }
 
 /// Says what is wrong with an action before it is used. Starts nothing.
 #[tauri::command]

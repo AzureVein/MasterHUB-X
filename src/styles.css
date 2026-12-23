@@ -255,5 +255,16 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .steps .field .problem { margin-left: 0; }
 .wait { display: flex; align-items: center; gap: 10px; color: var(--muted); }
 .wait .input { width: 90px; color: var(--text); }
+.steps .recorded span { margin: 0; }
+.steps .recorded .button { color: var(--text); }
+.steps .recorded { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); }
+.steps .gaps { display: flex; align-items: center; gap: 16px; }
+.steps .gaps .setting { flex: 0 1 auto; }
+.steps .gaps .segmented { width: auto; }
+.steps .gaps .segmented button { flex: none; padding: 0 14px; white-space: nowrap; }
+.record { color: #ef5b5b; fill: currentColor; }
+.macro-editor .dialog h2 { margin-top: 0; }
+.dialog h2 .record { margin-right: 10px; vertical-align: -1px; }
+.dialog-buttons > .hint { margin: 0 auto 0 0; align-self: center; }
 .step-tiles { height: auto; }
 button:disabled { opacity: .4; cursor: default; }

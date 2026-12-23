@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STEP_ACTIONS, macroUses, moveStep, newStep, readWait, withoutMacro } from '../src/macros.ts';
+import { STEP_ACTIONS, macroUses, moveStep, newStep, readEvents, readWait, readWhole, recordingSummary, withoutMacro } from '../src/macros.ts';
 import { defaultCaption } from '../src/model.ts';
 import { newProfile } from '../src/storage.ts';
 
@@ -15,6 +15,21 @@ test('a macro contains only actions that make sense without a control', () => {
 test('a wait is typed in seconds, with a comma or a point', () => {
   assert.deepEqual(['3', '0,5', '1.25', '600'].map(readWait), [3000, 500, 1250, 600000]);
   assert.deepEqual(['', ' ', '0', '0,', '601', '-1', 'x', '1,2,3'].map(readWait), Array(8).fill(null));
+});
+
+test('a recording is described and checked as a whole', () => {
+  const raw = [{ after: 0, key: 65, scan: 30, extended: false, up: false }, { after: 500, key: 65, scan: 30, up: false }, { after: 100, key: 65, scan: 30, up: true }, { after: 400, wheel: 120, horizontal: false, x: 1, y: 1 }];
+  const events = readEvents(raw);
+  assert.deepEqual(events[0], { after: 0, key: 65, scan: 30 });
+  assert.deepEqual(recordingSummary(events, null), { keys: 1, clicks: 0, wheel: 1, ms: 1000 });
+  assert.equal(recordingSummary(events, 10).ms, 30);
+  assert.equal(recordingSummary([], 10).ms, 0);
+  for (const wrong of ['x', [null], [{ after: -1, key: 65, scan: 30 }], [...raw, { after: 0, button: 'other', x: 1, y: 1 }], Array(3001).fill(raw[0])]) assert.equal(readEvents(wrong), null);
+});
+
+test('whole numbers are typed within a range', () => {
+  assert.deepEqual(['2', ' 10 ', '9999'].map((text) => readWhole(text, { min: 2, max: 9999 })), [2, 10, 9999]);
+  assert.deepEqual(['', '1', '10000', '2,5', '2.5', 'x'].map((text) => readWhole(text, { min: 2, max: 9999 })), Array(6).fill(null));
 });
 
 test('steps change places and stay in the list', () => {

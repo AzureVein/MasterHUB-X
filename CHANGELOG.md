@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-23
+
+### Added
+
+- Recording keys, mouse clicks and wheel movements into a macro. The times between them stay as recorded or are replaced with a fixed one, which can also be changed after recording. Movements of the pointer between clicks are not recorded.
+- Repeating a macro: once, a given number of times or until it is stopped. Another press always stops an endless macro.
+- **Ctrl + Shift + F9** ends a recording and stops all running macros. A stopped macro releases every key and mouse button that it holds down.
+
+### Changed
+
+- A macro that opens programs, folders, pages or scripts waits a second before each repetition.
+
+### Known limitations
+
+- A recording contains every pressed key, including passwords, and is saved as plain text next to the profiles and in the profile file.
+- Clicks go to the same places on the screen, so windows have to be where they were during the recording.
+- Windows does not pass keys and clicks between this application and programs that run as administrator.
+
 ## [0.21.0] - 2026-12-23
 
 ### Added

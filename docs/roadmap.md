@@ -16,7 +16,7 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 
 | Version | Scope |
 |---|---|
-| 0.21 | Macros: several actions with waits, behavior after a failed step, protection against running twice |
+| 0.21 | Macros: several actions with waits, behavior after a failed step, recorded keys and clicks, repeating |
 | 0.22 | Profile selected by the active program, monitor brightness, locking the computer and sleep |
 | 0.23 | OBS Studio: connection, scenes, streaming, recording, audio inputs and their real state |
 | 0.24 | Rules: an action started by a program, a time, a reading or an event in OBS |

@@ -3,9 +3,11 @@
 
 mod macros;
 mod plan;
+mod recording;
 mod shortcut;
 
-pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step};
+pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
+pub use recording::{balanced, Held, InputEvent, MouseButton};
 pub use plan::{plan, Adjust, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
