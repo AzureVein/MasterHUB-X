@@ -8,7 +8,7 @@ mod shortcut;
 
 pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
-pub use plan::{plan, Adjust, Task, VolumeTarget};
+pub use plan::{plan, Adjust, Screens, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
 use serde::{Deserialize, Serialize};
@@ -40,7 +40,7 @@ impl Timing {
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
     App, Keys, Macro, Folder, Web, Script, Play, Stop, Previous, Next, Mute, Sound, Record, Scene, Profile, Page, KeyFolder,
-    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot,
+    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep,
     /// Only shows something on the screen of the dial.
     Screen,
     Timer, Stopwatch,

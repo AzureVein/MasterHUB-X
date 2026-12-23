@@ -14,7 +14,7 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 
 ## Features
 
-- **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media keys, sounds, screenshots, undo, copy and paste, virtual desktops, microphone mute, scrolling, zoom and volume.
+- **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media keys, sounds, screenshots, undo, copy and paste, virtual desktops, microphone mute, scrolling, zoom, volume, screen brightness, locking the computer and sleep.
 - **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed. The dial can show its name while the volume changes.
 - **Gauges, clock, timer and stopwatch** on the dial and on the keys: processor, graphics card, memory, disks, network and battery.
 - **Dial with several functions**: turning chooses a function and a press starts it.
@@ -22,8 +22,8 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 - **Key folders and pages**: a key opens another layout of the 15 keys. Folders can be nested, and their upper left key always leads one level up.
 - **Appearance** of every screen, independent of the action: pictures, about 2000 icons, colors, fonts and text position.
 - **Lighting** for the base and for each knob and fader: static colors, flowing gradients, fader colors that follow the position, knob colors that follow the volume and other effects, with a live preview.
-- **Macros**: several actions, waits and volume levels started with one press, recorded keys and mouse clicks that can be edited, repeating.
-- **Profiles** with their own actions, pages, pictures and lighting.
+- **Macros**: several actions, waits, volume and brightness levels started with one press, recorded keys and mouse clicks that can be edited, repeating.
+- **Profiles** with their own actions, pages, pictures and lighting. A profile can be activated by the program in use.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
 - **Profile files** for a backup or another computer.
 - **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting. The application lists what has to be set again.
@@ -69,7 +69,8 @@ The result is placed in `target/release/bundle/nsis/`.
 
 ## Known limitations
 
-- OBS actions and monitor brightness are not implemented yet. See the [roadmap](docs/roadmap.md).
+- OBS actions are not implemented yet. See the [roadmap](docs/roadmap.md).
+- The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
 - Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.
 - A profile file contains the paths, addresses and pictures used in the profiles. Check it before sharing.

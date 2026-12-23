@@ -1,13 +1,12 @@
 use action_engine::{Adjust, VolumeTarget};
-use windows::core::{Interface, Result as WinResult, PWSTR};
-use windows::Win32::Foundation::CloseHandle;
+use crate::programs::{file_name, process_file};
+use windows::core::{Interface, Result as WinResult};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     eCapture, eCommunications, eConsole, eRender, EDataFlow, ERole, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
     ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
-use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 const NO_MICROPHONE: &str = "Windows nie widzi mikrofonu.";
@@ -124,8 +123,6 @@ pub fn audio_programs() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-fn file_name(path: &str) -> &str { path.rsplit('\\').next().unwrap_or(path) }
-
 fn set_sessions(adjust: Adjust, matches: impl Fn(&str) -> bool) -> WinResult<bool> {
     let mut found = false;
     for_each_session(|file, volume| {
@@ -156,20 +153,6 @@ fn for_each_session(mut visit: impl FnMut(&str, &ISimpleAudioVolume) -> WinResul
     Ok(())
 }
 
-fn process_file(process: u32) -> Option<String> {
-    if process == 0 { return None; }
-    let mut buffer = [0u16; 1024];
-    let mut length = buffer.len() as u32;
-    // SAFETY: the buffer and its length match, and the handle is closed.
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
-        let result = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length);
-        let _ = CloseHandle(handle);
-        result.ok()?;
-    }
-    Some(String::from_utf16_lossy(&buffer[..length as usize]).to_lowercase())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,13 +163,6 @@ mod tests {
         assert_eq!(adjusted(0.01, Adjust::By(-6)), 0.0);
         assert_eq!(adjusted(0.3, Adjust::To(75)), 0.75);
         assert!((adjusted(0.5, Adjust::By(2)) - 0.52).abs() < 0.001);
-    }
-
-    #[test]
-    fn finds_the_file_of_a_process() {
-        let own = process_file(std::process::id()).unwrap();
-        assert!(own.ends_with(".exe"), "{own}");
-        assert_eq!(process_file(0), None);
     }
 }
 

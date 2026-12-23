@@ -70,6 +70,11 @@ export async function subscribeLevels(onLevels: (levels: ControlLevels) => void)
 }
 
 export const listAudioPrograms = () => invoke<string[]>('list_audio_programs');
+/** File names of the programs that have a window. */
+export const listOpenPrograms = () => invoke<string[]>('list_open_programs');
+export const watchPrograms = (on: boolean) => invoke<void>('watch_programs', { on });
+/** Tells the file name each time another program is in front. */
+export const subscribeProgram = (onProgram: (program: string) => void): Promise<UnlistenFn> => listen<string>('active-program', (event) => onProgram(event.payload));
 
 export interface Startup {
   /** Started by Windows, without the window. */

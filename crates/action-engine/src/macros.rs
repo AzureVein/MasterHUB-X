@@ -19,7 +19,7 @@ const GAP_RANGE_MS: (u64, u64) = (1, 60_000);
 pub enum Step {
     /// Milliseconds.
     Wait { wait: u64 },
-    /// `level` is the percent that a volume is set to.
+    /// `level` is the percent that a volume or the brightness is set to.
     Action { action: Action, #[serde(default)] level: Option<u8> },
     /// Keys and mouse clicks. `gap` in milliseconds replaces the recorded times.
     Recording { recording: Vec<InputEvent>, gap: Option<u64> },
@@ -33,6 +33,11 @@ impl Step {
             Self::Action { action, level } => plan_step(action, *level).err(),
             Self::Recording { recording, .. } => recording.is_empty().then(|| "To nagranie jest puste.".into()),
         }
+    }
+
+    /// Another round would lock the computer or put it to sleep again before the user can stop the macro.
+    fn ends_rounds(&self) -> bool {
+        matches!(self, Self::Action { action, .. } if matches!(action.kind, ActionType::Lock | ActionType::Sleep))
     }
 
     fn opens(&self) -> bool {
@@ -124,7 +129,7 @@ impl MacroRunner {
         }
         if found.steps.is_empty() { return Err("To makro nie ma jeszcze żadnego kroku.".into()); }
         self.started += 1;
-        self.runs.push(Run { number: self.started, id: id.into(), steps: found.clone(), control, next: 0, left: found.times.checked_sub(1), cancelled: Arc::default(), at: Some(now) });
+        self.runs.push(Run { number: self.started, id: id.into(), steps: found.clone(), control, next: 0, left: if found.steps.iter().any(Step::ends_rounds) { Some(0) } else { found.times.checked_sub(1) }, cancelled: Arc::default(), at: Some(now) });
         Ok(())
     }
 
@@ -185,7 +190,7 @@ impl MacroRunner {
 /// Like `plan`, for an action inside a macro.
 pub fn plan_step(action: &Action, level: Option<u8>) -> Result<Option<Task>, String> {
     let motion = match action.kind {
-        ActionType::Volume | ActionType::AppVolume | ActionType::Microphone => Motion::Level { value: level.ok_or("Ustaw poziom głośności.")?, change: 0 },
+        ActionType::Volume | ActionType::AppVolume | ActionType::Microphone | ActionType::Brightness => Motion::Level { value: level.ok_or("Ustaw poziom.")?, change: 0 },
         // A macro inside a macro could run forever. The others belong to a control.
         ActionType::Macro | ActionType::Timer | ActionType::Stopwatch | ActionType::Screen | ActionType::KeyFolder => return Err("Ta akcja nie działa w makrze.".into()),
         kind if kind.is_continuous() => return Err("Ta akcja nie działa w makrze.".into()),
@@ -341,5 +346,25 @@ mod tests {
         assert!(plan_step(&action(ActionType::Volume, "Cały system"), None).is_err());
         assert_eq!(plan_step(&action(ActionType::Play, ""), None), Ok(Some(Task::PlayPause)));
         for kind in [ActionType::Macro, ActionType::Timer, ActionType::KeyFolder, ActionType::Scroll] { assert!(plan_step(&action(kind, "5"), Some(1)).is_err()); }
+    }
+
+    #[test]
+    fn a_macro_that_puts_the_computer_to_sleep_has_one_round() {
+        for kind in ["lock", "sleep"] {
+            let mut runner = MacroRunner::default();
+            runner.set_macros(serde_json::from_str(&format!(r#"{{"m": {{"name": "Noc", "onError": "stop", "repeat": "ignore", "times": 0, "steps": [{{"action": {{"type": "{kind}"}}}}]}}}}"#)).unwrap());
+            let now = Instant::now();
+            runner.start("m", None, now).unwrap();
+            let run = runner.due(now)[0].run;
+            runner.done(run, Ok(()), now);
+            assert!(runner.due(now + Duration::from_secs(60)).is_empty());
+        }
+    }
+
+    #[test]
+    fn brightness_in_a_macro_needs_a_level() {
+        let action: Action = serde_json::from_str(r#"{"type": "brightness"}"#).unwrap();
+        assert_eq!(plan_step(&action, Some(30)), Ok(Some(Task::Brightness(crate::Screens::All, Adjust::To(30)))));
+        assert!(plan_step(&action, None).is_err());
     }
 }

@@ -63,6 +63,16 @@ A recording is one step. `crates/action-executor-windows/src/record.rs` captures
 
 A recording is played on its own thread, because the action thread is not exact enough for short times. The thread checks every 20 ms whether the macro was stopped, and at the end it releases everything that is still held down. A macro with a single recording repeats inside this thread. Ctrl + Shift + F9 is registered in Windows only while a macro runs.
 
+## Profiles activated by programs
+
+A profile keeps the file names of its programs (`programs`), and a program belongs to only one profile. `src-tauri/src/foreground.rs` checks the window in front five times a second and sends the `active-program` event when another program stays there for two checks. The taskbar, the list of windows and the Start menu are left out. The thread sleeps when no profile has a program.
+
+`src/programProfiles.ts` decides which profile to activate. The profile from before returns with a program that has no profile of its own, but a profile chosen by the user in the meantime stays. After the window of MasterHUB X was in front, the same program counts as a new one.
+
+## Screen brightness
+
+`crates/action-executor-windows/src/brightness.rs` works on its own thread, because a monitor needs over 100 ms for one change. Movements that come in the meantime are joined. The built-in screen is set through WMI (`WmiMonitorBrightnessMethods`), the others through DDC/CI. A known level is used for three seconds and then read again, because the buttons of the monitor may change it.
+
 ## Program volume
 
 An `appVolume` action stores the file name of a program and changes only the audio sessions of that program, on all active output devices. When the program is closed, nothing else is changed. The last fader level is remembered and applied when the program plays sound again.

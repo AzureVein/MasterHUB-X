@@ -5,7 +5,7 @@ import { errorText, locale, localize, t } from './i18n';
 import { ActionIcon } from './icons';
 import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
 import { checkSteps, inDesktopApp, setRecordingArea, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction, type ClickArea } from './lib';
-import { DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro } from './macros';
+import { DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro, endsRounds } from './macros';
 import { actionName, controlName } from './model';
 import { freeName } from './names';
 import { entries, withGap, withKey, withoutPress } from './recording';
@@ -169,6 +169,7 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
       </div>
 
       <h2>{t('Zachowanie')}</h2>
+      {macro.times !== 1 && endsRounds(steps) && <p className="hint field-hint">{t('To makro wykona się tylko raz, bo blokuje albo usypia komputer.')}</p>}
       <div className="group">
         <Option title={t('Gdy krok się nie uda')} text={t('Zobaczysz komunikat z numerem kroku.')}>
           <Segmented label="" value={macro.onError} options={[['stop', t('Przerwij makro')], ['continue', t('Wykonaj następny')]]} onChange={(onError) => onChange({ onError })} /></Option>

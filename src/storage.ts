@@ -8,6 +8,7 @@ import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.t
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
+import { readPrograms } from './programProfiles.ts';
 import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, Macro, MacroStep, ModuleId, Profile, Show } from './types.ts';
 import { systemLanguage, t, type Language } from './i18n.ts';
 
@@ -44,7 +45,7 @@ export const DEFAULT_TIMES = { holdTime: 500, doubleTime: 300 };
 export function newProfile(id: string, name: string): Profile {
   return {
     id, name, orientation: 'landscape', rows: 2, moduleOrder: [...DEFAULT_ORDER], moduleGap: DEFAULT_GAP,
-    bindings: {}, looks: {}, pages: [], dialMenu: false, lights: {}, screens: {}, createdAt: Date.now(),
+    bindings: {}, looks: {}, pages: [], programs: [], dialMenu: false, lights: {}, screens: {}, createdAt: Date.now(),
   };
 }
 
@@ -157,7 +158,7 @@ function readProfile(raw: unknown): Profile | null {
   if (!isRecord(raw)) return null;
   const profile = readCommon(raw);
   if (!profile) return null;
-  Object.assign(profile, readControls(raw), { dialMenu: raw.dialMenu === true });
+  Object.assign(profile, readControls(raw), { dialMenu: raw.dialMenu === true, programs: readPrograms(raw.programs) });
   for (const page of Array.isArray(raw.pages) ? raw.pages : []) {
     if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page) });
   }
@@ -256,10 +257,14 @@ export function importProfiles(text: string, existing: Profile[], existingMacros
   const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [
     gesture, action?.param ? { ...action, param: targets[action.type]?.get(action.param) ?? action.param } : action,
   ])) as Bindings]));
+  // A program that already chooses a profile keeps it.
+  const taken = new Set(existing.flatMap(({ programs }) => programs));
   const added = profiles.map((profile) => {
+    const programs = profile.programs.filter((program) => !taken.has(program));
+    programs.forEach((program) => taken.add(program));
     const name = freeName(profile.name, names);
     names.push(name);
-    return { ...profile, id: ids.get(profile.id)!, name, bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
+    return { ...profile, id: ids.get(profile.id)!, name, programs, bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
   });
   return { profiles: added, macros, ...(original ? { original: added.map(({ name }, index) => ({ profile: name, leftovers: original.leftovers[index] })) } : {}) };
 }

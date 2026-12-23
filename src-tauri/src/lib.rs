@@ -3,12 +3,14 @@
 mod actions;
 mod background;
 mod displays;
+mod foreground;
 mod levels;
 mod masterhub_file;
 mod outputs;
 
 use actions::ActionRunner;
 use displays::DisplayClock;
+use foreground::ProgramWatcher;
 use levels::LevelWatcher;
 use outputs::Outputs;
 use serde::{Deserialize, Serialize};
@@ -374,6 +376,8 @@ pub fn run() {
         .setup(|app| {
             app.manage(ActionRunner::start(app.handle().clone()));
             app.manage(LevelWatcher::start(app.handle().clone()));
+            // Without any profile that needs it the thread sleeps.
+            app.manage(ProgramWatcher::start(app.handle().clone()));
             app.manage(DisplayClock::start(app.handle().clone()));
             background::start(app)?;
             Ok(())
@@ -392,6 +396,7 @@ pub fn run() {
             actions::check_action,
             actions::pick_path,
             actions::list_audio_programs,
+            actions::list_open_programs,
             actions::save_profiles_file,
             actions::open_profiles_file,
             background::get_startup,
@@ -401,6 +406,7 @@ pub fn run() {
             background::set_native_labels,
             background::hide_window,
             levels::get_control_levels,
+            foreground::watch_programs,
             displays::watch_displays,
             displays::set_alarm,
             displays::list_fonts,

@@ -11,7 +11,7 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 
 ## Funkcje
 
-- **Akcje** dla każdego elementu: programy, foldery, strony internetowe, skrypty, skróty klawiszowe, multimedia, wyciszenie mikrofonu, przewijanie, powiększenie i głośność.
+- **Akcje** dla każdego elementu: programy, foldery, strony internetowe, skrypty, skróty klawiszowe, multimedia, wyciszenie mikrofonu, przewijanie, powiększenie, głośność, jasność ekranu, blokada i usypianie komputera.
 - **Głośność programu.** Fader lub pokrętło pozostaje przypisane do programu także wtedy, gdy jest on zamknięty. Podczas zmiany głośności Dial może pokazywać jego nazwę.
 - **Wskaźniki, zegar, minutnik i stoper** na dialu i przyciskach: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
 - **Dial z wieloma funkcjami**: obrót wybiera funkcję, a naciśnięcie ją uruchamia.
@@ -19,8 +19,8 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 - **Foldery i strony przycisków**: przycisk otwiera kolejny układ 15 przycisków. Foldery można zagnieżdżać, a lewy górny przycisk folderu zawsze wraca o poziom wyżej.
 - **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory, czcionki i położenie tekstu.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
-- **Makra**: kilka akcji, przerw i poziomów głośności uruchamianych jednym naciśnięciem, nagrywanie klawiszy i kliknięć myszy, powtarzanie.
-- **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem.
+- **Makra**: kilka akcji, przerw, poziomów głośności i jasności uruchamianych jednym naciśnięciem, nagrywanie klawiszy i kliknięć myszy, powtarzanie.
+- **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem. Profil może włączać się razem z używanym programem.
 - **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
 - **Pliki profili** jako kopia zapasowa lub sposób przeniesienia na inny komputer.
 - **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.

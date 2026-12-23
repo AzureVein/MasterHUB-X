@@ -48,7 +48,7 @@ export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
   | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'sound' | 'record' | 'scene' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
-  | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot'
+  | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep'
   | 'volume' | 'appVolume' | 'microphone' | 'brightness' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
 export interface Action {
@@ -63,7 +63,7 @@ export type InputEvent = { after: number } & (
   | { button: MouseButton; up?: true }
   | { wheel: number; horizontal?: true });
 
-/** A wait in milliseconds, an action, or recorded keys and clicks. `level` is the percent that a volume is set to, `gap` in milliseconds replaces the recorded times. */
+/** A wait in milliseconds, an action, or recorded keys and clicks. `level` is the percent that a volume or the brightness is set to, `gap` in milliseconds replaces the recorded times. */
 export type MacroStep = { wait: number } | { action: Action; level?: number } | { recording: InputEvent[]; gap: number | null };
 
 /** Several actions started one after another. Shared by all profiles. */
@@ -151,6 +151,8 @@ export interface Profile {
   bindings: Record<string, Bindings>;
   looks: Record<string, KeyLook>;
   pages: KeyPage[];
+  /** File names of the programs that activate the profile, in lower case. A program belongs to one profile. */
+  programs: string[];
   /** The dial has a list of functions instead of one for turning and one for pressing. */
   dialMenu: boolean;
   /** Keyed by `base` or control id. A missing element keeps the light it has. */

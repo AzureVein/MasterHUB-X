@@ -2,6 +2,8 @@ use crate::{parse_shortcut, Action, ActionType, Motion};
 
 /// Volume change for one step of a dial or a knob, in percent.
 const VOLUME_STEP: i32 = 2;
+/// Small changes of the brightness are hard to see, and a monitor needs a moment for each of them.
+const BRIGHTNESS_STEP: i32 = 5;
 /// A fader sends up to 100 steps for a full slide, so its relative actions are slowed down.
 const FADER_UNITS_PER_STEP: i32 = 4;
 /// One notch of the wheel is too little for a press.
@@ -9,6 +11,9 @@ const SCROLL_PRESS: i32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VolumeTarget { System, ActiveProgram, Microphone }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screens { All, Main, Pointer }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Adjust {
@@ -35,6 +40,9 @@ pub enum Task {
     Volume(VolumeTarget, Adjust),
     /// File name of the program, for example `Spotify.exe`.
     ProgramVolume(String, Adjust),
+    Brightness(Screens, Adjust),
+    Lock,
+    Suspend { hibernate: bool },
     /// Up is positive.
     Scroll(i32),
     /// Closer is positive.
@@ -118,6 +126,13 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         }
         ActionType::Volume => volume(if param == "Aktywny program" { VolumeTarget::ActiveProgram } else { VolumeTarget::System }),
         ActionType::Microphone => volume(VolumeTarget::Microphone),
+        ActionType::Brightness => {
+            let screens = match param { "Główny ekran" => Screens::Main, "Ekran z kursorem" => Screens::Pointer, _ => Screens::All };
+            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * BRIGHTNESS_STEP)) } else { adjust };
+            adjust.map(|adjust| Task::Brightness(screens, adjust))
+        }
+        ActionType::Lock => Some(Task::Lock),
+        ActionType::Sleep => Some(Task::Suspend { hibernate: param == "Hibernuj" }),
         ActionType::Scroll => steps(|steps| Task::Scroll(-steps)),
         ActionType::Zoom => steps(Task::Zoom),
         ActionType::Timeline => steps(Task::Arrow),
@@ -133,7 +148,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             either(back, forward)?
         }
         ActionType::Macro => Some(Task::RunMacro(required("Wybierz makro.")?)),
-        ActionType::Record | ActionType::Scene | ActionType::Brightness => {
+        ActionType::Record | ActionType::Scene => {
             return Err("Ta akcja jeszcze nie działa. Pojawi się w kolejnej wersji.".into());
         }
     })
@@ -277,9 +292,17 @@ mod tests {
     }
 
     #[test]
+    fn brightness_and_power_follow_their_setting() {
+        assert_eq!(task(ActionType::Brightness, "Wszystkie ekrany", Motion::Steps(-2)), Ok(Some(Task::Brightness(Screens::All, Adjust::By(-10)))));
+        assert_eq!(task(ActionType::Brightness, "Ekran z kursorem", Motion::Level { value: 40, change: 1 }), Ok(Some(Task::Brightness(Screens::Pointer, Adjust::To(40)))));
+        assert_eq!(task(ActionType::Lock, "", Motion::Once), Ok(Some(Task::Lock)));
+        assert_eq!(["Uśpij", "Hibernuj"].map(|param| task(ActionType::Sleep, param, Motion::Once)), [false, true].map(|hibernate| Ok(Some(Task::Suspend { hibernate }))));
+    }
+
+    #[test]
     fn unfinished_actions_say_so() {
         assert_eq!(task(ActionType::Macro, "m", Motion::Once), Ok(Some(Task::RunMacro("m".into()))));
-        for kind in [ActionType::Record, ActionType::Scene, ActionType::Brightness] {
+        for kind in [ActionType::Record, ActionType::Scene] {
             assert!(task(kind, "x", Motion::Once).unwrap_err().contains("jeszcze nie działa"));
         }
     }

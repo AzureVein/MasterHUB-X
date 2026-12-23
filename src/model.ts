@@ -52,6 +52,8 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   scrollDown: { name: 'Przewiń w dół', kind: 'press', category: 'Edycja', short: 'W dół' },
   desktop: { name: 'Przełącz pulpit', kind: 'press', category: 'System', short: 'Pulpit', param: { label: 'Pulpit', options: ['Następny', 'Poprzedni', 'Pokaż pulpit'] } },
   screenshot: { name: 'Zrzut ekranu', kind: 'press', category: 'System', short: 'Zrzut', param: { label: 'Co zapisać', options: ['Wybrany fragment', 'Cały ekran do pliku', 'Aktywne okno do schowka'] } },
+  lock: { name: 'Zablokuj komputer', kind: 'press', category: 'System', short: 'Zablokuj' },
+  sleep: { name: 'Uśpij komputer', kind: 'press', category: 'System', short: 'Uśpij', param: { label: 'Sposób', options: ['Uśpij', 'Hibernuj'] } },
   profile: { name: 'Zmień profil', kind: 'press', category: 'System', short: 'Profil', param: { label: 'Profil' } },
   keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Nazwa folderu' } },
   page: { name: 'Strona przycisków', kind: 'press', category: 'System', short: 'Strona', param: { label: 'Strona' } },
@@ -61,7 +63,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   volume: { name: 'Głośność', kind: 'turn', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
   appVolume: { name: 'Głośność programu', kind: 'turn', param: { label: 'Program' } },
   microphone: { name: 'Poziom mikrofonu', kind: 'turn' },
-  brightness: { name: 'Jasność ekranu', soon: true, kind: 'turn' },
+  brightness: { name: 'Jasność ekranu', kind: 'turn', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
   scroll: { name: 'Przewijanie', kind: 'turn' },
   zoom: { name: 'Powiększenie', kind: 'turn' },
   timeline: { name: 'Oś czasu', kind: 'turn' },
@@ -160,6 +162,7 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   const short = t(ACTIONS[action.type].short ?? ACTIONS[action.type].name);
   const named = NAMED[action.type];
   if (named) return (param && names(named, param)) || short;
+  if (action.type === 'sleep' && param) return t(param);
   if (!param) return short;
   if (action.type === 'app') return (/^"([^"]*)"/.exec(param)?.[1] ?? param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
   if (action.type === 'scene') return param;

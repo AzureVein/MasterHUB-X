@@ -60,7 +60,7 @@ function serviceOf(name: string): string | undefined {
 /** The file has only the inner names of the actions. */
 const NAMES: Record<string, string> = {
   'hot-key': 'Skrót klawiszowy', 'app-files': 'Uruchom program', 'web-url': 'Strona internetowa', 'play-pause': 'Odtwórz dźwięk', profile: 'Zmiana profilu',
-  timer: 'Minutnik', macro: 'Makro', 'multi-tasking': 'Kilka akcji naraz', 'volume-control': 'Głośność', text: 'Wpisywanie tekstu', brightness: 'Jasność',
+  timer: 'Minutnik', macro: 'Makro', 'multi-tasking': 'Kilka akcji naraz', 'volume-control': 'Głośność', text: 'Wpisywanie tekstu', brightness: 'Jasność modułów',
   'lighting-effect': 'Efekt podświetlenia', 'undo-redo': 'Cofanie i ponawianie', 'switch-desktop': 'Zmiana pulpitu', 'media-track-control': 'Zmiana utworu',
   'zoom-in-out': 'Powiększenie', 'mh-zoom-in-out': 'Powiększenie', 'scroll-up-down': 'Przewijanie', stream: 'Stream', 'virtual-camera': 'Wirtualna kamera',
   'replay-buffer': 'Bufor powtórek', scenes: 'Scena', 'scene-collection': 'Kolekcja scen', 'source-visibility': 'Widoczność źródła', 'obs-profile': 'Profil OBS',

@@ -2,17 +2,22 @@
 //! Performs tasks in Windows. Everything here acts on the user's session, so it runs only for assigned actions.
 
 mod alarm;
+mod brightness;
 mod dialog;
 mod input;
 mod player;
+mod power;
+mod programs;
 mod record;
 mod shell;
 mod sound;
 
 pub use alarm::set_alarm;
+pub use brightness::BrightnessControl;
 pub use input::play;
 pub use record::{set_click_area, Recording, StopShortcut};
 pub use dialog::{pick, PickKind};
+pub use programs::{front, open_programs, Front};
 pub use sound::{audio_programs, set_program_volume};
 
 use action_engine::Task;
@@ -33,9 +38,17 @@ pub fn level(task: &Task) -> Option<u8> {
     }
 }
 
+/// What this computer cannot do, before the task is tried.
+pub fn problem(task: &Task) -> Option<String> {
+    match task {
+        Task::Suspend { hibernate } => power::problem(*hibernate),
+        _ => None,
+    }
+}
+
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
-    matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_))
+    matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Suspend { .. })
 }
 
 pub fn perform(task: &Task) -> Result<(), String> {
@@ -52,10 +65,13 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::Arrow(steps) => input::repeat(if *steps > 0 { input::RIGHT } else { input::LEFT }, steps.unsigned_abs()),
         Task::Scroll(steps) => input::wheel(*steps, false),
         Task::Zoom(steps) => input::wheel(*steps, true),
+        Task::Lock => power::lock(),
+        Task::Suspend { hibernate } => power::suspend(*hibernate),
         Task::ToggleMicrophone => sound::toggle_microphone(),
         Task::Volume(target, adjust) => sound::set_volume(*target, *adjust),
         // `false` means that the program is closed. That is not an error: the control stays assigned to it.
         Task::ProgramVolume(program, adjust) => set_program_volume(program, *adjust).map(|_| ()),
+        Task::Brightness(..) => Err("Jasność zmienia osobny wątek.".into()),
         Task::SwitchProfile(_) | Task::OpenPage(_) | Task::RunMacro(_) | Task::Timer { .. } => Err("Profile, strony, makra i minutniki zmienia aplikacja, nie Windows.".into()),
     }
 }

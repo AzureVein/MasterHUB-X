@@ -233,6 +233,9 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .dialog::backdrop { background: #07060bb0; }
 .dialog h2 { margin-bottom: 10px; font-size: 18px; font-weight: 600; }
 .dialog .hint { margin-top: 10px; }
+.dialog .programs { max-height: 40vh; margin: 14px 0; overflow-y: auto; }
+.dialog .field { margin-top: 14px; }
+.dialog .field-row .field-button { height: 40px; }
 .dialog-buttons { margin-top: 22px; display: flex; justify-content: flex-end; gap: 8px; }
 .dialog .field-button { height: 36px; background: var(--active); }
 

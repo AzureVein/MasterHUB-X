@@ -27,6 +27,8 @@ enum Message {
     Try(Action),
     StopMacro(String),
     StopMacros,
+    /// A slow action has not worked.
+    Failed { control: Option<String>, message: String },
     /// A slow step of a macro has ended.
     StepDone { run: u64, control: Option<String>, result: Result<(), String> },
 }
@@ -83,6 +85,8 @@ struct Session {
     /// Fader levels for programs that are closed now. They are set once the program plays again.
     closed_programs: HashMap<String, u8>,
     next_check: Option<Instant>,
+    /// Started with the first change of the brightness.
+    brightness: Option<executor::BrightnessControl>,
 }
 
 impl Session {
@@ -137,6 +141,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             Ok(Message::Try(action)) => start(app, None, &action, Motion::Once, &mut session),
             Ok(Message::StopMacro(id)) => session.macros.stop(&id),
             Ok(Message::StopMacros) => session.macros.stop_all(),
+            Ok(Message::Failed { control, message }) => report_once(app, control, message, &mut session),
             Ok(Message::StepDone { run, control, result }) => finish_step(app, run, control, result, &mut session),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
@@ -202,6 +207,11 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         Task::Timer { reset } => app.emit("action-timer", TimerPress { control: control.clone(), action: action.clone(), reset }).map_err(|error| error.to_string()),
         Task::OpenPage(page) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
         Task::ProgramVolume(program, adjust) => session.set_program_volume(program, adjust),
+        Task::Brightness(screens, adjust) => {
+            let app = app.clone();
+            session.brightness.get_or_insert_with(executor::BrightnessControl::start).set(screens, adjust, move |result| later(&app, result));
+            return None;
+        }
         task if executor::is_slow(&task) => {
             println!("[ACTION] control={control:?} kind={:?}", action.kind);
             let app = app.clone();
@@ -221,7 +231,7 @@ fn start(app: &AppHandle, control: Option<String>, action: &Action, motion: Moti
         Ok(None) => return,
         Ok(Some(task)) => {
             let name = control.clone();
-            let later = move |app: &AppHandle, result| if let Err(message) = result { report(app, name, message); };
+            let later = move |app: &AppHandle, result| if let Err(message) = result { app.state::<ActionRunner>().send(Message::Failed { control: name, message }); };
             let Some(result) = perform(app, &control, action, task, session, later) else { return };
             result
         }
@@ -283,7 +293,11 @@ pub fn stop_macro(runner: State<'_, ActionRunner>, id: String) {
 /// What is wrong with each step of a macro. Starts nothing.
 #[tauri::command]
 pub fn check_steps(steps: Vec<Step>) -> Vec<Option<String>> {
-    steps.iter().map(Step::problem).collect()
+    let unable = |step: &Step| match step {
+        Step::Action { action, level } => executor::problem(&plan_step(action, *level).ok()??),
+        _ => None,
+    };
+    steps.iter().map(|step| step.problem().or_else(|| unable(step))).collect()
 }
 
 #[derive(Default)]
@@ -317,8 +331,15 @@ pub fn stop_recording(recorder: State<'_, Recorder>) { recorder.stop(); }
 #[tauri::command]
 pub fn check_action(action: Action) -> Option<String> {
     let motion = if action.kind.is_continuous() { Motion::Steps(1) } else { Motion::Once };
-    plan(&action, motion).err()
+    match plan(&action, motion) {
+        Ok(task) => task.as_ref().and_then(executor::problem),
+        Err(message) => Some(message),
+    }
 }
+
+/// Programs that have a window now.
+#[tauri::command(async)]
+pub fn list_open_programs() -> Vec<String> { executor::open_programs() }
 
 /// Programs that can be chosen for `appVolume` right now.
 #[tauri::command(async)]

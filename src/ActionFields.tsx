@@ -36,6 +36,17 @@ function PathField({ action, onChange, notify }: { action: Action; onChange: (te
   );
 }
 
+/** File name of a program chosen in the system dialog. A shortcut has another name than the program that it starts. */
+export async function pickProgram(notify: (message: string) => void): Promise<string | null> {
+  try {
+    const name = (await pickPath('appVolume'))?.split('\\').pop()!.toLowerCase();
+    if (!name) return null;
+    if (name.endsWith('.exe')) return name;
+    notify(t('Wybierz plik programu z końcówką .exe.'));
+  } catch (error) { notify(errorText(error)); }
+  return null;
+}
+
 /** Programs that play sound now, the chosen one even when it is closed, or any file. */
 function ProgramField({ action, inMacro, onChange, notify }: { action: Action; inMacro?: boolean; onChange: (text: string) => void; notify: (message: string) => void }) {
   const [running, setRunning] = useState<string[]>([]);
@@ -44,10 +55,8 @@ function ProgramField({ action, inMacro, onChange, notify }: { action: Action; i
   const chosen = action.param ?? '';
   const options = [...new Set([...running, ...(chosen ? [chosen] : [])])];
   const browse = async () => {
-    try {
-      const path = await pickPath(action.type);
-      if (path) onChange(path.split('\\').pop()!.toLowerCase());
-    } catch (error) { notify(errorText(error)); }
+    const program = await pickProgram(notify);
+    if (program) onChange(program);
   };
   return (
     <div className="field"><span>Program</span><div className="field-row">

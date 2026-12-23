@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-23
+
+### Added
+
+- A profile can be activated by programs: **Activate with a program** in the menu of the profile. When you switch to one of the chosen programs, the profile is activated, and when you switch to another one, the previous profile returns. This also works while the window is closed to the background. Profiles without a chosen program work as before.
+- **Screen brightness** works on the dial, the knobs, the rollers and the faders, for all screens, the main one, or the one with the pointer. It sets the built-in screen of a laptop and external monitors that support DDC/CI. In a macro it sets a chosen level.
+- Actions: locking the computer, and sleep or hibernation. If the computer does not support the chosen method, the settings of the action say so.
+
+### Changed
+
+- Choosing a shortcut instead of a program file is refused with an explanation, because a shortcut has another name than the program that it starts.
+
+### Fixed
+
+- The same error of a slow action, such as opening a program, is shown once instead of repeatedly, as for the other actions.
+
+### Known limitations
+
+- A program that Windows does not let other programs check, for example one with an anti-cheat protection, cannot activate a profile.
+- A macro that locks the computer or puts it to sleep runs only once, even if it is set to repeat.
+- After a restart of the application, the profile activated by a program stays as the current one, because the previous one is not stored.
+- Some monitors, docking stations and adapters do not pass DDC/CI on, and then the brightness of that screen cannot be set.
+
 ## [0.22.0] - 2026-12-23
 
 ### Added
