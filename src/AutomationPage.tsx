@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Circle, Hourglass, Keyboard, Play, Plus, Square, Trash2, Workflow } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronUp, Circle, Hourglass, Keyboard, Play, Plus, Square, Trash2, Workflow } from 'lucide-react';
 import { ParamField } from './ActionFields';
 import { errorText, locale, localize, t } from './i18n';
 import { ActionIcon } from './icons';
@@ -8,7 +8,7 @@ import { checkSteps, inDesktopApp, setRecordingArea, startRecording, stopMacro, 
 import { DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro } from './macros';
 import { actionName, controlName } from './model';
 import { freeName } from './names';
-import { presses } from './recording';
+import { entries, withGap, withKey, withoutPress } from './recording';
 import type { ActionType, InputEvent, Macro, MacroStep, Profile } from './types';
 import { Segmented, Slider } from './ui';
 
@@ -68,6 +68,10 @@ function useProblems(steps: MacroStep[]): (string | null)[] {
 }
 
 const TRY_DELAY = 3;
+/** Milliseconds between two events of a recording. */
+const PAUSE_RANGE = { min: 0, max: 600_000 };
+
+type ChangeStep = (step: MacroStep, options?: { message?: string }) => void;
 
 type Recording = Extract<MacroStep, { recording: InputEvent[] }>;
 const stepKind = (step: MacroStep) => 'wait' in step ? 'wait' : 'recording' in step ? 'recording' : step.action.type;
@@ -92,7 +96,7 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
   const uses = macroUses(profiles, macro.id);
   const places = uses.map(({ profile, control }) => profiles.length > 1 ? `${controlName(control)} (${profile})` : controlName(control));
   const setSteps = (next: MacroStep[], options?: { message?: string; group?: string }) => onChange({ steps: next }, options);
-  const setStep = (index: number, step: MacroStep) => setSteps(steps.map((item, at) => at === index ? step : item), { group: `step:${macro.id}:${index}` });
+  const setStep = (index: number, step: MacroStep, options?: { message?: string }) => setSteps(steps.map((item, at) => at === index ? step : item), options ?? { group: `step:${macro.id}:${index}` });
   const rename = () => {
     const wanted = name.trim();
     if (!wanted || wanted === macro.name) { setName(macro.name); return; }
@@ -151,7 +155,7 @@ function MacroEditor({ macro, taken, profiles, running, onChange, onRemove, noti
       <h2>{t('Kroki')}</h2>
       {steps.length > 0 && <ol className="group steps">
         {steps.map((step, index) => <StepRow key={`${index}:${stepKind(step)}`} step={step} number={index + 1} last={index === steps.length - 1} problem={problems[index]} profiles={profiles} notify={notify}
-          onChange={(next) => setStep(index, next)} onRecord={() => setRecorded(index)} onMove={(by) => setSteps(moveStep(steps, index, by))}
+          onChange={(next, options) => setStep(index, next, options)} onRecord={() => setRecorded(index)} onMove={(by) => setSteps(moveStep(steps, index, by))}
           onRemove={() => setSteps(steps.filter((_, at) => at !== index), { message: t('Usunięto krok {0}', index + 1) })} />)}
       </ol>}
       {!steps.length && <p className="hint">{t('Dodaj pierwszy krok albo nagraj klawisze i kliknięcia. Kroki wykonują się od góry do dołu.')}</p>}
@@ -186,7 +190,7 @@ interface StepRowProps {
   last: boolean;
   problem?: string | null;
   profiles: Profile[];
-  onChange: (step: MacroStep) => void;
+  onChange: ChangeStep;
   onRecord: () => void;
   onMove: (by: 1 | -1) => void;
   onRemove: () => void;
@@ -204,7 +208,7 @@ function StepRow({ step, number, last, problem, profiles, onChange, onRecord, on
         {button(t('Przesuń niżej'), ChevronDown, last, () => onMove(1))}
         {button(t('Usuń krok'), Trash2, false, onRemove)}</div>
       {'wait' in step ? <WaitField wait={step.wait} onChange={(wait) => onChange({ wait })} />
-        : 'recording' in step ? <RecordingFields step={step} onChange={onChange} onRecord={onRecord} />
+        : 'recording' in step ? <RecordingFields step={step} onChange={onChange} onRecord={onRecord} notify={notify} />
         : step.action.type === 'page' ? <PageField target={step.action.param ?? ''} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} />
           : <ParamField inMacro action={step.action} profiles={profiles} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} notify={notify} />}
       {'level' in step && <div className="field"><Slider label={t('Poziom')} value={step.level!} onChange={(level) => onChange({ ...step, level })} /></div>}
@@ -228,31 +232,68 @@ function WaitField({ wait, onChange }: { wait: number; onChange: (wait: number) 
 
 const duration = (ms: number) => ms < 1000 ? `${ms} ms` : `${(ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 2 })} s`;
 
-/** Pressed keys, with the times between them. */
-function PressList({ events, times }: { events: InputEvent[]; times: boolean }) {
-  return <>{presses(events).map(({ name, gap, count }, index) => <span className="press" key={index}>{times && index > 0 && <small>{duration(gap)}</small>}<kbd>{name}{count > 1 && ` ×${count}`}</kbd></span>)}</>;
+/** Every press and release, with the times between them. */
+function EventList({ events, times, chosen, onChoose }: { events: InputEvent[]; times: boolean; chosen?: number; /** `time` tells that the time before the event was clicked. */ onChoose?: (index: number, time: boolean) => void }) {
+  return <>{entries(events).map(({ index, name, kind, gap }, place) => {
+    const label = kind === 'down' ? t('Wciśnięcie: {0}', name) : kind === 'up' ? t('Puszczenie: {0}', name) : name;
+    const content = <>{kind === 'down' ? <ArrowDownToLine size={14} /> : kind === 'up' ? <ArrowUpFromLine size={14} /> : null}{name}</>;
+    return (
+      <span className="press" key={place}>
+        {times && place > 0 && (onChoose ? <button className="gap" onClick={() => onChoose(index, true)}>{duration(gap)}</button> : <span className="gap">{duration(gap)}</span>)}
+        {onChoose ? <button className={`key ${kind}`} title={label} aria-label={label} aria-pressed={index === chosen} onClick={() => onChoose(index, false)}>{content}</button> : <span className={`key ${kind}`} title={label}>{content}</span>}
+      </span>
+    );
+  })}</>;
 }
 
-function RecordingFields({ step, onChange, onRecord }: { step: Recording; onChange: (step: Recording) => void; onRecord: () => void }) {
+function RecordingFields({ step, onChange, onRecord, notify }: { step: Recording; onChange: ChangeStep; onRecord: () => void; notify: (message: string) => void }) {
+  const [chosen, setChosen] = useState<{ index: number; time: boolean; click: number } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const events = step.recording;
+  const all = entries(events);
+  // Undo or a new recording may remove the chosen event.
+  const place = all.findIndex(({ index }) => index === chosen?.index);
+  const entry = all[place];
+  const replace = (pressed: InputEvent) => {
+    setPicking(false);
+    onChange({ ...step, recording: withKey(events, entry.index, pressed) }, { message: t('Zamieniono: {0} na {1}', entry.name, entries([pressed])[0].name) });
+  };
+  const rest = entry ? withoutPress(events, entry.index) : events;
+  const remove = () => {
+    setChosen(null);
+    onChange({ ...step, recording: rest }, { message: t('Usunięto: {0}', entry.name) });
+  };
   return (
     <>
-      <div className="field presses" tabIndex={0} aria-label={t('Nagrane klawisze')}><PressList events={step.recording} times={step.gap === null} /></div>
+      <div className="field presses" role="group" aria-label={t('Nagrane klawisze')}><EventList events={events} times={step.gap === null} chosen={entry?.index} onChoose={(index, time) => setChosen((last) => ({ index, time, click: (last?.click ?? 0) + 1 }))} /></div>
+      {entry ? <div className="field event-edit">
+        <button className="button field-button" disabled={entry.kind === 'wheel'} onClick={() => setPicking(true)}><Keyboard size={18} />{t('Zamień: {0}', entry.name)}</button>
+        <button className="button field-button" disabled={!rest.length} onClick={remove}><Trash2 size={18} />{t('Usuń')}</button>
+        {step.gap === null && place > 0 && <><span>{t('Przerwa przed')}</span><NumberField key={chosen?.click} late autoFocus={chosen?.time} label={t('Przerwa przed')} unit="ms" value={entry.gap} range={PAUSE_RANGE} onChange={(gap) => {
+          const next = withGap(events, entry, gap);
+          // Removed repeats move the event.
+          setChosen((last) => last && { ...last, index: entries(next)[place].index });
+          onChange({ ...step, recording: next });
+        }} /></>}
+      </div> : <p className="hint field">{step.gap === null ? t('Kliknij klawisz albo przerwę, aby je zmienić.') : t('Kliknij klawisz, aby go zmienić.')}</p>}
+      {picking && entry && <RecordingDialog onPick={replace} onEnd={() => setPicking(false)} onError={(error) => { setPicking(false); notify(errorText(error)); }} />}
       <div className="field gaps"><Segmented label={t('Odstępy')} value={step.gap === null ? 'recorded' : 'fixed'} options={[['recorded', t('Jak w nagraniu')], ['fixed', t('Stałe')]]} onChange={(mode) => onChange({ ...step, gap: mode === 'recorded' ? null : step.gap ?? DEFAULT_GAP })} />
         {step.gap !== null && <NumberField label={t('Odstęp w milisekundach')} unit="ms" value={step.gap} range={EVENT_GAP} onChange={(gap) => onChange({ ...step, gap })} />}</div>
-      <div className="field recorded"><span>{t('Czas: {0}', duration(recordingTime(step.recording, step.gap)))}</span><button className="button field-button" onClick={onRecord}><Circle className="record" size={16} />{t('Nagraj od nowa')}</button></div>
+      <div className="field recorded"><span>{t('Czas: {0}', duration(recordingTime(events, step.gap)))}</span><button className="button field-button" onClick={onRecord}><Circle className="record" size={16} />{t('Nagraj od nowa')}</button></div>
     </>
   );
 }
 
-/** Covers the window, so that recorded keys and clicks change nothing in it. */
-function RecordingDialog({ onEnd, onError }: { onEnd: (events: unknown) => void; onError: (error: unknown) => void }) {
+/** Covers the window, so that recorded keys and clicks change nothing in it. With `onPick` it only waits for one key or mouse button. */
+function RecordingDialog({ onPick, onEnd, onError }: { onPick?: (pressed: InputEvent) => void; onEnd: (events: unknown) => void; onError: (error: unknown) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLDivElement>(null);
-  const handlers = useRef({ onEnd, onError });
-  handlers.current = { onEnd, onError };
+  const handlers = useRef({ onPick, onEnd, onError });
+  handlers.current = { onPick, onEnd, onError };
   const [events, setEvents] = useState<InputEvent[]>([]);
   useEffect(() => {
     let current = true;
+    let picked: InputEvent | undefined;
     ref.current?.showModal();
     const area = (): ClickArea => {
       const { left, top, right, bottom } = field.current!.getBoundingClientRect();
@@ -266,7 +307,15 @@ function RecordingDialog({ onEnd, onError }: { onEnd: (events: unknown) => void;
     window.addEventListener('resize', moved);
     const listening = subscribeRecording((raw) => {
       const next = readEvents([raw]);
-      if (current && next) setEvents((all) => [...all, ...next]);
+      if (!current || !next) return;
+      if (!handlers.current.onPick) { setEvents((all) => [...all, ...next]); return; }
+      const [event] = next;
+      if ('wheel' in event) return;
+      // The release ends it, so that a held key does not reach the window. Windows adds Ctrl before the right Alt, so the last key counts.
+      if (!('up' in event)) { picked = event; setEvents([event]); return; }
+      if (!picked) return;
+      current = false;
+      handlers.current.onPick(picked);
     }, (all) => { if (current) handlers.current.onEnd(all); });
     listening.then(() => { if (current) return startRecording(area()); }).catch((error) => { if (current) handlers.current.onError(error); });
     return () => {
@@ -283,22 +332,24 @@ function RecordingDialog({ onEnd, onError }: { onEnd: (events: unknown) => void;
   useEffect(() => { field.current?.scrollTo(0, field.current.scrollHeight); }, [events]);
   return (
     <dialog className="dialog recording" ref={ref} onCancel={(event) => event.preventDefault()} aria-labelledby="recording-title">
-      <h2 id="recording-title"><Circle className="record" size={16} />{t('Nagrywanie trwa')}</h2>
-      <p>{t('Naciskaj klawisze, nie musisz przechodzić do innego programu.')}</p>
-      <div className="presses live" ref={field} onMouseDown={(event) => event.preventDefault()}>{events.length ? <PressList events={events} times /> : <span className="hint">{t('Tu pojawią się klawisze i przerwy między nimi. Kliknięcia myszy zapisują się tylko w tym polu.')}</span>}</div>
-      <p className="hint">{t('Zapisują się wszystkie klawisze, więc nie wpisuj teraz haseł.')}</p>
-      <div className="dialog-buttons"><span className="hint">{t('Kończy też Ctrl + Shift + F9')}</span><button className="button primary" onClick={() => { stopRecording().catch(onError); }}><Square size={16} />{t('Zakończ nagrywanie')}</button></div>
+      <h2 id="recording-title"><Circle className="record" size={16} />{onPick ? t('Naciśnij nowy klawisz') : t('Nagrywanie trwa')}</h2>
+      {!onPick && <p>{t('Naciskaj klawisze, nie musisz przechodzić do innego programu.')}</p>}
+      <div className="presses live" ref={field} onMouseDown={(event) => event.preventDefault()}>{events.length ? <EventList events={events} times /> : <span className="hint">{onPick ? t('Możesz też kliknąć tutaj dowolnym przyciskiem myszy.') : t('Tu pojawią się klawisze i przerwy między nimi. Kliknięcia myszy zapisują się tylko w tym polu.')}</span>}</div>
+      {!onPick && <p className="hint">{t('Zapisują się wszystkie klawisze, więc nie wpisuj teraz haseł.')}</p>}
+      <div className="dialog-buttons">{onPick ? <button className="button field-button" onClick={onEnd}>{t('Anuluj')}</button> : <><span className="hint">{t('Kończy też Ctrl + Shift + F9')}</span><button className="button primary" onClick={() => { stopRecording().catch(onError); }}><Square size={16} />{t('Zakończ nagrywanie')}</button></>}</div>
     </dialog>
   );
 }
 
-/** Keeps the text while it is being typed. */
-function NumberField({ label, unit, value, range, onChange }: { label: string; unit: string; value: number; range: { min: number; max: number }; onChange: (value: number) => void }) {
+/** Keeps the text while it is being typed. With `late` the value changes after Enter or after leaving the field. */
+function NumberField({ label, unit, value, range, autoFocus, late, onChange }: { autoFocus?: boolean; late?: boolean; label: string; unit: string; value: number; range: { min: number; max: number }; onChange: (value: number) => void }) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText((current) => readWhole(current, range) === value ? current : String(value)), [value, range]);
   return (
-    <label className="wait"><input className="input" inputMode="numeric" aria-label={label} title={t('Od {0} do {1}', range.min, range.max)} aria-invalid={readWhole(text, range) === null} value={text} onBlur={() => setText(String(value))}
-      onChange={(event) => { setText(event.target.value); const next = readWhole(event.target.value, range); if (next !== null && next !== value) onChange(next); }} /><span>{unit}</span></label>
+    <label className="wait"><input className="input" inputMode="numeric" autoFocus={autoFocus} onFocus={(event) => { if (autoFocus) event.target.select(); }} aria-label={label} title={t('Od {0} do {1}', range.min, range.max)} aria-invalid={readWhole(text, range) === null} value={text}
+      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+      onBlur={() => { const next = readWhole(text, range); if (late && next !== null && next !== value) onChange(next); else setText(String(value)); }}
+      onChange={(event) => { setText(event.target.value); const next = readWhole(event.target.value, range); if (!late && next !== null && next !== value) onChange(next); }} /><span>{unit}</span></label>
   );
 }
 

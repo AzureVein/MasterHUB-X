@@ -1,6 +1,6 @@
 [package]
 name = "action-engine"
-version = "0.21.2"
+version = "0.21.3"
 edition = "2021"
 license = "MIT"
 description = "Decides which action a control triggers. Independent of the hardware and of Windows"

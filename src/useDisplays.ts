@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dialFunctions, dialSlot, type DialState } from './dialMenu';
 import { ROOT_PAGE } from './keyPages';
-import { screenContent } from './looks';
+import { hiddenTimers, screenContent } from './looks';
 import { isTimer } from './model';
 import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays } from './lib';
 import type { Action, Gesture, Profile } from './types';
@@ -97,7 +97,12 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     if (show?.type === 'gauge') return named(gauge(show.metric, readings[show.metric], show.format));
     if (show?.type === 'clock') return named(clock(now, show.style));
     if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
-    return show?.type === 'timer' ? named({ label: t('Minutnik'), value: '–' }) : undefined;
+    if (show?.type === 'timer') return named({ label: t('Minutnik'), value: '–' });
+    const started = hiddenTimers(view, control, state).find((gesture) => timers[idOf(control, gesture)]);
+    if (!started) return undefined;
+    // The chosen caption belongs to the action that is covered.
+    const covering = timer(view.bindings[control][started]!, timers[idOf(control, started)], now);
+    return look.place === 'none' && !covering.state ? { ...covering, label: '' } : covering;
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
   return useMemo(() => ({ widget, press, isMissing }), [now, readings, timers, view, pageId, dialState, isMissing, currentLanguage()]);

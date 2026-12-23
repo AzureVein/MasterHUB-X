@@ -29,6 +29,13 @@ export function screenContent(profile: Profile, control: string, state: DialStat
   return { look, action, show, ...(wanted && timer ? { timer } : {}) };
 }
 
+/** Timers that are not chosen for the screen. They cover the icon of another action once they are started. */
+export function hiddenTimers(profile: Profile, control: string, state: DialState): Gesture[] {
+  const { show, timer } = screenContent(profile, control, state);
+  if (timer || (show && show.type !== 'icon') || (control === 'dial' && isMenuSlot(dialSlot(profile, state)))) return [];
+  return (['press', 'double', 'hold'] as const).filter((gesture) => isTimer(profile.bindings[control]?.[gesture]));
+}
+
 export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, widget?: Widget): Face {
   const { look, action, show } = screenContent(profile, control, state);
   const dial = control === 'dial';

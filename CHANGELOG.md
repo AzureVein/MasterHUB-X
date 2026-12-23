@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.21.3] - 2026-12-23
+
+### Added
+
+- A recording shows the press and the release of a key separately, also while recording.
+- Editing a recording: replacing a key or a mouse button, removing it, and changing the time before any press or release. A press and its release are always replaced and removed together.
+
+### Fixed
+
+- A timer or a stopwatch on a double click or a hold was not visible when the press had another action. Once started, it covers the icon until it is reset.
+- Holding the control resets a timer on a double click as well, unless the hold has its own action.
+
 ## [0.21.2] - 2026-12-23
 
 ### Changed

@@ -56,6 +56,8 @@ The `macros-running` event tells the UI which macros run.
 
 A recording is one step. `crates/action-executor-windows/src/record.rs` captures it with low-level keyboard and mouse hooks, which exist only while the user records. It ends with the button, with Ctrl + Shift + F9, after 3000 events or 10 minutes, and when the window is hidden. Keys are recorded in every program, and clicks only in the recording field, whose place the UI sends with `set_recording_area`. Clicks have no position. Input sent by the application itself is left out. Every event is sent to the UI at once with `recording-event`. The window does not register for raw input (`DeviceEventFilter::Always`), because Windows would then not call the keyboard hook while the window is active. `crates/action-engine/src/recording.rs` then removes presses without a release and releases without a press. The recorded times are always kept, so a fixed time can be turned off again.
 
+`src/recording.ts` turns the events into the list that the user edits. A press and its release are replaced and removed together, so an edited recording never leaves a key held down. Windows repeats the press of a held key. The list hides these repeats and counts their time into the next position.
+
 A recording is played on its own thread, because the action thread is not exact enough for short times. The thread checks every 20 ms whether the macro was stopped, and at the end it releases everything that is still held down. A macro with a single recording repeats inside this thread. Ctrl + Shift + F9 is registered in Windows only while a macro runs.
 
 ## Program volume

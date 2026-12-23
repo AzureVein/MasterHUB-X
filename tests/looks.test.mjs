@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { moveSlot, setDialMenu } from '../src/dialMenu.ts';
 import { iconFilter } from '../src/iconSearch.ts';
-import { changeLook, faceOf, screenContent, withStyle } from '../src/looks.ts';
+import { changeLook, faceOf, hiddenTimers, screenContent, withStyle } from '../src/looks.ts';
 import { loadProfiles, newProfile } from '../src/storage.ts';
 
 const STATE = { index: 0, active: false };
@@ -74,4 +74,15 @@ test('icons are found in Polish and in English', () => {
   assert.ok(finds('hous', 'house home'));
   assert.ok(finds('volume high', 'volume-high'));
   assert.ok(!finds('dom', 'rocket'));
+});
+
+test('a timer next to another action waits hidden until it is started', () => {
+  const hidden = (bindings, look = {}) => hiddenTimers({ ...newProfile('a', 'A'), bindings: { 'button-1': bindings }, looks: { 'button-1': look } }, 'button-1', { index: 0, active: false });
+  const both = { press: { type: 'macro', param: 'm' }, double: { type: 'stopwatch' } };
+  assert.deepEqual(hidden(both), ['double']);
+  assert.deepEqual(hidden({ press: { type: 'play' }, hold: { type: 'timer', param: '5' } }), ['hold']);
+  // A chosen gauge stays, and a timer that is visible anyway is not hidden.
+  assert.deepEqual(hidden(both, { show: { type: 'clock' } }), []);
+  assert.deepEqual(hidden(both, { show: { type: 'timer' } }), []);
+  assert.deepEqual(hidden({ double: { type: 'stopwatch' } }), []);
 });

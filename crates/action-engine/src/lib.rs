@@ -102,8 +102,8 @@ pub struct Trigger {
 /// A press that may still become a hold or a double click.
 struct Pending {
     bindings: Bindings,
-    /// The hold starts a timer over, because it has no action of its own.
-    resets: bool,
+    /// The timer that the hold starts over, because it has no action of its own.
+    resets: Option<Action>,
     stage: Stage,
 }
 
@@ -122,8 +122,10 @@ impl Pending {
     /// What starts when the deadline passes.
     fn late(self, control: String) -> Option<Trigger> {
         match self.stage {
-            Stage::Down(_) if self.resets => Some(Trigger { control, action: self.bindings.press?, motion: Motion::Reset }),
-            Stage::Down(_) => once(control, self.bindings.hold?),
+            Stage::Down(_) => match self.resets {
+                Some(action) => Some(Trigger { control, action, motion: Motion::Reset }),
+                None => once(control, self.bindings.hold?),
+            },
             Stage::Released(_) => once(control, self.bindings.press?),
         }
     }
@@ -218,8 +220,9 @@ impl Engine {
     }
 
     fn press(&mut self, control: String, bindings: Bindings, now: Instant) -> Option<Trigger> {
-        let resets = bindings.hold.is_none() && bindings.press.as_ref().is_some_and(|action| action.kind.is_timer());
-        let holds = resets || bindings.hold.is_some();
+        let timer = [&bindings.press, &bindings.double].into_iter().flatten().find(|action| action.kind.is_timer());
+        let resets = if bindings.hold.is_none() { timer.cloned() } else { None };
+        let holds = resets.is_some() || bindings.hold.is_some();
         // Nothing to wait for, so the action starts at once.
         if !holds && bindings.double.is_none() { return once(control, bindings.press?); }
         let deadline = holds.then(|| now + self.timing.hold());
@@ -485,6 +488,25 @@ mod tests {
         let start = Instant::now();
         engine.handle(down("button-2"), start);
         assert_eq!(kind(engine.due(after(start, 500)).pop()), Some(ActionType::Mute));
+    }
+
+    #[test]
+    fn a_timer_on_a_double_click_works_next_to_another_action() {
+        let (mut engine, start) = (Engine::default(), Instant::now());
+        engine.set_bindings(serde_json::from_str(r#"{"button-1": {"press": {"type": "macro", "param": "m"}, "double": {"type": "stopwatch"}}}"#).unwrap());
+        engine.handle(down("button-1"), start);
+        engine.handle(up("button-1"), after(start, 80));
+        let double = engine.handle(down("button-1"), after(start, 160)).unwrap();
+        assert_eq!((double.action.kind, double.motion), (ActionType::Stopwatch, Motion::Once));
+        engine.handle(up("button-1"), after(start, 240));
+        assert!(engine.due(after(start, 3000)).is_empty());
+        engine.handle(down("button-1"), after(start, 4000));
+        let hold = engine.due(after(start, 6000)).pop().unwrap();
+        assert_eq!((hold.action.kind, hold.motion), (ActionType::Stopwatch, Motion::Reset));
+        engine.handle(up("button-1"), after(start, 6100));
+        engine.handle(down("button-1"), after(start, 7000));
+        engine.handle(up("button-1"), after(start, 7080));
+        assert_eq!(kind(engine.due(after(start, 9000)).pop()), Some(ActionType::Macro));
     }
 
     #[test]

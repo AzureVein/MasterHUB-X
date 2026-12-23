@@ -314,7 +314,7 @@ function TimerHelp({ press, restarts, onPress }: { press: boolean; restarts: boo
         <button className="button field-button" onClick={() => onPress(false)}><Play size={18} />{t('Start / pauza')}</button>
         <button className="button field-button" onClick={() => onPress(true)}><RotateCcw size={18} />{t('Od nowa')}</button>
       </div>
-      <p className="hint">{t('Uruchamia i wstrzymuje.')}{restarts && ` ${t('Przytrzymanie ustawia czas od nowa.')}`}{!press && ` ${t('Żeby widzieć czas, wybierz Minutnik lub stoper w zakładce Wygląd.')}`}</p>
+      <p className="hint">{t('Uruchamia i wstrzymuje.')}{restarts && ` ${t('Przytrzymanie ustawia czas od nowa.')}`}{!restarts && ` ${t('Od nowa ustawisz go tylko w tym oknie.')}`}{!press && ` ${t('Czas pojawi się na ekranie po uruchomieniu. Żeby widzieć go zawsze, wybierz Minutnik lub stoper w zakładce Wygląd.')}`}</p>
     </>
   );
 }
@@ -441,7 +441,7 @@ function Inspector({ tab, onTab, dialState, control, gesture, onGesture, profile
           <input className="input" type="number" min={1} max={599} step={1} value={action.param ?? ''} onChange={(event) => setParam(event.target.value)} /></label>
         : <ParamField key={`${control}:${gesture}`} action={action} profiles={others} onChange={setParam} notify={notify} />)}
       {action?.type === 'screen' && <p className="hint">{t('Naciśnięcie nic nie robi. Co ma być widać, wybierzesz w zakładce Wygląd.')}</p>}
-      {isTimer(action) && <TimerHelp press={gesture !== 'double' && gesture !== 'hold'} restarts={gesture !== 'double' && gesture !== 'hold' && !bindings.hold} onPress={(reset) => displays.press(control, gesture, reset)} />}
+      {isTimer(action) && <TimerHelp press={gesture !== 'double' && gesture !== 'hold'} restarts={gesture !== 'hold' && !bindings.hold && (gesture !== 'double' || !isTimer(bindings.press))} onPress={(reset) => displays.press(control, gesture, reset)} />}
       {problem && <p className="problem" role="status">{localize(problem)}</p>}
       {/* A shortcut started from here would only reach this window. */}
       {action && !problem && ACTIONS[action.type].kind === 'press' && action.type !== 'keys' && action.type !== 'keyFolder' && !ACTIONS[action.type].display && inDesktopApp()
