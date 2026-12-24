@@ -34,6 +34,7 @@ export interface ActionDefinition {
 export const ACTIONS: Record<ActionType, ActionDefinition> = {
   app: { name: 'Uruchom program', kind: 'press', category: 'System', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
   keys: { name: 'Skrót klawiszowy', kind: 'press', category: 'System', short: 'Skrót', param: { label: 'Skrót', placeholder: 'np. Ctrl + Z' } },
+  text: { name: 'Wpisz tekst', kind: 'press', category: 'System', short: 'Tekst', param: { label: 'Tekst' } },
   macro: { name: 'Makro', kind: 'press', category: 'System', short: 'Makro', param: { label: 'Makro' } },
   folder: { name: 'Folder na komputerze', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Folder', placeholder: 'np. D:\\Materiały' } },
   web: { name: 'Strona internetowa', kind: 'press', category: 'System', short: 'WWW', param: { label: 'Adres', placeholder: 'np. https://youtube.com' } },
@@ -73,6 +74,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   stopwatch: { name: 'Stoper', display: true, kind: 'press', category: 'System' },
   volume: { name: 'Głośność', kind: 'turn', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
   appVolume: { name: 'Głośność programu', kind: 'turn', param: { label: 'Program' } },
+  otherVolume: { name: 'Głośność pozostałych', kind: 'turn' },
   microphone: { name: 'Poziom mikrofonu', kind: 'turn' },
   brightness: { name: 'Jasność ekranu', kind: 'turn', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
@@ -124,7 +126,7 @@ export function gesturesOf(control: string): [Gesture, string][] {
     case 'keys': return [['press', t('Naciśnięcie')], ['double', t('Dwuklik')], ['hold', t('Przytrzymanie')]];
     case 'faders': return [['turn', t('Przesunięcie')]];
     case 'roller': return [['turn', t('Obrót')]];
-    default: return [['turn', t('Obrót')], ['press', t('Naciśnięcie')]];
+    default: return [['turn', t('Obrót')], ['press', t('Naciśnięcie')], ['double', t('Dwuklik')], ['hold', t('Przytrzymanie')]];
   }
 }
 
@@ -165,6 +167,43 @@ function obsTarget({ type, param }: Action): string | undefined {
   return type === 'sourceVisibility' ? second : type === 'scene' || type === 'obsMute' || type === 'obsVolume' ? first : undefined;
 }
 
+/** The program that a command starts. A path with arguments has quotes. */
+export const commandFile = (command: string) => /^"([^"]*)"/.exec(command)?.[1] ?? command.trim();
+
+/** The program whose icon belongs to the action. */
+export const programOf = (action?: Action): string | undefined => action && (action.type === 'app' || action.type === 'appVolume') && action.param ? commandFile(action.param) || undefined : undefined;
+
+/** The home page of the website that the action opens. While the address is being typed, there may be none yet. */
+export function siteOf(action?: Action): string | undefined {
+  const text = action?.type === 'web' ? action.param?.trim() : undefined;
+  if (!text) return undefined;
+  try {
+    const { protocol, hostname, origin } = new URL(text.includes('://') ? text : `https://${text}`);
+    return /^https?:$/.test(protocol) && (text.includes('://') || hostname.includes('.')) ? origin : undefined;
+  } catch { return undefined; }
+}
+/** Where the icon of the action comes from: a program or a website. */
+export const iconSource = (action?: Action): string | undefined => programOf(action) ?? siteOf(action);
+
+/** The old name does not belong to the new setting. */
+export const withParam = ({ name: _, ...action }: Action, param: string, name?: string): Action => ({ ...action, param, ...(name ? { name } : {}) });
+
+/** The action and the one that takes turns with it. */
+export const partsOf = (action?: Action): Action[] => action ? [action, ...(action.second ? [action.second] : [])] : [];
+/** The first action is needed, the second one may go away. */
+export function mapParts(action: Action, change: (part: Action) => Action | undefined): Action | undefined {
+  const { second, ...first } = action;
+  const next = change(first);
+  const other = second && change(second);
+  return next && { ...next, ...(other ? { second: other } : {}) };
+}
+/** Timers, folders and gauges belong to a control for good. */
+export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && type !== 'keyFolder';
+
+/** Where one step more or less makes a difference. */
+const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'obsVolume', 'scroll', 'zoom', 'timeline'];
+export const canSpeedUp = (type: ActionType) => BY_STEPS.includes(type);
+
 /** What `param` is the id of. */
 const NAMED: Partial<Record<ActionType, Parameters<NameLookup>[0]>> = { profile: 'profile', page: 'page', keyFolder: 'page', macro: 'macro' };
 
@@ -172,8 +211,10 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (!action.param) return undefined;
   const named = NAMED[action.type];
   if (named) return names(named, action.param);
+  if (action.name) return action.name;
   if (action.type === 'appVolume') return programName(action.param);
   if (action.type === 'sound') return soundName(action.param);
+  if (action.type === 'text') return action.param.trim().split('\n')[0].slice(0, 60);
   if (action.type === 'http') return requestServer(action.param) || undefined;
   if (action.type === 'turnKeys') return turnShortcuts(action.param).filter(Boolean).join(' / ');
   if (ACTIONS[action.type].integration === 'obs') return obsTarget(action) || (action.param === OUTPUT_SWITCH[0] ? undefined : t(action.param));
@@ -190,7 +231,8 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (named) return (param && names(named, param)) || short;
   if (action.type === 'sleep' && param) return t(param);
   if (!param) return short;
-  if (action.type === 'app') return (/^"([^"]*)"/.exec(param)?.[1] ?? param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
+  if (action.name) return action.name;
+  if (action.type === 'app') return commandFile(param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
   const target = obsTarget(action);
   if (target) return target;
   if (action.type === 'sound') return soundName(param) || short;

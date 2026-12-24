@@ -1,12 +1,13 @@
 [package]
 name = "action-executor-windows"
-version = "0.26.0"
+version = "0.27.0"
 edition = "2021"
 license = "MIT"
 description = "Performs actions in Windows: programs, keys, sound"
 
 [target.'cfg(windows)'.dependencies]
 action-engine = { path = "../action-engine" }
+url = "2"
 windows = { version = "0.62", features = [
     "Foundation",
     "Media_Core",
@@ -22,6 +23,8 @@ windows = { version = "0.62", features = [
     "Win32_Networking_WinHttp",
     "Win32_Security_Credentials",
     "Win32_Security_Cryptography",
+    "Win32_Globalization",
+    "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Diagnostics_ToolHelp",
@@ -37,5 +40,6 @@ windows = { version = "0.62", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }

@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronUp, Circle, Hourglass, Keyboard, Play, Plus, Square, Trash2, Workflow } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronUp, Circle, GitBranch, Hourglass, Keyboard, Play, Plus, Square, Trash2, Workflow, X } from 'lucide-react';
 import { PageField, ParamField, useProblems } from './ActionFields';
 import { errorText, locale, localize, t } from './i18n';
 import { ActionLibrary } from './ActionLibrary';
 import { ActionIcon } from './icons';
 import { ProgramRules } from './ProgramRules';
 import { inDesktopApp, setRecordingArea, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction, type ClickArea } from './lib';
-import { DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro, endsRounds } from './macros';
-import { actionName, controlName, type NameLookup } from './model';
+import { FACTS, aboutProgram, DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro, endsRounds } from './macros';
+import { actionName, controlName, withParam, type NameLookup } from './model';
 import { freeName } from './names';
+import { OPEN_PROGRAMS, ProgramSelect } from './ProgramPicker';
 import { entries, withGap, withKey, withoutPress } from './recording';
-import { whenText } from './rules';
+import { typesKeys, whenText } from './rules';
 import { RulesTab } from './RulesTab';
-import type { ActionType, InputEvent, Macro, MacroStep, Profile, Rule } from './types';
+import type { ActionType, Condition, Fact, InputEvent, Macro, MacroStep, Profile, Rule } from './types';
 import { Segmented, Slider, useCountdown } from './ui';
 import type { RuleLive } from './useRules';
 
@@ -125,12 +126,12 @@ function MacroEditor({ macro, taken, profiles, rules, running, onChange, onRemov
     setRecorded(null);
     if (!events?.length) { notify(t('Nic nie nagrano.')); return; }
     const previous = steps[index];
-    const next: Recording = { recording: events, gap: previous && 'recording' in previous ? previous.gap : null };
+    const next: Recording = { recording: events, gap: previous && 'recording' in previous ? previous.gap : null, ...(previous?.when ? { when: previous.when } : {}) };
     setSteps(previous ? steps.map((item, at) => at === index ? next : item) : [...steps, next], { message: t('Nagrano krok {0}', index + 1) });
   };
   const run = (action: Promise<void>) => { action.catch((error) => notify(errorText(error))); };
   const canTry = inDesktopApp() && steps.length > 0;
-  const types = steps.some((step) => 'recording' in step || ('action' in step && step.action.type === 'keys'));
+  const types = steps.some((step) => 'recording' in step || ('action' in step && typesKeys(step.action.type)));
   const start = () => run(tryAction({ type: 'macro', param: macro.id }));
   const countdown = useCountdown(start);
   const tryMacro = (button: HTMLElement) => {
@@ -198,19 +199,38 @@ function StepRow({ step, number, last, problem, profiles, onChange, onRecord, on
   const title = 'wait' in step ? t('Czekaj') : 'recording' in step ? t('Nagranie') : actionName(step.action.type);
   const button = (label: string, Icon: typeof ChevronUp, disabled: boolean, onClick: () => void) =>
     <button className="icon-button" title={label} aria-label={`${label}: ${number}. ${title}`} disabled={disabled} onClick={onClick}><Icon size={18} /></button>;
+  const { when } = step;
+  const setWhen = (next?: Condition) => {
+    const { when: _, ...rest } = step;
+    onChange((next ? { ...rest, when: next } : rest) as MacroStep);
+  };
   return (
     <li>
       <div className="step-head"><em>{number}</em>{'wait' in step ? <Hourglass size={20} /> : 'recording' in step ? <Keyboard size={20} /> : <ActionIcon action={step.action} />}<b>{title}</b>
+        {!when && button(t('Dodaj warunek'), GitBranch, false, () => setWhen({ type: 'microphoneMuted' }))}
         {button(t('Przesuń wyżej'), ChevronUp, number === 1, () => onMove(-1))}
         {button(t('Przesuń niżej'), ChevronDown, last, () => onMove(1))}
         {button(t('Usuń krok'), Trash2, false, onRemove)}</div>
-      {'wait' in step ? <WaitField wait={step.wait} onChange={(wait) => onChange({ wait })} />
+      {when && <ConditionFields when={when} onChange={setWhen} notify={notify} />}
+      {'wait' in step ? <WaitField wait={step.wait} onChange={(wait) => onChange({ ...step, wait })} />
         : 'recording' in step ? <RecordingFields step={step} onChange={onChange} onRecord={onRecord} notify={notify} />
         : step.action.type === 'page' ? <PageField target={step.action.param ?? ''} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} />
-          : <ParamField inMacro action={step.action} profiles={profiles} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} notify={notify} />}
+          : <ParamField inMacro action={step.action} profiles={profiles} onChange={(param, name) => onChange({ ...step, action: withParam(step.action, param, name) })} notify={notify} />}
       {'level' in step && <div className="field"><Slider label={t('Poziom')} value={step.level!} onChange={(level) => onChange({ ...step, level })} /></div>}
       {problem && <p className="problem" role="status">{localize(problem)}</p>}
     </li>
+  );
+}
+
+function ConditionFields({ when, onChange, notify }: { when: Condition; onChange: (when?: Condition) => void; notify: (message: string) => void }) {
+  return (
+    <div className="condition">
+      <label className="field"><span>{t('Tylko gdy')}</span><div className="select"><select className="input" data-field="condition" value={when.type} onChange={(event) => { const type = event.target.value as Fact; onChange({ type, ...(aboutProgram(type) ? { program: when.program ?? '' } : {}) }); }}>
+        {(Object.keys(FACTS) as Fact[]).map((type) => <option key={type} value={type}>{t(FACTS[type])}</option>)}
+      </select><ChevronDown size={18} /></div></label>
+      {aboutProgram(when.type) && <div className="field"><span>{t('Program')}</span><ProgramSelect value={when.program ?? ''} first={OPEN_PROGRAMS} onChange={(program) => onChange({ ...when, program })} notify={notify} /></div>}
+      <button className="icon-button" title={t('Usuń warunek')} aria-label={t('Usuń warunek')} onClick={() => onChange()}><X size={18} /></button>
+    </div>
   );
 }
 

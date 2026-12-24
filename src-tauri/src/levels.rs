@@ -1,5 +1,6 @@
 //! Follows the volume that each knob controls, also when it is changed outside of the app.
 
+use crate::actions::own_programs;
 use crate::obs::Obs;
 use crate::outputs::Outputs;
 use action_engine::{plan, Bindings, Motion, ObsTask, Task};
@@ -38,9 +39,11 @@ impl LevelWatcher {
 
 /// Knobs that change a volume.
 fn sources(bindings: &HashMap<String, Bindings>) -> BTreeMap<String, Task> {
+    let own = own_programs(bindings, &[]);
     KNOBS.into_iter().filter_map(|knob| {
-        let task = plan(bindings.get(knob)?.turn.as_ref()?, Motion::Level { value: 0, change: 0 }).ok()??;
-        matches!(task, Task::Volume(..) | Task::ProgramVolume(..) | Task::Obs(ObsTask::Volume { .. })).then(|| (knob.to_string(), task))
+        let mut task = plan(bindings.get(knob)?.turn.as_ref()?, Motion::Level { value: 0, change: 0 }).ok()??;
+        if let Task::OtherPrograms { except, .. } = &mut task { except.clone_from(&own); }
+        matches!(task, Task::Volume(..) | Task::ProgramVolume(..) | Task::OtherPrograms { .. } | Task::Obs(ObsTask::Volume { .. })).then(|| (knob.to_string(), task))
     }).collect()
 }
 
@@ -94,5 +97,7 @@ mod tests {
         let sources = sources(&bindings);
         assert_eq!(sources.keys().collect::<Vec<_>>(), ["knob-1", "knob-2", "knob-3"]);
         assert!(matches!(&sources["knob-3"], Task::ProgramVolume(program, _) if program == "Spotify.exe"));
+        let others = serde_json::from_str(r#"{"knob-1": {"turn": {"type": "otherVolume"}}, "fader-2": {"turn": {"type": "appVolume", "param": "Discord.exe"}}}"#).unwrap();
+        assert!(matches!(&super::sources(&others)["knob-1"], Task::OtherPrograms { except, .. } if *except == ["discord.exe"]));
     }
 }

@@ -1,5 +1,6 @@
 import type { Action, Bindings, KeyLook, KeyPage, Profile } from './types.ts';
 import { turnOf } from './orientation.ts';
+import { mapParts, partsOf } from './model.ts';
 import { t } from './i18n.ts';
 
 /** The first page of the keys. It is stored in the profile itself. */
@@ -47,6 +48,12 @@ export function viewPage(profile: Profile, pageId: string): Profile {
   return view;
 }
 
+/** The keys alone, of any page. */
+export function pageKeys(profile: Profile, pageId: string): Pick<KeyPage, 'bindings' | 'looks'> {
+  const { bindings, looks } = profile.pages.find((page) => page.id === pageId) ?? profile;
+  return { bindings: pick(bindings, isKey), looks: pick(looks, isKey) };
+}
+
 /** Puts a changed view back into the profile. */
 export function storePage(profile: Profile, pageId: string, view: Profile): Profile {
   if (!profile.pages.some((item) => item.id === pageId)) return view;
@@ -76,7 +83,7 @@ export function pruneFolders(profile: Profile): Profile {
   const reached = new Set(topPages(profile).map((page) => page.id));
   const waiting: Record<string, Bindings>[] = [profile.bindings, ...topPages(profile).map((page) => page.bindings)];
   for (let bindings = waiting.pop(); bindings; bindings = waiting.pop()) {
-    for (const action of Object.values(bindings).flatMap((item) => Object.values(item))) {
+    for (const action of Object.values(bindings).flatMap((item) => Object.values(item)).flatMap(partsOf)) {
       const page = profile.pages.find((item) => item.id === opens(action));
       if (!page || reached.has(page.id)) continue;
       reached.add(page.id);
@@ -91,7 +98,10 @@ export function pruneFolders(profile: Profile): Profile {
 /** Removes the page together with the actions that open it and the folders inside. */
 export function removePage(profile: Profile, pageId: string): Profile {
   const clean = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [
-    control, Object.fromEntries(Object.entries(bindings).filter(([, action]) => opens(action) !== pageId)) as Bindings,
+    control, Object.fromEntries(Object.entries(bindings).flatMap(([gesture, action]) => {
+      const left = mapParts(action!, (part) => opens(part) === pageId ? undefined : part);
+      return left ? [[gesture, left]] : [];
+    })) as Bindings,
   ]));
   return pruneFolders({
     ...profile, bindings: clean(profile.bindings),

@@ -39,9 +39,9 @@ export function hiddenTimers(profile: Profile, control: string, state: DialState
 }
 
 /** What changes on a screen by itself. */
-export interface Live { widget?: Widget; status?: ObsStatus }
+export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean }
 
-export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status }: Live = {}): Face {
+export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed }: Live = {}): Face {
   const { look, action, show } = screenContent(profile, control, state);
   const dial = control === 'dial';
   const count = dial ? dialFunctions(profile).length : 0;
@@ -52,11 +52,11 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const title = captioned ? look.label || (described && (dial ? actionName(described.type) : defaultCaption(described, names))) : undefined;
   return {
     screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'),
-    action: show || widget ? undefined : described, icon: widget ? undefined : icon, widget,
+    action: show || widget ? undefined : described, icon: widget ? undefined : icon, widget, ...(picture && described && !icon && !widget ? { picture } : {}),
     image: look.image ?? (dial && !action && !show && !widget && !look.label ? DIAL_IDLE_IMAGE : undefined),
     title: title || undefined, subtitle: dial && captioned && !look.label && described ? paramText(described, names) : undefined,
     color: keyColor(action, look), textColor: look.textColor, gaugeColor: look.gaugeColor, place: look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize,
-    ...(status ? { status } : {}),
+    ...(status ? { status } : {}), ...(failed ? { failed } : {}),
     ...(count ? { menu: { count, index: Math.min(state.index, count - 1), active: state.active } } : {}),
   };
 }

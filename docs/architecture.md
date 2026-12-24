@@ -59,6 +59,8 @@ Macros are stored next to the profiles under `masterhubx.macros.v1` and are shar
 
 A running macro uses a copy of its steps, so editing does not change it. Removing the macro stops it. A macro cannot contain another macro, a timer or a key folder, and it opens only pages that exist in every profile.
 
+A step can have a condition (`crates/action-engine/src/condition.rs`). The engine asks about it only when the time of the step comes, through the `World` trait, and `src-tauri/src/actions.rs` answers. A step whose condition does not hold is left out. A fact that is not known does not hold, and OBS without a connection counts as not recording and not streaming.
+
 The `macros-running` event tells the UI which macros run.
 
 A recording is one step. `crates/action-executor-windows/src/record.rs` captures it with low-level keyboard and mouse hooks, which exist only while the user records. It ends with the button, with Ctrl + Shift + F9, after 3000 events or 10 minutes, and when the window is hidden. Keys are recorded in every program, and clicks only in the recording field, whose place the UI sends with `set_recording_area`. Clicks have no position. Input sent by the application itself is left out. Every event is sent to the UI at once with `recording-event`. The window does not register for raw input (`DeviceEventFilter::Always`), because Windows would then not call the keyboard hook while the window is active. `crates/action-engine/src/recording.rs` then removes presses without a release and releases without a press. The recorded times are always kept, so a fixed time can be turned off again.
@@ -66,6 +68,18 @@ A recording is one step. `crates/action-executor-windows/src/record.rs` captures
 `src/recording.ts` turns the events into the list that the user edits. A press and its release are replaced and removed together, so an edited recording never leaves a key held down. Windows repeats the press of a held key. The list hides these repeats and counts their time into the next position.
 
 A recording is played on its own thread, because the action thread is not exact enough for short times. The thread checks every 20 ms whether the macro was stopped, and at the end it releases everything that is still held down. A macro with a single recording repeats inside this thread. Ctrl + Shift + F9 is registered in Windows only while a macro runs.
+
+## Gestures and two actions in turns
+
+The engine counts the time between two turns of the same control. Turning with the `fast` option is multiplied, and `reverse` changes its sign.
+
+An action may contain a `second` one. The engine remembers which of them comes next for each control and action, also when another page or profile is open, and forgets it when the application closes. The `actions-switched` event tells the UI, and `src/alternate.ts` prepares the page as the next press sees it. Only the screens use this page. Editing works on the stored profile.
+
+`action-error` marks the key for five seconds.
+
+## Icons of programs and websites
+
+`src/programIcons.ts` gives the icon of the program or of the website that an action opens, unless the user has chosen another icon or a picture. Program icons are read from Windows. `site_icon` in `crates/action-executor-windows/src/web.rs` reads the home page of the website, follows its `icon` and `apple-touch-icon` links and falls back to `/favicon.ico`. The rest of the address is never requested, because reading it could start something. No other service takes part. The WebView decodes the file, puts a dark sign on a white background and keeps a PNG picture for 30 days in `masterhubx.siteIcons.v1`. The setting `siteIcons` turns these requests off.
 
 ## Profiles activated by programs
 

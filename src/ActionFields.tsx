@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
-import { ChevronDown, FolderOpen, Keyboard } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, FolderOpen, Keyboard, Plus } from 'lucide-react';
 import { HTTP_METHODS, readRequest, requestText, type HttpRequest } from './http';
 import { errorText, t } from './i18n';
 import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
 import { checkAction, checkSteps, inDesktopApp, listAudioPrograms, pickPath } from './lib';
-import { ACTIONS, programName, turnShortcuts } from './model';
+import { ACTIONS, turnShortcuts } from './model';
 import { ObsFields } from './ObsFields';
-import { shortcutText } from './shortcut';
+import { ProgramDialog, ProgramSelect } from './ProgramPicker';
+import { EXTRA_KEYS, shortcutText, withExtraKey } from './shortcut';
 import type { Action, MacroStep, Profile } from './types';
 
 /** Asks the action engine whether the action can work, so the user does not find out only on the hardware. */
@@ -35,8 +36,9 @@ export function useProblems(steps: MacroStep[]): (string | null)[] {
   return problems;
 }
 
-function PathField({ action, onChange, notify }: { action: Action; onChange: (text: string) => void; notify: (message: string) => void }) {
+function PathField({ action, onChange, notify }: { action: Action; onChange: ParamFieldProps['onChange']; notify: (message: string) => void }) {
   const { label, placeholder } = ACTIONS[action.type].param!;
+  const [choosing, setChoosing] = useState(false);
   const browse = async () => {
     try {
       const path = await pickPath(action.type);
@@ -46,44 +48,20 @@ function PathField({ action, onChange, notify }: { action: Action; onChange: (te
   return (
     <div className="field"><span>{t(label)}</span><div className="field-row">
       <input className="input" aria-label={t(label)} value={action.param ?? ''} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
-      {inDesktopApp() && <button className="button field-button" onClick={() => void browse()}><FolderOpen size={18} />{t('Wybierz')}</button>}
-    </div>{action.type === 'sound' && <p className="hint field-hint">{t('Kolejne naciśnięcie zatrzymuje dźwięk.')}</p>}</div>
+      {inDesktopApp() && <button className="button field-button" onClick={() => { if (action.type === 'app') setChoosing(true); else void browse(); }}><FolderOpen size={18} />{t('Wybierz')}</button>}
+    </div>{choosing && <ProgramDialog wanted="start" onPick={onChange} onClose={() => setChoosing(false)} notify={notify} />}{action.type === 'sound' && <p className="hint field-hint">{t('Kolejne naciśnięcie zatrzymuje dźwięk.')}</p>}</div>
   );
 }
 
-/** File name of a program chosen in the system dialog. A shortcut has another name than the program that it starts. */
-export async function pickProgram(notify: (message: string) => void): Promise<string | null> {
-  try {
-    const name = (await pickPath('appVolume'))?.split('\\').pop()!.toLowerCase();
-    if (!name) return null;
-    if (name.endsWith('.exe')) return name;
-    notify(t('Wybierz plik programu z końcówką .exe.'));
-  } catch (error) { notify(errorText(error)); }
-  return null;
-}
-
-/** Programs that play sound now, the chosen one even when it is closed, or any file. */
-function ProgramField({ action, inMacro, onChange, notify }: { action: Action; inMacro?: boolean; onChange: (text: string) => void; notify: (message: string) => void }) {
-  const [running, setRunning] = useState<string[]>([]);
-  const refresh = () => { if (inDesktopApp()) listAudioPrograms().then(setRunning, (error) => notify(errorText(error))); };
-  useEffect(refresh, []);
-  const chosen = action.param ?? '';
-  const options = [...new Set([...running, ...(chosen ? [chosen] : [])])];
-  const browse = async () => {
-    const program = await pickProgram(notify);
-    if (program) onChange(program);
-  };
+/** Stays with the program also when it is closed. */
+function ProgramField({ action, inMacro, onChange, notify }: Pick<ParamFieldProps, 'action' | 'inMacro' | 'onChange' | 'notify'>) {
   return (
-    <div className="field"><span>Program</span><div className="field-row">
-      <div className="select"><select className="input" aria-label="Program" value={chosen} onFocus={refresh} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{t('Wybierz program')}</option>
-        {options.map((file) => <option key={file} value={file}>{programName(file)}</option>)}
-      </select><ChevronDown size={18} /></div>
-      {inDesktopApp() && <button className="button field-button" onClick={() => void browse()} title={t('Wybierz plik programu')} aria-label={t('Wybierz plik programu')}><FolderOpen size={18} /></button>}
-    </div>
-    <p className="hint field-hint">{inMacro ? t('Na liście są programy, które mają teraz dźwięk. Poziom zamkniętego programu ustawi się, gdy zacznie on grać.') : t('Na liście są programy, które mają teraz dźwięk. Przypisanie zostaje na stałe, także gdy program jest zamknięty.')}</p></div>
+    <div className="field"><span>Program</span>
+      <ProgramSelect value={action.param ?? ''} name={action.name} first={AUDIO_PROGRAMS} onChange={onChange} notify={notify} />
+      <p className="hint field-hint">{inMacro ? t('Poziom zamkniętego programu ustawi się, gdy zacznie on grać.') : t('Przypisanie zostaje na stałe, także gdy program jest zamknięty.')}</p></div>
   );
 }
+const AUDIO_PROGRAMS = { title: 'Mają teraz dźwięk', load: listAudioPrograms };
 
 function ShortcutField({ value, label = ACTIONS.keys.param!.label, onChange }: { value: string; label?: string; onChange: (text: string) => void }) {
   const { placeholder } = ACTIONS.keys.param!;
@@ -99,7 +77,27 @@ function ShortcutField({ value, label = ACTIONS.keys.param!.label, onChange }: {
           const text = shortcutText(event);
           if (text) { onChange(text); setRecording(false); }
         }}><Keyboard size={18} />{recording ? t('Naciśnij skrót') : t('Nagraj')}</button>
-    </div></div>
+    </div>
+    <div className="select extra-keys"><select className="input" aria-label={t('Klawisze F13–F24')} value={EXTRA_KEYS.find((name) => value.toUpperCase().split('+').at(-1)?.trim() === name) ?? ''} onChange={(event) => onChange(withExtraKey(value, event.target.value))}>
+      <option value="">{t('Klawisze F13–F24')}</option>
+      {EXTRA_KEYS.map((name) => <option key={name}>{name}</option>)}
+    </select><ChevronDown size={18} /></div></div>
+  );
+}
+
+/** Names that the engine fills in. They depend on the language only here. */
+function TextField({ param = '', onChange }: { param?: string; onChange: (text: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const insert = (name: string) => {
+    const { selectionStart, selectionEnd } = ref.current!;
+    onChange(param.slice(0, selectionStart) + name + param.slice(selectionEnd));
+    ref.current!.focus();
+  };
+  return (
+    <div className="field"><span>{t('Tekst')}</span>
+      <textarea className="input" ref={ref} rows={5} maxLength={4000} aria-label={t('Tekst')} value={param} onChange={(event) => onChange(event.target.value)} />
+      <div className="field-row insert-row">{['{data}', '{godzina}'].map((name) => <button key={name} className="button field-button" onClick={() => insert(t(name))}><Plus size={16} />{name === '{data}' ? t('Data') : t('Godzina')}</button>)}</div>
+      <p className="hint field-hint">{t('Tekst trafia do programu, który jest wtedy aktywny. Nie wpisuj tu haseł, bo tekst zapisuje się w pliku z profilami.')}</p></div>
   );
 }
 
@@ -135,7 +133,8 @@ interface ParamFieldProps {
   /** Profiles that can be chosen. */
   profiles: Profile[];
   inMacro?: boolean;
-  onChange: (text: string) => void;
+  /** `name` comes with a program from the list. */
+  onChange: (text: string, name?: string) => void;
   notify: (message: string) => void;
 }
 
@@ -146,6 +145,7 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (!param) return null;
   if (type === 'appVolume') return <ProgramField action={action} inMacro={inMacro} onChange={onChange} notify={notify} />;
   if (type === 'keys') return <ShortcutField value={action.param ?? ''} onChange={onChange} />;
+  if (type === 'text') return <TextField param={action.param} onChange={onChange} />;
   if (type === 'http') return <HttpFields param={action.param} onChange={onChange} />;
   if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
   if (type === 'app' || type === 'folder' || type === 'script' || type === 'sound') return <PathField action={action} onChange={onChange} notify={notify} />;

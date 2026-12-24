@@ -7,7 +7,7 @@ use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
 };
 
 /// Parts of Windows that show up only for a moment on the way to another program: the taskbar, the list of windows, the Start menu.
@@ -29,9 +29,25 @@ pub enum Front {
     Other,
 }
 
-pub fn front() -> Front {
+pub fn front() -> Front { front_and_title().0 }
+
+/// The title is empty for everything but a program.
+pub fn front_and_title() -> (Front, String) {
     // SAFETY: a plain call.
     let window = unsafe { GetForegroundWindow() };
+    let front = front_of(window);
+    let title = if matches!(front, Front::Program(_)) { title_of(window) } else { String::new() };
+    (front, title)
+}
+
+fn title_of(window: HWND) -> String {
+    let mut title = [0u16; 512];
+    // SAFETY: the buffer is valid for the call. Windows keeps the titles of other programs, so one that hangs does not block this.
+    let length = unsafe { GetWindowTextW(window, &mut title) };
+    String::from_utf16_lossy(&title[..length.max(0) as usize])
+}
+
+fn front_of(window: HWND) -> Front {
     if window.is_invalid() || PASSING.contains(&class_of(window).as_str()) { return Front::Other; }
     if process_of(window) == std::process::id() { return Front::Own; }
     program_of(window).map_or(Front::Other, Front::Program)
@@ -64,6 +80,24 @@ pub fn running_programs() -> Option<BTreeSet<String>> {
         let _ = CloseHandle(list);
     }
     (!names.is_empty()).then_some(names)
+}
+
+/// Full path of a running program with this file name in lower case.
+pub fn path_of(name: &str) -> Option<String> {
+    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    // SAFETY: as in `running_programs`.
+    unsafe {
+        let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut found = Process32FirstW(list, &mut entry).is_ok();
+        let mut path = None;
+        while found && path.is_none() {
+            let length = entry.szExeFile.iter().position(|unit| *unit == 0).unwrap_or(entry.szExeFile.len());
+            if String::from_utf16_lossy(&entry.szExeFile[..length]).to_lowercase() == name { path = process_file(entry.th32ProcessID); }
+            found = Process32NextW(list, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(list);
+        path
+    }
 }
 
 unsafe extern "system" fn add(window: HWND, list: LPARAM) -> BOOL {

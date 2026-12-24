@@ -1,15 +1,19 @@
-//! Sends one HTTP request with WinHTTP, a part of Windows. The answer is not read: only its status counts.
+//! Sends HTTP requests with WinHTTP, a part of Windows: those of the user, and those for icons of websites.
 
 use core::ffi::c_void;
+use std::time::{Duration, Instant};
+use url::Url;
 use windows::core::{w, Error, HSTRING, PCWSTR};
 use windows::Win32::Networking::WinHttp::{
-    WinHttpCloseHandle, WinHttpConnect, WinHttpCrackUrl, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
+    WinHttpCloseHandle, WinHttpConnect, WinHttpCrackUrl, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpQueryOption, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
     URL_COMPONENTS, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_FLAG_SECURE, WINHTTP_INTERNET_SCHEME_HTTPS, WINHTTP_OPEN_REQUEST_FLAGS,
-    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_OPTION_URL, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
 };
 
 /// For the name of the server, the connection, sending and the answer, in milliseconds.
 const TIMES: [i32; 4] = [5_000, 5_000, 5_000, 10_000];
+/// A server that sends very slowly must not hold a thread for long.
+const READING: Duration = Duration::from_secs(15);
 
 struct Handle(*mut c_void);
 impl Handle {
@@ -35,7 +39,13 @@ fn content_type(body: &str) -> &'static str {
     if body.trim_start().starts_with(['{', '[']) { "Content-Type: application/json" } else { "Content-Type: text/plain; charset=utf-8" }
 }
 
-pub fn send(method: &str, address: &str, body: &str) -> Result<(), String> {
+/// Only the status of the answer counts.
+pub fn send(method: &str, address: &str, body: &str) -> Result<(), String> { request(method, address, body, 0).map(|_| ()) }
+
+struct Answer { content: Vec<u8>, /** Where the content came from after redirects. */ address: String }
+
+/// Reads at most `limit` bytes of the answer.
+fn request(method: &str, address: &str, body: &str, limit: usize) -> Result<Answer, String> {
     // The part after `#` is only for browsers.
     let address: Vec<u16> = address.split('#').next().unwrap_or_default().encode_utf16().collect();
     let mut parts = URL_COMPONENTS { dwStructSize: size_of::<URL_COMPONENTS>() as u32, dwHostNameLength: u32::MAX, dwUrlPathLength: u32::MAX, dwExtraInfoLength: u32::MAX, ..Default::default() };
@@ -63,7 +73,99 @@ pub fn send(method: &str, address: &str, body: &str) -> Result<(), String> {
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(|error| failure(&error))?;
         let (mut status, mut size) = (0u32, 4u32);
         WinHttpQueryHeaders(request.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&raw mut status).cast()), &mut size, std::ptr::null_mut()).map_err(|error| failure(&error))?;
-        if (200..300).contains(&status) { Ok(()) } else { Err(format!("Serwer odpowiedział błędem {status}.")) }
+        if !(200..300).contains(&status) { return Err(format!("Serwer odpowiedział błędem {status}.")); }
+
+        let mut answer = Answer { content: Vec::new(), address: String::new() };
+        if limit == 0 { return Ok(answer); }
+        let mut part = vec![0u8; 16 * 1024];
+        let started = Instant::now();
+        while answer.content.len() < limit && started.elapsed() < READING {
+            let mut read = 0;
+            WinHttpReadData(request.0, part.as_mut_ptr().cast(), part.len() as u32, &mut read).map_err(|error| failure(&error))?;
+            if read == 0 { break; }
+            answer.content.extend_from_slice(&part[..read as usize]);
+        }
+        answer.content.truncate(limit);
+        let mut letters = [0u16; 2048];
+        let mut size = size_of_val(&letters) as u32;
+        WinHttpQueryOption(request.0, WINHTTP_OPTION_URL, Some(letters.as_mut_ptr().cast()), &mut size).map_err(|error| failure(&error))?;
+        answer.address = String::from_utf16_lossy(&letters[..size as usize / 2]).trim_end_matches('\0').to_string();
+        Ok(answer)
+    }
+}
+
+const PAGE_LIMIT: usize = 512 * 1024;
+const ICON_LIMIT: usize = 1024 * 1024;
+/// How many of the icons of a page are tried.
+const ICON_TRIES: usize = 3;
+
+/// The icon file of a website, as the site gives it. `None` when it has none, and an error when the site cannot be reached.
+/// Only the home page is asked: reading a full address could start something, for example a webhook.
+pub fn site_icon(address: &str) -> Result<Option<Vec<u8>>, String> {
+    let home = Url::parse(address).ok().filter(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some() && url.username().is_empty()).and_then(|url| url.join("/").ok()).ok_or("Nieprawidłowy adres strony.")?;
+    let page = request("GET", home.as_str(), "", PAGE_LIMIT);
+    let (base, mut found) = match &page {
+        Ok(page) => { let base = Url::parse(&page.address).unwrap_or(home.clone()); let found = icon_links(&String::from_utf8_lossy(&page.content), &base); (base, found) }
+        Err(_) => (home.clone(), Vec::new()),
+    };
+    found.truncate(ICON_TRIES);
+    found.extend(base.join("/favicon.ico"));
+    let icon = found.iter().find_map(|url| request("GET", url.as_str(), "", ICON_LIMIT).ok().map(|answer| answer.content).filter(|content| is_picture(content)));
+    // A site that refuses its page to programs may still give the icon.
+    match (icon, page) { (Some(icon), _) => Ok(Some(icon)), (None, Ok(_)) => Ok(None), (None, Err(error)) => Err(error) }
+}
+
+/// Some servers answer with a page instead of an error.
+fn is_picture(content: &[u8]) -> bool {
+    let known: [&[u8]; 6] = [b"\x89PNG", b"\0\0\x01\0", b"GIF8", b"\xFF\xD8\xFF", b"RIFF", b"BM"];
+    known.iter().any(|start| content.starts_with(start)) || is_svg(content)
+}
+
+fn is_svg(content: &[u8]) -> bool {
+    let start = String::from_utf8_lossy(&content[..content.len().min(1024)]).to_ascii_lowercase();
+    start.contains("<svg") && !start.contains("<html")
+}
+
+/// Icons from the head of a page, the best first.
+fn icon_links(page: &str, base: &Url) -> Vec<Url> {
+    // Only ASCII letters change, so the places stay the same.
+    let lower = page.to_ascii_lowercase();
+    let mut found: Vec<(u32, Url)> = lower.match_indices("<link").filter_map(|(start, _)| {
+        let end = start + lower[start..].find('>')?;
+        let tag = attributes(&page[start + 5..end]);
+        let value = |name: &str| tag.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str());
+        let rel = value("rel")?.to_ascii_lowercase();
+        let touch = rel.split_whitespace().any(|word| word.starts_with("apple-touch-icon"));
+        if !touch && !rel.split_whitespace().any(|word| word == "icon") { return None; }
+        let url = base.join(&value("href")?.replace("&amp;", "&")).ok().filter(|url| matches!(url.scheme(), "http" | "https"))?;
+        let size = value("sizes").and_then(|sizes| sizes.to_ascii_lowercase().split_whitespace().filter_map(|size| size.split('x').next()?.parse::<u32>().ok()).max());
+        // A drawing is sharp in every size.
+        let size = if url.path().ends_with(".svg") { 192 } else { size.unwrap_or(if touch { 180 } else { 32 }) };
+        // The screen of a key is small, so a very big picture only takes longer.
+        Some((if size > 256 { 100 } else { size }, url))
+    }).collect();
+    found.sort_by_key(|(size, _)| std::cmp::Reverse(*size));
+    found.dedup_by(|a, b| a.1 == b.1);
+    found.into_iter().map(|(_, url)| url).collect()
+}
+
+/// Names in lower case and values of one HTML tag.
+fn attributes(tag: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut rest = tag;
+    loop {
+        rest = rest.trim_start_matches(|letter: char| letter.is_whitespace() || letter == '/' || letter == '=');
+        let Some(end) = rest.find(|letter: char| letter.is_whitespace() || letter == '=' ) else { return found };
+        let name = rest[..end].to_ascii_lowercase();
+        rest = rest[end..].trim_start();
+        let Some(value) = rest.strip_prefix('=') else { continue };
+        let value = value.trim_start();
+        let (value, left) = match value.chars().next() {
+            Some(quote @ ('"' | '\'')) => value[1..].split_once(quote).unwrap_or((&value[1..], "")),
+            _ => value.split_at(value.find(char::is_whitespace).unwrap_or(value.len())),
+        };
+        found.push((name, value.trim().to_string()));
+        rest = left;
     }
 }
 
@@ -100,6 +202,43 @@ mod tests {
         let got = server.join().unwrap();
         assert!(got.starts_with("POST /hook/a?b=1&c=2 HTTP/1.1\r\n") && got.contains("Content-Type: application/json\r\n") && got.ends_with("\r\n\r\n{\"text\":\"zażółć\"}"), "{got}");
         assert!(!got.to_lowercase().contains("authorization") && !got.contains("Origin"));
+    }
+
+    #[test]
+    fn icons_are_found_in_a_page() {
+        let page = r#"<html><LINK rel="stylesheet" href="/a.css"><link rel="shortcut icon" href="/small.ico"><link rel=icon sizes="16x16 192x192" href=big.png?a=1&amp;b=2>
+            <link href='//cdn.example/touch.png' rel='apple-touch-icon' /><link rel="mask-icon" href="/mask.svg"><link rel="icon" href="data:image/png;base64,AA"><p>zażółć"#;
+        let links: Vec<String> = icon_links(page, &Url::parse("https://example.com/pl/").unwrap()).into_iter().map(String::from).collect();
+        assert_eq!(links, ["https://example.com/pl/big.png?a=1&b=2", "https://cdn.example/touch.png", "https://example.com/small.ico"]);
+        assert!(icon_links("<link", &Url::parse("https://example.com").unwrap()).is_empty());
+        assert!(is_picture(b"\x89PNG1234") && is_picture(b"<?xml version='1.0'?><svg>") && !is_picture(b"<!doctype html><html><svg>") && !is_picture(b""));
+    }
+
+    /// Answers every request by its path and remembers the paths.
+    fn site(answers: &'static [(&'static str, &'static str, &'static [u8])], count: usize) -> (u16, thread::JoinHandle<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        (port, thread::spawn(move || (0..count).map(|_| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut part = [0; 4096];
+            let length = stream.read(&mut part).unwrap();
+            let path = String::from_utf8_lossy(&part[..length]).split(' ').nth(1).unwrap().to_string();
+            let (head, body) = answers.iter().find(|(known, _, _)| *known == path).map_or(("404 Not Found", &b""[..]), |(_, head, body)| (*head, *body));
+            stream.write_all(format!("HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes()).unwrap();
+            stream.write_all(body).unwrap();
+            path
+        }).collect()))
+    }
+
+    #[test]
+    fn a_site_is_asked_only_for_its_home_page_and_icon() {
+        let (port, server) = site(&[("/", "302 Found\r\nLocation: /pl/", b""), ("/pl/", "200 OK", b"<link rel=icon href=i.png>"), ("/pl/i.png", "200 OK", b"\x89PNGabc")], 3);
+        assert_eq!(site_icon(&format!("http://127.0.0.1:{port}/hook/restart?now=1")), Ok(Some(b"\x89PNGabc".to_vec())));
+        assert_eq!(server.join().unwrap(), ["/", "/pl/", "/pl/i.png"]);
+        let (port, server) = site(&[("/", "200 OK", b"<html>"), ("/favicon.ico", "200 OK", b"<html>")], 2);
+        assert_eq!(site_icon(&format!("http://127.0.0.1:{port}")), Ok(None));
+        assert_eq!(server.join().unwrap(), ["/", "/favicon.ico"]);
+        assert!(site_icon("file:///C:/x").is_err() && site_icon("https://user@example.com").is_err());
     }
 
     #[test]

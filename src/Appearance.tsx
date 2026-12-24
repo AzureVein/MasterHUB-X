@@ -126,6 +126,7 @@ export function Appearance({ control, gesture, onGesture, profile, names, displa
   const { show } = look;
   const isGauge = show?.type === 'gauge';
   const isWidget = isGauge || show?.type === 'clock' || show?.type === 'timer' || action?.type === 'screen' || (!show && isTimer(action));
+  const hasOwnIcon = Boolean(displays.pictureOf(action));
   const hasIcon = show?.type === 'icon' || (!show && !isWidget && action && !look.image);
 
   const change = (part: Partial<KeyLook>, group: string) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], part) } }), { group: `${group}:${key}` });
@@ -166,7 +167,7 @@ export function Appearance({ control, gesture, onGesture, profile, names, displa
       <FontField value={look.font} onChange={(font) => change({ font }, 'font')} />
       {hasText && <div className="field"><span>{t('Rozmiar tekstu')}</span><Slider label="" name={t('Rozmiar tekstu')} {...SIZE_RANGE} step={5} value={look.textSize ?? 100} onChange={(textSize) => change({ textSize }, 'textSize')} /></div>}
       {(hasIcon || isWidget) && <div className="field"><span>{isWidget ? t('Rozmiar wartości') : t('Rozmiar ikony')}</span><Slider label="" name={t('Rozmiar ikony lub wartości')} {...SIZE_RANGE} step={5} value={look.mainSize ?? 100} onChange={(mainSize) => change({ mainSize }, 'mainSize')} /></div>}
-      {hasIcon && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, look)} onChange={(color) => change({ color }, 'color')} /></div>}
+      {hasIcon && (show || !hasOwnIcon) && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, look)} onChange={(color) => change({ color }, 'color')} /></div>}
       {isWidget && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
       {(hasText || isWidget) && <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={look.textColor} onChange={(textColor) => change({ textColor }, 'textColor')} /></div>}
       <PictureField screen={dial ? 'dial' : 'key'} image={look.image} onChange={setImage} notify={notify} />

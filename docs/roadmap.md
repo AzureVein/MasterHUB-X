@@ -22,11 +22,12 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.24 | OBS Studio, the first part: see below |
 | 0.25 | Rules: an action started by a program, a time, a reading or an event in OBS |
 | 0.26 | Local API and an HTTP action |
-| 0.27 | OBS Studio, the second part: see below |
-| 0.28 | Windows audio devices and Voicemeeter |
-| 0.29 | Home Assistant |
+| 0.27 | Profiles and programs: automatic backups with restoring, a default profile, profiles in groups with a search and a menu at the name, saving one profile to a file, a profile chosen by the title of a window, a list of installed programs with their icons, the icon of a program on a key, the volume of all other programs, the volume window of Windows. Working with controls: selecting a control by moving it, hold and double click on knobs and the dial, faster turning, reversed turning, moving, copying and pasting keys, a page copied from another one, a visible failure on the key, a condition for a step of a macro, a switch with two sets of steps, typing a text, F13–F24 on a list |
+| 0.28 | Sound and states: choosing speakers and microphones, push to talk, cover, title and artist of the playing track, seconds in the timer, OBS replay buffer, headers in an HTTP request, monitor input, brightness of the screens and light effects as actions, lights that warn, screens turned off when the computer is idle or locked. Updates: checking and installing a new version, going back to the previous one, a list of changes, reporting a problem |
+| 0.29 | Appearance and ready sets: animated pictures, one picture on all 15 keys, ready styles, a separate look of an active function, ready profiles for programs, functions of programs chosen by name instead of a shortcut |
+| 0.30 | Home Assistant and Spotify (liking a track and playlists). Claude: creating profiles, an assistant in the window, the state of Claude Code sessions, answering a question with a key. All of it is optional |
 
-Version 1.0 follows OBS Studio and the local API, after tests by other users on their own hardware.
+Version 1.0 follows after tests by other users on their own hardware.
 
 ## OBS Studio
 
@@ -35,16 +36,21 @@ The connection uses the WebSocket server built into OBS Studio.
 | Part | Actions | State |
 |---|---|---|
 | First (0.24) | Start and stop recording, pause and resume recording, streaming, virtual camera, scene, source visibility, audio mixer: volume and mute of a source on a fader, knob or key | Active scene, recording and streaming with their time, real level and mute of a source |
-| Second (0.27) | Replay buffer and saving it, scene collection, OBS profile, media source, studio mode, transition and scene transition, filter, screenshot, splitting the recording file, chapter marker, refreshing a browser source, any OBS hotkey by its name, text of a source, projector | Preview and program scenes, dropped frames and other statistics, lights that follow the state |
+| Second (the replay buffer in 0.28, the rest later) | Replay buffer and saving it, scene collection, OBS profile, media source, studio mode, transition and scene transition, filter, screenshot, splitting the recording file, chapter marker, refreshing a browser source, any OBS hotkey by its name, text of a source, projector | Preview and program scenes, dropped frames and other statistics, lights that follow the state |
 
 ## Later
 
-- **Twitch**, which needs an account of the user: chat message, clearing the chat, followers-only, subscribers-only, emote-only and slow chat, shield mode, playing an ad, stream title and game, stream marker, creating a clip and opening the last one
-- **Streamlabs Desktop**, through its local API with a token: recording, streaming, scene, source visibility, audio mixer, studio mode, transition
-- Discord through its global shortcuts
-- OSC, MIDI and MQTT, each separately and depending on requests
-- Ready sets of actions for creative programs
-- Plugins as separate processes, once the model of actions and states is stable
+- **Stream Deck plugins** with a library, and plugins in any language as separate processes
+- **Living screens**: moving scenes behind the icons, scenes that react to a press, a music spectrum, a screen saver, lights that follow the music
+- **Screens**: weather, calendar, Pomodoro, time zones, a value from a web address, the state of other programs, a graph or a clock on all keys, a dial pet, small games
+- **Appearance**: a full editor, looks that depend on a condition, ready looks of the dial, Stream Deck icon packs
+- **Profiles**: a profile for calls, a day mode, trying a profile without saving it, fitting a profile to the owned modules, a shared folder, a gallery, profiles made for installed programs, suggestions of actions
+- **Games**: ready profiles, a list of installed games, shortcuts sent the way games read them, a virtual joystick
+- **Streaming**: the rest of OBS Studio, Streamlabs Desktop, Twitch (needs an account of the user)
+- **Controls and sound**: several functions on a knob, seeking in a player, more options for sounds, volume of a monitor
+- **Hardware**: a guided test of a module, two modules of the same kind, starting again after a failure
+- MIDI, OSC and MQTT, a wider local API, a command line
+- macOS and Linux
 
 ## Local API
 
@@ -53,7 +59,7 @@ Available since version 0.26 and described in [api.md](api.md). It is turned off
 ## Not planned for now
 
 - Separate integrations for each lighting brand. Home Assistant and MQTT cover them together.
-- A Spotify integration. Media keys and program volume cover most needs.
+- A light theme of the window, a start guide, and collecting data about the use of the application.
 - Unofficial user tokens and other ways around the security of programs.
 
 ## Requests

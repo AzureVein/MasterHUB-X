@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { followProgram, listRules, readPrograms, removeRule, setRule } from '../src/programProfiles.ts';
+import { followProgram, listRules, matchRule, readPrograms, removeRule, ruleName, setRule, titleKey } from '../src/programProfiles.ts';
 import { newPage } from '../src/keyPages.ts';
 import { exportProfiles, importProfiles, newProfile } from '../src/storage.ts';
 import { endsRounds, newStep } from '../src/macros.ts';
@@ -82,4 +82,24 @@ test('programs in a file do not take over those of the existing profiles', () =>
 
 test('a macro that locks the computer or puts it to sleep has one round', () => {
   assert.deepEqual(['lock', 'sleep', 'play', 'wait'].map((type) => endsRounds([newStep('play'), newStep(type)])), [true, true, false, false]);
+});
+
+test('a window title chooses a profile before the program does', () => {
+  const profiles = setRule(setRule(setRule(all, { program: titleKey(' You  Tube'), profileId: 'film' }), { program: titleKey('You Tube Studio'), profileId: 'photo' }), { program: 'chrome.exe', profileId: 'desk' });
+  const chosen = (program, title) => matchRule(profiles, program, title)?.owner.id;
+  assert.equal(chosen('chrome.exe', 'Cats - YOU TUBE - Chrome'), 'film');
+  assert.equal(chosen('chrome.exe', 'you tube studio - Chrome'), 'photo');
+  assert.equal(chosen('chrome.exe', 'Mail - Chrome'), 'desk');
+  assert.equal(chosen('notes.exe', 'Mail'), undefined);
+  assert.equal(ruleName('title:YouTube'), 'okno „YouTube”');
+  assert.deepEqual(readPrograms(['title:YouTube', 'title:youtube', 'title: ', 'Code.exe']), ['title:YouTube', 'code.exe']);
+  const file = exportProfiles([profile('a', 'title:you tube', 'title:Mail')], []);
+  assert.deepEqual(importProfiles(file, profiles, []).profiles[0].programs, ['title:Mail']);
+});
+
+test('the default profile returns instead of the previous one', () => {
+  const profiles = [...all.map((item) => ({ ...item })), { ...profile('home'), isDefault: true }];
+  assert.deepEqual(visitPages(profiles, 'resolve.exe', 'chrome.exe'), ['film/root', 'home/root']);
+  assert.deepEqual(visitPages(profiles, '=photo', 'chrome.exe', 'resolve.exe', 'chrome.exe'), ['photo/root', 'photo/root', 'film/root', 'home/root']);
+  assert.deepEqual(visitPages(profiles, '=home/two', 'resolve.exe', 'chrome.exe'), ['home/two', 'film/root', 'home/two']);
 });

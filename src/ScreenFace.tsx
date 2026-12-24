@@ -9,6 +9,8 @@ export interface Face {
   action?: Action;
   /** Chosen from the icon library. It replaces the icon of the action. */
   icon?: IconShape;
+  /** Icon of a program. It replaces the icon of the action. */
+  picture?: string;
   image?: string;
   title?: string;
   subtitle?: string;
@@ -23,6 +25,8 @@ export interface Face {
   mainSize?: number;
   /** State of the action in OBS. */
   status?: ObsStatus;
+  /** The action has just failed. */
+  failed?: boolean;
   /** Place on the list of functions of the dial. */
   menu?: { count: number; index: number; active: boolean };
   /** The modules stand on their side. */
@@ -35,6 +39,7 @@ export const DEFAULT_FONT = 'Segoe UI';
 
 const ACCENT = '#a98bff';
 const ALERT = '#ff5a62';
+const FAILED = '#e5323c';
 const STATE_ON = '#5fc78e';
 const QUIET = '#b9b4cc';
 /** Over a picture behind an icon or a gauge, so they stay readable. */
@@ -84,6 +89,7 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
       <g opacity={face.status === 'missing' ? 0.35 : 1}>{widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
       {face.status === 'on' && <Frame screen={screen} />}
       {menu && <Menu {...menu} />}
+      {face.failed && <Failure screen={screen} />}
     </svg>
   );
 }
@@ -129,7 +135,7 @@ function IconBody({ face }: { face: Face }) {
   return (
     <>
       {drawn && <g opacity={text && place === 'middle' ? 0.3 : 1}>
-        {icon ? <svg {...corner} width={iconSize} height={iconSize} viewBox={`0 0 ${icon.width} ${icon.height}`}><path d={icon.path} fill={face.color} /></svg>
+        {face.picture ? <image {...corner} href={face.picture} width={iconSize} height={iconSize} /> : icon ? <svg {...corner} width={iconSize} height={iconSize} viewBox={`0 0 ${icon.width} ${icon.height}`}><path d={icon.path} fill={face.color} /></svg>
           : <ActionIcon action={action!} status={face.status} {...corner} size={iconSize} color={face.color} />}
       </g>}
       {image && text && !dial && <rect y={textTop - 2} width="72" height={textHeight + 4} fill="#000000a8" />}
@@ -192,6 +198,11 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
 /** The action is on: OBS records, the scene is live, or the source is visible or muted. */
 const Frame = ({ screen }: Pick<Face, 'screen'>) => screen === 'dial' ? <circle className="state-frame" cx="120" cy="120" r="116" fill="none" stroke={STATE_ON} strokeWidth="5" />
   : <rect className="state-frame" x="1.5" y="1.5" width="69" height="69" rx="9" fill="none" stroke={STATE_ON} strokeWidth="3" />;
+
+/** The corner is easy to see also over a picture. On the dial it is a badge at the top. */
+const Failure = ({ screen }: Pick<Face, 'screen'>) => screen === 'dial'
+  ? <g className="failure"><circle cx="120" cy="24" r="17" fill={FAILED} /><path d="M120 14v12M120 31.5v.5" stroke="#fff" strokeWidth="4" strokeLinecap="round" /></g>
+  : <g className="failure"><path d="M44 0H62a10 10 0 0 1 10 10V28Z" fill={FAILED} /><path d="M61.5 6v7M61.5 17v.3" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" /></g>;
 
 /** A ring when turning controls the function, dots when it chooses one. */
 function Menu({ count, index, active }: NonNullable<Face['menu']>) {

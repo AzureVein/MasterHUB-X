@@ -1,26 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Blocks, Check, Copy, Ellipsis, Lightbulb, Move, Pencil, Plus, Power, Settings as SettingsIcon, SlidersVertical, Trash2, Workflow, type LucideIcon } from 'lucide-react';
+import { Blocks, Check, Lightbulb, Move, Power, Settings as SettingsIcon, SlidersVertical, Workflow, type LucideIcon } from 'lucide-react';
 import { AutomationPage } from './AutomationPage';
 import type { DialState } from './dialMenu';
 import { BrandMark } from './icons';
 import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { alignToBase } from './orientation';
-import { deviceStateLabel, programName, type NameLookup } from './model';
+import { deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
+import { ProfileTabs } from './ProfileTabs';
 import { ObsContext, useObs } from './useObs';
-import { loadMacros, loadProfiles, loadRules, loadSettings, newProfile, saveMacros, saveProfiles, saveRules, saveSettings, type Settings } from './storage';
+import { exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, saveMacros, saveProfiles, saveRules, saveSettings, type Settings } from './storage';
 import { Studio, type EditProfile, type StudioPanel } from './Studio';
 import type { Macro, PageId, Profile, Rule } from './types';
-import { freeName as findFreeName } from './names';
-import { NameField, useMenu } from './ui';
-import { hideWindow } from './lib';
+import { useMenu } from './ui';
+import { hideWindow, inDesktopApp, saveProfilesFile } from './lib';
 import { useActions } from './useActions';
 import { useApi } from './useApi';
 import { useBackground } from './useBackground';
+import { useBackups } from './useBackups';
 import { useDisplays } from './useDisplays';
 import { useProgramProfiles } from './useProgramProfiles';
 import { useOutputs } from './useOutputs';
+import { withSwitched } from './alternate';
 import { useRules } from './useRules';
 import { useVolumeNotice } from './useVolumeNotice';
 import { useHardware, type Hardware } from './useHardware';
@@ -100,16 +102,7 @@ export default function App() {
 
   const obs = useObs(settings.obs, notify);
   const api = useApi(settings.api, macros, notify);
-  const displays = useDisplays(profiles, view, pageId, dialState, obs, notify);
-  const notice = useVolumeNotice(view, names, hardware.live, settings.volumeNotice, notify);
-  useOutputs(view, names, dialState, displays.live, notice, notify);
-  const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
-  const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
-  useProgramProfiles(profiles, { activeId: profile.id, page: pageId }, (place) => {
-    if (place.activeId !== profile.id) activate(place.activeId);
-    setOpened({ profileId: place.activeId, pageId: place.page });
-  }, notify);
-  useActions(view, macros, settings, (id) => {
+  const { failed, switched } = useActions(view, macros, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
     else notify(t('Nie ma już profilu wybranego w tej akcji.'));
   }, (target) => {
@@ -117,7 +110,18 @@ export default function App() {
     if (id) openPage(id);
     else notify(t('Nie ma już strony wybranej w tej akcji.'));
   }, setDialState, setRunningMacros, notify);
-
+  /** What the screens show now. */
+  const screens = useMemo(() => withSwitched(view, switched), [view, switched]);
+  const displays = useDisplays(profiles, screens, pageId, dialState, obs, failed, settings.siteIcons, notify);
+  const notice = useVolumeNotice(view, names, hardware.live, settings.volumeNotice, notify);
+  useOutputs(screens, names, dialState, displays.live, notice, notify);
+  const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
+  const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
+  useProgramProfiles(profiles, { activeId: profile.id, page: pageId }, (place) => {
+    if (place.activeId !== profile.id) activate(place.activeId);
+    setOpened({ profileId: place.activeId, pageId: place.page });
+  }, notify);
+  const backups = useBackups({ profiles, activeId: profile.id, macros, rules }, notify);
   const ruleLive = useRules(rules, names, notify);
 
   useEffect(() => {
@@ -145,6 +149,8 @@ export default function App() {
     const removed = changed.pages.find((item) => !kept.pages.includes(item) && !kept.pages.some((other) => other.id === item.id));
     editProfile(() => kept, removed ? { ...options, message: t('Usunięto folder z zawartością: {0}', removed.name || 'Folder') } : options);
   };
+  /** The profile does not have to be the active one. */
+  const changeProfile = (id: string, change: Partial<Profile>, message: string) => commit({ profiles: profiles.map((item) => item.id === id ? { ...item, ...change } : item) }, { message });
   const addProfile = (added: Profile, message: string) => commit({ profiles: [...profiles, added], activeId: added.id }, { message });
 
   return (
@@ -155,10 +161,17 @@ export default function App() {
       </nav>
       <header className="topbar">
         {page === 'studio' && <ProfileTabs profiles={profiles} active={profile} onActivate={activate}
-          onAdd={(name) => addProfile({ ...newProfile(`profile-${Date.now()}`, name), lights: profile.lights, screens: profile.screens }, t('Dodano profil: {0}', name))}
-          onDuplicate={(name) => addProfile({ ...structuredClone(profile), id: `profile-${Date.now()}`, name, programs: [], programPages: {}, createdAt: Date.now() }, t('Utworzono kopię: {0}', name))}
-          onRename={(name) => editProfile((current) => ({ ...current, name }), { message: t('Zmieniono nazwę na: {0}', name) })}
-          onDelete={() => { const rest = profiles.filter((item) => item.id !== profile.id); commit({ profiles: rest, activeId: rest[0].id }, { message: t('Usunięto profil: {0}', profile.name) }); }} />}
+          onAdd={(name) => addProfile({ ...newProfile(`profile-${Date.now()}`, name), lights: profile.lights, screens: profile.screens, group: profile.group }, t('Dodano profil: {0}', name))}
+          onDuplicate={(source, name) => addProfile({ ...structuredClone(source), id: `profile-${Date.now()}`, name, programs: [], programPages: {}, isDefault: undefined, createdAt: Date.now() }, t('Utworzono kopię: {0}', name))}
+          onRename={({ id }, name) => changeProfile(id, { name }, t('Zmieniono nazwę na: {0}', name))}
+          onGroup={({ id, name }, group) => changeProfile(id, { group }, group ? t('Przeniesiono do grupy {0}: {1}', group, name) : t('Usunięto z grupy: {0}', name))}
+          onDefault={({ id, name }, on) => commit({ profiles: profiles.map((item) => ({ ...item, isDefault: on && item.id === id ? true : undefined })) }, { message: on ? t('Profil domyślny: {0}', name) : t('Nie ma już profilu domyślnego.') })}
+          onExport={inDesktopApp() ? (source) => { saveProfilesFile(exportProfile(source, macros), source.name).then((path) => { if (path) notify(t('Zapisano profil: {0}', path)); }, (error) => notify(errorText(error))); } : undefined}
+          onDelete={(removed) => {
+            void backups.make('delete');
+            const rest = profiles.filter((item) => item.id !== removed.id);
+            commit({ profiles: rest, activeId: removed.id === profile.id ? rest[0].id : profile.id }, { message: t('Usunięto profil: {0}', removed.name) });
+          }} />}
         <span className="spacer" />
         {page === 'studio' && (panel
           ? <button className="button primary" onClick={() => setPanel(null)}><Check size={18} />{t('Gotowe')}</button>
@@ -169,12 +182,13 @@ export default function App() {
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && <Studio profile={view} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />}
+        {page === 'studio' && <Studio profile={view} screens={screens} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />}
         {page === 'automation' && <AutomationPage profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
-        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules}
-          onImport={(added) => commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules] },
-            { message: `${t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', '))}${added.rules.length ? ` ${t('Wczytane reguły są wyłączone. Włączysz je w zakładce Automatyzacje.')}` : ''}` })} />}
+        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} backups={backups}
+          onRestore={(stored, message) => { void backups.make('restore'); commit(stored, { message }); }}
+          onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules] },
+            { message: `${t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', '))}${added.rules.length ? ` ${t('Wczytane reguły są wyłączone. Włączysz je w zakładce Automatyzacje.')}` : ''}` }); }} />}
       </main>
       {explaining && <CloseDialog onCancel={closeExplanation} onAccept={() => {
         closeExplanation();
@@ -197,48 +211,6 @@ function CloseDialog({ onCancel, onAccept }: { onCancel: () => void; onAccept: (
       <p className="hint">{t('Możesz to zmienić w Ustawieniach.')}</p>
       <div className="dialog-buttons"><button className="button field-button" onClick={onCancel}>{t('Anuluj')}</button><button className="button primary" autoFocus onClick={onAccept}>{t('Rozumiem, zamknij okno')}</button></div>
     </dialog>
-  );
-}
-
-interface ProfileTabsProps {
-  profiles: Profile[];
-  active: Profile;
-  onActivate: (id: string) => void;
-  onAdd: (name: string) => void;
-  onDuplicate: (name: string) => void;
-  onRename: (name: string) => void;
-  onDelete: () => void;
-}
-
-function ProfileTabs({ profiles, active, onActivate, onAdd, onDuplicate, onRename, onDelete }: ProfileTabsProps) {
-  const menu = useMenu();
-  const [naming, setNaming] = useState<'new' | 'rename' | null>(null);
-  const freeName = (base: string) => findFreeName(base, profiles.map((item) => item.name));
-  const finish = (text: string) => {
-    const name = text.trim();
-    if (naming === 'new' && name) onAdd(freeName(name));
-    if (naming === 'rename' && name && name !== active.name) onRename(freeName(name));
-    setNaming(null);
-  };
-  const run = (action: () => void) => () => { menu.setOpen(false); action(); };
-  const field = (initial: string) => <NameField key={naming} label={t('Nazwa profilu')} initial={initial} onFinish={finish} onCancel={() => setNaming(null)} />;
-  return (
-    <div className="profiles">
-      <div className="tabs">
-        {profiles.map((item) => item.id === active.id && naming === 'rename' ? field(item.name)
-          : <button key={item.id} className="tab" title={item.programs.length ? t('Włącza się przy: {0}', item.programs.map(programName).join(', ')) : undefined} aria-current={item.id === active.id ? 'true' : undefined} onClick={() => onActivate(item.id)}>{item.name}</button>)}
-        {naming === 'new' && field(freeName(t('Nowy profil')))}
-      </div>
-      <button className="icon-button" title={t('Nowy profil')} aria-label={t('Nowy profil')} onClick={() => setNaming('new')}><Plus size={18} /></button>
-      <div className="menu-anchor" ref={menu.ref}>
-        <button className="icon-button" title={t('Opcje profilu')} aria-label={t('Opcje profilu')} aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><Ellipsis size={18} /></button>
-        {menu.open && <div className="menu">
-          <button onClick={run(() => setNaming('rename'))}><Pencil size={18} />{t('Zmień nazwę')}</button>
-          <button onClick={run(() => onDuplicate(freeName(t('{0} kopia', active.name))))}><Copy size={18} />{t('Duplikuj')}</button>
-          {profiles.length > 1 && <button onClick={run(onDelete)}><Trash2 size={18} />{t('Usuń profil')}</button>}
-        </div>}
-      </div>
-    </div>
   );
 }
 

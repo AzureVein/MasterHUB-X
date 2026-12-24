@@ -1,6 +1,6 @@
 import { lookKey, isMenuSlot } from './dialMenu.ts';
-import { ACTIONS, ACTION_TYPES } from './model.ts';
-import type { Action, ActionType, Bindings, Gesture, InputEvent, KeyLook, Macro, MacroStep, Profile } from './types.ts';
+import { ACTIONS, ACTION_TYPES, mapParts, partsOf } from './model.ts';
+import type { Action, ActionType, Bindings, Fact, Gesture, InputEvent, KeyLook, Macro, MacroStep, Profile } from './types.ts';
 
 export const STEP_LIMIT = 50;
 /** Seconds. The engine does not wait longer (`LONGEST_WAIT_MS` in crates/action-engine). */
@@ -14,7 +14,7 @@ export const TIMES_RANGE = { min: 2, max: 9999 };
 const EVENT_LIMIT = 3000;
 
 /** Set a volume or the brightness to a given level instead of following a movement. */
-const LEVEL_ACTIONS: ActionType[] = ['volume', 'appVolume', 'microphone', 'brightness', 'obsVolume'];
+const LEVEL_ACTIONS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'obsVolume'];
 export const hasLevel = (type: ActionType) => LEVEL_ACTIONS.includes(type);
 /** A macro inside a macro could run forever, and timers and folders belong to a control. The engine knows this as well (`plan_step`). */
 export const STEP_ACTIONS = ACTION_TYPES.filter((type) => {
@@ -51,6 +51,13 @@ export function readWhole(text: string, { min, max }: { min: number; max: number
   return text.trim() && Number.isInteger(value) && value >= min && value <= max ? value : null;
 }
 
+/** Shown after „Only when”. */
+export const FACTS: Record<Fact, string> = {
+  microphoneMuted: 'mikrofon jest wyciszony', microphoneOn: 'mikrofon jest włączony', recording: 'OBS nagrywa', notRecording: 'OBS nie nagrywa', streaming: 'OBS nadaje', notStreaming: 'OBS nie nadaje',
+  running: 'program działa', notRunning: 'program nie działa', front: 'program jest na wierzchu', notFront: 'program nie jest na wierzchu',
+};
+export const aboutProgram = (fact: Fact) => ['running', 'notRunning', 'front', 'notFront'].includes(fact);
+
 const BUTTONS = ['left', 'right', 'middle', 'x1', 'x2'];
 const whole = (value: unknown, min: number, max: number): value is number => Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 const LARGEST = 2 ** 31 - 1;
@@ -73,13 +80,14 @@ export function readEvents(raw: unknown): InputEvent[] | null {
 export const recordingTime = (events: InputEvent[], gap: number | null) => gap === null ? events.reduce((sum, { after }) => sum + after, 0) : gap * Math.max(0, events.length - 1);
 
 const starts = (action: Action | undefined, id: string) => action?.type === 'macro' && action.param === id;
+const without = (action: Action, id: string) => mapParts(action, (part) => starts(part, id) ? undefined : part);
 
 export interface MacroUse { profile: string; control: string }
 /** Controls that start the macro, each once. */
 export function macroUses(profiles: Profile[], id: string): MacroUse[] {
   return profiles.flatMap((profile) => {
     const controls = [profile.bindings, ...profile.pages.map((page) => page.bindings)]
-      .flatMap((all) => Object.entries(all).filter(([, bindings]) => Object.values(bindings).some((action) => starts(action, id))).map(([control]) => control));
+      .flatMap((all) => Object.entries(all).filter(([, bindings]) => Object.values(bindings).flatMap(partsOf).some((action) => starts(action, id))).map(([control]) => control));
     return [...new Set(controls)].map((control) => ({ profile: profile.name, control }));
   });
 }
@@ -88,11 +96,12 @@ export function macroUses(profiles: Profile[], id: string): MacroUse[] {
 export function withoutMacro(profile: Profile, id: string): Profile {
   const clean = <T extends { bindings: Record<string, Bindings>; looks: Record<string, KeyLook> }>(item: T): T => {
     const looks = { ...item.looks };
-    const bindings = Object.fromEntries(Object.entries(item.bindings).map(([control, own]) => [control, Object.fromEntries(Object.entries(own).filter(([gesture, action]) => {
-      if (!starts(action, id)) return true;
+    const bindings = Object.fromEntries(Object.entries(item.bindings).map(([control, own]) => [control, Object.fromEntries(Object.entries(own).flatMap(([gesture, action]) => {
+      const left = without(action!, id);
+      if (left) return [[gesture, left]];
       // A new function in the same place would get the look of the old one.
       if (isMenuSlot(gesture)) delete looks[lookKey(control, gesture as Gesture)];
-      return false;
+      return [];
     })) as Bindings]));
     return { ...item, bindings, looks };
   };

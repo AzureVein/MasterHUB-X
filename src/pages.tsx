@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
-import { getStartup, openProfilesFile, saveProfilesFile, setAutostart, tryAction } from './lib';
+import { getStartup, openProfilesFile, readBackupFile, saveProfilesFile, setAutostart, tryAction, type Backup } from './lib';
 import { shrinkPictures } from './faces';
 import { controlName, describeEvent, deviceStateLabel } from './model';
-import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, exportProfiles, importProfiles, type Imported, type Settings } from './storage';
+import { DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, exportProfiles, importProfiles, readBackup, type Imported, type Settings, type Stored } from './storage';
 import type { Macro, Profile, Rule } from './types';
 import { Segmented, Slider, Switch } from './ui';
+import { BACKUP_REASONS, type Backups } from './useBackups';
 import type { Hardware } from './useHardware';
 import { LANGUAGES, errorText, locale, localize, t } from './i18n';
 
@@ -25,6 +26,8 @@ function About() {
         <details className="license"><summary className="row"><span>{t('Licencja')}<small>{t('Otwarte oprogramowanie, bezpłatne także do użytku komercyjnego')}</small></span><em>MIT</em></summary><pre>{license}</pre></details>
         <div className="row"><span>{t('Ikony')}<small>{t('Font Awesome Free, Fonticons, Inc., licencja CC BY 4.0')}</small></span>
           <button className="button field-button" onClick={() => void tryAction({ type: 'web', param: 'https://fontawesome.com/license/free' })}>{t('Otwórz')}</button></div>
+        <div className="row"><span>HubDeck<small>{t('Okienko głośności i szybkość obrotu, The HubDeck contributors, licencja MIT')}</small></span>
+          <button className="button field-button" onClick={() => void tryAction({ type: 'web', param: 'https://github.com/Przemotar/hubdeck' })}>{t('Otwórz')}</button></div>
         <div className="row"><span className="hint">{t('Niezależny projekt, niepowiązany z firmą Cooler Master.')}</span></div>
       </div>
     </>
@@ -60,7 +63,27 @@ function ImportReport({ report, onClose }: { report: NonNullable<Imported['origi
   );
 }
 
-function ProfilesGroup({ profiles, macros, rules, onImport, notify }: { profiles: Profile[]; macros: Macro[]; rules: Rule[]; onImport: SettingsPageProps['onImport']; notify: (message: string) => void }) {
+const dateOf = (time: number) => new Date(time).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+
+function BackupDialog({ list, onPick, onClose }: { list: Backup[]; onPick: (backup: Backup) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog className="dialog backup-dialog" ref={ref} onClose={onClose} aria-labelledby="backup-title">
+      <h2 id="backup-title">{t('Przywróć kopię zapasową')}</h2>
+      <p>{t('Profile, makra i reguły wrócą do stanu z wybranej chwili. Obecny stan też trafi do kopii, więc możesz do niego wrócić.')}</p>
+      <div className="group">
+        {list.map((backup) => <div className="row" key={backup.id}><span>{dateOf(backup.time)}<small>{t(BACKUP_REASONS[backup.reason])}</small></span>
+          <button className="button field-button" data-backup={backup.id} onClick={() => onPick(backup)}>{t('Przywróć')}</button></div>)}
+      </div>
+      <div className="dialog-buttons"><button className="button field-button" onClick={onClose}>{t('Anuluj')}</button></div>
+    </dialog>
+  );
+}
+
+function ProfilesGroup({ profiles, macros, rules, backups, onImport, onRestore, notify }: Pick<SettingsPageProps, 'profiles' | 'macros' | 'rules' | 'backups' | 'onImport' | 'onRestore' | 'notify'>) {
+  const [choosing, setChoosing] = useState(false);
+  const restore = ({ id, time }: Backup) => { setChoosing(false); run(async () => onRestore(readBackup(await readBackupFile(id)), t('Przywrócono kopię: {0}', dateOf(time))))(); };
   const run = (action: () => Promise<void>) => () => { action().catch((error) => notify(errorText(error))); };
   const save = run(async () => {
     const path = await saveProfilesFile(exportProfiles(profiles, macros, rules));
@@ -80,7 +103,11 @@ function ProfilesGroup({ profiles, macros, rules, onImport, notify }: { profiles
       <div className="group">
         <div className="row"><span>{t('Zapisz do pliku')}<small>{t('Wszystkie profile z akcjami, wyglądem i obrazkami oraz makra i reguły.')}</small></span><button className="button field-button" data-field="export" onClick={save}>{t('Zapisz')}</button></div>
         <div className="row"><span>{t('Wczytaj z pliku')}<small>{t('Profile z pliku dołączą do obecnych. Możesz też wybrać plik .mhz z oryginalnego MasterHUB.')}</small></span><button className="button field-button" data-field="import" onClick={open}>{t('Wczytaj')}</button></div>
+        <div className="row"><span>{t('Kopie zapasowe')}<small>{t('Powstają same: raz dziennie oraz przed wczytaniem pliku, usunięciem profilu i przywróceniem kopii. Zostaje 30 ostatnich.')}{backups.list[0] && ` ${t('Ostatnia: {0}.', dateOf(backups.list[0].time))}`}</small></span>
+          <button className="button field-button" data-field="backup" onClick={() => void backups.make('manual').then((made) => { if (made) notify(t('Zrobiono kopię zapasową.')); })}>{t('Zrób teraz')}</button>
+          <button className="button field-button" data-field="restore" disabled={!backups.list.length} onClick={() => setChoosing(true)}>{t('Przywróć')}</button></div>
       </div>
+      {choosing && <BackupDialog list={backups.list} onPick={restore} onClose={() => setChoosing(false)} />}
       {report && <ImportReport report={report} onClose={() => setReport(null)} />}
     </>
   );
@@ -93,11 +120,13 @@ interface SettingsPageProps {
   profiles: Profile[];
   macros: Macro[];
   rules: Rule[];
+  backups: Backups;
   onImport: (added: { profiles: Profile[]; macros: Macro[]; rules: Rule[] }) => void;
+  onRestore: (stored: Stored, message: string) => void;
   notify: (message: string) => void;
 }
 
-export function SettingsPage({ settings, onSettings, hardware, profiles, macros, rules, onImport, notify }: SettingsPageProps) {
+export function SettingsPage({ settings, onSettings, hardware, profiles, macros, rules, backups, onImport, onRestore, notify }: SettingsPageProps) {
   return (
     <section className="page"><div className="page-content">
       <h1>{t('Ustawienia')}</h1>
@@ -108,6 +137,8 @@ export function SettingsPage({ settings, onSettings, hardware, profiles, macros,
       </div>
       <h2>{t('Sprzęt')}</h2>
       <div className="group">
+        <div className="row"><span>{t('Zaznaczaj element, którego używasz')}<small>{t('Gdy okno Studio jest aktywne, naciśnięcie lub poruszenie elementu na module zaznacza go na ekranie.')}</small></span>
+          <Switch label={t('Zaznaczaj element, którego używasz')} checked={settings.followTouch} onChange={(followTouch) => onSettings({ ...settings, followTouch })} /></div>
         <div className="row"><span>{t('Łącz ze sprzętem po uruchomieniu')}<small>{t('Zamknij wcześniej oryginalny program Cooler Master.')}</small></span>
           <Switch label={t('Łącz ze sprzętem po uruchomieniu')} checked={settings.autoConnect} onChange={(autoConnect) => onSettings({ ...settings, autoConnect })} /></div>
       </div>
@@ -118,15 +149,19 @@ export function SettingsPage({ settings, onSettings, hardware, profiles, macros,
             <Switch label={t('Działaj dalej po zamknięciu okna')} checked={settings.background} onChange={(background) => onSettings({ ...settings, background })} /></div>
           <AutostartRow notify={notify} />
         </div>
-        <ProfilesGroup profiles={profiles} macros={macros} rules={rules} onImport={onImport} notify={notify} />
+        <ProfilesGroup profiles={profiles} macros={macros} rules={rules} backups={backups} onImport={onImport} onRestore={onRestore} notify={notify} />
       </>}
-      <h2>Dial</h2>
+      <h2>{t('Głośność')}</h2>
       <div className="group">
-        <div className="row"><span>{t('Pokazuj, czym sterujesz')}<small>{t('Gdy zmieniasz głośność faderem lub pokrętłem, Dial pokazuje nazwę aplikacji i poziom. Znika sekundę po zatrzymaniu.')}</small></span>
-          <Switch label={t('Pokazuj, czym sterujesz')} checked={settings.volumeNotice} onChange={(volumeNotice) => onSettings({ ...settings, volumeNotice })} /></div>
+        <div className="row"><span>{t('Pokazuj okienko głośności Windows')}<small>{t('Pojawia się, gdy zmieniasz głośność całego systemu z modułów, tak jak przy klawiszach głośności.')}</small></span>
+          <Switch label={t('Pokazuj okienko głośności Windows')} checked={settings.volumePopup} onChange={(volumePopup) => onSettings({ ...settings, volumePopup })} /></div>
+        <div className="row"><span>{t('Pokazuj na Dialu, czym sterujesz')}<small>{t('Gdy zmieniasz głośność faderem lub pokrętłem, Dial pokazuje nazwę aplikacji i poziom. Znika sekundę po zatrzymaniu.')}</small></span>
+          <Switch label={t('Pokazuj na Dialu, czym sterujesz')} checked={settings.volumeNotice} onChange={(volumeNotice) => onSettings({ ...settings, volumeNotice })} /></div>
       </div>
       <h2>{t('Przyciski')}</h2>
       <div className="group">
+        <div className="row"><span>{t('Pobieraj ikony stron internetowych')}<small>{t('Przycisk ze stroną pokazuje jej ikonę. Program pobiera ją prosto z tej strony i zapamiętuje.')}</small></span>
+          <Switch label={t('Pobieraj ikony stron internetowych')} checked={settings.siteIcons} onChange={(siteIcons) => onSettings({ ...settings, siteIcons })} /></div>
         <div className="row"><span>{t('Czas przytrzymania')}<small>{t('Po takim czasie działa akcja przytrzymania.')}</small></span>
           <Slider label="" name={t('Czas przytrzymania')} unit=" ms" step={50} {...HOLD_RANGE} value={settings.holdTime} onChange={(holdTime) => onSettings({ ...settings, holdTime })} /></div>
         <div className="row"><span>{t('Czas dwukliku')}<small>{t('Najdłuższa przerwa między naciśnięciami. O tyle później działa też pojedyncze naciśnięcie, ale tylko na przyciskach z dwuklikiem.')}</small></span>

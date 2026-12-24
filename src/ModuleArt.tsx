@@ -33,6 +33,8 @@ export interface ArtProps {
   selected: string | null;
   dragged: ActionType | null;
   dropTarget: string | null;
+  /** The control that is being dragged to another place. */
+  moved: string | null;
   names: NameLookup;
   onSelect: (control: string) => void;
   onDragOver: (control: string | null) => void;
@@ -93,7 +95,7 @@ function ring(x: number, y: number, radius: number) {
 function Control({ id, art, children }: { id: string; art: ArtProps; children: ReactNode }) {
   const fits = art.dragged ? (id === 'dial' && art.profile.dialMenu) || gestureFor(id, art.dragged) !== undefined : false;
   const className = [
-    'control', art.selected === id ? 'selected' : '', art.dragged ? (fits ? 'fits' : 'unfit') : '', art.dropTarget === id ? 'drop' : '',
+    'control', art.selected === id ? 'selected' : '', art.dragged ? (fits ? 'fits' : 'unfit') : '', art.dropTarget === id ? 'drop' : '', art.moved === id ? 'moved' : '',
   ].filter(Boolean).join(' ');
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;

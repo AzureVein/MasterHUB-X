@@ -1,6 +1,6 @@
 //! Macros: several actions started one after another. Only decides what starts when; the caller performs the steps.
 
-use crate::{plan, Action, ActionType, InputEvent, Motion, Task};
+use crate::{plan, Action, Condition, ActionType, InputEvent, Motion, Task};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,19 +18,24 @@ const GAP_RANGE_MS: (u64, u64) = (1, 60_000);
 #[serde(untagged)]
 pub enum Step {
     /// Milliseconds.
-    Wait { wait: u64 },
+    Wait { wait: u64, #[serde(default)] when: Option<Condition> },
     /// `level` is the percent that a volume or the brightness is set to.
-    Action { action: Action, #[serde(default)] level: Option<u8> },
+    Action { action: Action, #[serde(default)] level: Option<u8>, #[serde(default)] when: Option<Condition> },
     /// Keys and mouse clicks. `gap` in milliseconds replaces the recorded times.
-    Recording { recording: Vec<InputEvent>, gap: Option<u64> },
+    Recording { recording: Vec<InputEvent>, gap: Option<u64>, #[serde(default)] when: Option<Condition> },
 }
 
 impl Step {
+    fn when(&self) -> Option<&Condition> {
+        match self { Self::Wait { when, .. } | Self::Action { when, .. } | Self::Recording { when, .. } => when.as_ref() }
+    }
+
     /// What is wrong with the step. Starts nothing.
     pub fn problem(&self) -> Option<String> {
+        if let Some(problem) = self.when().and_then(Condition::problem) { return Some(problem); }
         match self {
             Self::Wait { .. } => None,
-            Self::Action { action, level } => plan_step(action, *level).err(),
+            Self::Action { action, level, .. } => plan_step(action, *level).err(),
             Self::Recording { recording, .. } => recording.is_empty().then(|| "To nagranie jest puste.".into()),
         }
     }
@@ -139,18 +144,20 @@ impl MacroRunner {
 
     pub fn running(&self) -> Vec<String> { self.runs.iter().map(|run| run.id.clone()).collect() }
 
-    /// Steps whose time has come, at most one for each running macro.
-    pub fn due(&mut self, now: Instant) -> Vec<DueStep> {
+    /// Steps whose time has come, at most one for each running macro. `holds` checks the condition of a step.
+    pub fn due(&mut self, now: Instant, holds: impl Fn(&Condition) -> bool) -> Vec<DueStep> {
         let mut due = Vec::new();
         for run in &mut self.runs {
             while run.at.is_some_and(|at| now >= at) {
                 match run.steps.steps.get(run.next) {
-                    Some(Step::Wait { wait }) => run.at = Some(now + Duration::from_millis((*wait).clamp(1, LONGEST_WAIT_MS))),
-                    Some(Step::Action { action, level }) => {
+                    // The pause lets a macro without an end be stopped, also when it skips everything.
+                    Some(step) if step.when().is_some_and(|condition| !holds(condition)) => run.at = Some(now + STEP_GAP),
+                    Some(Step::Wait { wait, .. }) => run.at = Some(now + Duration::from_millis((*wait).clamp(1, LONGEST_WAIT_MS))),
+                    Some(Step::Action { action, level, .. }) => {
                         run.at = None;
                         due.push(DueStep { run: run.number, control: run.control.clone(), work: Work::Action { action: action.clone(), level: *level } });
                     }
-                    Some(Step::Recording { recording, gap }) => {
+                    Some(Step::Recording { recording, gap, .. }) => {
                         run.at = None;
                         // A recording alone repeats by itself, because this thread is not exact enough for short times.
                         let times = if run.steps.steps.len() == 1 { run.left.replace(0).map_or(0, |left| left.saturating_add(1)) } else { 1 };
@@ -190,7 +197,7 @@ impl MacroRunner {
 /// Like `plan`, for an action inside a macro.
 pub fn plan_step(action: &Action, level: Option<u8>) -> Result<Option<Task>, String> {
     let motion = match action.kind {
-        ActionType::Volume | ActionType::AppVolume | ActionType::Microphone | ActionType::Brightness | ActionType::ObsVolume => Motion::Level { value: level.ok_or("Ustaw poziom.")?, change: 0 },
+        ActionType::Volume | ActionType::AppVolume | ActionType::OtherVolume | ActionType::Microphone | ActionType::Brightness | ActionType::ObsVolume => Motion::Level { value: level.ok_or("Ustaw poziom.")?, change: 0 },
         // A macro inside a macro could run forever. The others belong to a control.
         ActionType::Macro | ActionType::Timer | ActionType::Stopwatch | ActionType::Screen | ActionType::KeyFolder => return Err("Ta akcja nie działa w makrze.".into()),
         kind if kind.is_continuous() => return Err("Ta akcja nie działa w makrze.".into()),
@@ -216,25 +223,59 @@ mod tests {
     const STRICT: &str = r#""onError": "stop", "repeat": "ignore""#;
     const LOOSE: &str = r#""onError": "continue", "repeat": "stop""#;
 
+    struct Computer { muted: Option<bool> }
+    impl crate::World for Computer {
+        fn microphone_muted(&self) -> Option<bool> { self.muted }
+        fn recording(&self) -> bool { false }
+        fn streaming(&self) -> bool { true }
+        fn running(&self, program: &str) -> Option<bool> { Some(program == "obs64.exe") }
+        fn front(&self, _: &str) -> bool { false }
+    }
+
+    #[test]
+    fn a_step_runs_only_when_its_condition_holds() {
+        let json = r#"{"m": {"name": "W", "onError": "stop", "repeat": "stop", "times": 0, "steps": [
+            {"action": {"type": "mute"}, "when": {"type": "microphoneMuted"}}, {"wait": 5000, "when": {"type": "recording"}}, {"action": {"type": "stop"}, "when": {"type": "running", "program": "obs64.exe"}}]}}"#;
+        let run = |muted| {
+            let mut runner = MacroRunner::default();
+            runner.set_macros(serde_json::from_str(json).unwrap());
+            let start = Instant::now();
+            runner.start("m", None, start).unwrap();
+            let mut found = Vec::new();
+            for step in 0..8 {
+                let now = start + MS * 60 * step;
+                for due in runner.due(now, |condition| condition.holds(&Computer { muted })) {
+                    found.extend(kinds(&[due.clone()]));
+                    runner.done(due.run, Ok(()), now);
+                }
+            }
+            found
+        };
+        assert_eq!(run(Some(true))[..3], [ActionType::Mute, ActionType::Stop, ActionType::Mute]);
+        assert!(!run(Some(false)).contains(&ActionType::Mute) && run(None).contains(&ActionType::Stop));
+        let step: Step = serde_json::from_str(r#"{"wait": 100, "when": {"type": "front"}}"#).unwrap();
+        assert_eq!(step.problem().as_deref(), Some("Wybierz program w warunku."));
+    }
+
     fn kinds(steps: &[DueStep]) -> Vec<ActionType> { steps.iter().map(|step| match &step.work { Work::Action { action, .. } => action.kind, Work::Play { .. } => panic!("not an action") }).collect() }
 
     #[test]
     fn steps_run_in_order_with_the_wait_between_them() {
         let (mut runner, start) = (runner(STRICT), Instant::now());
         runner.start("m", Some("button-1".into()), start).unwrap();
-        let first = runner.due(start);
+        let first = runner.due(start, |_| true);
         assert_eq!(kinds(&first), [ActionType::Play]);
         assert_eq!(first[0].control.as_deref(), Some("button-1"));
         // The next step waits for the result of a slow one.
         assert_eq!(runner.next_deadline(), None);
-        assert!(runner.due(start + 9000 * MS).is_empty());
+        assert!(runner.due(start + 9000 * MS, |_| true).is_empty());
         let end = start + 9000 * MS;
         assert_eq!(runner.done(first[0].run, Ok(()), end), None);
         let wait = end + STEP_GAP;
-        assert!(runner.due(wait).is_empty());
+        assert!(runner.due(wait, |_| true).is_empty());
         assert_eq!(runner.next_deadline(), Some(wait + 3000 * MS));
-        assert!(runner.due(wait + 2999 * MS).is_empty());
-        let last = runner.due(wait + 3000 * MS);
+        assert!(runner.due(wait + 2999 * MS, |_| true).is_empty());
+        let last = runner.due(wait + 3000 * MS, |_| true);
         assert_eq!(kinds(&last), [ActionType::Next]);
         assert_eq!(runner.running(), ["m"]);
         runner.done(last[0].run, Ok(()), wait + 3000 * MS);
@@ -247,7 +288,7 @@ mod tests {
         for (options, goes_on) in [(STRICT, false), (LOOSE, true)] {
             let (mut runner, start) = (runner(options), Instant::now());
             runner.start("m", None, start).unwrap();
-            let step = runner.due(start).remove(0);
+            let step = runner.due(start, |_| true).remove(0);
             assert_eq!(runner.done(step.run, Err("Brak pliku.".into()), start).as_deref(), Some("Makro „Start”, krok 1: Brak pliku."));
             assert_eq!(!runner.running().is_empty(), goes_on);
         }
@@ -258,15 +299,15 @@ mod tests {
         for (options, still_running) in [(STRICT, true), (LOOSE, false)] {
             let (mut runner, start) = (runner(options), Instant::now());
             runner.start("m", None, start).unwrap();
-            let step = runner.due(start).remove(0);
+            let step = runner.due(start, |_| true).remove(0);
             runner.start("m", None, start).unwrap();
             assert_eq!(runner.running().len(), usize::from(still_running));
-            assert!(runner.due(start).is_empty());
+            assert!(runner.due(start, |_| true).is_empty());
             // A late result of a stopped macro must not reach a new run.
             if !still_running {
                 runner.start("m", None, start).unwrap();
                 assert_eq!(runner.done(step.run, Err("x".into()), start), None);
-                assert_eq!(runner.due(start).len(), 1);
+                assert_eq!(runner.due(start, |_| true).len(), 1);
             }
         }
     }
@@ -282,7 +323,7 @@ mod tests {
             let mut played = 0;
             while let Some(at) = runner.next_deadline().filter(|_| played < 20) {
                 now = at;
-                for step in runner.due(now) { played += 1; runner.done(step.run, Ok(()), now); }
+                for step in runner.due(now, |_| true) { played += 1; runner.done(step.run, Ok(()), now); }
             }
             assert_eq!(played, expected);
             // Another press stops the endless one, although it is set to do nothing.
@@ -296,9 +337,9 @@ mod tests {
         let (mut runner, start) = (MacroRunner::default(), Instant::now());
         runner.set_macros(serde_json::from_str(r#"{"m": {"name": "x", "onError": "stop", "repeat": "stop", "times": 0, "steps": [{"action": {"type": "app", "param": "a.exe"}}]}}"#).unwrap());
         runner.start("m", None, start).unwrap();
-        let step = runner.due(start).remove(0);
+        let step = runner.due(start, |_| true).remove(0);
         runner.done(step.run, Ok(()), start);
-        assert!(runner.due(start + STEP_GAP).is_empty());
+        assert!(runner.due(start + STEP_GAP, |_| true).is_empty());
         assert_eq!(runner.next_deadline(), Some(start + STEP_GAP + OPENING_GAP));
     }
 
@@ -308,7 +349,7 @@ mod tests {
             let (mut runner, start) = (MacroRunner::default(), Instant::now());
             runner.set_macros(serde_json::from_str(&format!(r#"{{"m": {{"name": "x", "onError": "stop", "repeat": "stop", "times": 4, "steps": {steps}}}}}"#)).unwrap());
             runner.start("m", None, start).unwrap();
-            let step = runner.due(start).remove(0);
+            let step = runner.due(start, |_| true).remove(0);
             let Work::Play { times, cancelled, .. } = step.work else { panic!("a recording was expected") };
             assert_eq!(times, given);
             assert!(!cancelled.load(Ordering::Relaxed));
@@ -325,9 +366,9 @@ mod tests {
             "empty": {"name": "y", "onError": "stop", "repeat": "ignore", "steps": []}}"#).unwrap();
         runner.set_macros(macros.clone());
         runner.start("m", None, start).unwrap();
-        assert!(runner.due(start).is_empty());
+        assert!(runner.due(start, |_| true).is_empty());
         assert_eq!(runner.running(), ["m"]);
-        assert!(runner.due(start + 10 * MS).is_empty());
+        assert!(runner.due(start + 10 * MS, |_| true).is_empty());
         assert!(runner.running().is_empty());
         assert!(runner.start("empty", None, start).is_err());
         assert!(runner.start("gone", None, start).is_err());
@@ -341,7 +382,7 @@ mod tests {
 
     #[test]
     fn a_step_sets_a_level_and_cannot_start_a_macro() {
-        let action = |kind, param: &str| Action { kind, param: Some(param.into()) };
+        let action = |kind, param: &str| Action::new(kind, param);
         assert_eq!(plan_step(&action(ActionType::Volume, "Cały system"), Some(30)), Ok(Some(Task::Volume(VolumeTarget::System, Adjust::To(30)))));
         assert!(plan_step(&action(ActionType::Volume, "Cały system"), None).is_err());
         assert_eq!(plan_step(&action(ActionType::Play, ""), None), Ok(Some(Task::PlayPause)));
@@ -355,9 +396,9 @@ mod tests {
             runner.set_macros(serde_json::from_str(&format!(r#"{{"m": {{"name": "Noc", "onError": "stop", "repeat": "ignore", "times": 0, "steps": [{{"action": {{"type": "{kind}"}}}}]}}}}"#)).unwrap());
             let now = Instant::now();
             runner.start("m", None, now).unwrap();
-            let run = runner.due(now)[0].run;
+            let run = runner.due(now, |_| true)[0].run;
             runner.done(run, Ok(()), now);
-            assert!(runner.due(now + Duration::from_secs(60)).is_empty());
+            assert!(runner.due(now + Duration::from_secs(60), |_| true).is_empty());
         }
     }
 

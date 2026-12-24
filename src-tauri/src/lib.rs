@@ -3,6 +3,7 @@
 mod actions;
 mod api;
 mod background;
+mod backup;
 mod displays;
 mod foreground;
 mod levels;
@@ -416,8 +417,14 @@ pub fn run() {
             actions::pick_path,
             actions::list_audio_programs,
             actions::list_open_programs,
+            actions::list_installed_programs,
+            actions::get_program_icon,
+            actions::get_site_icon,
             actions::save_profiles_file,
             actions::open_profiles_file,
+            backup::list_backups,
+            backup::create_backup,
+            backup::read_backup,
             background::get_startup,
             background::set_autostart,
             background::set_close_mode,

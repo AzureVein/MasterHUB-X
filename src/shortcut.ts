@@ -28,3 +28,11 @@ export function shortcutText(press: KeyPress): string | null {
 
 /** In both languages. */
 export const SHORTCUT_KEY_NAMES = [...new Set(Object.values(NAMED_KEYS).flatMap((name) => [name, ENGLISH_KEYS[name] ?? name]))];
+
+/** Programs accept them, but keyboards do not have them, so they never collide with anything. */
+export const EXTRA_KEYS = Array.from({ length: 12 }, (_, index) => `F${index + 13}`);
+/** Keeps Ctrl, Shift, Alt and Win of the shortcut. */
+export function withExtraKey(shortcut: string, key: string): string {
+  const modifiers = shortcut.split('+').map((name) => name.trim()).filter((name) => /^(ctrl|control|shift|alt|win)$/i.test(name));
+  return [...modifiers, key].filter(Boolean).join(' + ');
+}

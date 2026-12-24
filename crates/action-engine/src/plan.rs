@@ -49,6 +49,7 @@ pub enum Task {
     PowerShell(String),
     Http { method: String, address: String, body: String },
     Shortcut(Vec<u16>),
+    Text(String),
     PlayPause,
     StopMedia,
     PreviousTrack,
@@ -59,6 +60,8 @@ pub enum Task {
     Volume(VolumeTarget, Adjust),
     /// File name of the program, for example `Spotify.exe`.
     ProgramVolume(String, Adjust),
+    /// Every program with sound but these, in lower case. The plan does not know them, so the caller fills them in.
+    OtherPrograms { except: Vec<String>, adjust: Adjust },
     Brightness(Screens, Adjust),
     Obs(ObsTask),
     Lock,
@@ -117,6 +120,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let file = unquote(&required("Wybierz plik skryptu.")?);
             Some(if file.to_lowercase().ends_with(".ps1") { Task::PowerShell(file) } else { Task::Open { target: file, arguments: String::new() } })
         }
+        ActionType::Text => { required("Wpisz tekst.")?; action.param.clone().map(Task::Text) }
         ActionType::Keys => Some(Task::Shortcut(parse_shortcut(param)?)),
         ActionType::Play => Some(Task::PlayPause),
         ActionType::Stop => Some(Task::StopMedia),
@@ -147,6 +151,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             if !name.to_lowercase().ends_with(".exe") { return Err("Wybierz plik programu z końcówką .exe.".into()); }
             adjust.map(|adjust| Task::ProgramVolume(name, adjust))
         }
+        ActionType::OtherVolume => adjust.map(|adjust| Task::OtherPrograms { except: Vec::new(), adjust }),
         ActionType::Volume => volume(if param == "Aktywny program" { VolumeTarget::ActiveProgram } else { VolumeTarget::System }),
         ActionType::Microphone => volume(VolumeTarget::Microphone),
         ActionType::Brightness => {
@@ -246,7 +251,7 @@ mod tests {
     use super::*;
 
     fn task(kind: ActionType, param: &str, motion: Motion) -> Result<Option<Task>, String> {
-        plan(&Action { kind, param: Some(param.into()) }, motion)
+        plan(&Action::new(kind, param), motion)
     }
     fn open(target: &str, arguments: &str) -> Result<Option<Task>, String> {
         Ok(Some(Task::Open { target: target.into(), arguments: arguments.into() }))

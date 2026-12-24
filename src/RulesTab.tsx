@@ -1,12 +1,13 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, FolderOpen, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
-import { PageField, ParamField, pickProgram, useProblems } from './ActionFields';
+import { ChevronDown, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
+import { PageField, ParamField, useProblems } from './ActionFields';
 import { ActionLibrary } from './ActionLibrary';
 import { errorText, locale, localize, t } from './i18n';
 import { ActionIcon } from './icons';
-import { inDesktopApp, listOpenPrograms, tryRule } from './lib';
+import { inDesktopApp, tryRule } from './lib';
 import { hasLevel, newStep } from './macros';
-import { ACTIONS, actionName, programName, type NameLookup } from './model';
+import { ACTIONS, actionName, withParam, type NameLookup } from './model';
+import { OPEN_PROGRAMS, ProgramSelect } from './ProgramPicker';
 import { ObsChoice } from './ObsFields';
 import { HOLDS, LIMITS, OBS_EVENTS, PROGRAM_STATES, RULE_ACTIONS, RULE_LIMIT, WEEK, dayName, holdText, newReading, newWhen, numberText, readLimit, readTime, readingText, thenProblem, thenText, timeText, typesKeys, whenProblem, whenText } from './rules';
 import type { ActionType, Macro, Profile, Rule, RuleWhen } from './types';
@@ -81,7 +82,7 @@ function RuleEditor({ rule, live, names, profiles, macros, onChange, onRemove, n
     if ('action' in step) onChange({ action: type === 'macro' ? { type, param: macros[0]?.id ?? '' } : step.action, level: step.level }, { group: undefined });
     setChoosing(false);
   };
-  const setParam = (param: string) => onChange({ action: { ...action!, param } });
+  const setParam = (param: string, name?: string) => onChange({ action: withParam(action!, param, name) });
   return (
     <div className="macro-editor rule-editor">
       <div className="macro-head">
@@ -151,20 +152,10 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
 const translated = <T extends string>(names: Record<T, string>) => (Object.entries(names) as [T, string][]).map(([id, name]): [T, string] => [id, t(name)]);
 
 function ProgramFields({ when, onChange, notify }: { when: When<'program'>; onChange: (when: RuleWhen) => void; notify: (message: string) => void }) {
-  const [open, setOpen] = useState<string[]>([]);
-  const refresh = () => { if (inDesktopApp()) listOpenPrograms().then(setOpen, (error) => notify(errorText(error))); };
-  useEffect(refresh, []);
-  const set = (program: string | null) => { if (program !== null) onChange({ ...when, program }); };
   return (
     <div className="rule-fields">
       <Choice label={t('Co się dzieje')} value={when.state} options={translated(PROGRAM_STATES)} onChange={(state) => onChange({ ...when, state })} />
-      <div className="field"><span>{t('Program')}</span><div className="field-row">
-        <div className="select"><select className="input" aria-label={t('Program')} value={when.program} onFocus={refresh} onChange={(event) => set(event.target.value)}>
-          <option value="">{t('Wybierz z otwartych programów')}</option>
-          {[...new Set([...open, ...(when.program ? [when.program] : [])])].map((program) => <option key={program} value={program}>{programName(program)}</option>)}
-        </select><ChevronDown size={18} /></div>
-        {inDesktopApp() && <button className="button field-button" title={t('Wybierz plik programu')} aria-label={t('Wybierz plik programu')} onClick={() => void pickProgram(notify).then(set)}><FolderOpen size={18} /></button>}
-      </div></div>
+      <div className="field"><span>{t('Program')}</span><ProgramSelect value={when.program} first={OPEN_PROGRAMS} onChange={(program) => onChange({ ...when, program })} notify={notify} /></div>
     </div>
   );
 }

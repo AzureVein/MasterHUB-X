@@ -11,21 +11,23 @@ Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla syst
 
 ## Funkcje
 
-- **Akcje** dla każdego elementu: programy, foldery, strony internetowe, skrypty, skróty klawiszowe, multimedia, wyciszenie mikrofonu, przewijanie, powiększenie, głośność, jasność ekranu, blokada i usypianie komputera.
-- **Głośność programu.** Fader lub pokrętło pozostaje przypisane do programu także wtedy, gdy jest on zamknięty. Podczas zmiany głośności Dial może pokazywać jego nazwę.
+- **Akcje** dla każdego elementu: programy, foldery, strony internetowe, skrypty, skróty klawiszowe, wpisywanie gotowego tekstu, multimedia, wyciszenie mikrofonu, przewijanie, powiększenie, głośność, jasność ekranu, blokada i usypianie komputera.
+- **Głośność programu.** Fader lub pokrętło pozostaje przypisane do programu także wtedy, gdy jest on zamknięty. Jeden element może też zmieniać głośność wszystkich pozostałych programów. Podczas zmiany głośności Dial może pokazywać jego nazwę.
 - **Wskaźniki, zegar, minutnik i stoper** na dialu i przyciskach: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
 - **Dial z wieloma funkcjami**: obrót wybiera funkcję, a naciśnięcie ją uruchamia.
-- **Naciśnięcie, dwuklik i przytrzymanie** na każdym przycisku, z regulacją czasu.
+- **Naciśnięcie, dwuklik i przytrzymanie** na przyciskach, pokrętłach i dialu, z regulacją czasu. Dwie akcje mogą działać na jednym przycisku na zmianę.
+- **Obrót**, który przy szybkim ruchu działa mocniej albo działa w odwrotnym kierunku, ustawiany dla każdego elementu.
+- **Wygodne układanie**: elementy można przeciągać, kopiować i wklejać, a nowa strona może być kopią innej.
 - **Foldery i strony przycisków**: przycisk otwiera kolejny układ 15 przycisków. Foldery można zagnieżdżać, a lewy górny przycisk folderu zawsze wraca o poziom wyżej.
 - **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory, czcionki i położenie tekstu.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
-- **Makra**: kilka akcji, przerw, poziomów głośności i jasności uruchamianych jednym naciśnięciem, nagrywanie klawiszy i kliknięć myszy, powtarzanie.
+- **Makra**: kilka akcji, przerw, poziomów głośności i jasności uruchamianych jednym naciśnięciem, kroki z warunkiem, nagrywanie klawiszy i kliknięć myszy, powtarzanie.
 - **Reguły**: akcja albo makro uruchamiane przez program, godzinę, odczyt komputera albo zdarzenie w OBS Studio.
-- **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem. Profil i strona przycisków mogą włączać się razem z używanym programem.
+- **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem. Profil i strona przycisków mogą włączać się razem z używanym programem albo według tytułu okna.
 - **OBS Studio**: nagrywanie, stream, wirtualna kamera, sceny, źródła i ich głośność. Ekrany pokazują rzeczywisty stan, także czas nagrania.
 - **Żądania HTTP i lokalne API**: przycisk może wywołać webhook, a inne programy na komputerze mogą uruchamiać makra i profile. [API](docs/api.md) jest domyślnie wyłączone.
 - **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
-- **Pliki profili** jako kopia zapasowa lub sposób przeniesienia na inny komputer.
+- **Automatyczne kopie zapasowe** z przywracaniem oraz **pliki profili** do przeniesienia na inny komputer.
 - **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.
 
 Pełna tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).
@@ -64,4 +66,4 @@ Wynik znajduje się w katalogu `target/release/bundle/nsis/`.
 
 ## Licencja
 
-Autorzy: AzureVein x Entevo. Projekt jest udostępniany na [licencji MIT](LICENSE). Ikony pochodzą z [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Jest niezależny i nie jest powiązany z firmą Cooler Master. Nazwy produktów i znaki towarowe należą do ich właścicieli.
+Autorzy: AzureVein x Entevo. Projekt jest udostępniany na [licencji MIT](LICENSE). Ikony pochodzą z [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Okienko głośności i szybkość obrotu oparto na projekcie [HubDeck](https://github.com/Przemotar/hubdeck) ([informacje o licencjach](THIRD_PARTY_NOTICES.md)). Projekt jest niezależny i nie jest powiązany z firmą Cooler Master. Nazwy produktów i znaki towarowe należą do ich właścicieli.

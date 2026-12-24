@@ -1,6 +1,6 @@
 import { validPort } from './api.ts';
 import { isOrientation } from './orientation.ts';
-import { ACTIONS, DEFAULT_ORDER, gestureFor, gesturesOf } from './model.ts';
+import { ACTIONS, DEFAULT_ORDER, canAlternate, gestureFor, gesturesOf, mapParts } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
 import { SIZE_RANGE } from './looks.ts';
 import { GAUGE_FORMATS, isMetric } from './widgets.ts';
@@ -8,10 +8,10 @@ import { ROOT_PAGE } from './keyPages.ts';
 import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.ts';
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
-import { EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
+import { FACTS, aboutProgram, macroUses, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
 import { RULE_LIMIT, readRules, sameRule } from './rules.ts';
 import { readProgramPages, readPrograms } from './programProfiles.ts';
-import type { Action, ActionType, Bindings, Gesture, KeyLook, KeyPage, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show } from './types.ts';
+import type { Action, ActionType, Bindings, Fact, Gesture, KeyLook, KeyPage, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show } from './types.ts';
 import { systemLanguage, t, type Language } from './i18n.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
@@ -35,6 +35,12 @@ export interface Settings {
   backgroundExplained: boolean;
   /** The dial shows the name of the program whose fader or knob is moved. */
   volumeNotice: boolean;
+  /** The volume window of Windows. */
+  volumePopup: boolean;
+  /** Websites are asked for their icons. */
+  siteIcons: boolean;
+  /** The Studio selects the control that is used on the modules. */
+  followTouch: boolean;
   /** The screens turn with a module that is attached sideways. */
   followBase: boolean;
   /** Milliseconds. */
@@ -118,6 +124,12 @@ function readOldDisplay(action: Record<string, unknown>): { show: Show; action?:
   return action.type === 'clock' ? { show: readShow({ type: 'clock', style: action.param })! } : null;
 }
 
+/** What every other press does. */
+function readSecond({ type, second }: Record<string, unknown>): Pick<Action, 'second'> {
+  if (!isRecord(second) || !Object.hasOwn(ACTIONS, String(second.type)) || !canAlternate(type as ActionType) || !canAlternate(second.type as ActionType)) return {};
+  return { second: { type: second.type as ActionType, ...texts(second) } };
+}
+
 function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 'looks'> {
   const result: Pick<KeyPage, 'bindings' | 'looks'> = { bindings: {}, looks: {} };
   const moved: [string, Show][] = [];
@@ -134,7 +146,7 @@ function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 
         continue;
       }
       if (!isRecord(action) || !Object.hasOwn(ACTIONS, String(action.type))) continue;
-      bindings[gesture] = { type: action.type as ActionType, ...(typeof action.param === 'string' ? { param: action.param } : {}) };
+      bindings[gesture] = { type: action.type as ActionType, ...texts(action), ...(action.fast === true ? { fast: true } : {}), ...(action.reverse === true ? { reverse: true } : {}), ...readSecond(action) };
     }
     result.bindings[control] = bindings;
   }
@@ -174,6 +186,8 @@ function readProfile(raw: unknown): Profile | null {
   }
   for (const page of profile.pages) if (page.parent && !profile.pages.some((item) => item.id === page.parent)) page.parent = ROOT_PAGE;
   profile.programPages = readProgramPages(raw.programPages, profile);
+  if (typeof raw.group === 'string' && raw.group.trim()) profile.group = raw.group.trim();
+  if (raw.isDefault === true) profile.isDefault = true;
   const lights = isRecord(raw.lights) ? raw.lights : {};
   for (const id of LIGHT_IDS) {
     // 0.9 had one light for a whole module: `knobs`, `faders`.
@@ -188,6 +202,14 @@ function readProfile(raw: unknown): Profile | null {
 
 /** Null for a step that this version does not know. */
 function readStep(raw: unknown): MacroStep | null {
+  const step = readWork(raw);
+  const when = isRecord(raw) && isRecord(raw.when) ? raw.when : undefined;
+  if (!step || !when || !Object.hasOwn(FACTS, String(when.type))) return step;
+  const type = when.type as Fact;
+  return { ...step, when: { type, ...(aboutProgram(type) ? { program: typeof when.program === 'string' ? when.program.toLowerCase() : '' } : {}) } };
+}
+
+function readWork(raw: unknown): MacroStep | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.wait === 'number') return raw.wait >= WAIT_RANGE.min * 1000 && raw.wait <= WAIT_RANGE.max * 1000 ? { wait: Math.round(raw.wait) } : null;
   if ('recording' in raw) {
@@ -198,7 +220,7 @@ function readStep(raw: unknown): MacroStep | null {
   const { action } = raw;
   const type = STEP_ACTIONS.find((item) => isRecord(action) && item === action.type);
   if (!type || !isRecord(action)) return null;
-  return { action: { type, ...(typeof action.param === 'string' ? { param: action.param } : {}) }, ...(hasLevel(type) ? { level: percent(raw.level, 50) } : {}) };
+  return { action: { type, ...texts(action) }, ...(hasLevel(type) ? { level: percent(raw.level, 50) } : {}) };
 }
 
 function readMacros(raw: unknown): Macro[] {
@@ -213,6 +235,32 @@ function readMacros(raw: unknown): Macro[] {
 const content = (macro: Macro) => JSON.stringify(readMacros([{ ...macro, id: '' }]));
 
 const FILE_FORMAT = 'masterhub-x-profiles';
+
+/** Leaves the mark on the first profile that has it. */
+function oneDefault(profiles: Profile[]): Profile[] {
+  const first = profiles.find((profile) => profile.isDefault);
+  return profiles.map((profile) => profile.isDefault && profile !== first ? { ...profile, isDefault: undefined } : profile);
+}
+
+export interface Stored { profiles: Profile[]; activeId: string; macros: Macro[]; rules: Rule[] }
+
+/** Everything as it is, unlike a file to share. */
+export const backupText = ({ profiles, activeId, macros, rules }: Stored) => JSON.stringify({ format: FILE_FORMAT, version: 1, activeId, profiles, macros, rules });
+
+export function readBackup(text: string): Stored {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { raw = null; }
+  const profiles = isRecord(raw) && raw.format === FILE_FORMAT && raw.version === 1 && Array.isArray(raw.profiles) ? oneDefault(raw.profiles.map(readProfile).filter((profile): profile is Profile => profile !== null)) : [];
+  if (!isRecord(raw) || !profiles.length) throw new Error(t('Ta kopia zapasowa jest uszkodzona.'));
+  const { activeId } = raw;
+  return { profiles, activeId: profiles.find(({ id }) => id === activeId)?.id ?? profiles[0].id, macros: readMacros(raw.macros), rules: readRules(raw.rules) };
+}
+
+/** One profile with the macros that it starts. */
+export function exportProfile(profile: Profile, macros: Macro[]): string {
+  const { isDefault: _, ...shared } = profile;
+  return exportProfiles([shared], macros.filter(({ id }) => macroUses([profile], id).length));
+}
 
 export const exportProfiles = (profiles: Profile[], macros: Macro[], rules: Rule[] = []) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles, macros, rules }, null, 2);
 
@@ -267,15 +315,15 @@ export function importProfiles(text: string, existing: Profile[], existingMacros
     macros.push(macro);
   }
   const targets: Partial<Record<ActionType, Map<string, string>>> = { profile: ids, macro: macroIds };
-  const retarget = <T extends Action | undefined>(action: T): T => action?.param ? { ...action, param: targets[action.type]?.get(action.param) ?? action.param } : action;
-  const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [gesture, retarget(action)])) as Bindings]));
+  const retarget = (action: Action): Action => mapParts(action, (part) => part.param ? { ...part, param: targets[part.type]?.get(part.param) ?? part.param } : part)!;
+  const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [gesture, retarget(action!)])) as Bindings]));
   const rules = readRules(raw.rules).map((rule, index): Rule => ({ ...rule, id: `rule-${Date.now()}-${index}`, enabled: false, ...(rule.action ? { action: retarget(rule.action) } : {}) }))
     .filter((rule) => !existingRules.some((item) => sameRule(item, rule))).slice(0, Math.max(0, RULE_LIMIT - existingRules.length));
   // A program that already chooses a profile keeps it.
-  const taken = new Set(existing.flatMap(({ programs }) => programs));
-  const added = profiles.map((profile) => {
-    const programs = profile.programs.filter((program) => !taken.has(program));
-    programs.forEach((program) => taken.add(program));
+  const taken = new Set(existing.flatMap(({ programs }) => programs).map((program) => program.toLowerCase()));
+  const added = profiles.map(({ isDefault: _, ...profile }) => {
+    const programs = profile.programs.filter((program) => !taken.has(program.toLowerCase()));
+    programs.forEach((program) => taken.add(program.toLowerCase()));
     const name = freeName(profile.name, names);
     names.push(name);
     return { ...profile, id: ids.get(profile.id)!, name, programs, programPages: Object.fromEntries(Object.entries(profile.programPages).filter(([program]) => programs.includes(program))), bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
@@ -334,9 +382,10 @@ export function loadProfiles(): { profiles: Profile[]; activeId: string; skipped
   let skipped = 0;
   if (!profiles.length) ({ profiles, skipped } = migrateOldProfiles(read(OLD_PROFILES_KEY), read(OLD_LABELS_KEY)));
   if (!profiles.length) profiles = [{ ...newProfile('production', t('Produkcja')), bindings: { 'button-2': { press: { type: 'play' } } } }];
+  profiles = oneDefault(profiles);
   let activeId: string | null = null;
   try { activeId = localStorage.getItem(ACTIVE_KEY); } catch { /* storage may be disabled */ }
-  return { profiles, activeId: profiles.find((profile) => profile.id === activeId)?.id ?? profiles[0].id, skipped };
+  return { profiles, activeId: (profiles.find((profile) => profile.isDefault) ?? profiles.find((profile) => profile.id === activeId) ?? profiles[0]).id, skipped };
 }
 
 export function saveProfiles(profiles: Profile[], activeId: string): boolean {
@@ -349,6 +398,9 @@ export const saveMacros = (macros: Macro[]) => write(MACROS_KEY, JSON.stringify(
 export const loadRules = () => readRules(read(RULES_KEY));
 export const saveRules = (rules: Rule[]) => write(RULES_KEY, JSON.stringify(rules));
 
+/** What an action needs besides its type. */
+const texts = ({ param, name }: Record<string, unknown>) => ({ ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
+
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);
   const settings = isRecord(stored) ? stored : {};
@@ -358,7 +410,7 @@ export function loadSettings(): Settings {
   return {
     language: settings.language === 'pl' || settings.language === 'en' ? settings.language : systemLanguage(),
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
-    volumeNotice: settings.volumeNotice !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
+    volumeNotice: settings.volumeNotice !== false, volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
     obs: {
       enabled: obs.enabled === true, host: typeof obs.host === 'string' && obs.host.trim() ? obs.host : DEFAULT_OBS.host,

@@ -1,4 +1,5 @@
 use action_engine::{Adjust, VolumeTarget};
+use crate::popup;
 use crate::programs::{file_name, process_file};
 use windows::core::{Interface, Result as WinResult};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
@@ -31,7 +32,7 @@ pub fn level(target: VolumeTarget) -> Option<u8> {
         unsafe { Ok(if volume.GetMute()?.as_bool() { 0 } else { percent(volume.GetMasterVolumeLevelScalar()?) }) }
     };
     match target {
-        VolumeTarget::System => endpoint(eRender).ok(),
+        VolumeTarget::System => popup::target().or_else(|| endpoint(eRender).ok()),
         VolumeTarget::Microphone => endpoint(eCapture).ok(),
         VolumeTarget::ActiveProgram => { let active_file = active_program()?; session_level(|file| file == active_file) }
     }
@@ -55,7 +56,7 @@ fn session_level(matches: impl Fn(&str) -> bool) -> Option<u8> {
     loudest
 }
 
-fn percent(level: f32) -> u8 { (level.clamp(0.0, 1.0) * 100.0).round() as u8 }
+pub fn percent(level: f32) -> u8 { (level.clamp(0.0, 1.0) * 100.0).round() as u8 }
 
 /// Calls may use another microphone than the rest of the system, so both get the same state.
 pub fn toggle_microphone() -> Result<(), String> {
@@ -71,7 +72,13 @@ pub fn toggle_microphone() -> Result<(), String> {
     toggle().map_err(|_| NO_MICROPHONE.into())
 }
 
-fn adjusted(current: f32, adjust: Adjust) -> f32 {
+/// `None` without a microphone.
+pub fn microphone_muted() -> Option<bool> {
+    // SAFETY: valid COM object.
+    unsafe { endpoint_volume(eCapture, eCommunications).ok()?.GetMute().ok().map(|muted| muted.as_bool()) }
+}
+
+pub fn adjusted(current: f32, adjust: Adjust) -> f32 {
     match adjust {
         Adjust::By(points) => (current + points as f32 / 100.0).clamp(0.0, 1.0),
         Adjust::To(percent) => f32::from(percent.min(100)) / 100.0,
@@ -87,6 +94,18 @@ fn device(flow: EDataFlow, role: ERole) -> WinResult<IMMDevice> {
 fn endpoint_volume(flow: EDataFlow, role: ERole) -> WinResult<IAudioEndpointVolume> {
     // SAFETY: as above.
     unsafe { device(flow, role)?.Activate(CLSCTX_ALL, None) }
+}
+
+pub fn check_speakers() -> Result<(), String> { endpoint_volume(eRender, eConsole).map(|_| ()).map_err(|_| NO_SPEAKERS.into()) }
+
+pub fn system_scalar() -> WinResult<f32> {
+    // SAFETY: valid COM object.
+    unsafe { endpoint_volume(eRender, eConsole)?.GetMasterVolumeLevelScalar() }
+}
+
+pub fn set_system_scalar(level: f32) -> WinResult<()> {
+    // SAFETY: valid COM object; the level is within 0..=1.
+    unsafe { endpoint_volume(eRender, eConsole)?.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), std::ptr::null()) }
 }
 
 fn set_endpoint(flow: EDataFlow, adjust: Adjust) -> WinResult<()> {
@@ -113,6 +132,19 @@ pub fn set_program_volume(program: &str, adjust: Adjust) -> Result<bool, String>
     let program = program.to_lowercase();
     set_sessions(adjust, |file| file_name(file) == program).map_err(|_| NO_SPEAKERS.into())
 }
+
+/// Every program with sound but this one and those in `except`, which are file names in lower case.
+fn is_other(file: &str, except: &[String]) -> bool {
+    let name = file_name(file);
+    !except.iter().any(|known| known == name) && process_file(std::process::id()).is_none_or(|own| own != file)
+}
+
+/// Nothing happens when no other program has any sound.
+pub fn set_other_volume(except: &[String], adjust: Adjust) -> Result<(), String> {
+    set_sessions(adjust, |file| is_other(file, except)).map(|_| ()).map_err(|_| NO_SPEAKERS.into())
+}
+
+pub fn other_level(except: &[String]) -> Option<u8> { session_level(|file| is_other(file, except)) }
 
 /// File names of the programs that Windows shows in its volume mixer.
 pub fn audio_programs() -> Result<Vec<String>, String> {
@@ -156,6 +188,14 @@ fn for_each_session(mut visit: impl FnMut(&str, &ISimpleAudioVolume) -> WinResul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn programs_with_their_own_control_and_this_one_are_not_others() {
+        let except = ["spotify.exe".to_string()];
+        assert!(is_other(r"c:\apps\discord.exe", &except));
+        assert!(!is_other(r"c:\apps\spotify.exe", &except));
+        assert!(!is_other(&process_file(std::process::id()).unwrap(), &except));
+    }
 
     #[test]
     fn volume_stays_between_silence_and_full() {

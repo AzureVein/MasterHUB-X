@@ -156,4 +156,4 @@ export const sameRule = (one: Rule, other: Rule) => {
 };
 
 /** Keys go to the program in front, so trying them needs a moment to switch to it. */
-export const typesKeys = (type?: ActionType) => type !== undefined && ACTIONS[type].category === 'Edycja' || type === 'keys';
+export const typesKeys = (type?: ActionType) => type !== undefined && ACTIONS[type].category === 'Edycja' || type === 'keys' || type === 'text';

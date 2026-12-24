@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 //! Turns control movements into actions (`Engine`) and actions into tasks for the executor (`plan`).
 
+mod condition;
 mod macros;
 mod plan;
 mod recording;
 mod rules;
 mod shortcut;
 
+pub use condition::{Condition, Fact, World};
 pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
 pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramState, Rule, RuleEngine, When};
@@ -41,12 +43,12 @@ impl Timing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
-    App, Keys, Macro, Folder, Web, Http, Script, Play, Stop, Previous, Next, Mute, Sound, Record, Scene, Profile, Page, KeyFolder,
+    App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Stop, Previous, Next, Mute, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, RecordPause, Stream, VirtualCamera, SourceVisibility, ObsMute, ObsVolume,
     /// Only shows something on the screen of the dial.
     Screen,
     Timer, Stopwatch,
-    Volume, AppVolume, Microphone, Brightness, Scroll, Zoom, Timeline,
+    Volume, AppVolume, OtherVolume, Microphone, Brightness, Scroll, Zoom, Timeline,
     /// Two opposite actions, one for each direction.
     TurnTrack, TurnUndo, TurnDesktop, TurnKeys,
 }
@@ -57,7 +59,7 @@ impl ActionType {
 
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
-        matches!(self, Self::Volume | Self::AppVolume | Self::Microphone | Self::Brightness | Self::ObsVolume | Self::Scroll | Self::Zoom | Self::Timeline
+        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::ObsVolume | Self::Scroll | Self::Zoom | Self::Timeline
             | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
     }
 }
@@ -68,6 +70,21 @@ pub struct Action {
     pub kind: ActionType,
     #[serde(default)]
     pub param: Option<String>,
+    /// Quick turning does more.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub fast: bool,
+    /// Turning works the other way round.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub reverse: bool,
+    /// What every other press does instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second: Option<Box<Action>>,
+}
+
+fn is_off(value: &bool) -> bool { !value }
+
+impl Action {
+    pub fn new(kind: ActionType, param: &str) -> Self { Self { kind, param: Some(param.into()), fast: false, reverse: false, second: None } }
 }
 
 /// Actions of one control. `turn` also covers moving a fader.
@@ -153,13 +170,25 @@ pub struct MenuState {
 
 const DIAL: &str = "dial";
 
+/// How much one step counts. The times are the ones that HubDeck uses (https://github.com/Przemotar/hubdeck, MIT license).
+fn speed(since_last: Duration) -> i32 {
+    match since_last.as_millis() { 0..50 => 3, 50..110 => 2, _ => 1 }
+}
+
 #[derive(Default)]
 pub struct Engine {
     bindings: HashMap<String, Bindings>,
     pending: HashMap<String, Pending>,
     timing: Timing,
     menu: Menu,
+    /// The last step of each control, with its direction.
+    turns: HashMap<String, (Instant, i32)>,
+    /// Actions whose next press does the second thing.
+    switched: Vec<Switched>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Switched { pub control: String, pub action: Action }
 
 impl Engine {
     pub fn set_bindings(&mut self, bindings: HashMap<String, Bindings>) {
@@ -189,6 +218,33 @@ impl Engine {
     }
 
     pub fn handle(&mut self, input: Input, now: Instant) -> Option<Trigger> {
+        let mut trigger = self.read(input, now)?;
+        if let Motion::Steps(steps) = &mut trigger.motion {
+            let direction = steps.signum();
+            let last = self.turns.insert(trigger.control.clone(), (now, direction));
+            if let Some((at, _)) = last.filter(|(_, before)| trigger.action.fast && *before == direction) { *steps *= speed(now.saturating_duration_since(at)); }
+            if trigger.action.reverse { *steps = -*steps; }
+        }
+        Some(self.alternate(trigger))
+    }
+
+    /// Every press takes the other one of two actions. The state stays when another page or profile is opened.
+    fn alternate(&mut self, trigger: Trigger) -> Trigger {
+        let Some(second) = trigger.action.second.clone().filter(|_| trigger.motion == Motion::Once) else { return trigger };
+        let state = Switched { control: trigger.control, action: trigger.action };
+        let action = if let Some(index) = self.switched.iter().position(|item| *item == state) {
+            self.switched.swap_remove(index);
+            *second
+        } else {
+            self.switched.push(state.clone());
+            state.action
+        };
+        Trigger { control: state.control, action, motion: Motion::Once }
+    }
+
+    pub fn switched(&self) -> &[Switched] { &self.switched }
+
+    fn read(&mut self, input: Input, now: Instant) -> Option<Trigger> {
         if !self.menu.functions.is_empty() {
             match &input {
                 Input::Down(control) if control == DIAL => {
@@ -246,7 +302,7 @@ impl Engine {
         let due: Vec<String> = self.pending.iter().filter(|(_, pending)| pending.deadline().is_some_and(|deadline| now >= deadline)).map(|(control, _)| control.clone()).collect();
         due.into_iter().filter_map(|control| {
             self.pending.remove(&control)?.late(control)
-        }).collect()
+        }).collect::<Vec<_>>().into_iter().map(|trigger| self.alternate(trigger)).collect()
     }
 
     /// When `due` has to be called next.
@@ -312,6 +368,44 @@ mod tests {
         assert_eq!(kind(engine.handle(down("button-1"), start)), Some(ActionType::Play));
         assert!(engine.due(after(start, 900)).is_empty());
         assert_eq!(engine.handle(up("button-1"), after(start, 1000)), None);
+    }
+
+    #[test]
+    fn two_actions_take_turns_on_one_key() {
+        let (mut engine, start) = (Engine::default(), Instant::now());
+        let bindings = || serde_json::from_str(r#"{"button-1": {"press": {"type": "play", "second": {"type": "next"}}}, "button-2": {"hold": {"type": "mute", "second": {"type": "stop"}}}}"#).unwrap();
+        engine.set_bindings(bindings());
+        assert_eq!(kind(engine.handle(down("button-1"), start)), Some(ActionType::Play));
+        assert_eq!(engine.switched().len(), 1);
+        engine.set_bindings(bindings());
+        assert_eq!(kind(engine.handle(down("button-1"), start)), Some(ActionType::Next));
+        assert!(engine.switched().is_empty());
+        assert_eq!(kind(engine.handle(down("button-1"), start)), Some(ActionType::Play));
+        for wanted in [ActionType::Mute, ActionType::Stop, ActionType::Mute] {
+            engine.handle(down("button-2"), start);
+            assert_eq!(engine.due(after(start, 600))[0].action.kind, wanted);
+        }
+    }
+
+    #[test]
+    fn quick_turning_counts_more_only_when_it_is_wanted_and_in_one_direction() {
+        let (mut engine, start) = (Engine::default(), Instant::now());
+        engine.set_bindings(serde_json::from_str(r#"{"knob-1": {"turn": {"type": "volume", "fast": true}}, "knob-2": {"turn": {"type": "volume", "reverse": true}}, "knob-3": {"turn": {"type": "zoom", "fast": true, "reverse": true}}}"#).unwrap());
+        let mut turn = |control: &str, steps, ms| engine.handle(Input::Turn(control.into(), steps), after(start, ms)).unwrap().motion;
+        assert_eq!([turn("knob-1", 1, 0), turn("knob-1", 1, 30), turn("knob-1", 1, 120), turn("knob-1", 1, 400), turn("knob-1", -1, 410), turn("knob-1", -1, 420)], [1, 3, 2, 1, -1, -3].map(Motion::Steps));
+        assert_eq!([turn("knob-2", 1, 0), turn("knob-2", 1, 10), turn("knob-2", -1, 20)], [-1, -1, 1].map(Motion::Steps));
+        assert_eq!([turn("knob-3", 1, 0), turn("knob-3", 1, 10)], [-1, -3].map(Motion::Steps));
+    }
+
+    #[test]
+    fn knobs_and_the_dial_also_have_a_double_click_and_a_hold() {
+        let (mut engine, start) = (Engine::default(), Instant::now());
+        engine.set_bindings(serde_json::from_str(r#"{"knob-1": {"press": {"type": "mute"}, "double": {"type": "next"}}, "dial": {"press": {"type": "play"}, "hold": {"type": "stop"}}}"#).unwrap());
+        engine.handle(down("knob-1"), start);
+        engine.handle(up("knob-1"), after(start, 50));
+        assert_eq!(kind(engine.handle(down("knob-1"), after(start, 150))), Some(ActionType::Next));
+        engine.handle(down("dial"), start);
+        assert_eq!(engine.due(after(start, 500))[0].action.kind, ActionType::Stop);
     }
 
     #[test]

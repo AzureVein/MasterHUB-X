@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { gestureFor } from '../src/model.ts';
-import { exportProfiles, importProfiles, loadMacros, loadProfiles, loadSettings, migrateOldProfiles, newProfile, saveMacros, saveProfiles, saveSettings } from '../src/storage.ts';
+import { defaultCaption, gestureFor, programOf } from '../src/model.ts';
+import { backupText, exportProfile, exportProfiles, importProfiles, loadMacros, loadProfiles, loadSettings, migrateOldProfiles, newProfile, readBackup, saveMacros, saveProfiles, saveSettings } from '../src/storage.ts';
 
 const store = new Map();
 globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
@@ -141,4 +141,27 @@ test('closing goes to the background until the user turns it off', () => {
   assert.deepEqual([loadSettings().background, loadSettings().backgroundExplained], [true, false]);
   saveSettings({ ...loadSettings(), background: false });
   assert.equal(loadSettings().background, false);
+});
+
+test('a backup brings back everything as it was', () => {
+  const profiles = [{ ...newProfile('a', 'A'), group: 'Work', programs: ['code.exe'] }, { ...newProfile('b', 'B'), isDefault: true, bindings: { 'button-1': { press: { type: 'macro', param: 'm' } } } }, { ...newProfile('c', 'C'), isDefault: true }];
+  const macros = [{ id: 'm', name: 'M', steps: [{ wait: 500 }], onError: 'stop', repeat: 'ignore', times: 1 }, { id: 'n', name: 'N', steps: [], onError: 'stop', repeat: 'ignore', times: 1 }];
+  const rules = [{ id: 'r', enabled: true, when: { type: 'time', minute: 60, days: [1] }, action: { type: 'play' } }];
+  const back = readBackup(backupText({ profiles, activeId: 'c', macros, rules }));
+  assert.deepEqual(back.profiles.slice(0, 2), profiles.slice(0, 2));
+  assert.equal(back.profiles[2].isDefault, undefined);
+  assert.deepEqual([back.activeId, back.macros, back.rules], ['c', macros, rules]);
+  for (const text of ['', '{}', '{"format":"masterhub-x-profiles","version":1,"profiles":[]}']) assert.throws(() => readBackup(text));
+  const [one] = importProfiles(exportProfile(profiles[1], macros), profiles, []).profiles;
+  assert.equal(one.isDefault, undefined);
+  assert.deepEqual(JSON.parse(exportProfile(profiles[1], macros)).macros.map(({ id }) => id), ['m']);
+});
+
+test('the name of a program from the list stays with the action', () => {
+  const binding = { type: 'app', param: 'C:\\Apps\\obs64.exe', name: 'OBS Studio' };
+  const source = { ...newProfile('names', 'Nazwy'), bindings: { 'button-1': { press: binding } } };
+  assert.deepEqual(readBackup(backupText({ profiles: [source], activeId: source.id, macros: [], rules: [] })).profiles[0].bindings['button-1'].press, binding);
+  assert.equal(defaultCaption(binding, () => undefined), 'OBS Studio');
+  assert.equal(programOf({ type: 'app', param: '"C:\\a b\\x.exe" --start' }), 'C:\\a b\\x.exe');
+  assert.equal(programOf({ type: 'web', param: 'example.com' }), undefined);
 });

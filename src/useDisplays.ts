@@ -4,6 +4,7 @@ import { ROOT_PAGE } from './keyPages';
 import { hiddenTimers, screenContent, type Live } from './looks';
 import { countsTime, obsStatus, obsWidget, type ObsState } from './obs';
 import { isTimer } from './model';
+import { useProgramIcons } from './useProgramIcons';
 import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays } from './lib';
 import type { Action, Gesture, Profile } from './types';
 import { clock, gauge, isMetric, isOver, pressTimer, timer, timerLength, type Metric, type Readings, type TimerState, type Widget } from './widgets';
@@ -19,10 +20,12 @@ export interface Displays {
   /** Starts, pauses or resets a timer. */
   press: (control: string, slot: Gesture, reset: boolean) => void;
   isMissing: (metric: string) => boolean;
+  /** Icon of the program or of the website of an action, once it is loaded. */
+  pictureOf: (action?: Action) => string | undefined;
 }
 
 /** Runs the gauges, clocks and timers. Timers of other pages and profiles go on in the background. */
-export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, obs: ObsState, notify: (message: string) => void): Displays {
+export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, obs: ObsState, failed: ReadonlySet<string>, siteIcons: boolean, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
   const [readings, setReadings] = useState<Readings>({});
@@ -111,7 +114,11 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     const { show, action } = screenContent(view, control, state);
     return show && show.type !== 'icon' ? undefined : obsStatus(action, obs);
   };
-  const live = (control: string, state?: DialState): Live => ({ widget: widget(control, state), status: status(control, state) });
+  const pictureOf = useProgramIcons(view, siteIcons);
+  const live = (control: string, state: DialState = dialState): Live => {
+    const { show, action } = screenContent(view, control, state);
+    return { widget: widget(control, state), status: status(control, state), ...(show ? {} : { picture: pictureOf(action) }), failed: failed.has(control) };
+  };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ live, press, isMissing }), [now, obs, readings, timers, view, pageId, dialState, isMissing, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing, pictureOf }), [now, obs, readings, timers, view, pageId, dialState, isMissing, pictureOf, failed, currentLanguage()]);
 }

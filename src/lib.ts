@@ -28,6 +28,8 @@ export interface ActionSetup {
   timing: { holdMs: number; doubleMs: number };
   /** Keyed by id. */
   macros: Record<string, Macro>;
+  /** Shows the volume window of Windows. */
+  volumePopup: boolean;
 }
 export const setActionBindings = (setup: ActionSetup) => invoke<void>('set_action_bindings', { ...setup });
 /** Performs the action now. Problems arrive through `subscribeActions`. */
@@ -100,12 +102,22 @@ export const setApiMacros = (macros: { id: string; name: string }[]) => invoke<v
 export const getApiToken = () => invoke<string>('get_api_token');
 export const renewApiToken = () => invoke<void>('renew_api_token');
 
+/** `start` is what the action for starting a program needs, `program` is the file name in lower case. */
+export interface InstalledProgram { name: string; start: string; program: string | null }
+/** Programs of the Start menu. `again` searches for them once more. */
+export const listInstalledPrograms = (again: boolean) => invoke<InstalledProgram[]>('list_installed_programs', { again });
+/** Width, height and RGBA pixels, or nothing. */
+export const getProgramIcon = (source: string) => invoke<ArrayBuffer>('get_program_icon', { source });
+/** Asks only the home page of the site. Empty when it has no icon. */
+export const getSiteIcon = (address: string) => invoke<ArrayBuffer>('get_site_icon', { address });
 export const listAudioPrograms = () => invoke<string[]>('list_audio_programs');
 /** File names of the programs that have a window. */
 export const listOpenPrograms = () => invoke<string[]>('list_open_programs');
-export const watchPrograms = (on: boolean) => invoke<void>('watch_programs', { on });
-/** Tells the file name each time another program is in front. */
-export const subscribeProgram = (onProgram: (program: string) => void): Promise<UnlistenFn> => listen<string>('active-program', (event) => onProgram(event.payload));
+export const watchPrograms = (on: boolean, titles: boolean) => invoke<void>('watch_programs', { on, titles });
+/** `retitled` means that only the title of the window has changed. The title is empty unless it was asked for. */
+export interface FrontProgram { program: string; title: string; retitled: boolean }
+/** Tells each time another program is in front. */
+export const subscribeProgram = (onProgram: (front: FrontProgram) => void): Promise<UnlistenFn> => listen<FrontProgram>('active-program', (event) => onProgram(event.payload));
 
 export interface Startup {
   /** Started by Windows, without the window. */
@@ -124,9 +136,18 @@ export const setTrayProfiles = (profiles: { id: string; name: string }[], active
 export const hideWindow = () => invoke<void>('hide_window');
 export const subscribeCloseExplain = (onClose: () => void): Promise<UnlistenFn> => listen('close-explain', onClose);
 
-/** Both show a system dialog. Null means that the user cancelled. */
-export const saveProfilesFile = (content: string) => invoke<string | null>('save_profiles_file', { content });
+/** Both show a system dialog. Null means that the user cancelled. `name` is the proposed name of the file. */
+export const saveProfilesFile = (content: string, name = 'profile') => invoke<string | null>('save_profiles_file', { content, name });
 export const openProfilesFile = () => invoke<string | null>('open_profiles_file');
+
+export type BackupReason = 'daily' | 'manual' | 'import' | 'delete' | 'restore';
+/** `time` is in milliseconds since 1970. */
+export interface Backup { id: string; time: number; reason: BackupReason }
+/** The newest first. */
+export const listBackups = () => invoke<Backup[]>('list_backups');
+/** Returns the new list. Nothing is added when the newest copy is the same. */
+export const createBackup = (reason: BackupReason, content: string) => invoke<Backup[]>('create_backup', { reason, content });
+export const readBackupFile = (id: string) => invoke<string>('read_backup', { id });
 
 /** `screen` is `dial` or a key such as `button-1`, `pixels` are RGBA. */
 export const setScreen = (screen: string, pixels: Uint8Array) => invoke<void>('set_screen', pixels, { headers: { screen } });
@@ -134,11 +155,15 @@ export interface ElementLight { element: number; effect: number; color: Rgb; col
 export const setLight = (device: string, elements: ElementLight[]) => invoke<void>('set_light', { device, elements });
 export const setScreenBrightness = (device: ScreenDevice, percent: number) => invoke<void>('set_screen_brightness', { device, percent });
 
-export const subscribeActions = (onSwitchProfile: (id: string) => void, onOpenPage: (target: string) => void, onDial: (state: DialState) => void, onMacros: (running: string[]) => void, onError: (error: { control: string | null; message: string }) => void): Promise<UnlistenFn[]> => Promise.all([
+/** An action whose next press does the second thing. */
+export interface Switched { control: string; action: Action }
+
+export const subscribeActions = (onSwitchProfile: (id: string) => void, onOpenPage: (target: string) => void, onDial: (state: DialState) => void, onMacros: (running: string[]) => void, onSwitched: (switched: Switched[]) => void, onError: (error: { control: string | null; message: string }) => void): Promise<UnlistenFn[]> => Promise.all([
   listen<string>('action-switch-profile', (event) => onSwitchProfile(event.payload)),
   listen<string>('action-open-page', (event) => onOpenPage(event.payload)),
   listen<DialState>('dial-menu', (event) => onDial(event.payload)),
   listen<string[]>('macros-running', (event) => onMacros(event.payload)),
+  listen<Switched[]>('actions-switched', (event) => onSwitched(event.payload)),
   listen<{ control: string | null; message: string }>('action-error', (event) => onError(event.payload)),
 ]);
 

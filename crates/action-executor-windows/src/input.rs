@@ -13,6 +13,8 @@ pub const OWN_INPUT: usize = 0x4D48_5558;
 
 pub const LEFT: u16 = 0x25;
 pub const RIGHT: u16 = 0x27;
+pub const VOLUME_DOWN: u16 = 0xAE;
+pub const VOLUME_UP: u16 = 0xAF;
 pub const MEDIA_NEXT: u16 = 0xB0;
 pub const MEDIA_PREVIOUS: u16 = 0xB1;
 pub const MEDIA_STOP: u16 = 0xB2;
@@ -33,6 +35,21 @@ pub fn repeat(key: u16, times: u32) -> Result<(), String> {
 pub fn wheel(steps: i32, with_ctrl: bool) -> Result<(), String> {
     let wheel = mouse_input(MOUSEEVENTF_WHEEL, steps * WHEEL_STEP);
     if with_ctrl { send(&[key_input(CTRL, false), wheel, key_input(CTRL, true)]) } else { send(&[wheel]) }
+}
+
+/// Letters go as they are, whatever the keyboard layout is. Only a new line and a tab are real keys.
+pub fn write(text: &str) -> Result<(), String> {
+    let inputs: Vec<INPUT> = text.chars().flat_map(|letter| match letter {
+        '\n' => press_sequence(&[0x0D]),
+        '\t' => press_sequence(&[0x09]),
+        letter => letter.encode_utf16(&mut [0; 2]).iter().flat_map(|&unit| [letter_input(unit, false), letter_input(unit, true)]).collect(),
+    }).collect();
+    send(&inputs)
+}
+
+fn letter_input(unit: u16, release: bool) -> INPUT {
+    let flags = if release { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE };
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wScan: unit, dwFlags: flags, dwExtraInfo: OWN_INPUT, ..Default::default() } } }
 }
 
 fn press_sequence(keys: &[u16]) -> Vec<INPUT> {

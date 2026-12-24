@@ -4,6 +4,41 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-24
+
+### Added
+
+Profiles and programs:
+
+- Backups of profiles, macros and rules, made once a day and before a file is loaded, a profile is deleted or a backup is restored. The last 30 are kept. A backup can be restored in **Settings**.
+- A default profile for programs that have no profile of their own, and rules that choose a profile by the title of a window.
+- Groups and a search on the list of profiles, a menu that opens when the pointer is over the name of a profile, and saving one profile to a file.
+- A list of installed programs with their icons. A key that starts a program or controls its volume shows the icon of this program.
+- A key that opens a website shows the icon of this website. The icon comes directly from the home page of the site and is remembered. It can be turned off in **Settings**.
+- The volume of all programs except the chosen ones, as one action.
+- The volume window of Windows appears when a control changes the volume. It can be turned off in **Settings**.
+
+Working with controls:
+
+- Double click and hold on the knobs and on the dial.
+- Quick turning that does more, and a reversed direction, set separately for each knob, roller and the dial.
+- Dragging a key, knob, fader or roller to another place of the same kind.
+- Copying, pasting and clearing a control with the right mouse button or with Ctrl + C, Ctrl + V and Delete. Ctrl + Shift + V pastes only the look.
+- A new page can be a copy of any page of any profile, together with its folders.
+- Pressing or moving a control on a module selects it in the open Studio. It can be turned off in **Settings**.
+- A red mark on a key whose action has just failed.
+
+Actions and macros:
+
+- A second action that takes turns with the first one, for example start and stop. The screen shows the action of the next press.
+- A condition for a step of a macro: the state of the microphone, of OBS Studio or of a program.
+- Typing a ready text, also with the current date and time.
+- Keys F13–F24 on a list in the shortcut field.
+
+### Changed
+
+- The project contains parts based on [HubDeck](https://github.com/Przemotar/hubdeck). They are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## [0.26.0] - 2026-12-23
 
 ### Added

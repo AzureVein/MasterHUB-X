@@ -8,14 +8,14 @@ use windows::Win32::UI::Shell::{FileOpenDialog, FileSaveDialog, IFileDialog, IFi
 pub enum PickKind { Program, Script, Sound, Folder, OpenProfiles, SaveProfiles }
 
 /// Shows the system file dialog above the `owner` window. `None` means that the user cancelled.
-/// `files` and `all_files` name the two entries of the file type list.
-pub fn pick(kind: PickKind, files: String, all_files: String, owner: isize) -> Result<Option<String>, String> {
+/// `files` and `all_files` name the two entries of the file type list. `name` is proposed for a new file.
+pub fn pick(kind: PickKind, files: String, all_files: String, name: String, owner: isize) -> Result<Option<String>, String> {
     // The dialog needs a single-threaded COM apartment, which a shared thread may not have.
     std::thread::spawn(move || {
         // SAFETY: COM is initialized and released on this thread only.
         unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-            let result = show(kind, &HSTRING::from(files), &HSTRING::from(all_files), HWND(owner as *mut _));
+            let result = show(kind, &HSTRING::from(files), &HSTRING::from(all_files), &HSTRING::from(allowed_name(&name)), HWND(owner as *mut _));
             CoUninitialize();
             result
         }
@@ -23,7 +23,10 @@ pub fn pick(kind: PickKind, files: String, all_files: String, owner: isize) -> R
         .map_err(|error| format!("Nie udało się otworzyć okna wyboru: {error}"))
 }
 
-unsafe fn show(kind: PickKind, files: &HSTRING, all_files: &HSTRING, owner: HWND) -> WinResult<Option<String>> {
+/// Without the characters that Windows does not allow in a name.
+fn allowed_name(name: &str) -> String { name.chars().map(|letter| if letter.is_control() || r#"<>:"/\|?*"#.contains(letter) { '_' } else { letter }).collect() }
+
+unsafe fn show(kind: PickKind, files: &HSTRING, all_files: &HSTRING, new_name: &HSTRING, owner: HWND) -> WinResult<Option<String>> {
     let dialog: IFileDialog = if kind == PickKind::SaveProfiles {
         CoCreateInstance::<_, IFileSaveDialog>(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?.cast()?
     } else {
@@ -42,7 +45,7 @@ unsafe fn show(kind: PickKind, files: &HSTRING, all_files: &HSTRING, owner: HWND
         PickKind::SaveProfiles => {
             dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(files.as_ptr()), pszSpec: w!("*.json") }])?;
             dialog.SetDefaultExtension(w!("json"))?;
-            dialog.SetFileName(w!("MasterHUB X - profile.json"))?;
+            dialog.SetFileName(new_name)?;
         }
     }
     dialog.SetOptions(options)?;

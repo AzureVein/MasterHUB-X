@@ -7,7 +7,7 @@ use crate::masterhub_file;
 use crate::obs::Obs;
 use crate::rules;
 use crate::HardwareEventPayload;
-use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, Work};
+use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, VolumeTarget, Work, World};
 use action_executor_windows as executor;
 use local_api::StartError;
 use serde::Serialize;
@@ -28,7 +28,7 @@ const CLOSED_PROGRAM_CHECK: Duration = Duration::from_secs(2);
 const MACRO_ANSWER: Duration = Duration::from_secs(2);
 
 enum Message {
-    Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro> },
+    Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool },
     Input(Input),
     CancelPresses,
     Try(Action),
@@ -108,6 +108,20 @@ struct Session {
     next_check: Option<Instant>,
     /// Started with the first change of the brightness.
     brightness: Option<executor::BrightnessControl>,
+    /// The volume window of Windows is shown for the system volume.
+    volume_popup: bool,
+    popup: Option<executor::VolumePopup>,
+    /// Programs with their own fader or knob, in lower case.
+    own_programs: Vec<String>,
+}
+
+/// Programs whose volume has its own control.
+pub fn own_programs(bindings: &HashMap<String, Bindings>, dial_menu: &[Action]) -> Vec<String> {
+    let mut programs: Vec<String> = bindings.values().filter_map(|own| own.turn.as_ref()).chain(dial_menu)
+        .filter_map(|action| match plan(action, Motion::Level { value: 0, change: 0 }) { Ok(Some(Task::ProgramVolume(program, _))) => Some(program.to_lowercase()), _ => None }).collect();
+    programs.sort();
+    programs.dedup();
+    programs
 }
 
 impl Session {
@@ -138,6 +152,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     let mut session = Session::default();
     let mut shown = MenuState::default();
     let mut running = Vec::new();
+    let mut switched = Vec::new();
     loop {
         let message = match engine.next_deadline().into_iter().chain(session.next_check).chain(session.macros.next_deadline()).min() {
             Some(deadline) => receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())),
@@ -150,7 +165,9 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         let mut triggers = engine.due(now);
         session.check_closed_programs(now);
         match message {
-            Ok(Message::Setup { bindings, dial_menu, timing, macros }) => {
+            Ok(Message::Setup { bindings, dial_menu, timing, macros, volume_popup }) => {
+                session.own_programs = own_programs(&bindings, &dial_menu);
+                session.volume_popup = volume_popup;
                 engine.set_bindings(bindings);
                 engine.set_menu(dial_menu);
                 engine.set_timing(timing);
@@ -180,7 +197,11 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         for Trigger { control, action, motion } in triggers {
             start(app, Some(control), &action, motion, &mut session);
         }
-        for step in session.macros.due(Instant::now()) {
+        if refresh || engine.switched() != switched {
+            switched = engine.switched().to_vec();
+            let _ = app.emit("actions-switched", &switched);
+        }
+        for step in session.macros.due(Instant::now(), |condition| condition.holds(&Computer(app))) {
             let (action, level) = match step.work {
                 Work::Action { action, level } => (action, level),
                 Work::Play { events, gap, times, cancelled } => {
@@ -216,6 +237,17 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     }
 }
 
+/// What conditions of macros ask about.
+struct Computer<'a>(&'a AppHandle);
+
+impl World for Computer<'_> {
+    fn microphone_muted(&self) -> Option<bool> { executor::microphone_muted() }
+    fn recording(&self) -> bool { self.0.state::<Obs>().snapshot().record.is_some_and(|output| output.active) }
+    fn streaming(&self) -> bool { self.0.state::<Obs>().snapshot().stream.is_some_and(|output| output.active) }
+    fn running(&self, program: &str) -> Option<bool> { executor::running_programs().map(|programs| programs.contains(&program.to_lowercase())) }
+    fn front(&self, program: &str) -> bool { matches!(executor::front(), executor::Front::Program(front) if front.eq_ignore_ascii_case(program)) }
+}
+
 /// Turning a knob clockwise scrolls down, but moving a roller up has to scroll up.
 fn natural_motion(control: Option<&str>, action: &Action, motion: Motion) -> Motion {
     match motion {
@@ -235,6 +267,8 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         Task::Timer { reset } => app.emit("action-timer", TimerPress { control: control.clone(), action: action.clone(), reset }).map_err(|error| error.to_string()),
         Task::OpenPage(page) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
         Task::ProgramVolume(program, adjust) => session.set_program_volume(program, adjust),
+        Task::OtherPrograms { adjust, .. } => executor::set_other_volume(&session.own_programs, adjust),
+        Task::Volume(VolumeTarget::System, adjust) if session.volume_popup => session.popup.get_or_insert_with(executor::VolumePopup::start).set(adjust),
         Task::Brightness(screens, adjust) => {
             let app = app.clone();
             session.brightness.get_or_insert_with(executor::BrightnessControl::start).set(screens, adjust, move |result| later(&app, result));
@@ -325,9 +359,9 @@ fn to_input(event: &HardwareEventPayload) -> Option<Input> {
 }
 
 #[tauri::command]
-pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>) {
+pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool) {
     levels.watch(&bindings);
-    runner.send(Message::Setup { bindings, dial_menu, timing, macros });
+    runner.send(Message::Setup { bindings, dial_menu, timing, macros, volume_popup });
 }
 
 /// Starts an action from the app, without the hardware.
@@ -345,7 +379,7 @@ pub fn stop_macro(runner: State<'_, ActionRunner>, id: String) {
 #[tauri::command]
 pub fn check_steps(steps: Vec<Step>) -> Vec<Option<String>> {
     let unable = |step: &Step| match step {
-        Step::Action { action, level } => executor::problem(&plan_step(action, *level).ok()??),
+        Step::Action { action, level, .. } => executor::problem(&plan_step(action, *level).ok()??),
         _ => None,
     };
     steps.iter().map(|step| step.problem().or_else(|| unable(step))).collect()
@@ -409,7 +443,7 @@ pub fn pick_path(window: WebviewWindow, kind: ActionType) -> Result<Option<Strin
         ActionType::Folder => executor::PickKind::Folder,
         _ => return Err("Ta akcja nie używa pliku.".into()),
     };
-    pick(&window, kind)
+    pick(&window, kind, String::new())
 }
 
 /// More would not fit in the storage of the application anyway.
@@ -419,7 +453,7 @@ fn owner(window: &WebviewWindow) -> Result<isize, String> {
     window.hwnd().map(|handle| handle.0 as isize).map_err(|error| error.to_string())
 }
 
-fn pick(window: &WebviewWindow, kind: executor::PickKind) -> Result<Option<String>, String> {
+fn pick(window: &WebviewWindow, kind: executor::PickKind, name: String) -> Result<Option<String>, String> {
     let labels = window.state::<Labels>().current();
     let files = match kind {
         executor::PickKind::Program => labels.programs,
@@ -427,13 +461,38 @@ fn pick(window: &WebviewWindow, kind: executor::PickKind) -> Result<Option<Strin
         executor::PickKind::Sound => labels.sounds,
         executor::PickKind::Folder | executor::PickKind::OpenProfiles | executor::PickKind::SaveProfiles => labels.profiles,
     };
-    executor::pick(kind, files, labels.all_files, owner(window)?)
+    executor::pick(kind, files, labels.all_files, name, owner(window)?)
 }
+
+#[derive(Serialize)]
+pub struct InstalledProgram { name: String, start: String, program: Option<String> }
+
+/// Programs of the Start menu. The first call and every call with `again` search for them.
+#[tauri::command(async)]
+pub fn list_installed_programs(again: bool) -> Result<Vec<InstalledProgram>, String> {
+    Ok(executor::installed_programs(again)?.into_iter().map(|executor::Installed { name, start, program }| InstalledProgram { name, start, program }).collect())
+}
+
+/// Width and height as 32-bit numbers, then RGBA pixels. Empty when there is no icon.
+#[tauri::command(async)]
+pub fn get_program_icon(source: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(executor::program_icon(&source).map_or_else(Vec::new, |icon| {
+        let mut bytes = Vec::with_capacity(icon.pixels.len() + 8);
+        bytes.extend(icon.width.to_le_bytes());
+        bytes.extend(icon.height.to_le_bytes());
+        bytes.extend(icon.pixels);
+        bytes
+    }))
+}
+
+/// The file as the website gives it. Empty when the site has no icon.
+#[tauri::command(async)]
+pub fn get_site_icon(address: String) -> Result<tauri::ipc::Response, String> { executor::site_icon(&address).map(|icon| tauri::ipc::Response::new(icon.unwrap_or_default())) }
 
 /// Returns the path of the saved file, or nothing when the user cancelled.
 #[tauri::command(async)]
-pub fn save_profiles_file(window: WebviewWindow, content: String) -> Result<Option<String>, String> {
-    let Some(path) = pick(&window, executor::PickKind::SaveProfiles)? else { return Ok(None) };
+pub fn save_profiles_file(window: WebviewWindow, content: String, name: String) -> Result<Option<String>, String> {
+    let Some(path) = pick(&window, executor::PickKind::SaveProfiles, format!("MasterHUB X - {name}.json"))? else { return Ok(None) };
     std::fs::write(&path, content).map_err(|error| format!("Nie udało się zapisać pliku: {error}"))?;
     Ok(Some(path))
 }
@@ -441,7 +500,7 @@ pub fn save_profiles_file(window: WebviewWindow, content: String) -> Result<Opti
 /// Returns the text of the chosen file, or nothing when the user cancelled.
 #[tauri::command(async)]
 pub fn open_profiles_file(window: WebviewWindow) -> Result<Option<String>, String> {
-    let Some(path) = pick(&window, executor::PickKind::OpenProfiles)? else { return Ok(None) };
+    let Some(path) = pick(&window, executor::PickKind::OpenProfiles, String::new())? else { return Ok(None) };
     let read = || {
         if std::fs::metadata(&path)?.len() > PROFILES_FILE_LIMIT { return Err(std::io::Error::other("plik jest za duży")); }
         let bytes = std::fs::read(&path)?;

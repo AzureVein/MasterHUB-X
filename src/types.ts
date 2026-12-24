@@ -47,13 +47,20 @@ export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
+  | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep'
-  | 'volume' | 'appVolume' | 'microphone' | 'brightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
+  | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
 export interface Action {
   type: ActionType;
   param?: string;
+  /** Name of the program that was chosen from the list. Shown instead of its file name. */
+  name?: string;
+  /** Only for turning: quick turning does more, and the other way round. */
+  fast?: true;
+  reverse?: true;
+  /** What every other press does instead. */
+  second?: Action;
 }
 
 export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2';
@@ -64,7 +71,10 @@ export type InputEvent = { after: number } & (
   | { wheel: number; horizontal?: true });
 
 /** A wait in milliseconds, an action, or recorded keys and clicks. `level` is the percent that a volume or the brightness is set to, `gap` in milliseconds replaces the recorded times. */
-export type MacroStep = { wait: number } | { action: Action; level?: number } | { recording: InputEvent[]; gap: number | null };
+export type MacroStep = ({ wait: number } | { action: Action; level?: number } | { recording: InputEvent[]; gap: number | null }) & { /** The step is left out when this is not true. */ when?: Condition };
+
+export type Fact = 'microphoneMuted' | 'microphoneOn' | 'recording' | 'notRecording' | 'streaming' | 'notStreaming' | 'running' | 'notRunning' | 'front' | 'notFront';
+export interface Condition { type: Fact; /** A file name in lower case, for the facts about a program. */ program?: string }
 
 /** Several actions started one after another. Shared by all profiles. */
 export interface Macro {
@@ -169,9 +179,9 @@ export interface Profile {
   bindings: Record<string, Bindings>;
   looks: Record<string, KeyLook>;
   pages: KeyPage[];
-  /** File names of the programs that activate the profile, in lower case. A program belongs to one profile. */
+  /** What activates the profile: file names of programs in lower case, or `title:` with a part of the title of a window. Each belongs to one profile. */
   programs: string[];
-  /** The page of the keys that a program opens, for some of `programs`. */
+  /** The page of the keys that each of them opens, for some of `programs`. */
   programPages: Record<string, string>;
   /** The dial has a list of functions instead of one for turning and one for pressing. */
   dialMenu: boolean;
@@ -179,6 +189,10 @@ export interface Profile {
   lights: Record<string, Light>;
   /** Screen brightness in percent. */
   screens: Partial<Record<ScreenDevice, number>>;
+  /** Heading in the list of profiles. */
+  group?: string;
+  /** Opens at the start and when the program with its own profile is left. At most one profile has it. */
+  isDefault?: true;
   createdAt: number;
 }
 
