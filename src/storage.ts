@@ -155,7 +155,7 @@ function readLook(stored: Record<string, unknown>): KeyLook {
 
 function readWallpaper(raw: unknown): Pick<KeyPage, 'wallpaper'> {
   if (!isRecord(raw) || typeof raw.image !== 'string' || !raw.image.startsWith('data:image/')) return {};
-  return { wallpaper: { image: raw.image, shade: percent(raw.shade, 35), ...readPlacing(raw.placing), ...(raw.everywhere === true ? { everywhere: true } : {}) } };
+  return { wallpaper: { image: raw.image, shade: percent(raw.shade, 35), ...readPlacing(raw.placing), ...(isAnimationId(raw.animation) ? { animation: raw.animation } : {}), ...(raw.everywhere === true ? { everywhere: true } : {}) } };
 }
 
 /** In 0.15 a gauge and a clock were actions. The gauge also opened Task Manager. */
@@ -300,7 +300,7 @@ export function readBackup(text: string): Stored {
 }
 
 /** Ids of all animations in the profiles. */
-export const animationsOf = (profiles: Profile[]) => [...new Set(profiles.flatMap((profile) => [profile, ...profile.pages]).flatMap(({ looks }) => Object.values(looks).flatMap(({ animation, on }) => [animation, on?.animation].filter((id) => id !== undefined))))];
+export const animationsOf = (profiles: Profile[]) => [...new Set(profiles.flatMap((profile) => [profile, ...profile.pages]).flatMap(({ looks, wallpaper }) => [wallpaper?.animation, ...Object.values(looks).flatMap(({ animation, on }) => [animation, on?.animation])]).filter((id) => id !== undefined))];
 
 /** One profile with the macros that it starts. */
 export function exportProfile(profile: Profile, macros: Macro[]): string {

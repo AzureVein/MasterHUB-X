@@ -183,6 +183,8 @@ export interface Wallpaper {
   /** Percent of black over it, so that icons stay readable. */
   shade: number;
   placing?: Placing;
+  /** Name of the file with the animation, whose first frame is `image`. */
+  animation?: string;
   /** Pages without a picture of their own have it as well. */
   everywhere?: boolean;
 }

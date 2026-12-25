@@ -64,7 +64,7 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
         if (isShown()) await playAnimation(screen, film, cover);
       } catch (error) { broken.current.add(film); notify(t('Nie udało się odtworzyć animacji: {0}', errorText(error))); }
     };
-    const isFilm = (face: Face) => Boolean(face.animation) && !broken.current.has(filmOf(face));
+    const isFilm = (face: Face) => Boolean(face.animation ?? face.wall?.animation) && !broken.current.has(filmOf(face));
     /** All keys at once, moving from the old page to the new one. */
     const changePage = async (list: [string, Face][], options: { back?: boolean; fresh?: boolean }) => {
       const keys = list.filter(([screen]) => screen !== 'dial');

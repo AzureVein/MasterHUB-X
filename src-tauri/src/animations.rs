@@ -20,7 +20,7 @@ const SHORTEST_FRAME: Duration = Duration::from_millis(40);
 /// An animation that starts meanwhile waits no longer than this.
 const LONGEST_SLEEP: Duration = Duration::from_millis(30);
 /// Sending a picture takes about 3 ms for a key, so many moving keys share the time.
-const TIME_OF_SCREEN: Duration = Duration::from_millis(5);
+const TIME_OF_SCREEN: Duration = Duration::from_millis(4);
 /// A backup can still need the file.
 const UNUSED_FOR: Duration = Duration::from_secs(60 * 24 * 60 * 60);
 

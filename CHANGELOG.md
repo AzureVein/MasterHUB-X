@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-12-25
+
+### Added
+
+- An animated picture can also lie on all 15 keys together. Only its first frame used to be shown there. Add the file again to make it move.
+
+### Known limitations
+
+- Fifteen moving keys show up to about 16 pictures a second.
+
 ## [0.29.1] - 2026-12-25
 
 ### Added

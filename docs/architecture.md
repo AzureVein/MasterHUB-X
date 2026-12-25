@@ -154,6 +154,8 @@ The profile keeps only the name of an animated picture. The file is in the folde
 
 `src-tauri/src/turns.rs` makes the pictures on the way. When the page changes, the UI sends the new pictures of all 15 keys with `turn_page`, and the keys get one common picture about every 42 ms, which is as fast as they can show them. Then every key gets its own final picture. `src/pageMotion.ts` holds the kinds of motion. A single screen, for example with another track, turns like a card.
 
+An animated picture on all keys is read once and sent as 15 films, one for each key. They share one clock, so the parts stay together.
+
 `src/placing.ts` says where a picture lies on a screen. The preview, the still pictures and the animations use the same rule. A picture is stored whole, and only its place is changed.
 
 The action of the pressed key never waits for a motion.

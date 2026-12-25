@@ -118,6 +118,7 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
   const side = SCREEN_SIZE[screen];
   const blank = !moment && !face.song && !widget && !icon && !action && !face.title && (!image || image === DIAL_IDLE_IMAGE);
   const moving = useAnimation(withImage ? face.animation : undefined);
+  const movingWall = useAnimation(withImage ? face.wall?.animation : undefined);
   const corner = face.round ? 10 : SQUARE;
   const layers = (widget || icon) && image;
   return (
@@ -125,7 +126,7 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
       {withImage && <clipPath id={`shape-${screen}-${corner}`}>{screen === 'dial' ? <circle cx="120" cy="120" r="120" /> : <rect width={side} height={side} rx={corner} />}</clipPath>}
       {face.fill && !blank && (withImage || !image) && <Fill screen={screen} from={face.fill} to={face.fill2} corner={withImage ? corner : 0} />}
       {withImage && image && <g clipPath={`url(#shape-${screen}-${corner})`}><image href={moving ?? image} {...placePicture(face.placing ?? {}, side, side)} preserveAspectRatio={aspectOf(face.placing)} /></g>}
-      {withImage && face.wall && <g clipPath={`url(#shape-${screen}-${corner})`}><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={wallPicture(face.wall.id)} {...placePicture(face.wall.placing ?? {}, face.wall.width, face.wall.height)} preserveAspectRatio={aspectOf(face.wall.placing)} /></svg></g>}
+      {withImage && face.wall && <g clipPath={`url(#shape-${screen}-${corner})`}><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={movingWall ?? wallPicture(face.wall.id)} {...placePicture(face.wall.placing ?? {}, face.wall.width, face.wall.height)} preserveAspectRatio={aspectOf(face.wall.placing)} /></svg></g>}
       {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={withImage ? corner : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
       {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx={withImage ? corner : 0} fill={SHADE} />)}
       {face.round && !withImage && (!blank || face.wall) && screen === 'key' && <path d={CORNERS} fill="#07060b" />}

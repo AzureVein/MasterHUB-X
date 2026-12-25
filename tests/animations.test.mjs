@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chooseFrames, mixFrames } from '../src/frames.ts';
 import { faceOf } from '../src/looks.ts';
+import { placeOf, wallOf } from '../src/wallpaper.ts';
 import { animationsOf, loadProfiles, newProfile } from '../src/storage.ts';
 
 const ID = '0123456789abcdef';
@@ -36,4 +37,11 @@ test('missing frames are mixed from the neighboring ones', () => {
   assert.deepEqual([mixed.at(-1).from, mixed.at(-1).to], [59, 0]);
   // A file that is already fast enough stays as it is.
   assert.deepEqual(mixFrames([{ index: 0, length: 40 }, { index: 2, length: 40 }]), [{ from: 0, to: 0, mix: 0, length: 40 }, { from: 2, to: 2, mix: 0, length: 40 }]);
+});
+
+test('the picture on all keys keeps its animation', () => {
+  const profile = { ...newProfile('A'), wallpaper: { image: 'data:image/jpeg;base64,AA==', shade: 35, animation: ID } };
+  assert.deepEqual(animationsOf([profile]), [ID]);
+  assert.equal(wallOf(profile.wallpaper, 'button-7', 0).animation, ID);
+  assert.deepEqual(placeOf(6, 180), { x: 480 - 104 - 72, y: 272 - 101 - 72 });
 });

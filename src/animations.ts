@@ -4,6 +4,7 @@ import { addFrame, inDesktopApp, readAnimation, saveAnimation } from './lib';
 import { drawPlaced, paintBase } from './placing';
 import type { Face } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
+import { placeOf, type Wall } from './wallpaper';
 import { t } from './i18n';
 
 /** The part of WebCodecs that is needed here. TypeScript does not know it yet. */
@@ -38,16 +39,20 @@ export async function keepAnimation(file: Blob): Promise<string | undefined> {
 
 const sending = new Map<string, Promise<void>>();
 
-/** The frames are the same for every screen of one size and turn. */
-export const filmOf = ({ animation, screen, turn, smooth, placing, fill, fill2 }: Face) => `${animation}/${screen}/${turn}${smooth ? '/smooth' : ''}${placing || fill ? `/${JSON.stringify([placing, fill, fill2])}` : ''}`;
+const wallFilm = ({ animation, placing }: Wall, turn: number) => `${animation}/wall/${turn}/${JSON.stringify(placing ?? {})}`;
 
-/** Gives the native part all frames of the animation in the size of the screen. */
+/** The frames are the same for every screen of one size and turn. */
+export const filmOf = ({ animation, screen, turn, smooth, placing, fill, fill2, wall }: Face) => wall?.animation && !animation ? `${wallFilm(wall, turn)}/${wall.x},${wall.y}` : `${animation}/${screen}/${turn}${smooth ? '/smooth' : ''}${placing || fill ? `/${JSON.stringify([placing, fill, fill2])}` : ''}`;
+
+/** Gives the native part all frames of the animation in the size of the screen. A picture that lies on all keys is read once and sent in 15 parts. */
 export function sendFilm(face: Face): Promise<void> {
-  const film = filmOf(face);
+  const wall = face.animation ? undefined : face.wall;
+  const film = wall ? wallFilm(wall, face.turn) : filmOf(face);
+  const parts = wall ? Array.from({ length: 15 }, (_, index) => placeOf(index, face.turn)).map(({ x, y }) => ({ film: `${film}/${x},${y}`, x, y })) : [{ film, x: 0, y: 0 }];
   const known = sending.get(film);
   if (known) return known;
   const work = (async () => {
-    const { decoder, count } = await open(await readAnimation(face.animation!));
+    const { decoder, count } = await open(await readAnimation((face.animation ?? wall?.animation)!));
     try {
       const lengths: number[] = [];
       for (let index = 0; index < count; index += 1) {
@@ -65,18 +70,19 @@ export function sendFilm(face: Face): Promise<void> {
       context.translate(size / 2, size / 2);
       context.rotate(-face.turn * Math.PI / 180);
       context.translate(-size / 2, -size / 2);
-      const draw = async (index: number, strength: number) => {
-        const { image } = await decoder.decode({ frameIndex: index });
-        context.globalAlpha = strength;
-        drawPlaced(context, image, image.displayWidth, image.displayHeight, face.placing, size, size);
-        context.globalAlpha = 1;
-        image.close();
-      };
+      const placing = wall ? wall.placing : face.placing;
       for (const [order, { from, to, mix, length }] of frames.entries()) {
-        paintBase(context, size, face);
-        await draw(from, 1);
-        if (mix) await draw(to, mix);
-        await addFrame({ film, index: order, count: frames.length, length }, new Uint8Array(context.getImageData(0, 0, size, size).data.buffer));
+        const layers = [{ strength: 1, ...await decoder.decode({ frameIndex: from }) }, ...(mix ? [{ strength: mix, ...await decoder.decode({ frameIndex: to }) }] : [])];
+        await Promise.all(parts.map(({ film, x, y }) => {
+          paintBase(context, size, wall ? {} : face);
+          for (const { image, strength } of layers) {
+            context.globalAlpha = strength;
+            drawPlaced(context, image, image.displayWidth, image.displayHeight, placing, wall?.width ?? size, wall?.height ?? size, -x, -y);
+          }
+          context.globalAlpha = 1;
+          return addFrame({ film, index: order, count: frames.length, length }, new Uint8Array(context.getImageData(0, 0, size, size).data.buffer));
+        }));
+        for (const { image } of layers) image.close();
       }
     } finally { decoder.close(); }
   })().finally(() => sending.delete(film));

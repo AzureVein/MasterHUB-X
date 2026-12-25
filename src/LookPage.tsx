@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import type { DialState } from './dialMenu';
+import { keepAnimation } from './animations';
 import { ratioOf, readWallpaper } from './faces';
 import { ROOT_PAGE, pageName } from './keyPages';
 import { faceOf, styleKeys, styleProfile } from './looks';
@@ -69,7 +70,7 @@ function Screens({ pageMotion, onPageMotion, screens, profile, pageId, names, di
   };
   const setWallpaper = (next: Wallpaper | undefined, options: Parameters<EditProfile>[1]) => editProfile((current) => {
     const everywhere = scope === 'profile';
-    const value = next && { image: next.image, shade: next.shade, ...(next.placing ? { placing: next.placing } : {}), ...(everywhere ? { everywhere } : {}) };
+    const value = next && { image: next.image, shade: next.shade, ...(next.placing ? { placing: next.placing } : {}), ...(next.animation ? { animation: next.animation } : {}), ...(everywhere ? { everywhere } : {}) };
     // One picture for the whole profile takes the place of those on single pages.
     if (everywhere) return { ...current, wallpaper: value, pages: current.pages.map(({ wallpaper: _, ...item }) => item) };
     return pageId === ROOT_PAGE ? { ...current, wallpaper: value } : { ...current, pages: current.pages.map((item) => item.id === pageId ? { ...item, wallpaper: value } : item) };
@@ -82,7 +83,7 @@ function Screens({ pageMotion, onPageMotion, screens, profile, pageId, names, di
   };
   const load = async (file?: File) => {
     if (!file) return;
-    try { const image = await readWallpaper(file); setWallpaper({ image, placing: { ratio: await ratioOf(image) }, shade: wallpaper?.shade ?? DEFAULT_SHADE }, { message: t('Ustawiono obraz na wszystkich przyciskach'), trial: true }); } catch (error) { notify(errorText(error)); }
+    try { const image = await readWallpaper(file); const animation = await keepAnimation(file).catch((error) => { notify(errorText(error)); return undefined; }); setWallpaper({ image, animation, placing: { ratio: await ratioOf(image) }, shade: wallpaper?.shade ?? DEFAULT_SHADE }, { message: t('Ustawiono obraz na wszystkich przyciskach'), trial: true }); } catch (error) { notify(errorText(error)); }
   };
 
   const setScreen = (device: ScreenDevice, percent: number) => editProfile((current) => ({ ...current, screens: { ...current.screens, [device]: percent } }), { group: `screen:${device}` });
