@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { chooseFrames } from './frames';
+import { chooseFrames, mixFrames } from './frames';
 import { addFrame, inDesktopApp, readAnimation, saveAnimation } from './lib';
+import { drawPlaced, paintBase } from './placing';
 import type { Face } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
 import { t } from './i18n';
@@ -38,7 +39,7 @@ export async function keepAnimation(file: Blob): Promise<string | undefined> {
 const sending = new Map<string, Promise<void>>();
 
 /** The frames are the same for every screen of one size and turn. */
-export const filmOf = ({ animation, screen, turn }: Face) => `${animation}/${screen}/${turn}`;
+export const filmOf = ({ animation, screen, turn, smooth, placing, fill, fill2 }: Face) => `${animation}/${screen}/${turn}${smooth ? '/smooth' : ''}${placing || fill ? `/${JSON.stringify([placing, fill, fill2])}` : ''}`;
 
 /** Gives the native part all frames of the animation in the size of the screen. */
 export function sendFilm(face: Face): Promise<void> {
@@ -54,7 +55,8 @@ export function sendFilm(face: Face): Promise<void> {
         lengths.push((image.duration ?? 0) / 1000);
         image.close();
       }
-      const frames = chooseFrames(lengths);
+      const chosen = chooseFrames(lengths);
+      const frames = face.smooth ? mixFrames(chosen) : chosen.map(({ index, length }) => ({ from: index, to: index, mix: 0, length }));
       const size = SCREEN_SIZE[face.screen];
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = size;
@@ -63,13 +65,17 @@ export function sendFilm(face: Face): Promise<void> {
       context.translate(size / 2, size / 2);
       context.rotate(-face.turn * Math.PI / 180);
       context.translate(-size / 2, -size / 2);
-      for (const [order, { index, length }] of frames.entries()) {
+      const draw = async (index: number, strength: number) => {
         const { image } = await decoder.decode({ frameIndex: index });
-        const side = Math.min(image.displayWidth, image.displayHeight);
-        context.fillStyle = '#000';
-        context.fillRect(0, 0, size, size);
-        context.drawImage(image, (image.displayWidth - side) / 2, (image.displayHeight - side) / 2, side, side, 0, 0, size, size);
+        context.globalAlpha = strength;
+        drawPlaced(context, image, image.displayWidth, image.displayHeight, face.placing, size, size);
+        context.globalAlpha = 1;
         image.close();
+      };
+      for (const [order, { from, to, mix, length }] of frames.entries()) {
+        paintBase(context, size, face);
+        await draw(from, 1);
+        if (mix) await draw(to, mix);
         await addFrame({ film, index: order, count: frames.length, length }, new Uint8Array(context.getImageData(0, 0, size, size).data.buffer));
       }
     } finally { decoder.close(); }

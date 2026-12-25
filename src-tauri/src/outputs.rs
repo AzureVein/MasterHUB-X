@@ -45,6 +45,11 @@ impl Outputs {
 
     fn set(&self, key: String, command: &Value) { self.set_line(key, &command.to_string()); }
 
+    /// Only for a moment, so it is not kept for a transport that starts later.
+    pub(crate) fn send_once(&self, line: &str) {
+        if let Some(transport) = &self.current().transport { send(transport, line); }
+    }
+
     pub(crate) fn set_line(&self, key: String, line: &str) {
         let mut current = self.current();
         if current.lines.get(&key).is_some_and(|known| known == line) { return; }
@@ -68,22 +73,32 @@ fn screen(name: &str) -> Option<(&'static str, u8, u16)> {
 }
 
 /// Baseline JPEG with full colour resolution, as in the pictures sent by the original program.
-fn encode(pixels: &[u8], size: u16, best: u8) -> Result<Vec<u8>, String> {
-    if pixels.len() != usize::from(size) * usize::from(size) * 4 { return Err("Obraz ma zły rozmiar.".into()); }
+fn encode(pixels: &[u8], width: u16, height: u16, best: u8) -> Result<Vec<u8>, String> {
+    if pixels.len() != usize::from(width) * usize::from(height) * 4 { return Err("Obraz ma zły rozmiar.".into()); }
     for quality in [best, 80, 65, 45] {
         let mut jpeg = Vec::new();
         let mut encoder = Encoder::new(&mut jpeg, quality);
         encoder.set_sampling_factor(SamplingFactor::F_1_1);
-        encoder.encode(pixels, size, size, ColorType::Rgba).map_err(|error| error.to_string())?;
+        encoder.encode(pixels, width, height, ColorType::Rgba).map_err(|error| error.to_string())?;
         if jpeg.len() <= MAX_JPEG_LENGTH { return Ok(jpeg); }
     }
     Err("Obraz jest zbyt złożony dla tego ekranu.".into())
 }
 
+fn hex(bytes: &[u8]) -> String { bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut text, byte| { let _ = write!(text, "{byte:02x}"); text }) }
+
+/// One picture for the screens of all keys.
+pub(crate) fn encode_panel(pixels: &[u8], width: u16, height: u16, best: u8) -> Result<String, String> {
+    Ok(json!({ "kind": "panel", "data": { "jpeg": hex(&encode(pixels, width, height, best)?) } }).to_string())
+}
+
+/// The command of a still picture for the transport.
+pub(crate) fn encode_still(name: &str, pixels: &[u8]) -> Result<String, String> { image_line(name, pixels, 92) }
+
 /// The command for the transport.
 fn image_line(name: &str, pixels: &[u8], best: u8) -> Result<String, String> {
     let (device, slot, size) = screen(name).ok_or("Nieznany ekran.")?;
-    let jpeg = encode(pixels, size, best)?.iter().fold(String::new(), |mut text, byte| { let _ = write!(text, "{byte:02x}"); text });
+    let jpeg = hex(&encode(pixels, size, size, best)?);
     Ok(json!({ "kind": "image", "data": { "device": device, "slot": slot, "jpeg": jpeg } }).to_string())
 }
 
@@ -95,7 +110,7 @@ pub(crate) fn encode_frame(name: &str, pixels: &[u8]) -> Result<String, String> 
 pub fn set_screen(request: Request<'_>, outputs: State<'_, Outputs>, player: State<'_, Player>, turner: State<'_, Turner>) -> Result<(), String> {
     let name = request.headers().get("screen").and_then(|value| value.to_str().ok()).unwrap_or_default();
     let InvokeBody::Raw(pixels) = request.body() else { return Err("Obraz dotarł w złym formacie.".into()) };
-    let line = image_line(name, pixels, 92)?;
+    let line = encode_still(name, pixels)?;
     player.stop(name);
     turner.show(name, pixels, line, request.headers().contains_key("turn"), std::time::Instant::now(), &outputs);
     Ok(())
@@ -128,10 +143,10 @@ mod tests {
     fn even_noise_fits_the_limit_as_a_baseline_jpeg() {
         let mut seed = 1u32;
         let noise: Vec<u8> = (0..240 * 240 * 4).map(|_| { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 24) as u8 }).collect();
-        let jpeg = encode(&noise, 240, 92).unwrap();
+        let jpeg = encode(&noise, 240, 240, 92).unwrap();
         assert!(jpeg.len() <= MAX_JPEG_LENGTH, "{}", jpeg.len());
         assert!(jpeg.starts_with(&[0xFF, 0xD8, 0xFF, 0xE0]) && jpeg.ends_with(&[0xFF, 0xD9]));
         assert!(jpeg.windows(2).any(|pair| pair == [0xFF, 0xC0]), "baseline");
-        assert!(encode(&noise, 72, 92).is_err());
+        assert!(encode(&noise, 72, 72, 92).is_err());
     }
 }

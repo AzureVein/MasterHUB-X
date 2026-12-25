@@ -1,4 +1,6 @@
 import { validPort } from './api.ts';
+import { PAGE_MOTIONS, type PageMotion } from './pageMotion.ts';
+import { ZOOM } from './placing.ts';
 import { isOrientation } from './orientation.ts';
 import { ACTIONS, DEFAULT_ORDER, canAlternate, gestureFor, gesturesOf, mapParts } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
@@ -13,7 +15,7 @@ import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { FACTS, aboutProgram, macroUses, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
 import { RULE_LIMIT, readRules, sameRule } from './rules.ts';
 import { readProgramPages, readPrograms } from './programProfiles.ts';
-import type { Action, ActionType, Bindings, Fact, Gesture, KeyLook, KeyPage, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show } from './types.ts';
+import type { Action, ActionType, Bindings, Fact, Gesture, KeyLook, KeyPage, Placing, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show } from './types.ts';
 import { systemLanguage, t, type Language } from './i18n.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
@@ -37,8 +39,8 @@ export interface Settings {
   backgroundExplained: boolean;
   /** The dial shows the name of the program whose fader or knob is moved. */
   volumeNotice: boolean;
-  /** Pictures turn like cards when the page or the track changes. */
-  turnPages: boolean;
+  /** How the keys change to another page. */
+  pageMotion: PageMotion;
   /** The volume window of Windows. */
   volumePopup: boolean;
   /** Websites are asked for their icons. */
@@ -121,6 +123,14 @@ function readShow(raw: unknown): Show | null {
   }
 }
 
+function readPlacing(raw: unknown): { placing?: Placing } {
+  if (!isRecord(raw)) return {};
+  const within = (value: unknown, min: number, max: number) => typeof value === 'number' && value >= min && value <= max ? value : undefined;
+  const fit = (['contain', 'stretch'] as const).find((item) => item === raw.fit);
+  const values = { ratio: within(raw.ratio, 0.01, 100), fit, zoom: within(raw.zoom, ZOOM.min, ZOOM.max), x: within(raw.x, -480, 480), y: within(raw.y, -480, 480) };
+  return { placing: Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) };
+}
+
 function readLook(stored: Record<string, unknown>): KeyLook {
   const look: KeyLook = {};
   const show = readShow(stored.show);
@@ -134,7 +144,8 @@ function readLook(stored: Record<string, unknown>): KeyLook {
   for (const size of ['textSize', 'mainSize'] as const) { const value = stored[size]; if (typeof value === 'number' && value >= SIZE_RANGE.min && value <= SIZE_RANGE.max) look[size] = value; }
   if (typeof stored.image === 'string' && stored.image.startsWith('data:image/')) look.image = stored.image;
   if (look.image && isAnimationId(stored.animation)) look.animation = stored.animation;
-  if (stored.filled === true) look.filled = true;
+  if (look.image) Object.assign(look, readPlacing(stored.placing));
+  for (const flag of ['filled', 'round', 'smooth'] as const) if (stored[flag] === true) look[flag] = true;
   if (isRecord(stored.on)) {
     const { on: _, ...on } = readLook(stored.on);
     if (Object.keys(on).length) look.on = on;
@@ -144,7 +155,7 @@ function readLook(stored: Record<string, unknown>): KeyLook {
 
 function readWallpaper(raw: unknown): Pick<KeyPage, 'wallpaper'> {
   if (!isRecord(raw) || typeof raw.image !== 'string' || !raw.image.startsWith('data:image/')) return {};
-  return { wallpaper: { image: raw.image, shade: percent(raw.shade, 35), ...(raw.everywhere === true ? { everywhere: true } : {}) } };
+  return { wallpaper: { image: raw.image, shade: percent(raw.shade, 35), ...readPlacing(raw.placing), ...(raw.everywhere === true ? { everywhere: true } : {}) } };
 }
 
 /** In 0.15 a gauge and a clock were actions. The gauge also opened Task Manager. */
@@ -448,7 +459,7 @@ export function loadSettings(): Settings {
   return {
     language: settings.language === 'pl' || settings.language === 'en' ? settings.language : systemLanguage(),
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
-    volumeNotice: settings.volumeNotice !== false, turnPages: settings.turnPages !== false, volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, checkUpdates: settings.checkUpdates !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
+    volumeNotice: settings.volumeNotice !== false, pageMotion: PAGE_MOTIONS.find(([id]) => id === settings.pageMotion)?.[0] ?? ((settings as { turnPages?: boolean }).turnPages === false ? 'none' : 'cards'), volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, checkUpdates: settings.checkUpdates !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
     modules: { screens: time(modules.screens, { min: 5, max: 100 }, 100), lights: time(modules.lights, { min: 0, max: 100 }, 100), lightsOn: modules.lightsOn !== false },
     warnings: Object.fromEntries(WARNING_IDS.map((id) => [id, warnings[id] === true])) as Settings['warnings'],
     help: Object.fromEntries(HELP_IDS.map((id) => [id, help[id] === true])) as Help,

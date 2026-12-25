@@ -3,9 +3,11 @@ import { blockTop, captionBlock, freePlace, wrapText } from './caption';
 import { ActionIcon } from './icons';
 import type { MomentFace, MomentKind } from './moments';
 import type { ObsStatus } from './obs';
-import type { Action, IconShape, TextPlace } from './types';
+import type { Action, IconShape, TextPlace, Placing } from './types';
 import { SCREEN_SIZE } from './screenSize';
 import { useAnimation } from './animations';
+import { DIAL_IDLE_IMAGE } from './model';
+import { aspectOf, placePicture } from './placing';
 import { wallPicture, type Wall } from './wallpaper';
 import type { Widget } from './widgets';
 
@@ -18,8 +20,12 @@ export interface Face {
   /** Icon of a program. It replaces the icon of the action. */
   picture?: string;
   image?: string;
+  placing?: Placing;
   /** The moving version of the picture. */
   animation?: string;
+  smooth?: true;
+  /** Round corners of everything in the background of a key. */
+  round?: true;
   title?: string;
   subtitle?: string;
   widget?: Widget;
@@ -101,20 +107,28 @@ interface ScreenFaceProps {
   withImage?: boolean;
 }
 
+/** The preview of a key has a round edge, so sharp corners would stick out of it. */
+const SQUARE = 3;
+/** What lies outside of the round corners. The real screen has the picture under this drawing, so it is covered and not cut. */
+const CORNERS = 'M0 0H10A10 10 0 0 0 0 10ZM72 0V10A10 10 0 0 0 62 0ZM72 72H62A10 10 0 0 0 72 62ZM0 72V62A10 10 0 0 0 10 72Z';
+
 /** The same drawing for the preview and for the real screen. */
 export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
   const { screen, image, widget, icon, action, menu, moment } = face;
   const side = SCREEN_SIZE[screen];
-  const blank = !moment && !face.song && !widget && !icon && !action && !face.title;
+  const blank = !moment && !face.song && !widget && !icon && !action && !face.title && (!image || image === DIAL_IDLE_IMAGE);
   const moving = useAnimation(withImage ? face.animation : undefined);
+  const corner = face.round ? 10 : SQUARE;
   const layers = (widget || icon) && image;
   return (
     <svg xmlns="http://www.w3.org/2000/svg" className="screen-face" width={size} height={size} x={x} y={y} viewBox={`0 0 ${side} ${side}`}>
-      {withImage && image && <image href={moving ?? image} width={side} height={side} preserveAspectRatio="xMidYMid slice" style={{ clipPath: screen === 'dial' ? 'circle(50%)' : 'inset(0 round 10px)' }} />}
-      {withImage && face.wall && <g clipPath="url(#key-shape)"><clipPath id="key-shape"><rect width={side} height={side} rx="10" /></clipPath><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={wallPicture(face.wall.id)} width={face.wall.width} height={face.wall.height} preserveAspectRatio="xMidYMid slice" /></svg></g>}
-      {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={withImage ? 10 : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
-      {face.fill && !image && !blank && <Fill screen={screen} from={face.fill} to={face.fill2} round={withImage} />}
-      {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx="10" fill={SHADE} />)}
+      {withImage && <clipPath id={`shape-${screen}-${corner}`}>{screen === 'dial' ? <circle cx="120" cy="120" r="120" /> : <rect width={side} height={side} rx={corner} />}</clipPath>}
+      {face.fill && !blank && (withImage || !image) && <Fill screen={screen} from={face.fill} to={face.fill2} corner={withImage ? corner : 0} />}
+      {withImage && image && <g clipPath={`url(#shape-${screen}-${corner})`}><image href={moving ?? image} {...placePicture(face.placing ?? {}, side, side)} preserveAspectRatio={aspectOf(face.placing)} /></g>}
+      {withImage && face.wall && <g clipPath={`url(#shape-${screen}-${corner})`}><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={wallPicture(face.wall.id)} {...placePicture(face.wall.placing ?? {}, face.wall.width, face.wall.height)} preserveAspectRatio={aspectOf(face.wall.placing)} /></svg></g>}
+      {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={withImage ? corner : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
+      {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx={withImage ? corner : 0} fill={SHADE} />)}
+      {face.round && !withImage && (!blank || face.wall) && screen === 'key' && <path d={CORNERS} fill="#07060b" />}
       <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.song ? <SongBody face={face} song={face.song} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
       {face.frame && !blank ? <Frame screen={screen} color={face.frame} /> : face.status === 'on' && !face.chosen && <Frame screen={screen} />}
       {menu && <Menu {...menu} />}
@@ -337,12 +351,12 @@ const Frame = ({ screen, color = STATE_ON }: Pick<Face, 'screen'> & { color?: st
   : <rect className="state-frame" x="1.5" y="1.5" width="69" height="69" rx="9" fill="none" stroke={color} strokeWidth="3" />;
 
 /** One color, or a gradient from the upper left to the lower right. */
-function Fill({ screen, from, to, round }: { screen: Face['screen']; from: string; to?: string; round?: boolean }) {
+function Fill({ screen, from, to, corner }: { screen: Face['screen']; from: string; to?: string; corner: number }) {
   const id = `fill-${from.slice(1)}-${to?.slice(1)}`;
   const paint = to ? `url(#${id})` : from;
   return <>
     {to && <linearGradient id={id} x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient>}
-    {screen === 'dial' ? <circle cx="120" cy="120" r="120" fill={paint} /> : <rect width="72" height="72" rx={round ? 10 : 0} fill={paint} />}
+    {screen === 'dial' ? <circle cx="120" cy="120" r="120" fill={paint} /> : <rect width="72" height="72" rx={corner} fill={paint} />}
   </>;
 }
 

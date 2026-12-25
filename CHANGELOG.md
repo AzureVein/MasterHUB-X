@@ -4,6 +4,31 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-25
+
+### Added
+
+- Round corners of the background and of the picture on a key. The ready styles with a background use them.
+- Five kinds of motion for a change of the page: cards, slide, wave, zoom and fade. The choice is in **Look and lighting** and is shown on the modules at once.
+- A picture can fill the screen, fit in it or be stretched. It can be scaled, moved with the mouse or by exact pixels, and centered. This works for keys, for the dial, for animations and for one picture on all keys. The color of the background is seen around a smaller picture.
+- **Smoother motion** for an animated picture: frames that the file lacks are mixed from the neighboring ones.
+
+### Changed
+
+- All keys change the page together, as one picture, at about 24 pictures a second. Each key used to get its own.
+- A new picture is stored whole and not cut to a square. Pictures added earlier stay cut until they are added again.
+
+### Fixed
+
+- The magnifying glass in the search window was too high.
+- A key with only a picture did not show its frame.
+- Animated pictures and turning pages were uneven, because the transport looked for a new picture only every 100 ms. It now does so every few milliseconds while something moves. Other changes of the screens appear sooner too.
+- The preview showed round corners on keys that had square ones on the module.
+
+### Known limitations
+
+- The key screens show about 24 different pictures a second, so 30 or 60 frames a second are not possible. Fifteen animated pictures on keys share the time and move slower.
+
 ## [0.29.0] - 2026-12-25
 
 ### Added

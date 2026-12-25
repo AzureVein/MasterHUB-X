@@ -145,7 +145,7 @@ export default function App() {
   const notice = lentFace ?? moved ?? moment;
   /** The preview has the same lights as the modules. */
   const preview = useMemo(() => ({ ...screens, lights: lightsNow(screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning]);
-  useOutputs(screens, names, dialState, displays, settings.modules, notice, Object.keys(screens.lights).filter((id) => !own.lights[id]).join(), settings.turnPages ? `${profile.id}/${pageId}` : undefined, notify);
+  useOutputs(screens, names, dialState, displays, settings.modules, notice, Object.keys(screens.lights).filter((id) => !own.lights[id]).join(), settings.pageMotion, `${profile.id}/${pageId}`, notify);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
   useProgramProfiles(profiles, { activeId: profile.id, page: pageId }, (place) => {
@@ -235,7 +235,7 @@ export default function App() {
       </header>
       <main>
         {page === 'studio' && studio(panel)}
-        {page === 'look' && <LookPage turnPages={settings.turnPages} onTurnPages={(turnPages) => changeSettings({ ...settings, turnPages })} tab={lookTab} onTab={setLookTab} lighting={studio('light')} screens={screens} profile={profile} pageId={pageId} names={names} dialState={dialState} displays={displays} editView={editView} editProfile={editProfile} notify={notify} />}
+        {page === 'look' && <LookPage pageMotion={settings.pageMotion} onPageMotion={(pageMotion) => changeSettings({ ...settings, pageMotion })} tab={lookTab} onTab={setLookTab} lighting={studio('light')} screens={screens} profile={profile} pageId={pageId} names={names} dialState={dialState} displays={displays} editView={editView} editProfile={editProfile} notify={notify} />}
         {page === 'automation' && <AutomationPage key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} backups={backups} updates={updates}

@@ -48,7 +48,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const content = screenContent(profile, control, state);
   // The look of a function that is on lies over the usual one.
   const chosen = status === 'on' ? content.look.on : undefined;
-  const look: KeyLook = chosen ? { ...content.look, ...chosen, ...(chosen.image && !chosen.animation ? { animation: undefined } : {}) } : content.look;
+  const look: KeyLook = chosen ? { ...content.look, ...chosen, ...(chosen.image ? { animation: chosen.animation, placing: chosen.placing } : {}) } : content.look;
   const dial = control === 'dial';
   const playing = content.show?.type === 'song' ? song : undefined;
   // While nothing plays, the screen looks as if nothing had been chosen for it.
@@ -69,7 +69,9 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
     ...(look.filled ? { filled: true } : {}), ...(chosen ? { chosen: true } : {}), ...(look.frame ? { frame: look.frame } : {}),
     ...(wall && !look.image && !chosen?.fill ? { wall } : look.fill ? { fill: look.fill, ...(look.fill2 ? { fill2: look.fill2 } : {}) } : {}),
     image: look.image ?? playing?.picture ?? (dial && !action && !show && !silent && !widget && !look.label ? DIAL_IDLE_IMAGE : undefined),
-    ...(look.image && look.animation ? { animation: look.animation } : {}),
+    ...(look.image && look.placing ? { placing: look.placing } : {}),
+    ...(look.image && look.animation ? { animation: look.animation, ...(look.smooth ? { smooth: true } : {}) } : {}),
+    ...(look.round && !dial ? { round: true } : {}),
     title: title || undefined, subtitle: dial && captioned && !look.label && described ? paramText(described, names) : undefined,
     color: keyColor(action, look), textColor: look.textColor, gaugeColor: look.gaugeColor, place: look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize, ...(look.textY === undefined ? {} : { textY: look.textY }), ...(look.label || (title && described?.icon) ? { own: true } : {}),
     ...(status ? { status } : {}), ...(failed ? { failed } : {}),
@@ -77,7 +79,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   };
 }
 
-const STYLE = ['place', 'textY', 'font', 'textSize', 'mainSize', 'color', 'textColor', 'gaugeColor', 'fill', 'fill2', 'frame', 'filled'] as const satisfies (keyof KeyLook)[];
+const STYLE = ['place', 'textY', 'font', 'textSize', 'mainSize', 'color', 'textColor', 'gaugeColor', 'fill', 'fill2', 'frame', 'filled', 'round'] as const satisfies (keyof KeyLook)[];
 
 /** Colors, font and sizes of one look on the contents of another. */
 export function withStyle(look: KeyLook | undefined, style: KeyLook): KeyLook {

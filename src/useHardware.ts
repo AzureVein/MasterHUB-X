@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { noteKey } from './pageMotion';
 import { connectHardware, disconnectHardware, getStartup, getHardwareStatus, inDesktopApp, subscribeHardware, subscribeLevels, type ControlLevels } from './lib';
 import { INITIAL_STATUSES } from './model';
 import type { DeviceStatus, HardwareEventPayload, LiveControlState } from './types';
@@ -90,6 +91,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
         const callbacks = await subscribeHardware(
           (event) => {
             setEvents((current) => [event, ...current].slice(0, 30));
+            if (event.controlType === 'button' && event.eventType === 'buttonPressed') noteKey(event.controlIndex);
             if (event.eventType === 'baseTurned') setUpright(event.direction === 'upright');
             setLive((current) => applyEvent(current, event));
           },

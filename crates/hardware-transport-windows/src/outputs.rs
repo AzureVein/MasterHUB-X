@@ -2,7 +2,7 @@
 
 use hardware_core::DeviceKind;
 use crate::lights::{ElementLight, LightSender};
-use hardware_protocol::output::{image_reports, screen_brightness_report, HostReport};
+use hardware_protocol::output::{image_reports, panel_reports, screen_brightness_report, HostReport};
 use serde::Deserialize;
 use std::{collections::{BTreeMap, HashMap}, sync::{Mutex, MutexGuard}, time::{Duration, Instant}};
 
@@ -12,6 +12,8 @@ use std::{collections::{BTreeMap, HashMap}, sync::{Mutex, MutexGuard}, time::{Du
 enum HostCommand {
     /// `jpeg` is written as hexadecimal digits.
     Image { device: String, slot: u8, jpeg: String },
+    /// All keys at once, for a moment. It is not sent again after a replug, because the keys have pictures of their own.
+    Panel { jpeg: String },
     /// Elements that are not listed keep the lights they have.
     Light { device: String, elements: Vec<ElementLight> },
     /// Percent for each control of the module, for lights that follow it.
@@ -21,18 +23,21 @@ enum HostCommand {
 
 /// Sent in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Part { ScreenBrightness, Image(u8) }
+pub enum Part { ScreenBrightness, Panel, Image(u8) }
 
 #[derive(Default)]
 struct Store {
     version: u64,
     parts: BTreeMap<(u16, Part), (u64, Vec<HostReport>)>,
+    panel: Option<(u64, Vec<HostReport>)>,
     lights: HashMap<u16, Vec<ElementLight>>,
     levels: HashMap<u16, Vec<Option<u8>>>,
 }
 
 /// How often a module with lights is checked for a new color when nothing was sent.
 const IDLE_LIGHT_PAUSE: Duration = Duration::from_millis(20);
+
+const KEYS_PRODUCT: u16 = 0x01FE;
 
 pub struct Outputs {
     store: Mutex<Store>,
@@ -63,6 +68,13 @@ impl Outputs {
                 let (product, kind) = device_kind(&device)?;
                 (product, Part::Image(slot), image_reports(kind, slot, &from_hex(&jpeg)?)?)
             }
+            HostCommand::Panel { jpeg } => {
+                let reports = panel_reports(&from_hex(&jpeg)?)?;
+                let mut store = self.store();
+                store.version += 1;
+                store.panel = Some((store.version, reports));
+                return Ok(());
+            }
             HostCommand::Light { device, elements } => {
                 let (product, kind) = device_kind(&device)?;
                 elements.iter().try_for_each(|light| light.check(kind))?;
@@ -88,7 +100,16 @@ impl Outputs {
     /// The next thing to send to this device. It counts as sent from now on. The part that has waited longest goes first,
     /// so that moving pictures on some keys never hold back the other ones.
     pub fn take_next(&self, product: u16, sent: &mut SentOutputs) -> Option<(Part, Vec<HostReport>)> {
-        let store = self.store();
+        let mut store = self.store();
+        if product == KEYS_PRODUCT {
+            if let Some((version, reports)) = store.panel.take() {
+                // It covers the pictures that came before it.
+                for ((owner, part), (older, _)) in &store.parts {
+                    if *owner == product && matches!(part, Part::Image(_)) && *older < version { sent.versions.insert(*part, *older); }
+                }
+                return Some((Part::Panel, reports));
+            }
+        }
         let (part, version, reports) = store.parts.iter()
             .filter(|((owner, _), _)| *owner == product)
             .map(|((_, part), (version, reports))| (*part, *version, reports))
@@ -122,7 +143,7 @@ impl SentOutputs {
 }
 
 fn device_kind(id: &str) -> Result<(u16, DeviceKind), String> {
-    let product = match id { "base" => 0x01F6, "keys" => 0x01FE, "faders" => 0x0200, "knobs" => 0x0202, "dial" => 0x0206, _ => return Err(format!("unknown device {id}")) };
+    let product = match id { "base" => 0x01F6, "keys" => KEYS_PRODUCT, "faders" => 0x0200, "knobs" => 0x0202, "dial" => 0x0206, _ => return Err(format!("unknown device {id}")) };
     Ok((product, DeviceKind::from_vid_pid(crate::VENDOR_ID, product)))
 }
 
@@ -143,6 +164,17 @@ mod tests {
     fn light(red: u8) -> String { format!(r#"{{"kind":"light","data":{{"device":"faders","elements":[{{"element":1,"effect":1,"color":[{red},0,0],"color2":[0,0,0],"reverse":false,"brightness":50,"speed":50}}]}}}}"#) }
     fn drain(outputs: &Outputs, product: u16, sent: &mut SentOutputs) -> Vec<Part> {
         std::iter::from_fn(|| outputs.take_next(product, sent).map(|(part, _)| part)).collect()
+    }
+
+    #[test]
+    fn a_panel_covers_older_pictures_and_is_forgotten() {
+        let outputs = Outputs::default();
+        outputs.accept(&image(1, "01")).unwrap();
+        outputs.accept(r#"{"kind":"panel","data":{"jpeg":"ffd801ffd9"}}"#).unwrap();
+        outputs.accept(&image(2, "01")).unwrap();
+        let mut sent = SentOutputs::default();
+        assert_eq!(drain(&outputs, KEYS, &mut sent), [Part::Panel, Part::Image(2)]);
+        assert_eq!(drain(&outputs, KEYS, &mut SentOutputs::default()), [Part::Image(1), Part::Image(2)]);
     }
 
     #[test]

@@ -127,6 +127,19 @@ export type Show =
 
 export type TextPlace = 'top' | 'middle' | 'bottom' | 'none';
 
+/** How a picture lies on a screen. */
+export interface Placing {
+  /** Width of the picture divided by its height. Pictures from before 0.29.1 do not have it and are square. */
+  ratio?: number;
+  /** Without it the picture fills the screen and is cut. */
+  fit?: 'contain' | 'stretch';
+  /** Percent. */
+  zoom?: number;
+  /** Pixels of the screen from the middle. */
+  x?: number;
+  y?: number;
+}
+
 /** What a screen looks like. Keyed by control, or by a function of the dial: `dial:menu-1`. */
 export interface KeyLook {
   show?: Show;
@@ -134,11 +147,17 @@ export interface KeyLook {
   place?: TextPlace;
   /** Middle of the caption in pixels of the screen, from the top. It replaces `place`. */
   textY?: number;
+  /** Where the picture lies, when it is not simply cut to the screen. */
+  placing?: Placing;
   /** Id of the file with the moving version of `image`. */
   animation?: string;
   /** Background, and the other end of its gradient. */
   fill?: string;
   fill2?: string;
+  /** The background and the picture of a key have round corners, like the frame. */
+  round?: boolean;
+  /** Frames that the animation lacks are mixed from its neighboring ones. */
+  smooth?: boolean;
   /** Color of the frame. */
   frame?: string;
   /** Icons with filled shapes and colors of their kind. */
@@ -153,7 +172,7 @@ export interface KeyLook {
   color?: string;
   textColor?: string;
   gaugeColor?: string;
-  /** Data URL of a small square JPEG, under everything else. */
+  /** Data URL of a small JPEG, under everything else. */
   image?: string;
 }
 
@@ -163,6 +182,7 @@ export interface Wallpaper {
   image: string;
   /** Percent of black over it, so that icons stay readable. */
   shade: number;
+  placing?: Placing;
   /** Pages without a picture of their own have it as well. */
   everywhere?: boolean;
 }

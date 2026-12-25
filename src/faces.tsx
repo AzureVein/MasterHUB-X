@@ -5,7 +5,8 @@ import { keepAnimation } from './animations';
 import { ScreenFace, type Face } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
 import { wallPicture } from './wallpaper';
-import type { Profile } from './types';
+import { drawPlaced, paintBase } from './placing';
+import type { Placing, Profile } from './types';
 import { t } from './i18n';
 
 /** Stored larger than the key screen, so the picture stays sharp in Studio. */
@@ -28,12 +29,9 @@ function canvasOf(size: number) {
   return { canvas, context };
 }
 
-/** Fills the area and cuts off what does not fit. */
-function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement, width: number, height = width, x = 0, y = 0) {
-  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
-  const [wide, tall] = [width / scale, height / scale];
-  context.drawImage(image, (image.naturalWidth - wide) / 2, (image.naturalHeight - tall) / 2, wide, tall, x, y, width, height);
-}
+/** Without a place the picture fills the area, and what does not fit is cut off. */
+const drawPicture = (context: CanvasRenderingContext2D, image: HTMLImageElement, placing: Placing | undefined, width: number, height = width, x = 0, y = 0) =>
+  drawPlaced(context, image, image.naturalWidth, image.naturalHeight, placing, width, height, x, y);
 
 function svgSource(drawing: ReactElement): string {
   const holder = document.createElement('div');
@@ -57,25 +55,44 @@ export async function renderFace(face: Face, over = false): Promise<Uint8Array> 
   context.fillStyle = '#07060b';
   if (!over) context.fillRect(0, 0, size, size);
   if (face.turn) { context.translate(size / 2, size / 2); context.rotate(-face.turn * Math.PI / 180); context.translate(-size / 2, -size / 2); }
-  if (picture) drawCover(context, picture, size);
-  if (wall) drawCover(context, wall, face.wall!.width, face.wall!.height, -face.wall!.x, -face.wall!.y);
+  if (picture) { paintBase(context, size, face); drawPicture(context, picture, face.placing, size); }
+  if (wall) drawPicture(context, wall, face.wall!.placing, face.wall!.width, face.wall!.height, -face.wall!.x, -face.wall!.y);
   context.drawImage(drawing, 0, 0);
   return new Uint8Array(context.getImageData(0, 0, size, size).data.buffer);
 }
 
-/** A small square JPEG for the profile. */
+/** A small square JPEG. */
 async function storedPicture(url: string, screen: 'key' | 'dial'): Promise<string> {
   const { canvas, context } = canvasOf(STORED_SIZE[screen]);
   context.fillStyle = '#000';
   context.fillRect(0, 0, canvas.width, canvas.height);
-  drawCover(context, await loadImage(url), canvas.width);
+  drawPicture(context, await loadImage(url), undefined, canvas.width);
   return canvas.toDataURL('image/jpeg', 0.88);
 }
 
 /** Reads a picture chosen by the user. */
-export async function readPicture(file: File, screen: 'key' | 'dial'): Promise<string> {
+export async function readPicture(file: File, screen: 'key' | 'dial'): Promise<{ image: string; ratio: number }> {
   const url = URL.createObjectURL(file);
-  try { return await storedPicture(url, screen); } finally { URL.revokeObjectURL(url); }
+  try {
+    const image = await loadImage(url);
+    // A drawing without a size of its own is square.
+    const [width, height] = [image.naturalWidth || 1, image.naturalHeight || 1];
+    // Whole, so that it can be moved. A very long picture is kept smaller, because the profiles have little room.
+    const scale = Math.min(STORED_SIZE[screen] / Math.min(width, height), STORED_SIZE[screen] * 3 / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
+    const context = canvas.getContext('2d')!;
+    context.imageSmoothingQuality = 'high';
+    context.fillStyle = '#07060b';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return { image: canvas.toDataURL('image/jpeg', 0.88), ratio: Math.round(width / height * 1000) / 1000 };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export async function ratioOf(source: string): Promise<number> {
+  const image = await loadImage(source);
+  return Math.round(image.naturalWidth / image.naturalHeight * 1000) / 1000;
 }
 
 /** Large enough for all keys together, also when the module stands on its side. */

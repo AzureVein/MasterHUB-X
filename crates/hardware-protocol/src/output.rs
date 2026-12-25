@@ -37,6 +37,13 @@ pub fn image_reports(device: DeviceKind, slot: u8, jpeg: &[u8]) -> Result<Vec<Ho
         DeviceKind::DialIps if slot == 0 => (0x45, DIAL_SCREEN_SLOT),
         _ => return Err(format!("no screen {slot} on {device:?}")),
     };
+    chunked(command, wire_slot, jpeg)
+}
+
+/// A baseline JPEG of 480x272 that covers the screens of all 15 keys at once.
+pub fn panel_reports(jpeg: &[u8]) -> Result<Vec<HostReport>, String> { chunked(0x35, 0, jpeg) }
+
+fn chunked(command: u8, wire_slot: u8, jpeg: &[u8]) -> Result<Vec<HostReport>, String> {
     if !jpeg.starts_with(&[0xFF, 0xD8]) || !jpeg.ends_with(&[0xFF, 0xD9]) || jpeg.len() > MAX_JPEG_LENGTH {
         return Err(format!("not a JPEG or too large: {} bytes", jpeg.len()));
     }

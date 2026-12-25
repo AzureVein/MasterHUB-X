@@ -17,6 +17,8 @@ const MEMORY_LIMIT: usize = 160 * 1024 * 1024;
 const FRAME_LIMIT: usize = 300;
 /// The screens do not show more than about 24 pictures a second.
 const SHORTEST_FRAME: Duration = Duration::from_millis(40);
+/// An animation that starts meanwhile waits no longer than this.
+const LONGEST_SLEEP: Duration = Duration::from_millis(30);
 /// Sending a picture takes about 3 ms for a key, so many moving keys share the time.
 const TIME_OF_SCREEN: Duration = Duration::from_millis(5);
 /// A backup can still need the file.
@@ -125,6 +127,14 @@ impl Player {
 
     pub fn stop(&self, screen: &str) { self.stage().screens.remove(screen); }
 
+    /// Stops the animation and gives the picture that is on the screen.
+    pub fn take(&self, screen: &str) -> Option<Vec<u8>> {
+        let mut stage = self.stage();
+        let playing = stage.screens.remove(screen)?;
+        let film = stage.films.get(&playing.film)?;
+        Some(covered(&film.frames.get(playing.shown?)?.0, &playing.cover))
+    }
+
     /// False when the frames have to be sent first.
     fn play(&self, screen: &str, film: &str, cover: &[u8]) -> bool {
         let mut stage = self.stage();
@@ -185,7 +195,12 @@ impl Player {
                 // Sent under the lock, so that nothing comes after the animation has been stopped.
                 for (screen, line) in pictures { app.state::<Outputs>().set_line(screen, &line); }
                 stage = if stage.screens.is_empty() { player.changed.wait(stage).unwrap_or_else(|poisoned| poisoned.into_inner()) }
-                else { player.changed.wait_timeout(stage, wait.clamp(Duration::from_millis(2), Duration::from_secs(1))).unwrap_or_else(|poisoned| poisoned.into_inner()).0 };
+                else {
+                    // Waiting for a change could last up to 16 ms longer than asked, which the eye notices. A sleep is exact.
+                    drop(stage);
+                    std::thread::sleep(wait.clamp(Duration::from_millis(2), LONGEST_SLEEP));
+                    player.stage()
+                };
             }
         });
     }

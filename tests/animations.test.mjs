@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chooseFrames } from '../src/frames.ts';
+import { chooseFrames, mixFrames } from '../src/frames.ts';
 import { faceOf } from '../src/looks.ts';
 import { animationsOf, loadProfiles, newProfile } from '../src/storage.ts';
 
@@ -23,4 +23,17 @@ test('an animation belongs to its picture', () => {
   assert.deepEqual(profiles[0].looks, { 'button-1': { image, animation: ID }, 'button-2': {}, 'button-3': { image } });
   assert.deepEqual(animationsOf(profiles), [ID]);
   assert.equal(faceOf(profiles[0], 'button-1', { index: 0, active: false }, () => undefined).animation, ID);
+});
+
+test('missing frames are mixed from the neighboring ones', () => {
+  const slow = Array.from({ length: 60 }, (_, index) => ({ index, length: 70 }));
+  const mixed = mixFrames(slow);
+  assert.equal(mixed.length, 105);
+  assert.equal(mixed.reduce((sum, { length }) => sum + length, 0), 4200);
+  assert.deepEqual(mixed[0], { from: 0, to: 0, mix: 0, length: 40 });
+  assert.deepEqual(mixed[1], { from: 0, to: 1, mix: 0.57, length: 40 });
+  // The end goes over into the beginning.
+  assert.deepEqual([mixed.at(-1).from, mixed.at(-1).to], [59, 0]);
+  // A file that is already fast enough stays as it is.
+  assert.deepEqual(mixFrames([{ index: 0, length: 40 }, { index: 2, length: 40 }]), [{ from: 0, to: 0, mix: 0, length: 40 }, { from: 2, to: 2, mix: 0, length: 40 }]);
 });

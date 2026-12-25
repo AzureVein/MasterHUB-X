@@ -1,38 +1,88 @@
-//! A picture turns like a card into the next one when the page or the track changes. The idea of the cards comes from HubDeck.
-//! Only the pictures on the way are made here. The press that changed the page has already done its work.
+//! Pictures between two pages of the keys, and between two pictures of one screen. The ideas of the cards and of the wave
+//! come from HubDeck. Only the pictures on the way are made here. The press that changed the page has already done its work.
 
-use crate::outputs::{encode_frame, Outputs};
+use crate::animations::Player;
+use crate::outputs::{encode_frame, encode_panel, encode_still, Outputs};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager};
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, Manager, State};
 
+/// The panel under all keys and the places of the keys on it, as in src/wallpaper.ts.
+const WIDTH: usize = 480;
+const HEIGHT: usize = 272;
+const COLUMNS: [usize; 5] = [5, 104, 203, 303, 402];
+const ROWS: [usize; 3] = [1, 101, 199];
+const KEY: usize = 72;
+const KEY_BYTES: usize = KEY * KEY * 4;
+const PANEL_BYTES: usize = WIDTH * HEIGHT * 4;
+
+/// One screen turns on its own.
 const TURN: Duration = Duration::from_millis(280);
-/// Keys start one after another, from the upper left corner to the lower right one.
-const APART: Duration = Duration::from_millis(30);
-/// Fifteen keys take about 45 ms to send.
-const SHORTEST_STEP: Duration = Duration::from_millis(40);
-const TIME_OF_SCREEN: Duration = Duration::from_millis(4);
-/// Pictures that come later than this belong to another change.
-const TOGETHER: Duration = Duration::from_millis(400);
+/// The keys show about 24 pictures a second.
+const STEP: Duration = Duration::from_millis(42);
+/// Seconds that one card needs, and how far the change goes in a second to the next cards.
+const CARD: f32 = 0.3;
+const CARD_PIXELS: f32 = 1700.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Motion { Cards, Slide, Wave, Zoom, Fade }
+
+impl Motion {
+    fn named(name: &str) -> Option<Self> {
+        Some(match name { "cards" => Self::Cards, "slide" => Self::Slide, "wave" => Self::Wave, "zoom" => Self::Zoom, "fade" => Self::Fade, _ => return None })
+    }
+
+    /// Seconds.
+    fn length(self) -> f32 { match self { Self::Cards => 0.6, Self::Slide => 0.42, Self::Wave => 0.6, Self::Zoom => 0.4, Self::Fade => 0.35 } }
+}
 
 struct Turn { old: Arc<[u8]>, new: Arc<[u8]>, start: Instant, last: String }
+
+struct PageTurn {
+    old: Vec<u8>,
+    new: Vec<u8>,
+    /// Pictures of the keys to send at the end.
+    lines: BTreeMap<String, String>,
+    start: Instant,
+    motion: Motion,
+    /// The key from which the change goes out, from 0.
+    from: usize,
+    /// Clockwise turn of the module in degrees.
+    turned: u16,
+    forward: bool,
+}
+
+impl PageTurn {
+    fn at(&self, now: Instant) -> Option<Vec<u8>> {
+        let time = now.saturating_duration_since(self.start).as_secs_f32();
+        (time < self.motion.length()).then(|| draw(self, time))
+    }
+}
 
 #[derive(Default)]
 struct Stage {
     /// Still pictures on the screens, in RGBA.
     pictures: BTreeMap<String, Arc<[u8]>>,
     turns: BTreeMap<String, Turn>,
-    /// The beginning of the latest change.
-    began: Option<Instant>,
+    page: Option<PageTurn>,
 }
 
 #[derive(Default)]
 pub struct Turner { stage: Mutex<Stage>, changed: Condvar }
 
-/// How many keys start before this one.
-fn place(screen: &str) -> u32 {
-    screen.strip_prefix("button-").and_then(|number| number.parse::<u32>().ok()).map_or(0, |number| (number - 1) % 5 + (number - 1) / 5)
+/// The key of a screen, from 0.
+fn key_of(screen: &str) -> Option<usize> { screen.strip_prefix("button-")?.parse::<usize>().ok()?.checked_sub(1).filter(|key| *key < 15) }
+
+fn corner(key: usize) -> (usize, usize) { (COLUMNS[key % 5], ROWS[key / 5]) }
+
+fn paste(panel: &mut [u8], key: usize, picture: &[u8]) {
+    let (x, y) = corner(key);
+    for (row, line) in picture.chunks_exact(KEY * 4).take(KEY).enumerate() {
+        let to = ((y + row) * WIDTH + x) * 4;
+        panel[to..to + KEY * 4].copy_from_slice(line);
+    }
 }
 
 impl Turner {
@@ -43,6 +93,7 @@ impl Turner {
         let mut stage = self.stage();
         stage.turns.remove(screen);
         stage.pictures.remove(screen);
+        if let Some(page) = &mut stage.page { page.lines.remove(screen); }
     }
 
     /// Shows a still picture, at once or by turning. `last` is its command for the transport.
@@ -50,24 +101,50 @@ impl Turner {
         let mut stage = self.stage();
         let new: Arc<[u8]> = pixels.into();
         let old = stage.pictures.insert(screen.into(), new.clone()).filter(|old| turning && old.len() == new.len() && *old != new);
+        if let (Some(page), Some(key)) = (&mut stage.page, key_of(screen)) {
+            // The page is still changing, so the picture joins it.
+            paste(&mut page.new, key, pixels);
+            page.lines.insert(screen.into(), last);
+            return;
+        }
         let Some(old) = old else {
             // Sent under the lock, so that no picture on the way comes after it.
             stage.turns.remove(screen);
             outputs.set_line(screen.into(), &last);
             return;
         };
-        if !stage.began.is_some_and(|began| now.duration_since(began) < TOGETHER) { stage.began = Some(now); }
-        let start = now.max(stage.began.unwrap_or(now) + APART * place(screen));
-        stage.turns.insert(screen.into(), Turn { old, new, start, last });
+        stage.turns.insert(screen.into(), Turn { old, new, start: now, last });
         self.changed.notify_all();
     }
 
-    /// Pictures for this moment, and the time until the next ones.
-    fn due(stage: &mut Stage, now: Instant) -> (Vec<(String, String)>, Duration) {
+    /// Changes all keys together. `lines` are the commands with their pictures.
+    fn show_page(&self, pictures: &[u8], lines: Vec<String>, change: impl FnOnce(Vec<u8>, Vec<u8>) -> PageTurn, now: Instant) {
+        let mut stage = self.stage();
+        // A change that has not ended goes on from what is on the screens.
+        let old = stage.page.take().map(|page| page.at(now).unwrap_or(page.new)).unwrap_or_else(|| {
+            let mut panel = vec![0; PANEL_BYTES];
+            for (screen, picture) in &stage.pictures { if let Some(key) = key_of(screen) { paste(&mut panel, key, picture); } }
+            panel
+        });
+        let mut new = vec![0; PANEL_BYTES];
+        for (key, picture) in pictures.chunks_exact(KEY_BYTES).enumerate() {
+            let screen = format!("button-{}", key + 1);
+            paste(&mut new, key, picture);
+            stage.turns.remove(&screen);
+            stage.pictures.insert(screen, picture.into());
+        }
+        let mut page = change(old, new);
+        page.lines = lines.into_iter().enumerate().map(|(key, line)| (format!("button-{}", key + 1), line)).collect();
+        stage.page = Some(page);
+        self.changed.notify_all();
+    }
+
+    /// Pictures of single screens for this moment.
+    fn due(stage: &mut Stage, now: Instant) -> Vec<(String, String)> {
         let mut pictures = Vec::new();
         let mut done = Vec::new();
         for (screen, turn) in &stage.turns {
-            let Some(time) = now.checked_duration_since(turn.start) else { continue };
+            let time = now.saturating_duration_since(turn.start);
             if time >= TURN { done.push(screen.clone()); continue; }
             match encode_frame(screen, &between(&turn.old, &turn.new, time.as_secs_f32() / TURN.as_secs_f32())) {
                 Ok(line) => pictures.push((screen.clone(), line)),
@@ -75,8 +152,18 @@ impl Turner {
             }
         }
         for screen in done { if let Some(turn) = stage.turns.remove(&screen) { pictures.push((screen, turn.last)); } }
-        let step = SHORTEST_STEP.max(TIME_OF_SCREEN * pictures.len() as u32);
-        (pictures, step)
+        pictures
+    }
+
+    /// One picture of the changing page. The last one is followed by the pictures of the keys, which stay.
+    fn due_page(stage: &mut Stage, now: Instant, outputs: &Outputs) {
+        let Some(page) = &stage.page else { return };
+        let (panel, quality) = match page.at(now) { Some(panel) => (panel, 82), None => (page.new.clone(), 92) };
+        match encode_panel(&panel, WIDTH as u16, HEIGHT as u16, quality) {
+            Ok(line) => outputs.send_once(&line),
+            Err(error) => eprintln!("[TURN-ERROR] page: {error}"),
+        }
+        if quality == 92 { if let Some(page) = stage.page.take() { for (screen, line) in page.lines { outputs.set_line(screen, &line); } } }
     }
 
     pub fn start(app: AppHandle) {
@@ -84,16 +171,101 @@ impl Turner {
             let turner = app.state::<Turner>();
             let mut stage = turner.stage();
             loop {
-                if stage.turns.is_empty() { stage = turner.changed.wait(stage).unwrap_or_else(|poisoned| poisoned.into_inner()); continue; }
+                if stage.turns.is_empty() && stage.page.is_none() { stage = turner.changed.wait(stage).unwrap_or_else(|poisoned| poisoned.into_inner()); continue; }
                 let began = Instant::now();
-                let (pictures, step) = Turner::due(&mut stage, began);
-                for (screen, line) in pictures { app.state::<Outputs>().set_line(screen, &line); }
+                let outputs = app.state::<Outputs>();
+                Turner::due_page(&mut stage, began, &outputs);
+                for (screen, line) in Turner::due(&mut stage, began) { outputs.set_line(screen, &line); }
                 drop(stage);
-                std::thread::sleep(step.saturating_sub(began.elapsed()));
+                std::thread::sleep(STEP.saturating_sub(began.elapsed()));
                 stage = turner.stage();
             }
         });
     }
+}
+
+/// The body holds the RGBA pixels of the 15 keys, one after another.
+#[tauri::command]
+pub fn turn_page(request: Request<'_>, player: State<'_, Player>, turner: State<'_, Turner>) -> Result<(), String> {
+    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok()).unwrap_or_default();
+    let (InvokeBody::Raw(pixels), Some(motion)) = (request.body(), Motion::named(header("motion"))) else { return Err("Obraz dotarł w złym formacie.".into()) };
+    if pixels.len() != KEY_BYTES * 15 { return Err("Obraz ma zły rozmiar.".into()); }
+    let from = header("from").parse().ok().filter(|key| *key < 15).unwrap_or(7);
+    let turned = header("turned").parse().unwrap_or(0);
+    let (forward, fresh) = (header("back") != "1", header("fresh") == "1");
+    let lines = pixels.chunks_exact(KEY_BYTES).enumerate().map(|(key, picture)| encode_still(&format!("button-{}", key + 1), picture)).collect::<Result<Vec<_>, _>>()?;
+    for key in 0..15 {
+        let screen = format!("button-{}", key + 1);
+        if let Some(picture) = player.take(&screen) { turner.stage().pictures.insert(screen, picture.into()); }
+    }
+    let now = Instant::now();
+    // A trial of the motion goes out from dark keys, because the page stays the same.
+    turner.show_page(pixels, lines, |old, new| PageTurn { old: if fresh { vec![0; PANEL_BYTES] } else { old }, new, lines: BTreeMap::new(), start: now, motion, from, turned, forward }, now);
+    Ok(())
+}
+
+fn ease(part: f32) -> f32 { let part = part.clamp(0.0, 1.0); part * part * (3.0 - 2.0 * part) }
+
+fn pixel(panel: &[u8], x: usize, y: usize) -> [u8; 3] { let at = (y * WIDTH + x) * 4; [panel[at], panel[at + 1], panel[at + 2]] }
+
+fn mixed(from: [u8; 3], to: [u8; 3], part: f32) -> [u8; 3] {
+    let part = (part.clamp(0.0, 1.0) * 256.0) as i32;
+    [0, 1, 2].map(|index| (i32::from(from[index]) + (i32::from(to[index]) - i32::from(from[index])) * part / 256) as u8)
+}
+
+fn draw(page: &PageTurn, time: f32) -> Vec<u8> {
+    let part = time / page.motion.length();
+    let across = page.turned % 180 == 0;
+    let middle = |key: usize| { let (x, y) = corner(key); ((x + KEY / 2) as f32, (y + KEY / 2) as f32) };
+    let origin = middle(page.from);
+    let mut out = vec![0; PANEL_BYTES];
+    out.chunks_exact_mut(4).for_each(|pixel| pixel[3] = 255);
+    match page.motion {
+        Motion::Cards | Motion::Zoom => for key in 0..15 {
+            let (left, top) = corner(key);
+            let (x, y) = middle(key);
+            let far = (x - origin.0).hypot(y - origin.1);
+            let part = if page.motion == Motion::Cards { ((time - far / CARD_PIXELS) / CARD).clamp(0.0, 1.0) } else { part };
+            // The old picture leaves in the first half, the new one comes in the second.
+            let source = if part < 0.5 { &page.old } else { &page.new };
+            let left_over = (part * std::f32::consts::PI).cos().abs().max(0.02);
+            let (wide, tall) = if page.motion == Motion::Zoom { (left_over, left_over) } else if across { (left_over, 1.0) } else { (1.0, left_over) };
+            let light = 0.4 + 0.6 * left_over;
+            let place = |at: usize, scale: f32| ((at as f32 + 0.5 - KEY as f32 / 2.0) / scale + KEY as f32 / 2.0).floor();
+            for row in 0..KEY { for column in 0..KEY {
+                let (from_x, from_y) = (place(column, wide), place(row, tall));
+                if from_x < 0.0 || from_y < 0.0 || from_x >= KEY as f32 || from_y >= KEY as f32 { continue; }
+                let color = mixed([0; 3], pixel(source, left + from_x as usize, top + from_y as usize), light);
+                let at = ((top + row) * WIDTH + left + column) * 4;
+                out[at..at + 3].copy_from_slice(&color);
+            } }
+        },
+        Motion::Slide | Motion::Wave | Motion::Fade => {
+            let length = if across { WIDTH } else { HEIGHT } as i32;
+            // What the user sees as the right side is another side of a turned module.
+            let sign = if matches!(page.turned, 90 | 180) != page.forward { 1 } else { -1 };
+            let moved = (ease(part) * length as f32) as i32 * sign;
+            let front = ease(part) * 580.0;
+            for y in 0..HEIGHT { for x in 0..WIDTH {
+                let color = match page.motion {
+                    Motion::Slide => {
+                        let at = if across { x } else { y } as i32 + moved;
+                        let (source, at) = if (0..length).contains(&at) { (&page.old, at) } else { (&page.new, at - length * sign) };
+                        if across { pixel(source, at as usize, y) } else { pixel(source, x, at as usize) }
+                    }
+                    Motion::Wave => {
+                        let far = (x as f32 - origin.0).hypot(y as f32 - origin.1);
+                        let color = mixed(pixel(&page.old, x, y), pixel(&page.new, x, y), (front - far) / 24.0 + 0.5);
+                        mixed(color, [190, 160, 255], (1.0 - (far - front).abs() / 26.0).max(0.0) * 0.6)
+                    }
+                    _ => mixed(pixel(&page.old, x, y), pixel(&page.new, x, y), ease(part)),
+                };
+                let at = (y * WIDTH + x) * 4;
+                out[at..at + 3].copy_from_slice(&color);
+            } }
+        }
+    }
+    out
 }
 
 /// The card on its way: the old picture gets narrower and darker, then the new one gets wider. `part` goes from 0 to 1.
@@ -120,7 +292,11 @@ fn between(old: &[u8], new: &[u8], part: f32) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    fn picture(value: u8) -> Vec<u8> { vec![value; 72 * 72 * 4] }
+    fn picture(value: u8) -> Vec<u8> { vec![value; KEY_BYTES] }
+
+    fn page(motion: Motion, turned: u16, forward: bool) -> PageTurn {
+        PageTurn { old: vec![200; PANEL_BYTES], new: vec![100; PANEL_BYTES], lines: BTreeMap::new(), start: Instant::now(), motion, from: 0, turned, forward }
+    }
 
     #[test]
     fn a_card_turns_from_the_old_picture_to_the_new_one() {
@@ -133,24 +309,47 @@ mod tests {
     }
 
     #[test]
-    fn keys_turn_in_a_wave_and_end_with_the_exact_picture() {
+    fn every_motion_goes_from_the_old_page_to_the_new_one() {
+        for motion in [Motion::Cards, Motion::Slide, Motion::Wave, Motion::Zoom, Motion::Fade] {
+            let page = page(motion, 0, true);
+            let last = |time| { let (x, y) = corner(14); pixel(&draw(&page, time), x + 36, y + 36)[0] };
+            assert!(last(0.0).abs_diff(200) < 3, "{motion:?}: {}", last(0.0));
+            assert!(last(motion.length()).abs_diff(100) < 3, "{motion:?}: {}", last(motion.length()));
+        }
+    }
+
+    #[test]
+    fn a_page_slides_the_way_the_user_sees_it() {
+        // The place of the new page a moment after the start: at the right side of the user.
+        let new_at = |turned, forward| {
+            let panel = draw(&page(Motion::Slide, turned, forward), 0.1);
+            [(0, 136), (479, 136), (240, 0), (240, 271)].map(|(x, y)| pixel(&panel, x, y)[0] == 100)
+        };
+        assert_eq!(new_at(0, true), [false, true, false, false]);
+        assert_eq!(new_at(0, false), [true, false, false, false]);
+        assert_eq!(new_at(180, true), [true, false, false, false]);
+        assert_eq!(new_at(90, true), [false, false, true, false]);
+        assert_eq!(new_at(270, true), [false, false, false, true]);
+    }
+
+    #[test]
+    fn a_page_ends_with_the_pictures_of_the_keys() {
         let turner = Turner::default();
         let outputs = Outputs::default();
         let now = Instant::now();
-        for key in [1, 15] {
-            let name = format!("button-{key}");
-            turner.show(&name, &picture(1), "old".into(), true, now, &outputs);
-            assert!(!turner.stage().turns.contains_key(&name));
-            turner.show(&name, &picture(2), format!("new-{key}"), true, now, &outputs);
-        }
+        let lines = || (1..=15).map(|key| format!("line-{key}")).collect::<Vec<_>>();
+        let change = |start| move |old, new| PageTurn { old, new, start, ..page(Motion::Fade, 0, true) };
+        turner.show("button-3", &picture(50), "old".into(), false, now, &outputs);
+        turner.show_page(&vec![100; KEY_BYTES * 15], lines(), change(now), now);
+        assert_eq!(pixel(&turner.stage().page.as_ref().unwrap().old, 203, 1), [50; 3]);
+        // A clock ticks on the way.
+        turner.show("button-3", &picture(120), "tick".into(), false, now, &outputs);
         let mut stage = turner.stage();
-        let names = |pictures: Vec<(String, String)>| pictures.into_iter().map(|(screen, _)| screen).collect::<Vec<_>>();
-        assert_eq!(names(Turner::due(&mut stage, now).0), ["button-1"]);
-        assert_eq!(names(Turner::due(&mut stage, now + APART * 6).0), ["button-1", "button-15"]);
-        let (pictures, _) = Turner::due(&mut stage, now + TURN);
-        assert_eq!(pictures.last().unwrap(), &("button-1".to_string(), "new-1".to_string()));
-        assert_eq!(Turner::due(&mut stage, now + TURN * 2).0, [("button-15".to_string(), "new-15".to_string())]);
-        assert!(stage.turns.is_empty());
+        assert_eq!(stage.page.as_ref().unwrap().lines["button-3"], "tick");
+        Turner::due_page(&mut stage, now, &outputs);
+        assert!(stage.page.is_some());
+        Turner::due_page(&mut stage, now + Duration::from_secs(1), &outputs);
+        assert!(stage.page.is_none() && stage.pictures.len() == 15);
     }
 
     #[test]
@@ -161,17 +360,11 @@ mod tests {
         for (value, turning) in [(1, false), (2, true), (3, false)] { turner.show("dial", &picture(value), "line".into(), turning, now, &outputs); }
         assert!(turner.stage().turns.is_empty());
         turner.show("dial", &picture(4), "line".into(), true, now, &outputs);
-        turner.forget("dial");
-        assert!(turner.stage().turns.is_empty() && turner.stage().pictures.is_empty());
+        assert_eq!(Turner::due(&mut turner.stage(), now + TURN), [("dial".to_string(), "line".to_string())]);
         // The same picture has nothing to turn into.
         for _ in 0..2 { turner.show("dial", &picture(4), "line".into(), true, now, &outputs); }
         assert!(turner.stage().turns.is_empty());
-    }
-
-    /// The whole change of 15 keys has to be ready faster than it is shown.
-    #[test]
-    fn pictures_on_the_way_are_small() {
-        let noise: Vec<u8> = (0..72 * 72 * 4u32).map(|index| (index.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
-        assert!(encode_frame("button-1", &between(&noise, &noise, 0.4)).unwrap().len() < 40_000);
+        turner.forget("dial");
+        assert!(turner.stage().pictures.is_empty());
     }
 }

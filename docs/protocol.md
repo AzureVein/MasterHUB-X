@@ -52,6 +52,8 @@ Pictures are baseline JPEG files without chroma subsampling: 72×72 pixels for a
 | 7 | `01` in the last part, otherwise `00` |
 | 8–319 | JPEG data, padded with zeros |
 
+Command `35` with byte 6 set to `00` shows one JPEG of 480×272 pixels on all 15 keys at once. The key screens lie at x = 5, 104, 203, 303, 402 and y = 1, 101, 199, each 72 pixels wide and high. HubDeck measured the places and the command. MasterHUB X uses it only while the page changes, and then sends every key its own picture. It is not stored in the module. Output `35` has nothing to do with Feature `03 35`, which writes the serial number and is never sent.
+
 Screen brightness is a 32-byte Feature report: `03 34 <percent>` for keys and `03 44 <percent>` for the dial. MasterHUB X never sends a value below 5 percent, because 0 has been reported to make the dial unresponsive.
 
 ## Lighting

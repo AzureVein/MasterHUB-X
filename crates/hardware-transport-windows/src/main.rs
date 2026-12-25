@@ -10,7 +10,7 @@ use hardware_core::{
 };
 use hardware_protocol::{output::HostReport, placement::{base_ports, placement}};
 use hidapi::{HidApi, HidDevice, HidError};
-use outputs::{Outputs, SentOutputs};
+use outputs::{Outputs, Part, SentOutputs};
 use serde::{Deserialize, Serialize};
 use supervisor::{Backend, DeviceState, FoundDevice, Supervisor, Worker, WorkerUpdate};
 use std::{
@@ -52,8 +52,13 @@ const KEYS_INIT_REPORTS: [[u8; 32]; 2] = [
 // The reference trace has approximately 3.99 s between the two 0x3A reports.
 const KEYS_INIT_INTER_COMMAND_DELAY_MS: u64 = 4000;
 const READ_TIMEOUT_MS: i32 = 100;
-/// Between two sends, so that input is still read while pictures are being sent.
-const READ_TIMEOUT_WHILE_SENDING_MS: i32 = 1;
+/// A module with a screen looks for a new picture more often, because it waits for input and for pictures in turns.
+const READ_TIMEOUT_WITH_SCREEN_MS: i32 = 20;
+/// Between two sends, so that input is still read while pictures are being sent. Windows can stretch a longer timeout to 16 ms.
+const READ_TIMEOUT_WHILE_SENDING_MS: i32 = 0;
+/// While pictures move, the next one must not be late. A sleep is exact, a timeout of a read is not.
+const MOVING_PAUSE: Duration = Duration::from_millis(3);
+const MOVING_FOR: Duration = Duration::from_millis(500);
 const MAX_CONSECUTIVE_READ_ERRORS: u32 = 3;
 // Same delay as in the hardware probe that worked after a replug (examples/dial_probe.rs).
 const HOTPLUG_SETTLE_MS: u64 = 3000;
@@ -510,6 +515,7 @@ fn run_device_worker(
     let mut sent = SentOutputs::default();
     let mut send_failed = false;
     let mut lights_failed = false;
+    let mut last_picture: Option<Instant> = None;
 
     // The faders tell where they stand only when asked, so without this the first movement would act for all five.
     if product_id == FADERS_PRODUCT_ID {
@@ -535,6 +541,7 @@ fn run_device_worker(
             match reports.iter().try_for_each(|report| send_report(&device.handle, report)) {
                 Ok(()) => {
                     send_failed = false;
+                    if matches!(part, Part::Image(_) | Part::Panel) { last_picture = Some(Instant::now()); }
                     if sent.worth_logging(*part, Instant::now()) { log_line(log, mode, &format!("[SEND-OK] {} {part:?} reports={}", device.label, reports.len())); }
                 }
                 Err(error) => {
@@ -544,7 +551,8 @@ fn run_device_worker(
                 }
             }
         }
-        let mut timeout = if next.is_some() { READ_TIMEOUT_WHILE_SENDING_MS } else { READ_TIMEOUT_MS };
+        let moving = last_picture.is_some_and(|last| last.elapsed() < MOVING_FOR);
+        let mut timeout = if next.is_some() || moving { READ_TIMEOUT_WHILE_SENDING_MS } else if is_dial || is_keys { READ_TIMEOUT_WITH_SCREEN_MS } else { READ_TIMEOUT_MS };
         if problem.is_none() {
             let (light, wait) = outputs.next_light(product_id, &mut sent, Instant::now());
             if let Some(report) = light {
@@ -572,7 +580,10 @@ fn run_device_worker(
             }
         };
         consecutive_errors = 0;
-        if length == 0 { continue; }
+        if length == 0 {
+            if moving && next.is_none() { thread::sleep(MOVING_PAUSE); }
+            continue;
+        }
         let report = &buffer[..length];
         report_count += 1;
 

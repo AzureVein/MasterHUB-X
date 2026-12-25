@@ -152,7 +152,11 @@ A caption is divided into lines in `src/caption.ts`, for the preview and for the
 
 The profile keeps only the name of an animated picture. The file is in the folder of the application data. The UI decodes it once and sends its frames to `src-tauri/src/animations.rs`, which plays them, because Windows slows down the timers of a minimized window. The UI also sends what is drawn over the frames.
 
-`src-tauri/src/turns.rs` makes the pictures of the turning cards. The UI only says that the page or the track has changed. The action of the pressed key does not wait for it.
+`src-tauri/src/turns.rs` makes the pictures on the way. When the page changes, the UI sends the new pictures of all 15 keys with `turn_page`, and the keys get one common picture about every 42 ms, which is as fast as they can show them. Then every key gets its own final picture. `src/pageMotion.ts` holds the kinds of motion. A single screen, for example with another track, turns like a card.
+
+`src/placing.ts` says where a picture lies on a screen. The preview, the still pictures and the animations use the same rule. A picture is stored whole, and only its place is changed.
+
+The action of the pressed key never waits for a motion.
 
 ## Functions of programs
 

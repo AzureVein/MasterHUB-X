@@ -4,6 +4,8 @@ import { storePage, viewPage } from '../src/keyPages.ts';
 import { faceOf, styleKeys, styleProfile } from '../src/looks.ts';
 import { loadProfiles, newProfile } from '../src/storage.ts';
 import { STYLE_SETS } from '../src/styleSets.ts';
+import { changePlacing, placePicture } from '../src/placing.ts';
+import { goesBack, noteKey, originKey } from '../src/pageMotion.ts';
 import { wallOf, wallPicture } from '../src/wallpaper.ts';
 
 const STATE = { index: 0, active: false };
@@ -61,4 +63,26 @@ test('the new settings are stored and checked', () => {
   const read = loadProfiles().profiles[0];
   assert.deepEqual(read.looks['button-1'], { fill: '#112233', frame: '#445566', filled: true, on: { fill: '#000000' } });
   assert.deepEqual(read.wallpaper, { image: IMAGE, shade: 35 });
+});
+
+test('a picture can be fitted, enlarged and moved', () => {
+  const at = (placing, width = 72, height = 72) => { const { x, y, width: wide, height: tall } = placePicture(placing, width, height); return [x, y, wide, tall]; };
+  assert.deepEqual(at({}), [0, 0, 72, 72]);
+  assert.deepEqual(at({ ratio: 2 }), [-36, 0, 144, 72]);
+  assert.deepEqual(at({ ratio: 0.5 }), [0, -36, 72, 144]);
+  assert.deepEqual(at({ ratio: 2, fit: 'contain' }), [0, 18, 72, 36]);
+  assert.deepEqual(at({ ratio: 0.5, fit: 'contain' }), [18, 0, 36, 72]);
+  assert.deepEqual(at({ ratio: 2, fit: 'stretch' }), [0, 0, 72, 72]);
+  assert.deepEqual(at({ ratio: 1, zoom: 50, x: 5, y: -5 }), [23, 13, 36, 36]);
+  assert.deepEqual(at({ ratio: 1 }, 480, 272), [0, -104, 480, 480]);
+  assert.deepEqual(changePlacing({ ratio: 2, zoom: 50, x: 4 }, { zoom: 100, x: 0 }), { ratio: 2 });
+});
+
+test('the keys move back to an earlier page', () => {
+  const pages = [{ id: 'a' }, { id: 'b' }];
+  assert.equal(goesBack('p/b', 'p/root', pages), true);
+  assert.equal(goesBack('p/a', 'p/b', pages), false);
+  assert.equal(goesBack('p/b', 'q/root', pages), false);
+  noteKey(4, 1000);
+  assert.deepEqual([originKey(1100), originKey(9000)], [3, 7]);
 });

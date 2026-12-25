@@ -473,6 +473,7 @@ pub fn run() {
             animations::tidy_animations,
             animations::add_frame,
             animations::play_animation,
+            turns::turn_page,
             outputs::set_light,
             outputs::set_screen_brightness
         ])

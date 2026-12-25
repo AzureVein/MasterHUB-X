@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import type { DialState } from './dialMenu';
-import { readWallpaper } from './faces';
+import { ratioOf, readWallpaper } from './faces';
 import { ROOT_PAGE, pageName } from './keyPages';
 import { faceOf, styleKeys, styleProfile } from './looks';
 import type { NameLookup } from './model';
@@ -10,8 +10,11 @@ import { turnOf } from './orientation';
 import { ScreenFace, type Face } from './ScreenFace';
 import type { EditProfile } from './Studio';
 import { STYLE_SETS } from './styleSets';
-import type { Profile, ScreenDevice, Wallpaper } from './types';
-import { Segmented, Slider, Switch } from './ui';
+import type { Placing, Profile, ScreenDevice, Wallpaper } from './types';
+import { PAGE_MOTIONS, showMotion, type PageMotion } from './pageMotion';
+import { PlacingField } from './PlacingField';
+import { PANEL } from './wallpaper';
+import { Segmented, Slider } from './ui';
 import type { Displays } from './useDisplays';
 import { errorText, t } from './i18n';
 
@@ -24,8 +27,8 @@ const SAMPLES = (['play', 'mute', 'screenshot'] as const).map((type) => ({ type 
 export type LookTab = 'screens' | 'light';
 
 interface LookPageProps {
-  turnPages: boolean;
-  onTurnPages: (on: boolean) => void;
+  pageMotion: PageMotion;
+  onPageMotion: (motion: PageMotion) => void;
   tab: LookTab;
   onTab: (tab: LookTab) => void;
   /** The modules with the settings of their lights. */
@@ -52,7 +55,7 @@ export function LookPage({ tab, onTab, lighting, ...screens }: LookPageProps) {
   );
 }
 
-function Screens({ turnPages, onTurnPages, screens, profile, pageId, names, dialState, displays, editView, editProfile, notify }: Omit<LookPageProps, 'tab' | 'onTab' | 'lighting'>) {
+function Screens({ pageMotion, onPageMotion, screens, profile, pageId, names, dialState, displays, editView, editProfile, notify }: Omit<LookPageProps, 'tab' | 'onTab' | 'lighting'>) {
   const [scope, setScope] = useState<'page' | 'profile'>('page');
   const input = useRef<HTMLInputElement>(null);
   const page = pageId === ROOT_PAGE ? profile : profile.pages.find(({ id }) => id === pageId) ?? profile;
@@ -66,14 +69,20 @@ function Screens({ turnPages, onTurnPages, screens, profile, pageId, names, dial
   };
   const setWallpaper = (next: Wallpaper | undefined, options: Parameters<EditProfile>[1]) => editProfile((current) => {
     const everywhere = scope === 'profile';
-    const value = next && { image: next.image, shade: next.shade, ...(everywhere ? { everywhere } : {}) };
+    const value = next && { image: next.image, shade: next.shade, ...(next.placing ? { placing: next.placing } : {}), ...(everywhere ? { everywhere } : {}) };
     // One picture for the whole profile takes the place of those on single pages.
     if (everywhere) return { ...current, wallpaper: value, pages: current.pages.map(({ wallpaper: _, ...item }) => item) };
     return pageId === ROOT_PAGE ? { ...current, wallpaper: value } : { ...current, pages: current.pages.map((item) => item.id === pageId ? { ...item, wallpaper: value } : item) };
   }, options);
+  const placeWallpaper = async (placing: Placing, group: string) => {
+    if (!wallpaper) return;
+    // A picture from before 0.29.1 has no shape written down.
+    const ratio = placing.ratio ?? await ratioOf(wallpaper.image);
+    setWallpaper({ ...wallpaper, placing: { ...placing, ratio } }, { group: `wall-${group}:${scope}:${pageId}` });
+  };
   const load = async (file?: File) => {
     if (!file) return;
-    try { setWallpaper({ image: await readWallpaper(file), shade: wallpaper?.shade ?? DEFAULT_SHADE }, { message: t('Ustawiono obraz na wszystkich przyciskach'), trial: true }); } catch (error) { notify(errorText(error)); }
+    try { const image = await readWallpaper(file); setWallpaper({ image, placing: { ratio: await ratioOf(image) }, shade: wallpaper?.shade ?? DEFAULT_SHADE }, { message: t('Ustawiono obraz na wszystkich przyciskach'), trial: true }); } catch (error) { notify(errorText(error)); }
   };
 
   const setScreen = (device: ScreenDevice, percent: number) => editProfile((current) => ({ ...current, screens: { ...current.screens, [device]: percent } }), { group: `screen:${device}` });
@@ -114,9 +123,10 @@ function Screens({ turnPages, onTurnPages, screens, profile, pageId, names, dial
             <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml" hidden onChange={(event) => { void load(event.target.files?.[0]); event.target.value = ''; }} />
           </div>
           {wallpaper && <div className="field"><Slider label={t('Przyciemnienie')} max={90} value={wallpaper.shade} disabled={inherited && scope === 'page'} onChange={(shade) => setWallpaper({ ...wallpaper, shade }, { group: `shade:${scope}:${pageId}` })} /></div>}
+          {wallpaper && !(inherited && scope === 'page') && <PlacingField image={wallpaper.image} value={wallpaper.placing ?? {}} width={upright ? PANEL.width : PANEL.height} height={upright ? PANEL.height : PANEL.width} onChange={(placing, group) => void placeWallpaper(placing, group)} />}
           <h2>{t('Ruch')}</h2>
-          <div className="group"><div className="row"><span>{t('Animuj zmianę strony i utworu')}<small>{t('Ekrany obracają się jak karty. Działa na modułach w każdym profilu.')}</small></span>
-            <Switch label={t('Animuj zmianę strony i utworu')} checked={turnPages} onChange={onTurnPages} /></div></div>
+          <p className="hint">{t('Tak zmieniają się strony na przyciskach, w każdym profilu. Wybór od razu widać na modułach.')}</p>
+          <Segmented label={t('Zmiana strony')} value={pageMotion} options={PAGE_MOTIONS.map(([id, name]) => [id, t(name)])} onChange={(motion) => { onPageMotion(motion); window.setTimeout(showMotion, 60); }} />
         </div>
       </div>
     </div>
