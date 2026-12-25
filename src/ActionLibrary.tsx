@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, type DragEvent } from 'react';
-import { Check, ChevronDown, Hourglass, Search } from 'lucide-react';
-import { t } from './i18n';
+import { ArrowDownAZ, ArrowDownWideNarrow, Check, ChevronDown, Hourglass, Search } from 'lucide-react';
+import { ORDERS, UsesContext, saveOrder, savedOrder, sortActions, type ActionOrder } from './actionOrder';
+import { locale, t } from './i18n';
 import { ActionIcon, IntegrationIcon } from './icons';
 import { INTEGRATIONS, INTEGRATION_IDS, orderByUse, recentIntegrations, rememberIntegration, type IntegrationId } from './integrations';
 import { ACTIONS, CATEGORIES, TURN_CATEGORY, actionName, inLibrary } from './model';
@@ -42,10 +43,13 @@ export function ActionLibrary({ title, types, current, onPick, onWait, onDragSta
   const integrations = INTEGRATION_IDS.filter(has);
   const wanted = search.trim().toLowerCase();
   const found = (...names: string[]) => names.some((name) => name.toLowerCase().includes(wanted));
-  const shown = types.filter((type) => {
+  const uses = useContext(UsesContext);
+  const [order, setOrder] = useState(savedOrder);
+  const fitting = types.filter((type) => {
     const owner = ACTIONS[type].integration;
     return wanted ? found(actionName(type), owner ? INTEGRATIONS[owner].name : '') : inLibrary(type, category);
   });
+  const shown = sortActions(fitting, actionName, locale(), order === 'use' ? uses : {});
   const waits = onWait && (wanted ? found(t('Czekaj')) : category === ALL);
   const choose = (name: string) => { setPicked(name); setOwn(undefined); setSearch(''); };
   const pick = (type: ActionType) => {
@@ -64,6 +68,7 @@ export function ActionLibrary({ title, types, current, onPick, onWait, onDragSta
         <h2>{title}</h2>
         {chips.map((name) => <button key={name} className="chip" aria-pressed={!wanted && category === name} onClick={() => choose(name)}>{t(name)}</button>)}
         {integrations.length > 0 && <IntegrationPicker ids={integrations} chosen={wanted ? '' : category} onChoose={choose} />}
+        <OrderPicker order={order} onChange={(next) => { saveOrder(next); setOrder(next); }} />
         <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Szukaj')} aria-label={t('Szukaj akcji')} /></label>
       </div>
       <div className="tiles">
@@ -76,6 +81,19 @@ export function ActionLibrary({ title, types, current, onPick, onWait, onDragSta
         {!shown.length && !waits && <p className="hint">{t('Nie ma takiej akcji. Spróbuj innego słowa.')}</p>}
       </div>
     </>
+  );
+}
+
+function OrderPicker({ order, onChange }: { order: ActionOrder; onChange: (order: ActionOrder) => void }) {
+  const menu = useMenu();
+  const title = t('Kolejność: {0}', t(ORDERS[order]).toLowerCase());
+  return (
+    <div className="menu-anchor right order-picker" ref={menu.ref}>
+      <button className="icon-button" data-field="order" title={title} aria-label={title} aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}>{order === 'use' ? <ArrowDownWideNarrow size={18} /> : <ArrowDownAZ size={18} />}</button>
+      {menu.open && <div className="menu">
+        {(Object.keys(ORDERS) as ActionOrder[]).map((id) => <button key={id} data-order={id} onClick={() => { menu.setOpen(false); onChange(id); }}><span>{t(ORDERS[id])}</span>{order === id && <Check size={18} />}</button>)}
+      </div>}
+    </div>
   );
 }
 

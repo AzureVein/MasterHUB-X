@@ -129,6 +129,17 @@ An `appVolume` action stores the file name of a program and changes only the aud
 
 The thread in `src-tauri/src/displays.rs` reads the values shown on the screens once a second with `crates/system-readings-windows`, and sends the `display-tick` event. It also ticks four times a second while a clock or the time of a recording is visible, or a timer runs. It sleeps when nothing on the screens changes with time. The time comes from this thread, because Windows may slow down the timers of a minimized window.
 
+The thread in `src-tauri/src/surroundings.rs` watches what happens in the computer apart from the actions, such as the current track, the sound devices, the microphone, a call and whether anybody uses the computer, once a second. The window tells it which of these it needs. Without any it sleeps. It sends an event only after a change; the cover of a track goes separately, because it is large and changes rarely.
+
+Modules help on their own only after the user has turned it on:
+
+- Free knobs: `src-tauri/src/catch.rs` decides which program that makes a sound goes to which knob without its own turning. The levels thread asks it once a second, passes the result to the action engine and to the UI (`knobs-caught`), and the UI adds these programs to the page that it shows. They are never written to the profile.
+- A held key: `crates/action-engine/src/help.rs` says which value belongs to an action. While such a key is held, the engine sends the turning of the dial to that value, and the action of the key runs on release only when nothing has been lent.
+- What has just happened: `src/moments.ts` keeps the list, `src/useMoments.ts` fills it. While it is shown, the engine passes the movements of the dial to the UI (`dial-guest`) instead of running the actions of the profile. This starts 600 ms after the moment has appeared, so a movement that had begun earlier still means the usual action.
+- Somebody comes in: `src-tauri/src/away.rs` keeps the list of hidden windows, stopped players and muted programs in a file, so they can be brought back also after a restart.
+
+Windows does not count the modules as input, so the same thread also remembers when a control was last used. Dark modules show black pictures, because the screens cannot be turned off, and their lights get the effect "off". `src/moduleLights.ts` decides what the lights show: the profile, then the level set by actions, then a warning on the base.
+
 Readings use performance counters and other documented Windows interfaces, without administrator rights and without a driver. The processor temperature is requested only from this computer (127.0.0.1:8085).
 
 ## Appearance of the screens

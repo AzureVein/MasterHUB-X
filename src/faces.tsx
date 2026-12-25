@@ -45,6 +45,7 @@ function svgSource(drawing: ReactElement): string {
 /** Draws what a real screen shows and returns its RGBA pixels. */
 export async function renderFace(face: Face): Promise<Uint8Array> {
   const size = SCREEN_SIZE[face.screen];
+  if (face.blank) return new Uint8Array(size * size * 4).map((_, index) => index % 4 === 3 ? 255 : 0);
   const picture = face.image ? await loadImage(face.image) : null;
   const drawing = await loadImage(svgSource(<ScreenFace face={face} size={size} />));
   const { context } = canvasOf(size);
@@ -69,6 +70,12 @@ async function storedPicture(url: string, screen: 'key' | 'dial'): Promise<strin
 export async function readPicture(file: File, screen: 'key' | 'dial'): Promise<string> {
   const url = URL.createObjectURL(file);
   try { return await storedPicture(url, screen); } finally { URL.revokeObjectURL(url); }
+}
+
+/** The cover of a song, small enough to be sent with every change of the screen. */
+export async function songCover(bytes: ArrayBuffer): Promise<string> {
+  const url = URL.createObjectURL(new Blob([bytes]));
+  try { return await storedPicture(url, 'dial'); } finally { URL.revokeObjectURL(url); }
 }
 
 /** Pictures from the original program are larger than needed. One that cannot be read is left out. */

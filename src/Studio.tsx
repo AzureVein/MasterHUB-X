@@ -1,11 +1,12 @@
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { ChevronDown, ChevronUp, FolderOpen, Pencil, Play, Plus, Repeat2, RotateCcw, Trash2 } from 'lucide-react';
-import { ParamField, useProblem } from './ActionFields';
+import { ParamField, TimerFields, useProblem } from './ActionFields';
 import { ActionLibrary } from './ActionLibrary';
 import { obsProblem } from './obs';
 import { ObsContext } from './useObs';
 import { Appearance, ContentLibrary } from './Appearance';
 import { layoutOnBase, type Box } from './baseLayout';
+import { DialSettings } from './DialSettings';
 import { MENU_LIMIT, isMenuSlot, lookKey, menuSlots, moveSlot, nextSlot, setDialMenu, type DialState } from './dialMenu';
 import { ActionIcon } from './icons';
 import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, newFolder, newPage, targetPage, topPages } from './keyPages';
@@ -16,7 +17,7 @@ import { changeLook, faceOf } from './looks';
 import { LightPanel, type LightTarget } from './LightPanel';
 import {
   ACTIONS, ACTION_TYPES, actionName, MODULE_LABELS, controlName, deviceStateLabel,
-  gestureFor, gesturesOf, hasScreen, isTimer, kindOf, moduleOf, withParam, canAlternate, canSpeedUp, type ActionKind, type NameLookup,
+  gestureFor, gesturesOf, hasScreen, isHeld, isTimer, kindOf, moduleOf, withParam, canAlternate, canSpeedUp, type ActionKind, type NameLookup,
 } from './model';
 import { ArtDefs, MODULE_CELLS, ModuleArt } from './ModuleArt';
 import { useControlTools } from './useControlTools';
@@ -102,7 +103,7 @@ export function Studio({ profile, screens, profiles, names, pageId, onPage, hard
   const place = [profile.id, pageId, selected, gesture].join('/');
   const second = wantedPart.second && wantedPart.place === place && canAlternate(profile.bindings[selected]?.[gesture]?.type ?? 'timer');
   const [wantedTab, setTab] = useState<InspectorTab>('actions');
-  const tab = hasScreen(selected) ? wantedTab : 'actions';
+  const tab = hasScreen(selected) && (wantedTab !== 'settings' || selected === 'dial') ? wantedTab : 'actions';
   const [lightTarget, setLightTarget] = useState<LightTarget>('all');
   const [dragged, setDragged] = useState<ActionType | null>(null);
   const [draggedModule, setDraggedModule] = useState<ModuleId | null>(null);
@@ -233,7 +234,7 @@ export function Studio({ profile, screens, profiles, names, pageId, onPage, hard
         <div className="stage-area" ref={areaRef} onPointerDown={tools.onPointerDown} onContextMenu={tools.onContextMenu}>{tools.overlay}<div className={`rig ${beside ? 'beside' : ''}`} style={{ gap }}>
           {onBase ? (
             <div className="base-grid" style={{ width: baseWidth * scale, height: baseHeight * scale }}>
-              <div className="base-plate" style={cells(onBase.base)}>{profile.lights.base && <BaseLight light={profile.lights.base} />}</div>
+              <div className="base-plate" style={cells(onBase.base)}>{screens.lights.base && <BaseLight light={screens.lights.base} />}</div>
               {onBase.modules.map(({ id, turn, ...box }) => {
                 // A narrow gap shows where one module ends.
                 const [width, height] = MODULE_CELLS[id].map((size) => size * CELL * scale * 0.98);
@@ -246,7 +247,7 @@ export function Studio({ profile, screens, profiles, names, pageId, onPage, hard
                 );
               })}
             </div>
-          ) : profile.lights.base && <BaseLight light={profile.lights.base} />}
+          ) : screens.lights.base && <BaseLight light={screens.lights.base} />}
           {rows.map((row) => (
             <div className="module-row" key={row.join()} style={{ gap }}>
               {row.map((id) => {
@@ -277,11 +278,11 @@ export function Studio({ profile, screens, profiles, names, pageId, onPage, hard
         </div></div>
       </section>
       {panel === 'layout' && <LayoutPanel profile={profiles.find((item) => item.id === profile.id) ?? profile} edit={editProfile} upright={hardware.upright} placed={places.length > 0} settings={settings} onSettings={onSettings} />}
-      {panel === 'light' && <LightPanel profile={profile} edit={editProfile} target={lightTarget} onTarget={setLightTarget} />}
+      {panel === 'light' && <LightPanel levels={settings.modules} onLevels={(modules) => onSettings({ ...settings, modules })} profile={profile} edit={editProfile} target={lightTarget} onTarget={setLightTarget} />}
       {!panel && <>
           {tab === 'look' ? <ContentLibrary key={chosenLook} current={profile.looks[chosenLook]?.show} onPick={pickContent} /> : <Library key={isMenuSlot(gesture) ? 'any' : kindOf(gesture)} screen={hasScreen(selected)} kind={second ? 'press' : isMenuSlot(gesture) ? 'any' : kindOf(gesture)} alternate={second} current={second ? profile.bindings[selected]?.[gesture]?.second?.type : profile.bindings[selected]?.[gesture]?.type}
-            onPick={(type) => second ? assignSecond(type) : assign(selected, type, gesture)} onDragStart={setDragged} onDragEnd={() => { setDragged(null); setDropTarget(null); }} />}
-          <Inspector second={second} onSecond={(on) => setPart({ place, second: on })} tab={tab} onTab={setTab} dialState={dialState} control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} displays={displays} value={hardware.live[selected]?.value} edit={edit} macros={macros} onMacro={onMacro} notify={notify} />
+            onPick={(type) => { setTab('actions'); if (second) assignSecond(type); else assign(selected, type, gesture); }} onDragStart={setDragged} onDragEnd={() => { setDragged(null); setDropTarget(null); }} />}
+          <Inspector second={second} onSecond={(on) => setPart({ place, second: on })} tab={tab} onTab={setTab} dialState={dialState} control={selected} gesture={gesture} onGesture={setGesture} profile={profile} profiles={profiles} names={names} pageId={pageId} isBack={selected === back} onPage={onPage} displays={displays} value={hardware.live[selected]?.value} edit={edit} macros={macros} onMacro={onMacro} settings={settings} onSettings={onSettings} notify={notify} />
         </>}
     </div>
   );
@@ -342,7 +343,7 @@ function Library({ kind, screen, alternate, ...library }: LibraryProps) {
   return <section className="drawer" aria-label={t('Biblioteka akcji')}><ActionLibrary title={t('Wybierz akcję')} types={types} {...library} /></section>;
 }
 
-export type InspectorTab = 'actions' | 'look';
+export type InspectorTab = 'actions' | 'look' | 'settings';
 
 interface InspectorProps {
   /** The action of every other press is being edited. */
@@ -366,6 +367,8 @@ interface InspectorProps {
   edit: EditProfile;
   macros: Macro[];
   onMacro: (id: string) => void;
+  settings: Settings;
+  onSettings: (settings: Settings) => void;
   notify: (message: string) => void;
 }
 
@@ -382,7 +385,7 @@ function TimerHelp({ press, restarts, onPress }: { press: boolean; restarts: boo
   );
 }
 
-function Inspector({ second, onSecond, tab, onTab, dialState, control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, displays, value, edit, macros, onMacro, notify }: InspectorProps) {
+function Inspector({ second, onSecond, tab, onTab, dialState, control, gesture, onGesture, profile, profiles, names, pageId, isBack, onPage, displays, value, edit, macros, onMacro, settings, onSettings, notify }: InspectorProps) {
   const bindings = profile.bindings[control] ?? {};
   const first = bindings[gesture];
   const action = second ? first?.second : first;
@@ -473,9 +476,9 @@ function Inspector({ second, onSecond, tab, onTab, dialState, control, gesture, 
         <div><h1>{controlName(control)}</h1><small>{MODULE_LABELS[moduleOf(control)]}{value != null && ` · ${value}%`}</small></div>
       </div>
       {hasScreen(control) && <div className="inspector-tabs" role="tablist">
-        {([['actions', t('Akcje')], ['look', t('Wygląd')]] as const).map(([id, name]) => <button key={id} role="tab" data-tab={id} aria-selected={tab === id} onClick={() => onTab(id)}>{name}</button>)}
+        {([['actions', t('Akcje')], ['look', t('Wygląd')], ...(control === 'dial' ? [['settings', t('Ustawienia')] as const] : [])] as const).map(([id, name]) => <button key={id} role="tab" data-tab={id} aria-selected={tab === id} onClick={() => onTab(id)}>{name}</button>)}
       </div>}
-      {tab === 'look' ? <Appearance control={control} gesture={gesture} onGesture={onGesture} profile={profile} names={names} displays={displays} edit={edit} notify={notify} /> : <>
+      {tab === 'settings' ? <DialSettings settings={settings} onSettings={onSettings} /> : tab === 'look' ? <Appearance control={control} gesture={gesture} onGesture={onGesture} profile={profile} names={names} displays={displays} edit={edit} notify={notify} /> : <>
       {isDial && <Segmented label="" value={isMenu ? 'many' : 'one'} options={[['one', t('Jedna funkcja')], ['many', t('Wiele funkcji')]]} onChange={(value) => setMenu(value === 'many')} />}
       {isMenu && <p className="hint">{t('Obrót wybiera funkcję, naciśnięcie ją uruchamia. Przy regulacji, na przykład głośności, następne naciśnięcie wraca do wyboru.')}</p>}
       <div className="slots">
@@ -500,7 +503,8 @@ function Inspector({ second, onSecond, tab, onTab, dialState, control, gesture, 
         </div>}
       </div>
       {(gesture === 'hold' || gesture === 'double') && action && <p className="hint">{t(gesture === 'hold' ? 'Czas przytrzymania zmienisz w Ustawieniach.' : 'Czas dwukliku zmienisz w Ustawieniach.')}</p>}
-      {first && canAlternate(first.type) && (second || first.second
+      {isHeld(action) && <p className="hint">{t('Mikrofon zmienia stan od razu po naciśnięciu i wraca po puszczeniu.')}{gesture === 'press' && (bindings.hold || bindings.double) && ` ${t('Dwuklik i przytrzymanie tego elementu wtedy nie działają.')}`}</p>}
+      {first && canAlternate(first.type) && !isHeld(first) && (second || first.second
         ? <div className="alternate"><Segmented label="" value={second ? 2 : 1} options={[[1, t('1. naciśnięcie')], [2, t('2. naciśnięcie')]]} onChange={(part) => onSecond(part === 2)} />
           <button className="icon-button" title={t('Usuń drugą akcję')} aria-label={t('Usuń drugą akcję')} onClick={dropSecond}><Trash2 size={18} /></button></div>
         : <button className="button field-button" data-field="second" onClick={() => onSecond(true)}><Repeat2 size={18} />{t('Druga akcja na zmianę')}</button>)}
@@ -522,9 +526,9 @@ function Inspector({ second, onSecond, tab, onTab, dialState, control, gesture, 
           </select><ChevronDown size={18} /></div>
           <button className="button field-button" data-field="macro" onClick={() => macro ? onMacro(macro.id) : addMacro()}>{macro ? <Pencil size={18} /> : <Plus size={18} />}{macro ? t('Edytuj') : t('Nowe')}</button>
         </div></div>
-        : action.type === 'timer' ? <label className="field"><span>{t(param.label)}</span>
-          <input className="input" type="number" min={1} max={599} step={1} value={action.param ?? ''} onChange={(event) => setParam(event.target.value)} /></label>
+        : action.type === 'timer' ? <TimerFields param={action.param} onChange={setParam} />
         : <ParamField key={`${control}:${gesture}:${second}`} action={action} profiles={others} onChange={setParam} notify={notify} />)}
+      {action?.type === 'away' && <p className="hint">{t('Wycisza mikrofon, zatrzymuje odtwarzanie, chowa okna i wycisza programy, które jeszcze grają. Drugie naciśnięcie przywraca wszystko oprócz mikrofonu.')}</p>}
       {action?.type === 'otherVolume' && <p className="hint">{t('Zmienia wszystkie programy z dźwiękiem oprócz tych, które mają na tej stronie własny fader lub pokrętło.')}</p>}
       {action && ACTIONS[action.type].kind === 'turn' && moduleOf(control) !== 'faders' && <div className="turn-options">
         {canSpeedUp(action.type) && <div className="setting"><span>{t('Szybki obrót działa mocniej')}</span><Switch label={t('Szybki obrót działa mocniej')} checked={action.fast === true} onChange={(on) => setTurning('fast', on)} /></div>}
@@ -534,7 +538,7 @@ function Inspector({ second, onSecond, tab, onTab, dialState, control, gesture, 
       {isTimer(action) && <TimerHelp press={gesture !== 'double' && gesture !== 'hold'} restarts={gesture !== 'hold' && !bindings.hold && (gesture !== 'double' || !isTimer(bindings.press))} onPress={(reset) => displays.press(control, gesture, reset)} />}
       {problem && <p className="problem" role="status">{localize(problem)}</p>}
       {/* A shortcut started from here would only reach this window. */}
-      {action && !problem && ACTIONS[action.type].kind === 'press' && action.type !== 'keys' && action.type !== 'text' && action.type !== 'keyFolder' && !ACTIONS[action.type].display && inDesktopApp()
+      {action && !problem && !isHeld(action) && ACTIONS[action.type].kind === 'press' && action.type !== 'keys' && action.type !== 'text' && action.type !== 'keyFolder' && !ACTIONS[action.type].display && inDesktopApp()
         && <button className="button try-button" onClick={() => { tryAction(action).catch((error) => notify(errorText(error))); }}><Play size={18} />{t('Wypróbuj')}</button>}
       </>}
     </aside>

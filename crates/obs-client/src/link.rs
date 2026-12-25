@@ -222,7 +222,7 @@ impl Session {
             if self.pending.values().any(|(_, since)| now.duration_since(*since) > ANSWER_LIMIT) { eprintln!("[OBS] no answer"); return End::Phase(Phase::Waiting); }
             let mut asks = Vec::new();
             if self.reload.is_some_and(|at| now >= at) { self.reload = None; asks = all(); }
-            if now >= next_check { next_check = now + CHECK; asks.extend([Ask::Record, Ask::Stream]); }
+            if now >= next_check { next_check = now + CHECK; asks.extend([Ask::Record, Ask::Stream, Ask::Replay]); }
             if let Err(error) = self.ask(asks) { return lost(error); }
         }
     }
@@ -288,6 +288,8 @@ impl Session {
             }
             Pending::Ask(ask) => {
                 if status["code"] == NOT_READY { self.reload = Some(Instant::now() + Duration::from_secs(1)); }
+                // It is turned off in the settings of OBS.
+                else if ask == Ask::Replay { self.state.replay = None; }
                 // Most sources have no sound, and OBS answers so.
                 else if !matches!(ask, Ask::Mute(_) | Ask::Volume(_)) { eprintln!("[OBS] {ask:?}: {status}"); }
             }

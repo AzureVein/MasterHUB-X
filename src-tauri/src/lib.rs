@@ -3,7 +3,9 @@
 mod actions;
 mod api;
 mod background;
+mod away;
 mod backup;
+mod catch;
 mod displays;
 mod foreground;
 mod levels;
@@ -11,6 +13,8 @@ mod masterhub_file;
 mod obs;
 mod outputs;
 mod rules;
+mod surroundings;
+mod update;
 
 use actions::ActionRunner;
 use displays::DisplayClock;
@@ -19,6 +23,7 @@ use levels::LevelWatcher;
 use obs::Obs;
 use outputs::Outputs;
 use rules::RuleWatcher;
+use surroundings::Surroundings;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -175,6 +180,7 @@ fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> 
         Ok(BridgeMessage::Status(statuses)) => publish_statuses(app, statuses),
         Ok(BridgeMessage::Event(payload)) => {
             println!("[HID-TRANSPORT-EVENT-FORWARDED] {payload:?}");
+            app.state::<Surroundings>().hardware_event(&payload);
             app.state::<ActionRunner>().hardware_event(&payload);
             if let Err(error) = app.emit("hardware-event", payload) {
                 eprintln!("[HARDWARE-EVENT-EMIT-ERROR] {error}");
@@ -369,6 +375,7 @@ fn get_hardware_status(state: State<'_, AppState>) -> Vec<DeviceStatus> {
 pub fn run() {
     tauri::Builder::default()
         // It has to be the first one. A second start shows the window of the running application.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| background::show(app)))
         // Raw input of the window would keep keys away from a recording while the window is active.
         .device_event_filter(tauri::DeviceEventFilter::Always)
@@ -384,11 +391,13 @@ pub fn run() {
             app.manage(Obs::start(app.handle().clone()));
             // Before the actions, which tell it about running macros. It listens only after the window turns it on.
             app.manage(api::LocalApi::new(app.handle().clone()));
+            app.manage(away::AwaySwitch::start(app.handle().clone()));
             app.manage(ActionRunner::start(app.handle().clone()));
             app.manage(LevelWatcher::start(app.handle().clone()));
             // Without any profile that needs it the thread sleeps.
             app.manage(ProgramWatcher::start(app.handle().clone()));
             app.manage(DisplayClock::start(app.handle().clone()));
+            app.manage(Surroundings::start(app.handle().clone()));
             // After the actions and OBS, which it uses.
             app.manage(RuleWatcher::start(app.handle().clone()));
             background::start(app)?;
@@ -408,6 +417,7 @@ pub fn run() {
             api::renew_api_token,
             actions::set_action_bindings,
             actions::try_action,
+            actions::set_dial_guest,
             actions::stop_macro,
             actions::check_steps,
             actions::start_recording,
@@ -432,12 +442,25 @@ pub fn run() {
             background::set_native_labels,
             background::hide_window,
             levels::get_control_levels,
+            levels::read_program_level,
+            background::windows_version,
+            update::can_update,
+            update::check_update,
+            update::previous_version,
+            update::install_version,
             foreground::watch_programs,
             rules::set_rules,
             rules::try_rule,
             displays::watch_displays,
             displays::set_alarm,
             displays::list_fonts,
+            surroundings::watch_surroundings,
+            surroundings::get_song_cover,
+            surroundings::take_screenshot,
+            surroundings::open_download,
+            away::is_away,
+            surroundings::list_sound_devices,
+            surroundings::read_monitor_input,
             outputs::set_screen,
             outputs::set_light,
             outputs::set_screen_brightness

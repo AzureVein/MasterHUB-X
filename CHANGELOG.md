@@ -4,6 +4,56 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-25
+
+### Added
+
+Sound:
+
+- **Change speakers or microphone**: a chosen device, two devices in turns, or the next one on the list. The key shows the name of the device in use.
+- **Mute microphone** can now also mute, unmute, talk only while a key is held, or mute only while it is held. Letting the key go always ends it, also after a change of the page or the profile.
+- **Current track** as the content of a key or the dial: cover, title and artist from any program that reports them to Windows. The dial also shows how much has played.
+- Play, previous and next now control the program shown as playing.
+
+States:
+
+- Lights that warn: the base changes its color when a timer is up, OBS Studio records or streams, the microphone is muted, or a call is on. Each one has its own switch in **Settings**.
+- The modules can go dark when nobody has used the computer for a chosen time, or while it is locked. The first use wakes them up. Both are off by default.
+- **Module brightness** for a knob, a roller, a fader or the dial, and **Module lights** for a key: on or off, the next effect, the next color, or a chosen effect. The **Lighting** panel shows when an action has lowered the brightness.
+- **Monitor input**: switches an external monitor to a chosen input, or between two inputs.
+- **Replay buffer** and **Save replay** for OBS Studio.
+- Seconds in the timer.
+- Headers in an HTTP request.
+- A key that mutes the microphone shows its state.
+
+Modules that help on their own. All of it is off until it is turned on:
+
+- A free knob takes the volume of the program that plays, and shows it with its light. A press mutes the program.
+- A held key lends its value to the dial: the volume of its program, the level of the microphone, or the brightness of the monitor.
+- The dial shows what has just happened: a call with the state of the microphone, a screenshot ready to paste, a downloaded file, the end of a timer or a new track. A press does the obvious thing, holding the dial puts it away.
+
+Actions:
+
+- **Someone came in**: mutes the microphone, stops players, hides the windows and mutes programs that still make a sound. Another press brings everything back except the microphone.
+- Calls are recognized in WhatsApp and Signal too, and in programs that make calls through a page inside them. A call in a browser is shown by the name of Google Meet or WhatsApp when the title of the window tells it. The microphone of the call does not have to be the default one.
+- **Mute a program** as an action of a key.
+- The list of actions is sorted by name. It can also start with the most used ones.
+
+Application:
+
+- Updates: the application looks for a new version, shows what has changed and installs it after a confirmation. Looking by itself can be turned off in **Settings**.
+- Going back to the previous version, from version 0.28 on.
+- **Report a problem** in **Settings** opens the form on GitHub with the versions and the state of the modules already filled in.
+- A link to the changelog.
+
+### Changed
+
+- The settings of the dial are in the Studio, in a tab shown after clicking the dial.
+
+### Fixed
+
+- A script that started just when the window of another one was closing sometimes did not run, and no error was shown.
+
 ## [0.27.0] - 2026-12-24
 
 ### Added

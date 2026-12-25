@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { dialAction, dialSlot } from '../src/dialMenu.ts';
 import { gestureFor } from '../src/model.ts';
 import { newProfile } from '../src/storage.ts';
-import { CLOCK_STYLES, METRICS, clock, gauge, isOver, pressTimer, timer } from '../src/widgets.ts';
+import { CLOCK_STYLES, METRICS, clock, gauge, isOver, pressTimer, timer, timerParam } from '../src/widgets.ts';
 
 const GB = 1024 ** 3;
 const pick = ({ value, unit, detail, alert }) => [value, unit, detail, Boolean(alert)];
@@ -55,7 +55,9 @@ test('long times show hours, and a wrong number of minutes shows nothing', () =>
   assert.equal(timer({ type: 'timer', param: '90' }, undefined, 0).value, '1:30:00');
   assert.equal(timer({ type: 'stopwatch' }, { elapsed: 3_725_900 }, 0).value, '1:02:05');
   assert.equal(isOver({ type: 'stopwatch' }, { elapsed: 1e12 }, 0), false);
-  for (const param of ['', '0', 'x']) assert.equal(timer({ type: 'timer', param }, undefined, 0).value, '–');
+  assert.equal(timer({ type: 'timer', param: '1:05' }, undefined, 0).value, '01:05');
+  assert.deepEqual([90, 300, 61].map(timerParam), ['1:30', '5', '1:01']);
+  for (const param of ['', '0', 'x', '1:60', '600']) assert.equal(timer({ type: 'timer', param }, undefined, 0).value, '–');
 });
 
 test('gauges show a number, a percentage or both', () => {

@@ -5,9 +5,9 @@ import { readRequest, requestServer, requestText } from '../src/http.ts';
 import { defaultCaption, paramText } from '../src/model.ts';
 
 test('a request keeps its content also with several lines', () => {
-  const request = { method: 'PUT', address: 'https://example.com/a', body: '{\n  "a": 1\n}' };
+  const request = { method: 'PUT', headers: 'Authorization: Bearer x\nX-Id: 5', address: 'https://example.com/a', body: '{\n  "a": 1\n}' };
   assert.deepEqual(readRequest(requestText(request)), request);
-  assert.deepEqual(readRequest(undefined), { method: 'POST', address: '', body: '' });
+  assert.deepEqual(readRequest(undefined), { method: 'POST', headers: '', address: '', body: '' });
   assert.equal(readRequest('TRACE\nx').method, 'POST');
   assert.equal(requestText({ method: 'GET', address: 'a\r\nb', body: '' }), 'GET\nab\n');
 });

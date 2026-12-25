@@ -4,6 +4,8 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { DialState } from './dialMenu';
 import type { Readings } from './widgets';
 import type { ObsState } from './obs';
+import type { LevelChange } from './moduleLights';
+import type { SoundDevices } from './soundDevice';
 import type { NativeRule } from './rules';
 import type { Rgb } from './light';
 import type { Action, ActionType, DeviceStatus, HardwareEventPayload, Macro, MacroStep, Profile, ScreenDevice } from './types';
@@ -30,10 +32,46 @@ export interface ActionSetup {
   macros: Record<string, Macro>;
   /** Shows the volume window of Windows. */
   volumePopup: boolean;
+  /** A knob without turning takes the program that plays. */
+  freeKnobs: boolean;
+  /** A held key lends its value to the dial. */
+  lending: boolean;
 }
 export const setActionBindings = (setup: ActionSetup) => invoke<void>('set_action_bindings', { ...setup });
-/** Performs the action now. Problems arrive through `subscribeActions`. */
-export const tryAction = (action: Action) => invoke<void>('try_action', { action });
+/** Performs the action now, with steps as a turned dial does. Problems arrive through `subscribeActions`. */
+export const tryAction = (action: Action, steps?: number) => invoke<void>('try_action', { action, steps });
+/** From now on the movements of the dial come through `subscribeMoments`, or start its own actions again. */
+export const setDialGuest = (here: boolean) => invoke<void>('set_dial_guest', { here });
+/** Programs on the free knobs, and the action whose value the dial changes for a held key. */
+export async function subscribeHelp(onCaught: (caught: Record<string, string>) => void, onLent: (action: Action | null) => void): Promise<UnlistenFn> {
+  const stops = await Promise.all([listen<Record<string, string>>('knobs-caught', (event) => onCaught(event.payload)), listen<Action | null>('dial-lends', (event) => onLent(event.payload))]);
+  return () => stops.forEach((stop) => stop());
+}
+export type GuestInput = { type: 'down' } | { type: 'up' } | { type: 'turn'; steps: number };
+/** `onScreenshot` gets false when something else has been copied. */
+export async function subscribeMoments(onScreenshot: (isNew: boolean) => void, onDownload: (file: { path: string; name: string; document: boolean }) => void, onInput: (input: GuestInput) => void): Promise<UnlistenFn> {
+  const stops = await Promise.all([
+    listen<boolean>('screenshot', (event) => onScreenshot(event.payload)),
+    listen<{ path: string; name: string; document: boolean }>('download', (event) => onDownload(event.payload)),
+    listen<GuestInput>('dial-guest', (event) => onInput(event.payload)),
+  ]);
+  return () => stops.forEach((stop) => stop());
+}
+/** The last screenshot as a BMP file. */
+export const takeScreenshot = () => invoke<ArrayBuffer>('take_screenshot');
+export const openDownload = (path: string) => invoke<void>('open_download', { path });
+/** Percent, or null when the program is closed. */
+export const readProgramLevel = (program: string) => invoke<number | null>('read_program_level', { program });
+export interface AppVersion { version: string; /** In Markdown. */ notes: string }
+/** False in a build without the key that checks installers. */
+export const canUpdate = () => invoke<boolean>('can_update');
+export const checkUpdate = () => invoke<AppVersion | null>('check_update');
+export const previousVersion = () => invoke<AppVersion | null>('previous_version');
+export const installVersion = (version: string, older: boolean) => invoke<void>('install_version', { version, older });
+export const windowsVersion = () => invoke<string>('windows_version');
+/** The windows are hidden, because somebody has come in. */
+export const isAway = () => invoke<boolean>('is_away');
+export const subscribeAway = (onChange: (state: { on: boolean; microphoneMuted: boolean }) => void): Promise<UnlistenFn> => listen<{ on: boolean; microphoneMuted: boolean }>('away', (event) => onChange(event.payload));
 /** Watches for the events of the rules from now on. */
 export const setRules = (rules: NativeRule[]) => invoke<void>('set_rules', { rules });
 /** Performs the action of a rule now. The result comes through `subscribeRules`. */
@@ -66,6 +104,21 @@ export const pickPath = (kind: ActionType) => invoke<string | null>('pick_path',
 
 /** Tells which readings the screens need, and whether something counts time. */
 export const watchDisplays = (watched: { metrics: string[]; ticks: boolean }) => invoke<void>('watch_displays', { watched });
+/** `time` has the seconds from the start and of the whole song. `cover` changes together with the picture, zero means that there is none. */
+/** What is needed now. Nothing else is read. */
+export interface Watched { song: boolean; devices: boolean; microphone: boolean; call: boolean; screenshots: boolean; downloads: boolean; blank: { minutes: number; locked: boolean } }
+/** `call` is the file name of the program. */
+export interface Computer { microphoneMuted: boolean; call: string | null; callName: string | null; dark: boolean }
+export interface SongState { title: string; artist: string; playing: boolean; time: [number, number] | null; cover: number }
+export const watchSurroundings = (watched: Watched) => invoke<void>('watch_surroundings', { watched });
+export async function subscribeSurroundings(onSong: (song: SongState | null) => void, onDevices: (devices: SoundDevices) => void, onComputer: (computer: Computer) => void): Promise<UnlistenFn> {
+  const stops = await Promise.all([listen<SongState | null>('song', (event) => onSong(event.payload)), listen<SoundDevices>('sound-devices', (event) => onDevices(event.payload)), listen<Computer>('computer', (event) => onComputer(event.payload))]);
+  return () => stops.forEach((stop) => stop());
+}
+/** The picture of the song in the format of the player. */
+export const getSongCover = () => invoke<ArrayBuffer>('get_song_cover');
+export const readMonitorInput = (monitor: number) => invoke<number>('read_monitor_input', { monitor });
+export const listSoundDevices = () => invoke<SoundDevices>('list_sound_devices');
 export const setAlarm = (on: boolean) => inDesktopApp() ? invoke<void>('set_alarm', { on }).catch(() => {}) : Promise.resolve();
 /** Names of the installed fonts. */
 export const listFonts = () => invoke<string[]>('list_fonts');
@@ -165,6 +218,10 @@ export const subscribeActions = (onSwitchProfile: (id: string) => void, onOpenPa
   listen<string[]>('macros-running', (event) => onMacros(event.payload)),
   listen<Switched[]>('actions-switched', (event) => onSwitched(event.payload)),
   listen<{ control: string | null; message: string }>('action-error', (event) => onError(event.payload)),
+]);
+
+export const subscribeModuleActions = (onLevel: (change: LevelChange) => void, onLight: (change: string) => void): Promise<UnlistenFn[]> => Promise.all([
+  listen<LevelChange>('action-module-brightness', (event) => onLevel(event.payload)), listen<string>('action-module-light', (event) => onLight(event.payload)),
 ]);
 
 export const subscribeControls = (onEvent: (event: HardwareEventPayload) => void): Promise<UnlistenFn> => listen<HardwareEventPayload>('hardware-event', (event) => onEvent(event.payload));

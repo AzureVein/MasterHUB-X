@@ -1,51 +1,122 @@
-# MasterHUB X
+<p align="center">
+  <img src="docs/images/logo.svg" width="96" height="96" alt="">
+</p>
 
-Otwartoźródłowe centrum sterowania modułami Cooler Master MasterHUB dla systemu Windows 11. Działa bez oprogramowania producenta. Technologie: Rust, Tauri 2, React.
+<h1 align="center">MasterHUB X</h1>
 
-[English version](README.md)
+<p align="center">
+  <b>Darmowe, otwartoźródłowe centrum sterowania Cooler Master MasterHUB dla Windows 11.</b><br>
+  Zastępuje oprogramowanie producenta. Bez konta, bez chmury, bez zbierania danych.
+</p>
 
-![Studio: układ modułów, biblioteka akcji i inspektor](docs/images/studio.png)
+<p align="center">
+  <a href="https://github.com/AzureVein/MasterHUB-X/releases/latest"><img alt="Najnowsza wersja" src="https://img.shields.io/github/v/release/AzureVein/MasterHUB-X?include_prereleases&label=release&color=8b5cf6"></a>
+  <a href="https://github.com/AzureVein/MasterHUB-X/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AzureVein/MasterHUB-X/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img alt="Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-555">
+</p>
+
+<h3 align="center"><a href="https://github.com/AzureVein/MasterHUB-X/releases/latest">⬇ Pobierz dla Windows</a></h3>
+
+<p align="center"><a href="#szybki-start">Szybki start</a> · <a href="#co-potrafi">Funkcje</a> · <a href="#najczęstsze-pytania">Pytania</a> · <a href="docs/roadmap.md">Plany</a> · <a href="CHANGELOG.md">Lista zmian</a> · <a href="README.md">English version</a></p>
+
+<p align="center">
+  <img src="docs/images/deck.png" width="900" alt="Dial pokazuje wskaźnik procesora, potem rozmowę z wyciszaniem, nowy utwór i pobrany plik. Przycisk otwiera folder z kolejnymi przyciskami.">
+</p>
 
 > [!NOTE]
 > Projekt jest w fazie beta. Sprawdzono go na jednym zestawie modułów. Interfejs jest dostępny po polsku i po angielsku.
 
-## Funkcje
+## Szybki start
 
-- **Akcje** dla każdego elementu: programy, foldery, strony internetowe, skrypty, skróty klawiszowe, wpisywanie gotowego tekstu, multimedia, wyciszenie mikrofonu, przewijanie, powiększenie, głośność, jasność ekranu, blokada i usypianie komputera.
-- **Głośność programu.** Fader lub pokrętło pozostaje przypisane do programu także wtedy, gdy jest on zamknięty. Jeden element może też zmieniać głośność wszystkich pozostałych programów. Podczas zmiany głośności Dial może pokazywać jego nazwę.
-- **Wskaźniki, zegar, minutnik i stoper** na dialu i przyciskach: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
+1. **[Pobierz](https://github.com/AzureVein/MasterHUB-X/releases/latest)** plik `setup.exe` i uruchom go. Instalator nie jest podpisany, dlatego Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a następnie **Uruchom mimo to**.
+2. **Zamknij oprogramowanie Cooler Master.** Modułami powinien sterować tylko jeden program.
+3. **Uruchom MasterHUB X** i wybierz **Połącz sprzęt**. Następnie kliknij dowolny element na ekranie i wybierz jego akcję.
+
+## Co potrafi
+
+![Studio: układ modułów, biblioteka akcji i ustawienia elementu](docs/images/studio.png)
+
+### Sterowanie
+
+- **Akcje** dla każdego elementu: programy, foldery, strony internetowe, skrypty, skróty klawiszowe, multimedia, zrzuty ekranu, gotowe teksty, pulpity, blokada komputera i inne.
+- **Naciśnięcie, dwuklik i przytrzymanie** na przyciskach, pokrętłach i dialu. Dwie akcje mogą działać na jednym przycisku na zmianę.
+- **Foldery i strony przycisków.** Przycisk otwiera kolejny układ 15 przycisków, a foldery można zagnieżdżać.
 - **Dial z wieloma funkcjami**: obrót wybiera funkcję, a naciśnięcie ją uruchamia.
-- **Naciśnięcie, dwuklik i przytrzymanie** na przyciskach, pokrętłach i dialu, z regulacją czasu. Dwie akcje mogą działać na jednym przycisku na zmianę.
-- **Obrót**, który przy szybkim ruchu działa mocniej albo działa w odwrotnym kierunku, ustawiany dla każdego elementu.
-- **Wygodne układanie**: elementy można przeciągać, kopiować i wklejać, a nowa strona może być kopią innej.
-- **Foldery i strony przycisków**: przycisk otwiera kolejny układ 15 przycisków. Foldery można zagnieżdżać, a lewy górny przycisk folderu zawsze wraca o poziom wyżej.
-- **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory, czcionki i położenie tekstu.
-- **Oświetlenie** bazy oraz każdego pokrętła i fadera osobno: stałe kolory, płynący gradient, kolor fadera zależny od pozycji, kolor pokrętła zależny od głośności i inne efekty, z podglądem na żywo.
-- **Makra**: kilka akcji, przerw, poziomów głośności i jasności uruchamianych jednym naciśnięciem, kroki z warunkiem, nagrywanie klawiszy i kliknięć myszy, powtarzanie.
+- **Wygodne układanie**: elementy można przeciągać, kopiować i wklejać między stronami i profilami.
+
+### Dźwięk
+
+- **Głośność programu.** Fader lub pokrętło pozostaje przypisane do programu także wtedy, gdy jest on zamknięty.
+- **Urządzenia**: przycisk zmienia głośniki lub mikrofon. Mikrofon może też działać tylko podczas trzymania przycisku.
+- **Aktualny utwór** z okładką na przycisku lub dialu.
+
+### Moduły, które same pomagają
+
+Wszystko jest opcjonalne i domyślnie wyłączone.
+
+- Gdy zaczyna się rozmowa, dial staje się przyciskiem wyciszenia. Jedno naciśnięcie wkleja zrzut ekranu albo otwiera pobrany plik.
+- Wolne pokrętło przejmuje głośność grającego programu.
+- Przytrzymany przycisk oddaje dialowi swoją wartość, na przykład głośność programu.
+- Przycisk „Ktoś przyszedł” wycisza dźwięk i mikrofon oraz chowa okna. Drugie naciśnięcie przywraca okna i dźwięk.
+
+### Ekrany i światła
+
+- **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory i czcionki.
+- **Wskaźniki, zegar, minutnik i stoper**: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
+- **Oświetlenie** bazy oraz każdego pokrętła i fadera, z podglądem na żywo. Baza może ostrzegać o nagrywaniu, rozmowie lub wyciszonym mikrofonie.
+- **Wygaszanie**: moduły gasną, gdy nikt nie używa komputera.
+
+### Automatyzacje
+
+- **Makra**: kilka akcji, przerw, poziomów i warunków, nagrane klawisze i kliknięcia myszy, powtarzanie.
 - **Reguły**: akcja albo makro uruchamiane przez program, godzinę, odczyt komputera albo zdarzenie w OBS Studio.
-- **Profile** z własnymi akcjami, stronami, obrazkami i oświetleniem. Profil i strona przycisków mogą włączać się razem z używanym programem albo według tytułu okna.
-- **OBS Studio**: nagrywanie, stream, wirtualna kamera, sceny, źródła i ich głośność. Ekrany pokazują rzeczywisty stan, także czas nagrania.
-- **Żądania HTTP i lokalne API**: przycisk może wywołać webhook, a inne programy na komputerze mogą uruchamiać makra i profile. [API](docs/api.md) jest domyślnie wyłączone.
+- **Profile**, które zmieniają się razem z używanym programem albo tytułem jego okna.
+
+### Integracje
+
+- **OBS Studio**: nagrywanie, stream, bufor powtórek, wirtualna kamera, sceny, źródła i ich głośność. Przyciski pokazują rzeczywisty stan.
+- **Żądania HTTP** z przycisku oraz [lokalne API](docs/api.md) dla innych programów. API jest domyślnie wyłączone.
+- **Profile z oryginalnego MasterHUB** (pliki `.mhz`): akcje, foldery, obrazki i oświetlenie.
+
+### Spokój
+
+- **Automatyczne kopie zapasowe** z przywracaniem oraz pliki profili do przeniesienia na inny komputer.
+- **Moduły jak na bazie**: aplikacja pokazuje każdy moduł tam, gdzie stoi, także obrócony. Moduły można podłączać i odłączać w dowolnym momencie.
+- **Aktualizacje** instalowane dopiero po potwierdzeniu, z listą zmian. Można wrócić do poprzedniej wersji.
 - **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
-- **Automatyczne kopie zapasowe** z przywracaniem oraz **pliki profili** do przeniesienia na inny komputer.
-- **Hot-plug**: moduły można podłączać i odłączać w dowolnym momencie.
 
-Pełna tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).
+| Makra | OBS Studio | Oświetlenie |
+|---|---|---|
+| ![Makra](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) | ![Oświetlenie](docs/images/lighting.png) |
 
-## Instalacja
-
-1. Pobierz plik `setup.exe` z sekcji [Releases](https://github.com/AzureVein/MasterHUB-X/releases).
-2. Uruchom go i zezwól na wprowadzenie zmian. Aplikacja zostanie zainstalowana w folderze `C:\Program Files\MasterHUB X`. Instalator nie jest podpisany, dlatego Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a następnie **Uruchom mimo to**.
-3. Zamknij oprogramowanie Cooler Master. Modułami powinien sterować tylko jeden program.
-4. Uruchom MasterHUB X i wybierz **Połącz sprzęt**.
-
-Aby zaktualizować aplikację, uruchom instalator nowszej wersji. Profile zostają zachowane.
+Tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).
 
 ## Połączenie z OBS Studio
 
 1. W OBS Studio 28 lub nowszym otwórz **Narzędzia > Ustawienia serwera WebSocket**, zaznacz **Włącz serwer WebSocket** i zastosuj.
 2. Wybierz **Pokaż informacje połączenia** i skopiuj hasło serwera.
 3. W MasterHUB X otwórz **Integracje > OBS Studio**, włącz połączenie i wklej hasło.
+
+## Najczęstsze pytania
+
+**Czy muszę odinstalować oprogramowanie Cooler Master?**
+Nie. Wystarczy je zamknąć przed uruchomieniem MasterHUB X. Aby wrócić, zakończ MasterHUB X i uruchom oryginalny program.
+
+**Czy program może uszkodzić moduły?**
+MasterHUB X nie zapisuje firmware ani żadnych ustawień w modułach. Polecenia, które mogłyby to zrobić, są zabronione i opisane w [notatkach o protokole](docs/protocol.md).
+
+**Czy mogę przenieść profile z oryginalnego programu?**
+Tak. Wyeksportuj je do pliku `.mhz` i wczytaj w **Ustawieniach**. Aplikacja wypisze, co trzeba ustawić ponownie.
+
+**Czy program wysyła jakieś dane?**
+Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję. Pobieranie ikon i sprawdzanie wersji można wyłączyć.
+
+**Dlaczego Windows pokazuje ostrzeżenie podczas instalacji?**
+Instalator nie jest podpisany płatnym certyfikatem. Powstaje z tego repozytorium w [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).
+
+**Jak zgłosić problem?**
+Wybierz **Ustawienia > Zgłoś problem**. Formularz otworzy się z wpisaną wersją i stanem modułów.
 
 ## Uruchomienie ze źródeł
 
@@ -66,4 +137,4 @@ Wynik znajduje się w katalogu `target/release/bundle/nsis/`.
 
 ## Licencja
 
-Autorzy: AzureVein x Entevo. Projekt jest udostępniany na [licencji MIT](LICENSE). Ikony pochodzą z [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Okienko głośności i szybkość obrotu oparto na projekcie [HubDeck](https://github.com/Przemotar/hubdeck) ([informacje o licencjach](THIRD_PARTY_NOTICES.md)). Projekt jest niezależny i nie jest powiązany z firmą Cooler Master. Nazwy produktów i znaki towarowe należą do ich właścicieli.
+Autorzy: AzureVein x Entevo. Projekt jest udostępniany na [licencji MIT](LICENSE). Ikony pochodzą z [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Część rozwiązań oparto na projekcie [HubDeck](https://github.com/Przemotar/hubdeck) ([informacje o licencjach](THIRD_PARTY_NOTICES.md)). Projekt jest niezależny i nie jest powiązany z firmą Cooler Master. Nazwy produktów i znaki towarowe należą do ich właścicieli.

@@ -101,7 +101,16 @@ export interface TimerState {
   rung?: boolean;
 }
 
-export const timerLength = (action: Action) => action.type === 'timer' ? Number(action.param) * 60_000 : Infinity;
+/** Minutes, or minutes and seconds as `1:30`. Nothing when it is not a time. The same is in `plan.rs`. */
+export function timerSeconds(param = ''): number | undefined {
+  const [, minutes, seconds = '0'] = /^(\d+)(?::(\d+))?$/.exec(param.trim()) ?? [];
+  const all = Number(minutes) * 60 + Number(seconds);
+  return Number(seconds) < 60 && all >= 1 && all <= LONGEST_TIMER ? all : undefined;
+}
+export const LONGEST_TIMER = 599 * 60 + 59;
+export const timerParam = (seconds: number) => seconds % 60 ? `${Math.floor(seconds / 60)}:${two(seconds % 60)}` : String(seconds / 60);
+
+export const timerLength = (action: Action) => action.type === 'timer' ? (timerSeconds(action.param) ?? NaN) * 1000 : Infinity;
 const elapsedAt = (state: TimerState | undefined, now: number) => (state?.elapsed ?? 0) + (state?.since === undefined ? 0 : Math.max(0, now - state.since));
 export const isOver = (action: Action, state: TimerState | undefined, now: number) => state !== undefined && elapsedAt(state, now) >= timerLength(action);
 

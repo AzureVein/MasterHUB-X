@@ -39,18 +39,29 @@ fn content_type(body: &str) -> &'static str {
     if body.trim_start().starts_with(['{', '[']) { "Content-Type: application/json" } else { "Content-Type: text/plain; charset=utf-8" }
 }
 
+/// The type of the content is added, unless the user has given another one.
+fn all_headers(own: &[String], body: &str) -> String {
+    let typed = own.iter().any(|header| header.to_ascii_lowercase().starts_with("content-type:"));
+    let mut all: Vec<&str> = own.iter().map(String::as_str).collect();
+    if !typed && !body.is_empty() { all.push(content_type(body)); }
+    all.join("\r\n")
+}
+
 /// Only the status of the answer counts.
-pub fn send(method: &str, address: &str, body: &str) -> Result<(), String> { request(method, address, body, 0).map(|_| ()) }
+pub fn send(method: &str, headers: &[String], address: &str, body: &str) -> Result<(), String> { request(method, headers, address, body, 0).map(|_| ()) }
+
+/// The beginning of a file from the internet, at most `limit` bytes.
+pub fn read_address(address: &str, limit: usize) -> Result<Vec<u8>, String> { request("GET", &[], address, "", limit).map(|answer| answer.content) }
 
 struct Answer { content: Vec<u8>, /** Where the content came from after redirects. */ address: String }
 
 /// Reads at most `limit` bytes of the answer.
-fn request(method: &str, address: &str, body: &str, limit: usize) -> Result<Answer, String> {
+fn request(method: &str, headers: &[String], address: &str, body: &str, limit: usize) -> Result<Answer, String> {
     // The part after `#` is only for browsers.
     let address: Vec<u16> = address.split('#').next().unwrap_or_default().encode_utf16().collect();
     let mut parts = URL_COMPONENTS { dwStructSize: size_of::<URL_COMPONENTS>() as u32, dwHostNameLength: u32::MAX, dwUrlPathLength: u32::MAX, dwExtraInfoLength: u32::MAX, ..Default::default() };
     let method = HSTRING::from(method);
-    let headers: Vec<u16> = content_type(body).encode_utf16().collect();
+    let headers: Vec<u16> = all_headers(headers, body).encode_utf16().collect();
     let length = u32::try_from(body.len()).map_err(|_| "Treść żądania jest za długa.")?;
     // SAFETY: all buffers outlive the calls that use them, and WinHTTP gives parts that lie inside `address`.
     unsafe {
@@ -68,7 +79,7 @@ fn request(method: &str, address: &str, body: &str, limit: usize) -> Result<Answ
         let disabled = (WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION).to_ne_bytes();
         WinHttpSetOption(Some(request.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&disabled)).map_err(|error| failure(&error))?;
 
-        let (headers, content) = if body.is_empty() { (None, None) } else { (Some(&headers[..]), Some(body.as_ptr().cast())) };
+        let (headers, content) = ((!headers.is_empty()).then_some(&headers[..]), (!body.is_empty()).then_some(body.as_ptr().cast()));
         WinHttpSendRequest(request.0, headers, content, length, length, 0).map_err(|error| failure(&error))?;
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(|error| failure(&error))?;
         let (mut status, mut size) = (0u32, 4u32);
@@ -103,14 +114,14 @@ const ICON_TRIES: usize = 3;
 /// Only the home page is asked: reading a full address could start something, for example a webhook.
 pub fn site_icon(address: &str) -> Result<Option<Vec<u8>>, String> {
     let home = Url::parse(address).ok().filter(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some() && url.username().is_empty()).and_then(|url| url.join("/").ok()).ok_or("Nieprawidłowy adres strony.")?;
-    let page = request("GET", home.as_str(), "", PAGE_LIMIT);
+    let page = request("GET", &[], home.as_str(), "", PAGE_LIMIT);
     let (base, mut found) = match &page {
         Ok(page) => { let base = Url::parse(&page.address).unwrap_or(home.clone()); let found = icon_links(&String::from_utf8_lossy(&page.content), &base); (base, found) }
         Err(_) => (home.clone(), Vec::new()),
     };
     found.truncate(ICON_TRIES);
     found.extend(base.join("/favicon.ico"));
-    let icon = found.iter().find_map(|url| request("GET", url.as_str(), "", ICON_LIMIT).ok().map(|answer| answer.content).filter(|content| is_picture(content)));
+    let icon = found.iter().find_map(|url| request("GET", &[], url.as_str(), "", ICON_LIMIT).ok().map(|answer| answer.content).filter(|content| is_picture(content)));
     // A site that refuses its page to programs may still give the icon.
     match (icon, page) { (Some(icon), _) => Ok(Some(icon)), (None, Ok(_)) => Ok(None), (None, Err(error)) => Err(error) }
 }
@@ -198,7 +209,7 @@ mod tests {
     #[test]
     fn a_request_arrives_with_its_content() {
         let (port, server) = serve("204 No Content");
-        assert_eq!(send("POST", &format!("http://127.0.0.1:{port}/hook/a?b=1&c=2#part"), r#"{"text":"zażółć"}"#), Ok(()));
+        assert_eq!(send("POST", &["X-Key: 7".into()], &format!("http://127.0.0.1:{port}/hook/a?b=1&c=2#part"), r#"{"text":"zażółć"}"#), Ok(()));
         let got = server.join().unwrap();
         assert!(got.starts_with("POST /hook/a?b=1&c=2 HTTP/1.1\r\n") && got.contains("Content-Type: application/json\r\n") && got.ends_with("\r\n\r\n{\"text\":\"zażółć\"}"), "{got}");
         assert!(!got.to_lowercase().contains("authorization") && !got.contains("Origin"));
@@ -244,10 +255,10 @@ mod tests {
     #[test]
     fn problems_are_told_without_the_address() {
         let (port, server) = serve("404 Not Found");
-        assert_eq!(send("GET", &format!("http://127.0.0.1:{port}"), ""), Err("Serwer odpowiedział błędem 404.".into()));
+        assert_eq!(send("GET", &[], &format!("http://127.0.0.1:{port}"), ""), Err("Serwer odpowiedział błędem 404.".into()));
         assert!(server.join().unwrap().starts_with("GET / HTTP/1.1\r\n"));
         let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        assert_eq!(send("GET", &format!("http://127.0.0.1:{closed}/secret"), ""), Err("Nie udało się połączyć z serwerem.".into()));
-        assert!(!send("GET", "http://", "").unwrap_err().is_empty());
+        assert_eq!(send("GET", &[], &format!("http://127.0.0.1:{closed}/secret"), ""), Err("Nie udało się połączyć z serwerem.".into()));
+        assert!(!send("GET", &[], "http://", "").unwrap_err().is_empty());
     }
 }

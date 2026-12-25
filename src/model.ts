@@ -2,7 +2,10 @@ import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, K
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
 import type { IntegrationId } from './integrations.ts';
-import { OUTPUT_SWITCH, obsParts } from './obs.ts';
+import { MUTE_SWITCH, OUTPUT_SWITCH, obsParts } from './obs.ts';
+import { LIGHT_CHANGES } from './moduleLights.ts';
+import { inputNames, monitorParts, inputName } from './monitorInput.ts';
+import { DEVICE_KINDS, deviceCaption, deviceParts, plainName } from './soundDevice.ts';
 
 export const MODULE_LABELS: Record<ModuleId, string> = {
   dial: 'IPS Dial', knobs: '3 Knobs', keys: '15 IPS Buttons', faders: '5 Faders', roller: 'Dual Roller',
@@ -31,6 +34,13 @@ export interface ActionDefinition {
   param?: { label: string; placeholder?: string; options?: string[]; initial?: string };
 }
 
+/** Settings of the microphone that last as long as the control is held. The same texts are in crates/action-engine. */
+export const TALK_WHILE_HELD = 'Mów, gdy trzymasz';
+const HELD = [TALK_WHILE_HELD, 'Wycisz, gdy trzymasz'];
+/** Works from the press to the release, so it needs a control. */
+export const isHeld = (action?: Action) => action?.type === 'mute' && HELD.includes(action.param ?? '');
+export const withoutHeld = (options: string[]) => options.filter((name) => !HELD.includes(name));
+
 export const ACTIONS: Record<ActionType, ActionDefinition> = {
   app: { name: 'Uruchom program', kind: 'press', category: 'System', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
   keys: { name: 'Skrót klawiszowy', kind: 'press', category: 'System', short: 'Skrót', param: { label: 'Skrót', placeholder: 'np. Ctrl + Z' } },
@@ -44,12 +54,16 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   stop: { name: 'Zatrzymaj odtwarzanie', kind: 'press', category: 'Multimedia', short: 'Stop' },
   previous: { name: 'Poprzedni utwór', kind: 'press', category: 'Multimedia', short: 'Wstecz' },
   next: { name: 'Następny utwór', kind: 'press', category: 'Multimedia', short: 'Dalej' },
-  mute: { name: 'Wycisz mikrofon', kind: 'press', category: 'Multimedia', short: 'Mikrofon' },
+  mute: { name: 'Wycisz mikrofon', kind: 'press', category: 'Multimedia', short: 'Mikrofon', param: { label: 'Co zrobić', options: [...MUTE_SWITCH, ...HELD] } },
+  muteProgram: { name: 'Wycisz program', kind: 'press', category: 'Multimedia', short: 'Wycisz', param: { label: 'Program' } },
+  soundDevice: { name: 'Zmień głośniki lub mikrofon', kind: 'press', category: 'Multimedia', short: 'Dźwięk', param: { label: 'Urządzenie', initial: DEVICE_KINDS[0] } },
   sound: { name: 'Odtwórz dźwięk', kind: 'press', category: 'Multimedia', short: 'Dźwięk', param: { label: 'Plik dźwięku', placeholder: 'np. C:\\Dźwięki\\fanfary.mp3' } },
   record: { name: 'Nagraj w OBS', kind: 'press', integration: 'obs', short: 'REC', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
   recordPause: { name: 'Wstrzymaj nagrywanie', kind: 'press', integration: 'obs', short: 'Pauza' },
   stream: { name: 'Stream w OBS', kind: 'press', integration: 'obs', short: 'LIVE', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
   virtualCamera: { name: 'Wirtualna kamera OBS', kind: 'press', integration: 'obs', short: 'Kamera', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  replayBuffer: { name: 'Bufor powtórek', kind: 'press', integration: 'obs', short: 'Bufor', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  replaySave: { name: 'Zapisz powtórkę', kind: 'press', integration: 'obs', short: 'Powtórka' },
   scene: { name: 'Scena w OBS', kind: 'press', integration: 'obs', short: 'Scena', param: { label: 'Scena' } },
   sourceVisibility: { name: 'Pokaż lub ukryj źródło', kind: 'press', integration: 'obs', short: 'Źródło', param: { label: 'Scena' } },
   obsMute: { name: 'Wycisz źródło w OBS', kind: 'press', integration: 'obs', short: 'Wycisz', param: { label: 'Źródło dźwięku' } },
@@ -66,17 +80,21 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   screenshot: { name: 'Zrzut ekranu', kind: 'press', category: 'System', short: 'Zrzut', param: { label: 'Co zapisać', options: ['Wybrany fragment', 'Cały ekran do pliku', 'Aktywne okno do schowka'] } },
   lock: { name: 'Zablokuj komputer', kind: 'press', category: 'System', short: 'Zablokuj' },
   sleep: { name: 'Uśpij komputer', kind: 'press', category: 'System', short: 'Uśpij', param: { label: 'Sposób', options: ['Uśpij', 'Hibernuj'] } },
+  monitorInput: { name: 'Wejście monitora', kind: 'press', category: 'System', short: 'Wejście', param: { label: 'Wejście', initial: '1\n17\n' } },
+  moduleLight: { name: 'Podświetlenie modułów', kind: 'press', category: 'System', short: 'Światła', param: { label: 'Co zrobić', options: LIGHT_CHANGES } },
+  away: { name: 'Ktoś przyszedł', kind: 'press', category: 'System', short: 'Przerwa' },
   profile: { name: 'Zmień profil', kind: 'press', category: 'System', short: 'Profil', param: { label: 'Profil' } },
   keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Nazwa folderu' } },
   page: { name: 'Strona przycisków', kind: 'press', category: 'System', short: 'Strona', param: { label: 'Strona' } },
   screen: { name: 'Tylko wyświetlanie', display: true, menuOnly: true, kind: 'press', category: 'System', short: 'Ekran' },
-  timer: { name: 'Minutnik', display: true, kind: 'press', category: 'System', param: { label: 'Liczba minut', initial: '5' } },
+  timer: { name: 'Minutnik', display: true, kind: 'press', category: 'System', param: { label: 'Czas', initial: '5' } },
   stopwatch: { name: 'Stoper', display: true, kind: 'press', category: 'System' },
   volume: { name: 'Głośność', kind: 'turn', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
   appVolume: { name: 'Głośność programu', kind: 'turn', param: { label: 'Program' } },
   otherVolume: { name: 'Głośność pozostałych', kind: 'turn' },
   microphone: { name: 'Poziom mikrofonu', kind: 'turn' },
   brightness: { name: 'Jasność ekranu', kind: 'turn', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
+  moduleBrightness: { name: 'Jasność modułów', kind: 'turn', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
   scroll: { name: 'Przewijanie', kind: 'turn' },
   zoom: { name: 'Powiększenie', kind: 'turn' },
@@ -149,7 +167,7 @@ export type NameLookup = (type: 'profile' | 'page' | 'macro', id: string) => str
 
 /** `spotify.exe` or a full path as `Spotify`. */
 export function programName(file: string): string {
-  const name = file.replaceAll('"', '').split(/[\\/]/).pop()!.replace(/\.exe$/i, '');
+  const name = file.replaceAll('"', '').split(/[\\/]/).pop()!.replace(/\.exe$/i, '').replace(/\.root$/i, '');
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
@@ -171,7 +189,7 @@ function obsTarget({ type, param }: Action): string | undefined {
 export const commandFile = (command: string) => /^"([^"]*)"/.exec(command)?.[1] ?? command.trim();
 
 /** The program whose icon belongs to the action. */
-export const programOf = (action?: Action): string | undefined => action && (action.type === 'app' || action.type === 'appVolume') && action.param ? commandFile(action.param) || undefined : undefined;
+export const programOf = (action?: Action): string | undefined => action && (action.type === 'app' || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
 
 /** The home page of the website that the action opens. While the address is being typed, there may be none yet. */
 export function siteOf(action?: Action): string | undefined {
@@ -201,7 +219,7 @@ export function mapParts(action: Action, change: (part: Action) => Action | unde
 export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && type !== 'keyFolder';
 
 /** Where one step more or less makes a difference. */
-const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'obsVolume', 'scroll', 'zoom', 'timeline'];
+const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'scroll', 'zoom', 'timeline'];
 export const canSpeedUp = (type: ActionType) => BY_STEPS.includes(type);
 
 /** What `param` is the id of. */
@@ -212,10 +230,12 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   const named = NAMED[action.type];
   if (named) return names(named, action.param);
   if (action.name) return action.name;
-  if (action.type === 'appVolume') return programName(action.param);
+  if (action.type === 'appVolume' || action.type === 'muteProgram') return programName(action.param);
   if (action.type === 'sound') return soundName(action.param);
   if (action.type === 'text') return action.param.trim().split('\n')[0].slice(0, 60);
   if (action.type === 'http') return requestServer(action.param) || undefined;
+  if (action.type === 'soundDevice') { const { first, second } = deviceParts(action.param); return [first, second].filter(Boolean).map(plainName).join(' / ') || undefined; }
+  if (action.type === 'monitorInput') return inputNames(action.param) || undefined;
   if (action.type === 'turnKeys') return turnShortcuts(action.param).filter(Boolean).join(' / ');
   if (ACTIONS[action.type].integration === 'obs') return obsTarget(action) || (action.param === OUTPUT_SWITCH[0] ? undefined : t(action.param));
   return ACTIONS[action.type].param?.options ? t(action.param) : action.param;
@@ -230,9 +250,12 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   const named = NAMED[action.type];
   if (named) return (param && names(named, param)) || short;
   if (action.type === 'sleep' && param) return t(param);
+  if (action.type === 'soundDevice') return deviceCaption(action);
+  if (action.type === 'monitorInput') { const { first, second } = monitorParts(param); return first && !second ? inputName(first) : short; }
   if (!param) return short;
   if (action.name) return action.name;
   if (action.type === 'app') return commandFile(param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
+  if (action.type === 'muteProgram') return programName(param);
   const target = obsTarget(action);
   if (target) return target;
   if (action.type === 'sound') return soundName(param) || short;

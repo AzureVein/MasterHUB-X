@@ -6,6 +6,8 @@ import { SIZE_RANGE } from './looks.ts';
 import { GAUGE_FORMATS, isMetric } from './widgets.ts';
 import { ROOT_PAGE } from './keyPages.ts';
 import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.ts';
+import { WARNING_IDS, type ModuleLevels, type Warning } from './moduleLights.ts';
+import { HELP_IDS, type Help } from './moments.ts';
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { FACTS, aboutProgram, macroUses, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
@@ -39,6 +41,8 @@ export interface Settings {
   volumePopup: boolean;
   /** Websites are asked for their icons. */
   siteIcons: boolean;
+  /** The application looks for new versions by itself. */
+  checkUpdates: boolean;
   /** The Studio selects the control that is used on the modules. */
   followTouch: boolean;
   /** The screens turn with a module that is attached sideways. */
@@ -46,6 +50,16 @@ export interface Settings {
   /** Milliseconds. */
   holdTime: number;
   doubleTime: number;
+  /** Set by actions, on top of what the profile says. */
+  modules: ModuleLevels;
+  /** What the light of the base warns about. */
+  warnings: Record<Warning, boolean>;
+  /** What the modules do on their own. */
+  help: Help;
+  /** The modules go dark after so many minutes without anybody. 0 means never. */
+  darkAfter: number;
+  /** The modules go dark while the computer is locked. */
+  darkLocked: boolean;
   integrationsView: 'tiles' | 'list';
   /** The password is kept by Windows. */
   obs: { enabled: boolean; host: string; port: number };
@@ -56,6 +70,7 @@ export const DEFAULT_OBS: Settings['obs'] = { enabled: false, host: '127.0.0.1',
 export const DEFAULT_API: Settings['api'] = { enabled: false, port: 41990 };
 export const HOLD_RANGE = { min: 200, max: 2000 };
 export const DOUBLE_RANGE = { min: 150, max: 1000 };
+export const DARK_AFTER = [0, 5, 10, 15, 30, 60];
 export const DEFAULT_TIMES = { holdTime: 500, doubleTime: 300 };
 
 export function newProfile(id: string, name: string): Profile {
@@ -90,7 +105,7 @@ function readCommon(raw: Record<string, unknown>): Profile | null {
 function readShow(raw: unknown): Show | null {
   if (!isRecord(raw)) return null;
   switch (raw.type) {
-    case 'none': case 'timer': return { type: raw.type };
+    case 'none': case 'timer': case 'song': return { type: raw.type };
     case 'clock': return { type: 'clock', ...(typeof raw.style === 'string' ? { style: raw.style } : {}) };
     case 'gauge': {
       const metric = String(raw.metric);
@@ -406,11 +421,18 @@ export function loadSettings(): Settings {
   const settings = isRecord(stored) ? stored : {};
   const obs = isRecord(settings.obs) ? settings.obs : {};
   const api = isRecord(settings.api) ? settings.api : {};
+  const modules = isRecord(settings.modules) ? settings.modules : {};
+  const warnings = isRecord(settings.warnings) ? settings.warnings : {};
+  const help = isRecord(settings.help) ? settings.help : {};
   const time = (value: unknown, { min, max }: { min: number; max: number }, fallback: number) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
   return {
     language: settings.language === 'pl' || settings.language === 'en' ? settings.language : systemLanguage(),
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
-    volumeNotice: settings.volumeNotice !== false, volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
+    volumeNotice: settings.volumeNotice !== false, volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, checkUpdates: settings.checkUpdates !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
+    modules: { screens: time(modules.screens, { min: 5, max: 100 }, 100), lights: time(modules.lights, { min: 0, max: 100 }, 100), lightsOn: modules.lightsOn !== false },
+    warnings: Object.fromEntries(WARNING_IDS.map((id) => [id, warnings[id] === true])) as Settings['warnings'],
+    help: Object.fromEntries(HELP_IDS.map((id) => [id, help[id] === true])) as Help,
+    darkAfter: DARK_AFTER.find((minutes) => minutes === settings.darkAfter) ?? 0, darkLocked: settings.darkLocked === true,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
     obs: {
       enabled: obs.enabled === true, host: typeof obs.host === 'string' && obs.host.trim() ? obs.host : DEFAULT_OBS.host,

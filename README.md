@@ -1,39 +1,94 @@
-# MasterHUB X
+<p align="center">
+  <img src="docs/images/logo.svg" width="96" height="96" alt="">
+</p>
 
-[![CI](https://github.com/AzureVein/MasterHUB-X/actions/workflows/ci.yml/badge.svg)](https://github.com/AzureVein/MasterHUB-X/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<h1 align="center">MasterHUB X</h1>
 
-An open-source control center for Cooler Master MasterHUB modules on Windows 11. It works without the vendor software and is built with Rust, Tauri 2 and React.
+<p align="center">
+  <b>A free, open-source control center for the Cooler Master MasterHUB on Windows 11.</b><br>
+  It replaces the vendor software. No account, no cloud, no data collection.
+</p>
 
-[Polska wersja](README.pl.md)
+<p align="center">
+  <a href="https://github.com/AzureVein/MasterHUB-X/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AzureVein/MasterHUB-X?include_prereleases&label=release&color=8b5cf6"></a>
+  <a href="https://github.com/AzureVein/MasterHUB-X/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AzureVein/MasterHUB-X/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img alt="Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-555">
+</p>
 
-![Studio with the module layout, action library and inspector](docs/images/studio.png)
+<h3 align="center"><a href="https://github.com/AzureVein/MasterHUB-X/releases/latest">⬇ Download for Windows</a></h3>
+
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#what-it-does">Features</a> · <a href="#faq">FAQ</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="README.pl.md">Polska wersja</a></p>
+
+<p align="center">
+  <img src="docs/images/deck.png" width="900" alt="The dial shows a processor gauge, then a call that can be muted, a new track and a downloaded file. A key opens a folder with other keys.">
+</p>
 
 > [!NOTE]
 > MasterHUB X is beta software, tested on one set of modules. The user interface is available in English and Polish.
 
-## Features
+## Quick start
 
-- **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media keys, sounds, screenshots, typing a ready text, undo, copy and paste, virtual desktops, microphone mute, scrolling, zoom, volume, screen brightness, locking the computer and sleep.
-- **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed. One control can also change the volume of all other programs. The dial can show its name while the volume changes.
-- **Gauges, clock, timer and stopwatch** on the dial and on the keys: processor, graphics card, memory, disks, network and battery.
-- **Dial with several functions**: turning chooses a function and a press starts it.
-- **Press, double click and hold** on the keys, the knobs and the dial, with adjustable times. Two actions can take turns on one key.
-- **Turning** that does more when it is quick, or works in the opposite direction, set for each control.
-- **Easy arranging**: controls can be dragged, copied and pasted, and a page can be a copy of another one.
-- **Key folders and pages**: a key opens another layout of the 15 keys. Folders can be nested, and their upper left key always leads one level up.
-- **Appearance** of every screen, independent of the action: pictures, about 2000 icons, colors, fonts and text position.
-- **Lighting** for the base and for each knob and fader: static colors, flowing gradients, fader colors that follow the position, knob colors that follow the volume and other effects, with a live preview.
-- **Macros**: several actions, waits, volume and brightness levels started with one press, steps with a condition, recorded keys and mouse clicks that can be edited, repeating.
+1. **[Download](https://github.com/AzureVein/MasterHUB-X/releases/latest)** the `setup.exe` file and run it. The installer is not signed, so Windows SmartScreen may show a warning: choose **More info** and then **Run anyway**.
+2. **Close the Cooler Master software.** Only one program should control the modules at a time.
+3. **Start MasterHUB X** and choose **Połącz sprzęt** (Connect hardware). Then click any control on the screen and choose its action. The language can be changed in **Ustawienia** (Settings).
+
+## What it does
+
+![Studio with the module layout, the action library and the settings of a control](docs/images/studio.png)
+
+### Controls
+
+- **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media, screenshots, ready texts, virtual desktops, locking the computer and more.
+- **Press, double click and hold** on the keys, the knobs and the dial. Two actions can take turns on one key.
+- **Key folders and pages.** A key opens another set of 15 keys, and folders can be nested.
+- **A dial with several functions**: turning chooses one and a press starts it.
+- **Easy arranging**: controls can be dragged, copied and pasted between pages and profiles.
+
+### Sound
+
+- **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed.
+- **Devices**: a key changes the speakers or the microphone. The microphone can also work only while a key is held.
+- **Current track** with its cover on a key or on the dial.
+
+### Modules that help on their own
+
+All of it is optional and off until it is turned on.
+
+- A call starts, and the dial becomes its mute button. A screenshot is one press away from being pasted, and a downloaded file from being opened.
+- A free knob takes the volume of the program that plays.
+- A held key lends its value to the dial, for example the volume of its program.
+- One key for when somebody comes in: it mutes the sound and the microphone and hides the windows. Another press brings them back.
+
+### Screens and lights
+
+- **Appearance** of every screen, independent of the action: pictures, about 2000 icons, colors and fonts.
+- **Gauges, clock, timer and stopwatch**: processor, graphics card, memory, disks, network and battery.
+- **Lighting** of the base and of each knob and fader, with a live preview. The base can warn about a recording, a call or a muted microphone.
+- **Resting**: the modules go dark when nobody uses the computer.
+
+### Automation
+
+- **Macros**: several actions, waits, levels and conditions, recorded keys and mouse clicks, repeating.
 - **Rules**: an action or a macro started by a program, a time, a reading of the computer or an event in OBS Studio.
-- **Profiles** with their own actions, pages, pictures and lighting. A profile and a page of the keys can be opened by the program in use or by the title of its window.
-- **OBS Studio**: recording, streaming, virtual camera, scenes, sources and their volume. The screens show the real state, including the recording time.
-- **HTTP requests and a local API**: a key can call a webhook, and other programs on the computer can start macros and profiles. The [API](docs/api.md) is turned off by default.
+- **Profiles** that change with the program in use or the title of its window.
+
+### Integrations
+
+- **OBS Studio**: recording, streaming, replay buffer, virtual camera, scenes, sources and their volume. The keys show the real state.
+- **HTTP requests** from a key, and a [local API](docs/api.md) for other programs. The API is off by default.
+- **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting.
+
+### Peace of mind
+
+- **Automatic backups** that can be restored, and profile files for another computer.
+- **Modules as on the base**: the application shows each module where it stands, also when it is turned. Modules can be connected and disconnected at any time.
+- **Updates** that are installed only after a confirmation, with the changes shown first. It is possible to go back to the previous version.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
-- **Automatic backups** that can be restored, and **profile files** for another computer.
-- **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting. The application lists what has to be set again.
-- **Layout as on the base**: the application shows each module where it stands. The pictures can stay straight when the base stands on its side or a module is attached sideways.
-- **Hot-plug**: modules can be connected and disconnected at any time.
+
+| Macros | OBS Studio | Lighting |
+|---|---|---|
+| ![Macros](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) | ![Lighting](docs/images/lighting.png) |
 
 ## Supported hardware
 
@@ -46,20 +101,49 @@ An open-source control center for Cooler Master MasterHUB modules on Windows 11.
 | IPS Dial | `2516:0206` | Yes | Yes | – |
 | Dual Roller | `2516:0204` | Yes | – | – |
 
-## Installation
-
-1. Download the `setup.exe` file from [Releases](https://github.com/AzureVein/MasterHUB-X/releases).
-2. Run it and allow it to make changes. It installs the application in `C:\Program Files\MasterHUB X`. The installer is not signed, so Windows SmartScreen may show a warning: choose **More info** and then **Run anyway**.
-3. Close the Cooler Master software. Only one program should control the modules at a time.
-4. Start MasterHUB X and choose **Połącz sprzęt** (Connect hardware).
-
-To update, run the installer of the newer version. Profiles are kept.
-
 ## Connecting OBS Studio
 
 1. In OBS Studio 28 or newer open **Tools > WebSocket Server Settings**, select **Enable WebSocket server** and apply.
 2. Choose **Show Connect Info** and copy the server password.
 3. In MasterHUB X open **Integrations > OBS Studio**, turn on the connection and paste the password.
+
+## FAQ
+
+**Do I have to uninstall the Cooler Master software?**
+No. Close it before starting MasterHUB X. To go back, quit MasterHUB X and start the original program.
+
+**Can it damage the modules?**
+MasterHUB X never writes firmware, and it does not store anything in the modules. Commands that could do so are listed as forbidden in the [protocol notes](docs/protocol.md).
+
+**Can I bring my profiles from the original software?**
+Yes. Export them to a `.mhz` file and load it in **Settings**. The application lists what has to be set again.
+
+**Does it send any data?**
+There is no telemetry and no account. The application connects to a website only to load the icon of a page that you have put on a key, to addresses that you have entered in an HTTP request, and to GitHub to look for a new version. The icons and looking for versions can be turned off.
+
+**Why does Windows show a warning during the installation?**
+The installer is not signed with a paid certificate. It is built from this repository by [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).
+
+**How do I report a problem?**
+Choose **Settings > Report a problem**. The form opens with the versions and the state of the modules already filled in.
+
+<details>
+<summary><b>Known limitations</b></summary>
+
+- Icons of websites are loaded from the home page of each site. Sites that need signing in or refuse programs may have no icon.
+- OBS Studio is the only integration with another program so far, with its most used functions. See the [roadmap](docs/roadmap.md).
+- The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
+- The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
+- Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.
+- A profile file contains the paths, addresses and pictures used in the profiles. Check it before sharing.
+- Pictures are static. Animated files show their first frame.
+- Light effects run only while the application is running. Lighting is not stored in the modules and returns to the module default when the application is not running and the hub is reconnected.
+- Typing a text sends it to the program in front, and the text is stored in the profile without encryption. Do not use it for passwords.
+- Windows does not deliver simulated keys to programs running as administrator.
+- Rules work only while the application is running, also in the background. A time that passed while the computer was asleep is skipped.
+- A fader applies its physical position, so the volume may jump on the first movement.
+
+</details>
 
 ## Building from source
 
@@ -78,22 +162,6 @@ npm run tauri build -- --bundles nsis
 
 The result is placed in `target/release/bundle/nsis/`.
 
-## Known limitations
-
-- Icons of websites are loaded from the home page of each site. Sites that need signing in or refuse programs may have no icon.
-- An HTTP request has no field for headers, so services that need a key in a header are not supported yet.
-- OBS Studio is the only integration with another program so far, with its most used functions. See the [roadmap](docs/roadmap.md).
-- The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
-- The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
-- Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.
-- A profile file contains the paths, addresses and pictures used in the profiles. Check it before sharing.
-- Pictures are static. Animated files show their first frame.
-- Light effects run only while the application is running. Lighting is not stored in the modules and returns to the module default when the application is not running and the hub is reconnected.
-- Typing a text sends it to the program in front, and the text is stored in the profile without encryption. Do not use it for passwords.
-- Windows does not deliver simulated keys to programs running as administrator.
-- Rules work only while the application is running, also in the background. A time that passed while the computer was asleep is skipped.
-- A fader applies its physical position, so the volume may jump on the first movement.
-
 ## Documentation
 
 - [Roadmap](docs/roadmap.md)
@@ -101,6 +169,7 @@ The result is placed in `target/release/bundle/nsis/`.
 - [Architecture](docs/architecture.md)
 - [HID protocol notes](docs/protocol.md)
 - [Changelog](CHANGELOG.md)
+- [Releasing](docs/releasing.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
@@ -109,8 +178,6 @@ The result is placed in `target/release/bundle/nsis/`.
 
 Made by AzureVein x Entevo. Released under the [MIT License](LICENSE).
 
-The icon library is [Font Awesome Free](https://fontawesome.com/license/free) by Fonticons, Inc., licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Brand icons are trademarks of their respective owners.
-
-The volume window and the speed of turning are based on [HubDeck](https://github.com/Przemotar/hubdeck) by the HubDeck contributors, used under the MIT License. See [third-party notices](THIRD_PARTY_NOTICES.md).
+The icon library is [Font Awesome Free](https://fontawesome.com/license/free) by Fonticons, Inc., licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Brand icons are trademarks of their respective owners. Some of the solutions are based on [HubDeck](https://github.com/Przemotar/hubdeck) by the HubDeck contributors, used under the MIT License. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 MasterHUB X is an independent project. It is not affiliated with, endorsed by or supported by Cooler Master. Product names and trademarks belong to their respective owners.

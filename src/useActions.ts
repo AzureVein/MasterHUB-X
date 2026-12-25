@@ -11,7 +11,7 @@ const FAILURE_TIME = 5000;
 const NONE: ReadonlySet<string> = new Set();
 
 /** Gives the action engine the active profile and handles what it reports back. Returns what the screens show about it: controls whose action has just failed, and actions whose next press does the second thing. */
-export function useActions(profile: Profile, macros: Macro[], { holdTime, doubleTime, volumePopup }: Settings, onSwitchProfile: (id: string) => void, onOpenPage: (target: string) => void, onDial: (state: DialState) => void, onMacros: (running: string[]) => void, notify: (message: string) => void): { failed: ReadonlySet<string>; switched: Switched[] } {
+export function useActions(profile: Profile, macros: Macro[], { holdTime, doubleTime, volumePopup, help: { freeKnob: freeKnobs, lend: lending } }: Settings, onSwitchProfile: (id: string) => void, onOpenPage: (target: string) => void, onDial: (state: DialState) => void, onMacros: (running: string[]) => void, notify: (message: string) => void): { failed: ReadonlySet<string>; switched: Switched[] } {
   const [failed, setFailed] = useState(NONE);
   const [switched, setSwitched] = useState<Switched[]>([]);
   // Another page has other actions on the same keys.
@@ -30,9 +30,9 @@ export function useActions(profile: Profile, macros: Macro[], { holdTime, double
   useEffect(() => {
     if (!desktop) return;
     const { dial: _, ...others } = profile.bindings;
-    const setup = { bindings: profile.dialMenu ? others : profile.bindings, dialMenu: dialFunctions(profile), timing: { holdMs: holdTime, doubleMs: doubleTime }, macros: Object.fromEntries(macros.map((item) => [item.id, item])), volumePopup };
+    const setup = { bindings: profile.dialMenu ? others : profile.bindings, dialMenu: dialFunctions(profile), timing: { holdMs: holdTime, doubleMs: doubleTime }, macros: Object.fromEntries(macros.map((item) => [item.id, item])), volumePopup, freeKnobs, lending };
     setActionBindings(setup).catch((error) => notify(t('Nie udało się włączyć akcji profilu: {0}', errorText(error))));
-  }, [desktop, profile.bindings, profile.dialMenu, macros, holdTime, doubleTime, volumePopup, notify]);
+  }, [desktop, profile.bindings, profile.dialMenu, macros, holdTime, doubleTime, volumePopup, freeKnobs, lending, notify]);
 
   useEffect(() => {
     if (!desktop) return;

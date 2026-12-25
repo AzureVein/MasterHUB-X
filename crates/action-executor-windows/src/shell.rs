@@ -1,17 +1,66 @@
-use std::os::windows::process::CommandExt;
+use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
-use std::process::Command;
-use windows::core::{w, HSTRING, PCWSTR};
+use windows::core::{w, HSTRING, PCWSTR, PWSTR};
+use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
+use windows::Win32::System::Threading::{CreateProcessW, CREATE_NEW_CONSOLE, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTUPINFOW};
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+/// The variable with the command line of a batch file.
+const BATCH: &str = "MASTERHUBX_BATCH";
 
 /// Opens a program, a shortcut, a file or a web address, as a double click would.
 pub fn open(target: &str, arguments: &str) -> Result<(), String> {
     let path = Path::new(target);
     if path.is_absolute() && !path.exists() { return Err(format!("Nie ma takiego pliku: {target}")); }
+    if path.is_absolute() && path.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("bat") || kind.eq_ignore_ascii_case("cmd")) {
+        return in_console(path, &format!("cmd.exe /c %{BATCH}:~0%"), Some(format!("\"{target}\" {}", expanded(arguments)).trim_end()));
+    }
     // Some programs, OBS among them, start only from their own folder.
-    let folder = path.parent().filter(|folder| folder.is_absolute()).map(|folder| HSTRING::from(folder.as_os_str()));
+    execute(target, arguments, path.parent().filter(|folder| folder.is_absolute()))
+}
+
+/// The text with values in place of names such as `%USERNAME%`.
+fn expanded(text: &str) -> String {
+    let text = HSTRING::from(text);
+    // SAFETY: the second call writes only into `letters`, which has the size that the first one asked for.
+    unsafe {
+        let mut letters = vec![0u16; ExpandEnvironmentStringsW(&text, None) as usize];
+        let length = ExpandEnvironmentStringsW(&text, Some(&mut letters)) as usize;
+        String::from_utf16_lossy(&letters[..length.min(letters.len()).saturating_sub(1)])
+    }
+}
+
+/// Starts a script in the folder of its file. Windows Terminal loses a script that starts while its last window is closing,
+/// and Windows reports a success, so the script gets a console window of its own.
+/// `batch` is for `cmd`. The console changes quotes in its arguments, so it goes through a variable. The console also replaces
+/// plain variables, but it does not know `:~0`, which means the whole value.
+fn in_console(script: &Path, command: &str, batch: Option<&str>) -> Result<(), String> {
+    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let console = HSTRING::from(format!(r"{windows}\System32\conhost.exe"));
+    let mut line: Vec<u16> = format!("conhost.exe {command}\0").encode_utf16().collect();
+    let folder = script.parent().map(|folder| HSTRING::from(folder.as_os_str()));
+    let mut variables: Vec<u16> = Vec::new();
+    for (name, value) in std::env::vars_os().chain(batch.map(|batch| (BATCH.into(), batch.into()))) {
+        variables.extend(name.encode_wide().chain([u16::from(b'=')]).chain(value.encode_wide()).chain([0]));
+    }
+    variables.push(0);
+    let start = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let mut process = PROCESS_INFORMATION::default();
+    // SAFETY: all buffers outlive the call, the list of variables ends with an empty one, and both handles are closed once.
+    unsafe {
+        CreateProcessW(&console, Some(PWSTR(line.as_mut_ptr())), None, None, false, CREATE_UNICODE_ENVIRONMENT | CREATE_NEW_CONSOLE, Some(variables.as_ptr().cast()), folder.as_ref().map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())), &start, &mut process)
+            .map_err(|error| format!("Nie udało się uruchomić skryptu: {error}"))?;
+        let _ = CloseHandle(process.hThread);
+        let _ = CloseHandle(process.hProcess);
+    }
+    Ok(())
+}
+
+fn execute(target: &str, arguments: &str, folder: Option<&Path>) -> Result<(), String> {
+    let folder = folder.map(|folder| HSTRING::from(folder.as_os_str()));
     let (file, parameters) = (HSTRING::from(target), HSTRING::from(arguments));
 
     let mut info = SHELLEXECUTEINFOW {
@@ -49,18 +98,36 @@ pub fn open_folder(path: &str) -> Result<(), String> {
 
 /// RemoteSigned applies to this one process: own scripts run, unsigned downloaded ones do not.
 pub fn run_powershell(path: &str) -> Result<(), String> {
-    const CREATE_NEW_CONSOLE: u32 = 0x10;
-    let path = Path::new(path);
-    if !path.is_file() { return Err(format!("Nie ma takiego pliku: {}", path.display())); }
-    let mut command = Command::new("powershell.exe");
-    command.args(["-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File"]).arg(path).creation_flags(CREATE_NEW_CONSOLE);
-    if let Some(folder) = path.parent().filter(|folder| folder.is_dir()) { command.current_dir(folder); }
-    command.spawn().map(|_| ()).map_err(|error| format!("Nie udało się uruchomić skryptu: {error}"))
+    let script = Path::new(path);
+    if !script.is_file() { return Err(format!("Nie ma takiego pliku: {path}")); }
+    in_console(script, &format!("powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File \"{path}\""), None)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Folder names with spaces and signs that `cmd` treats in a special way.
+    #[test]
+    fn scripts_run_in_their_folder_with_their_arguments() {
+        let folder = std::env::temp_dir().join(format!("masterhub x & (test) {}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("a b.bat"), "@echo \"%~1-%~2-%~3\">bat.txt\r\n").unwrap();
+        std::fs::write(folder.join("c d.ps1"), "'ok' | Set-Content ps.txt\r\n").unwrap();
+        open(folder.join("a b.bat").to_str().unwrap(), "\"x & y\" z %OS%").unwrap();
+        run_powershell(folder.join("c d.ps1").to_str().unwrap()).unwrap();
+        let read = |name: &str| {
+            for _ in 0..200 {
+                if let Some(text) = std::fs::read_to_string(folder.join(name)).ok().filter(|text| text.ends_with('\n')) { return text.trim().to_string(); }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            String::new()
+        };
+        let results = (read("bat.txt"), read("ps.txt"));
+        // The console leaves the folder a moment after the script has ended.
+        for _ in 0..40 { if std::fs::remove_dir_all(&folder).is_ok() { break; } std::thread::sleep(std::time::Duration::from_millis(50)); }
+        assert_eq!(results, ("\"x & y-z-Windows_NT\"".into(), "ok".into()));
+    }
 
     #[test]
     fn missing_files_are_reported_without_starting_anything() {

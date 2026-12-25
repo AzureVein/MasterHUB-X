@@ -1,6 +1,7 @@
 //! Connects hardware events with the action engine. Works also when the window is minimized.
 
 use crate::api::LocalApi;
+use crate::away::AwaySwitch;
 use crate::background::Labels;
 use crate::levels::LevelWatcher;
 use crate::masterhub_file;
@@ -28,15 +29,21 @@ const CLOSED_PROGRAM_CHECK: Duration = Duration::from_secs(2);
 const MACRO_ANSWER: Duration = Duration::from_secs(2);
 
 enum Message {
-    Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool },
+    Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool, lending: bool },
     Input(Input),
+    /// Programs by the free knobs that have taken them.
+    Caught(HashMap<String, String>),
+    /// The dial shows something else than its own screen, for example a call.
+    Guest(bool),
     CancelPresses,
-    Try(Action),
+    Try(Action, Motion),
     Rule { id: String, action: Action, level: Option<u8> },
     /// For another program. Answers whether it has started, or `false` when it was already running.
     StartMacro { id: String, answer: Sender<Result<bool, String>> },
     StopMacro(String),
     StopMacros,
+    /// The application is about to end.
+    Quit,
     /// A slow action has not worked.
     Failed { control: Option<String>, message: String },
     /// A slow step of a macro has ended.
@@ -74,9 +81,9 @@ impl ActionRunner {
         if let Some(input) = to_input(event) { self.send(Message::Input(input)); }
     }
 
-    /// Ends all macros, so that none leaves a key held down when the application quits.
+    /// Ends all macros and held actions, so that none leaves a key held down or the microphone open when the application quits.
     pub fn shut_down(&self) {
-        self.send(Message::StopMacros);
+        self.send(Message::Quit);
         thread::sleep(Duration::from_millis(80));
     }
 
@@ -90,6 +97,8 @@ impl ActionRunner {
     }
 
     pub fn stop_macro(&self, id: String) { self.send(Message::StopMacro(id)); }
+
+    pub fn caught(&self, programs: HashMap<String, String>) { self.send(Message::Caught(programs)); }
 
     pub fn cancel_presses(&self) { self.send(Message::CancelPresses); }
 
@@ -153,6 +162,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     let mut shown = MenuState::default();
     let mut running = Vec::new();
     let mut switched = Vec::new();
+    let mut lent = None;
     loop {
         let message = match engine.next_deadline().into_iter().chain(session.next_check).chain(session.macros.next_deadline()).min() {
             Some(deadline) => receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())),
@@ -165,18 +175,21 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         let mut triggers = engine.due(now);
         session.check_closed_programs(now);
         match message {
-            Ok(Message::Setup { bindings, dial_menu, timing, macros, volume_popup }) => {
+            Ok(Message::Setup { bindings, dial_menu, timing, macros, volume_popup, lending }) => {
                 session.own_programs = own_programs(&bindings, &dial_menu);
                 session.volume_popup = volume_popup;
                 engine.set_bindings(bindings);
                 engine.set_menu(dial_menu);
                 engine.set_timing(timing);
+                engine.set_lending(lending);
                 session.macros.set_macros(macros);
                 refresh = true;
             }
             Ok(Message::Input(input)) => triggers.extend(engine.handle(input, now)),
-            Ok(Message::CancelPresses) => engine.cancel_presses(),
-            Ok(Message::Try(action)) => start(app, None, &action, Motion::Once, &mut session),
+            Ok(Message::Caught(programs)) => engine.set_caught(programs),
+            Ok(Message::Guest(here)) => engine.set_guest(here),
+            Ok(Message::CancelPresses) => triggers.extend(engine.cancel_presses()),
+            Ok(Message::Try(action, motion)) => start(app, None, &action, motion, &mut session),
             Ok(Message::Rule { id, action, level }) => start_rule(app, id, &action, level, &mut session),
             Ok(Message::StartMacro { id, answer }) => {
                 // Another press may stop a running macro, but a program has a separate command for it.
@@ -185,6 +198,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             }
             Ok(Message::StopMacro(id)) => session.macros.stop(&id),
             Ok(Message::StopMacros) => session.macros.stop_all(),
+            Ok(Message::Quit) => { session.macros.stop_all(); triggers.extend(engine.cancel_presses()); }
             Ok(Message::Failed { control, message }) => report_once(app, control, message, &mut session),
             Ok(Message::StepDone { run, control, result }) => finish_step(app, run, control, result, &mut session),
             Err(RecvTimeoutError::Timeout) => {}
@@ -193,6 +207,12 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         if refresh || engine.menu_state() != shown {
             shown = engine.menu_state();
             let _ = app.emit("dial-menu", shown);
+        }
+        for input in engine.take_guest_inputs() { let _ = app.emit("dial-guest", input); }
+        if refresh || engine.lent(now) != lent.as_ref() {
+            lent = engine.lent(now).cloned();
+            app.state::<LevelWatcher>().lent(lent.as_ref());
+            let _ = app.emit("dial-lends", &lent);
         }
         for Trigger { control, action, motion } in triggers {
             start(app, Some(control), &action, motion, &mut session);
@@ -265,6 +285,12 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
             app.emit("action-switch-profile", id).map_err(|error| error.to_string())
         }
         Task::Timer { reset } => app.emit("action-timer", TimerPress { control: control.clone(), action: action.clone(), reset }).map_err(|error| error.to_string()),
+        Task::ModuleBrightness { screens, lights, adjust } => {
+            let (by, to) = match adjust { Adjust::By(points) => (Some(points), None), Adjust::To(level) => (None, Some(level)) };
+            app.emit("action-module-brightness", serde_json::json!({ "screens": screens, "lights": lights, "by": by, "to": to })).map_err(|error| error.to_string())
+        }
+        Task::ModuleLight(change) => app.emit("action-module-light", change).map_err(|error| error.to_string()),
+        Task::Away => app.state::<AwaySwitch>().switch(),
         Task::OpenPage(page) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
         Task::ProgramVolume(program, adjust) => session.set_program_volume(program, adjust),
         Task::OtherPrograms { adjust, .. } => executor::set_other_volume(&session.own_programs, adjust),
@@ -359,16 +385,20 @@ fn to_input(event: &HardwareEventPayload) -> Option<Input> {
 }
 
 #[tauri::command]
-pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool) {
-    levels.watch(&bindings);
-    runner.send(Message::Setup { bindings, dial_menu, timing, macros, volume_popup });
+pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool, free_knobs: bool, lending: bool) {
+    levels.watch(&bindings, &dial_menu, free_knobs);
+    runner.send(Message::Setup { bindings, dial_menu, timing, macros, volume_popup, lending });
 }
 
-/// Starts an action from the app, without the hardware.
+/// Starts an action from the app, without the hardware. With steps it follows them, as a turned dial does.
 #[tauri::command]
-pub fn try_action(runner: State<'_, ActionRunner>, action: Action) {
-    runner.send(Message::Try(action));
+pub fn try_action(runner: State<'_, ActionRunner>, action: Action, steps: Option<i32>) {
+    runner.send(Message::Try(action, steps.map_or(Motion::Once, Motion::Steps)));
 }
+
+/// From now on the movements of the dial come as the `dial-guest` event, or start its own actions again.
+#[tauri::command]
+pub fn set_dial_guest(runner: State<'_, ActionRunner>, here: bool) { runner.send(Message::Guest(here)); }
 
 #[tauri::command]
 pub fn stop_macro(runner: State<'_, ActionRunner>, id: String) {
@@ -415,7 +445,7 @@ pub fn stop_recording(recorder: State<'_, Recorder>) { recorder.stop(); }
 /// Says what is wrong with an action before it is used. Starts nothing.
 #[tauri::command]
 pub fn check_action(action: Action) -> Option<String> {
-    let motion = if action.kind.is_continuous() { Motion::Steps(1) } else { Motion::Once };
+    let motion = if action.kind.is_continuous() { Motion::Steps(1) } else if action.is_held() { Motion::Held(true) } else { Motion::Once };
     match plan(&action, motion) {
         Ok(task) => task.as_ref().and_then(executor::problem),
         Err(message) => Some(message),

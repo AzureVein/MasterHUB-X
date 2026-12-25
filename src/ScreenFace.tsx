@@ -1,4 +1,6 @@
+import { Bell, Camera, Download, Mic, MicOff, Music, type LucideIcon } from 'lucide-react';
 import { ActionIcon } from './icons';
+import type { MomentFace, MomentKind } from './moments';
 import type { ObsStatus } from './obs';
 import type { Action, IconShape, TextPlace } from './types';
 import type { Widget } from './widgets';
@@ -15,6 +17,10 @@ export interface Face {
   title?: string;
   subtitle?: string;
   widget?: Widget;
+  /** The song that plays. Its cover is in `image`. */
+  song?: { title: string; artist: string; playing: boolean; fraction?: number };
+  /** Something that has just happened, with what a press of the dial does about it. A picture is in `image`. */
+  moment?: MomentFace;
   color: string;
   textColor?: string;
   gaugeColor?: string;
@@ -29,6 +35,8 @@ export interface Face {
   failed?: boolean;
   /** Place on the list of functions of the dial. */
   menu?: { count: number; index: number; active: boolean };
+  /** Nothing at all, only black. */
+  blank?: boolean;
   /** The modules stand on their side. */
   turn: number;
 }
@@ -79,14 +87,14 @@ interface ScreenFaceProps {
 
 /** The same drawing for the preview and for the real screen. */
 export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
-  const { screen, image, widget, icon, action, menu } = face;
+  const { screen, image, widget, icon, action, menu, moment } = face;
   const side = SCREEN_SIZE[screen];
   const layers = (widget || icon) && image;
   return (
     <svg xmlns="http://www.w3.org/2000/svg" className="screen-face" width={size} height={size} x={x} y={y} viewBox={`0 0 ${side} ${side}`}>
       {withImage && image && <image href={image} width={side} height={side} preserveAspectRatio="xMidYMid slice" style={{ clipPath: screen === 'dial' ? 'circle(50%)' : 'inset(0 round 10px)' }} />}
       {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx="10" fill={SHADE} />)}
-      <g opacity={face.status === 'missing' ? 0.35 : 1}>{widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
+      <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.song ? <SongBody face={face} song={face.song} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
       {face.status === 'on' && <Frame screen={screen} />}
       {menu && <Menu {...menu} />}
       {face.failed && <Failure screen={screen} />}
@@ -144,6 +152,70 @@ function IconBody({ face }: { face: Face }) {
     </>
   );
 }
+
+/** The title and the artist over the cover. On the dial a ring shows how much has played. */
+function SongBody({ face, song }: { face: Face; song: NonNullable<Face['song']> }) {
+  const { screen, image, place = 'bottom' } = face;
+  const family = familyOf(face);
+  const dial = screen === 'dial';
+  const middle = dial ? 120 : 36;
+  const named = place !== 'none';
+  const [large, small] = [scaled(dial ? 24 : 12, face.textSize), scaled(dial ? 18 : 10, face.textSize)];
+  const title = song.title || song.artist;
+  const artist = song.title ? song.artist : '';
+  const height = large * 1.2 + (artist ? small * 1.25 : 0);
+  const top = dial ? (place === 'top' ? 54 : 186 - height) : place === 'top' ? 3 : 69 - height;
+  const [titleY, artistY] = [top + large * 0.6, top + height - small * 0.6];
+  const room = (y: number, size: number) => dial ? Math.min(180, chord(y, size) - 16) : 66;
+  const picture = named ? (place === 'top' ? (top + height + (dial ? 200 : 69)) / 2 : (top + (dial ? 40 : 3)) / 2) : middle;
+  const note = scaled(dial ? 56 : 26, face.mainSize);
+  const filled = Math.min(1, Math.max(0, song.fraction ?? 0));
+  return (
+    <>
+      {image && (dial ? <circle cx="120" cy="120" r="120" fill={named ? SHADE : '#07060b50'} /> : named && <rect y={top - 3} width="72" height={height + 6} fill="#000000b0" />)}
+      {!image && song.playing && <Music x={middle - note / 2} y={picture - note / 2} size={note} color={face.color} strokeWidth={1.8} aria-hidden />}
+      {!song.playing && <Paused x={middle} y={picture} size={dial ? 50 : 26} />}
+      {dial && song.fraction !== undefined && <>
+        <path d={RING} fill="none" stroke="#2b2738" strokeWidth="8" strokeLinecap="round" />
+        {filled > 0 && <path d={RING} pathLength="100" strokeDasharray={`${filled * 100} 200`} fill="none" stroke={face.gaugeColor ?? ACCENT} strokeWidth="8" strokeLinecap="round" />}
+      </>}
+      {named && <Text x={middle} y={titleY} size={large} family={family} fill={face.textColor ?? '#ffffff'}>{clip(title, large, room(titleY, large), family, 600)}</Text>}
+      {named && artist && <Text x={middle} y={artistY} size={small} weight={400} family={family} fill={face.textColor ?? '#d6d2e4'}>{clip(artist, small, room(artistY, small), family, 400)}</Text>}
+    </>
+  );
+}
+
+const MOMENT_ICONS: Record<MomentKind, LucideIcon> = { call: Mic, screenshot: Camera, download: Download, timer: Bell, song: Music };
+
+/** The icon, the title and a detail, with a ring for the time that is left. At the bottom is what a press does. */
+function MomentBody({ face, moment }: { face: Face; moment: MomentFace }) {
+  const { kind, muted, title, detail, press, ring, color, count, at } = moment;
+  const family = familyOf(face);
+  const Icon = muted ? MicOff : MOMENT_ICONS[kind];
+  const size = 46;
+  // Titles of songs are longer than the other ones.
+  const large = kind === 'song' ? 23 : 27;
+  const middle = detail ? 104 : 116;
+  // A screenshot speaks for itself, so only the place for the text below it is dark.
+  const clear = kind === 'screenshot' && face.image;
+  return (
+    <>
+      {clear ? <><linearGradient id="moment-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.6" stopColor="#07060b" stopOpacity="0" /><stop offset="0.78" stopColor="#07060b" stopOpacity="0.88" /></linearGradient><circle cx="120" cy="120" r="120" fill="url(#moment-shade)" /></>
+        : face.image && <circle cx="120" cy="120" r="120" fill="#07060ba0" />}
+      <path d={RING} fill="none" stroke="#2b2738" strokeWidth="7" strokeLinecap="round" />
+      {(ring ?? 1) > 0 && <path d={RING} pathLength="100" strokeDasharray={`${(ring ?? 1) * 100} 200`} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />}
+      {!clear && <Icon x={120 - size / 2} y={middle - 62} size={size} color={color} strokeWidth={1.8} aria-hidden />}
+      {!clear && <Text x={120} y={middle + 14} size={large} family={family} fill="#ffffff">{clip(title, large, 184, family, 600)}</Text>}
+      {detail && <Text x={120} y={middle + 44} size={19} weight={400} family={family} fill="#d6d2e4">{clip(detail, 19, 168, family, 400)}</Text>}
+      {press && <Text x={120} y={194} size={18} family={family} fill={color}>{clip(press, 18, 120, family, 600)}</Text>}
+      {count > 1 && Array.from({ length: count }, (_, index) => <circle key={index} cx={120 + (index - (count - 1) / 2) * 13} cy="219" r="3.6" fill={index === at ? '#ffffff' : '#5b5670'} />)}
+    </>
+  );
+}
+
+const Paused = ({ x, y, size }: { x: number; y: number; size: number }) => (
+  <g><circle cx={x} cy={y} r={size / 2} fill="#07060bb8" /><path d={`M${x - size * 0.11} ${y - size * 0.18}v${size * 0.36}M${x + size * 0.11} ${y - size * 0.18}v${size * 0.36}`} stroke="#fff" strokeWidth={size * 0.11} strokeLinecap="round" /></g>
+);
 
 const RING = 'M46.5 193.5A104 104 0 1 1 193.5 193.5';
 

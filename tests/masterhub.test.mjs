@@ -66,7 +66,7 @@ test('what cannot be moved is listed and says why', () => {
     [key('source-visibility'), { type: 'sourceVisibility' }, /źródło/], [key('audio-mixer', { TypeID: 'Mute', MuteMode: 2 }), { type: 'obsMute', param: '\nWycisz' }, /źródło/], [key('audio-mixer', { TypeID: 'Set' }), undefined, /fader/],
     [key('replay-buffer'), undefined, /OBS/], [key('clear-chat'), undefined, /Twitch/], [key('streamlabs-scenes'), undefined, /Streamlabs/],
     [key('discord-mute'), undefined, /Discord/], [key('text'), undefined, /jeszcze nie ma/], [key('app-files'), undefined, /plik/], [key('app-files', { appFilePath: 'C:\\x.exe', actionAppMode: 'Close' }), undefined, /zamykania/],
-    [key('profile'), { type: 'profile' }, /profil/], [key('timer', { countDownSecondDuration: 90 }), { type: 'timer', param: '2' }, /minut/], [key('timer', { countDownSecondDuration: 300 }), { type: 'timer', param: '5' }, null],
+    [key('profile'), { type: 'profile' }, /profil/], [key('timer', { countDownSecondDuration: 90 }), { type: 'timer', param: '1:30' }, null], [key('timer', { countDownSecondDuration: 300 }), { type: 'timer', param: '5' }, null],
   ];
   for (const [item, action, reason] of cases) {
     const [made, said] = press(item);

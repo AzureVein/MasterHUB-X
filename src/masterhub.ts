@@ -1,4 +1,5 @@
 import { t } from './i18n.ts';
+import { LONGEST_TIMER, timerParam } from './widgets.ts';
 import { MUTE_SWITCH } from './obs.ts';
 import { EFFECT, LIGHT_IDS } from './light.ts';
 import { ROOT_PAGE, newFolder } from './keyPages.ts';
@@ -208,8 +209,7 @@ export function convertMasterHub(source: unknown, empty: Profile): Converted | n
       case 'profile': return { action: { type: 'profile' }, note: t('wybierz profil jeszcze raz') };
       case 'timer': {
         const seconds = Number(item.countDownSecondDuration) || 60;
-        const minutes = Math.min(599, Math.max(1, Math.ceil(seconds / 60)));
-        return { ...plain('timer', String(minutes)), ...(minutes * 60 === seconds ? {} : { note: t('czas zaokrąglono do pełnych minut') }) };
+        return plain('timer', timerParam(Math.min(LONGEST_TIMER, Math.max(1, Math.round(seconds)))));
       }
       case 'macro': {
         const keys = text(item.macro).split(',').filter((part) => part.trim()).map((part) => shortcut(part.split('+')));

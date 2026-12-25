@@ -11,7 +11,7 @@ test('integrations used recently come first, and the others by name', () => {
 
 test('actions of an integration are only on its own list', () => {
   const list = (name) => ACTION_TYPES.filter((type) => inLibrary(type, name));
-  assert.deepEqual(list('obs'), ['record', 'recordPause', 'stream', 'virtualCamera', 'scene', 'sourceVisibility', 'obsMute', 'obsVolume']);
+  assert.deepEqual(list('obs'), ['record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'replaySave', 'scene', 'sourceVisibility', 'obsMute', 'obsVolume']);
   const others = [TURN_CATEGORY, ...CATEGORIES.slice(1)].flatMap(list);
   assert.deepEqual(others.sort(), list(CATEGORIES[0]).sort());
   assert.equal(others.length + list('obs').length, ACTION_TYPES.length);

@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, CloseRequestApi, Emitter, Manager, State, Window};
-use windows_registry::CURRENT_USER;
+use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
 
 /// Added to the command that Windows runs at sign-in.
 const BACKGROUND_ARGUMENT: &str = "--background";
@@ -214,6 +214,17 @@ pub fn set_autostart(on: bool) -> Result<bool, String> {
     if cfg!(debug_assertions) { return Err("Start z Windows działa tylko w zainstalowanej aplikacji.".into()); }
     change().map_err(|error| format!("Windows nie pozwolił zmienić listy programów startowych: {error}"))?;
     Ok(autostart())
+}
+
+/// Name, edition of the year and number, for example "Windows 11 25H2 (26200)".
+#[tauri::command]
+pub fn windows_version() -> Result<String, String> {
+    let key = LOCAL_MACHINE.open("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion").map_err(|error| error.message())?;
+    let read = |name: &str| key.get_string(name).unwrap_or_default();
+    let build = read("CurrentBuild");
+    // The name in the registry still says 10 on Windows 11.
+    let name = if build.parse().is_ok_and(|build: u32| build >= 22000) { "11" } else { "10" };
+    Ok(format!("Windows {name} {} ({build})", read("DisplayVersion")))
 }
 
 #[cfg(test)]

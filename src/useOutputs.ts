@@ -7,6 +7,7 @@ import { faceOf } from './looks';
 import type { NameLookup } from './model';
 import type { Face } from './ScreenFace';
 import { LIGHT_IDS, toRgb } from './light';
+import { DEFAULT_LIGHT, DEFAULT_SCREEN, lightsNow, screenLevel, type ModuleLevels } from './moduleLights';
 import type { Profile, ScreenDevice } from './types';
 import { errorText, t } from './i18n';
 
@@ -14,17 +15,18 @@ import { errorText, t } from './i18n';
 const SCREEN_DELAY = 150;
 
 const SCREENS = ['dial', ...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`)];
+const BLACK = { screen: 'key', color: '', turn: 0, blank: true } satisfies Face;
 const faces = (view: Profile, names: NameLookup, state: DialState, live: Displays['live'], notice?: Face) => SCREENS.map((id): [string, Face] => [id, (id === 'dial' && notice) || faceOf(view, id, state, names, live(id))]);
 
 const LIGHT_DEVICES: [device: string, prefix: string][] = [['base', 'base'], ['knobs', 'knob-'], ['faders', 'fader-']];
 
-/** Keeps the real screens and lights the same as the active profile. The app sends them again after a reconnection. */
-export function useOutputs(view: Profile, names: NameLookup, dialState: DialState, live: Displays['live'], notice: Face | undefined, notify: (message: string) => void) {
+/** `onlyShown` are knobs whose light is only for a while. Keeps the real screens and lights the same as the active profile. The app sends them again after a reconnection. */
+export function useOutputs(view: Profile, names: NameLookup, dialState: DialState, { live, warning, dark }: Displays, levels: ModuleLevels, notice: Face | undefined, onlyShown: string, notify: (message: string) => void) {
   const desktop = inDesktopApp();
   const shown = useRef(new Map<string, string>());
   const lookup = useRef(names);
   lookup.current = names;
-  const signature = desktop ? JSON.stringify(faces(view, names, dialState, live, notice)) : '';
+  const signature = !desktop ? '' : JSON.stringify(dark ? SCREENS.map((id) => [id, { ...BLACK, screen: id === 'dial' ? 'dial' : 'key' }]) : faces(view, names, dialState, live, notice));
   const wanted = useRef(signature);
   wanted.current = signature;
   const sending = useRef(false);
@@ -58,21 +60,31 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
     return () => window.clearTimeout(timeout);
   }, [signature, view, notify]);
 
+  /** Lights that the profile does not have: a warning, or the level of a program on a free knob. */
+  const lent = useRef(new Set<string>());
   useEffect(() => {
     if (!desktop) return;
+    const now = lightsNow(view.lights, levels, warning, dark);
+    // The modules do not go back to their own light, so the usual one comes after these.
+    const lights = { ...Object.fromEntries([...lent.current].map((id) => [id, DEFAULT_LIGHT])), ...now };
+    if (warning) lent.current.add('base');
+    for (const id of onlyShown ? onlyShown.split(',') : []) lent.current.add(id);
     for (const [device, prefix] of LIGHT_DEVICES) {
-      const elements = LIGHT_IDS.filter((id) => id.startsWith(prefix) && view.lights[id]).map((id) => {
-        const light = view.lights[id];
+      const elements = LIGHT_IDS.filter((id) => id.startsWith(prefix) && lights[id]).map((id) => {
+        const light = lights[id];
         return { ...light, element: Number(id.split('-')[1] ?? 1), color: toRgb(light.color), color2: toRgb(light.color2) };
       });
       if (elements.length) setLight(device, elements).catch((error) => notify(t('Nie udało się ustawić oświetlenia: {0}', errorText(error))));
     }
-  }, [desktop, view.lights, notify]);
+  }, [desktop, view.lights, levels, warning, dark, onlyShown, notify]);
 
+  const dimmed = useRef(false);
   useEffect(() => {
     if (!desktop) return;
-    for (const [device, percent] of Object.entries(view.screens)) {
-      setScreenBrightness(device as ScreenDevice, percent).catch((error) => notify(t('Nie udało się ustawić jasności: {0}', errorText(error))));
+    dimmed.current ||= levels.screens < 100;
+    for (const device of ['keys', 'dial'] as const satisfies ScreenDevice[]) {
+      const percent = screenLevel(view.screens[device] ?? (dimmed.current ? DEFAULT_SCREEN : undefined), levels);
+      if (percent !== undefined) setScreenBrightness(device, percent).catch((error) => notify(t('Nie udało się ustawić jasności: {0}', errorText(error))));
     }
-  }, [desktop, view.screens, notify]);
+  }, [desktop, view.screens, levels.screens, notify]);
 }

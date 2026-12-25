@@ -1,13 +1,15 @@
 //! Which program the user works with.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use windows::core::{BOOL, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
-use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
 };
 
 /// Parts of Windows that show up only for a moment on the way to another program: the taskbar, the list of windows, the Start menu.
@@ -62,6 +64,23 @@ pub fn open_programs() -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+/// A window of a program, also of this one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Window { pub id: isize, pub program: String, pub minimized: bool }
+
+/// From the front to the back.
+pub(crate) fn window_list() -> Vec<Window> {
+    let mut windows = Vec::new();
+    // SAFETY: the vector outlives the enumeration.
+    let _ = unsafe { EnumWindows(Some(add), LPARAM(&mut windows as *mut _ as isize)) };
+    windows.into_iter().filter(|window| is_program_window(*window) && !PASSING.contains(&class_of(*window).as_str())).filter_map(|window| {
+        // SAFETY: a window that is gone only gives an empty answer.
+        let minimized = unsafe { IsIconic(window) }.as_bool();
+        let own = || Some(file_name(&process_file(process_of(window))?).to_string());
+        Some(Window { id: window.0 as isize, program: program_of(window).or_else(own)?, minimized })
+    }).collect()
 }
 
 /// File names of everything that runs now, also without a window. `None` when Windows did not tell.
@@ -159,9 +178,94 @@ pub fn process_file(process: u32) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..length as usize]).to_lowercase())
 }
 
+/// Shows the pages of programs such as WhatsApp or Teams, and also plays and records for them.
+const PAGE_PROCESS: &str = "msedgewebview2.exe";
+
+/// Like `process_file`, but a process that only shows the pages of another program gives the file of that program.
+pub(crate) fn owner_file(process: u32) -> Option<String> {
+    // A moving fader asks many times a second.
+    const REMEMBERED: Duration = Duration::from_secs(5);
+    static OWNERS: Mutex<Option<HashMap<u32, (Instant, String)>>> = Mutex::new(None);
+    let file = process_file(process)?;
+    if file_name(&file) != PAGE_PROCESS { return Some(file); }
+    let mut owners = OWNERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let owners = owners.get_or_insert_default();
+    owners.retain(|_, (at, _)| at.elapsed() < REMEMBERED);
+    if let Some((_, owner)) = owners.get(&process) { return Some(owner.clone()); }
+    let owner = find_owner(process).unwrap_or(file);
+    owners.insert(process, (Instant::now(), owner.clone()));
+    Some(owner)
+}
+
+fn find_owner(mut process: u32) -> Option<String> {
+    const DEEPEST: usize = 8;
+    let parents = parents()?;
+    for _ in 0..DEEPEST {
+        let parent = *parents.get(&process)?;
+        // Windows gives the number of a process that has ended to a new one.
+        if started(parent)? > started(process)? { return None; }
+        let file = process_file(parent)?;
+        if file_name(&file) != PAGE_PROCESS { return Some(file); }
+        process = parent;
+    }
+    None
+}
+
+fn parents() -> Option<HashMap<u32, u32>> {
+    let mut parents = HashMap::new();
+    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    // SAFETY: as in `running_programs`.
+    unsafe {
+        let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut found = Process32FirstW(list, &mut entry).is_ok();
+        while found {
+            parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
+            found = Process32NextW(list, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(list);
+    }
+    Some(parents)
+}
+
+fn started(process: u32) -> Option<u64> {
+    let [mut start, mut end, mut kernel, mut user] = [FILETIME::default(); 4];
+    // SAFETY: valid places for the times, and the handle is closed.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+        let result = GetProcessTimes(handle, &mut start, &mut end, &mut kernel, &mut user);
+        let _ = CloseHandle(handle);
+        result.ok()?;
+    }
+    Some(u64::from(start.dwHighDateTime) << 32 | u64::from(start.dwLowDateTime))
+}
+
+/// Titles of all windows of a program, given by its file name in lower case.
+pub(crate) fn titles_of(program: &str) -> Vec<String> {
+    let mut windows = Vec::new();
+    // SAFETY: the vector outlives the enumeration.
+    let _ = unsafe { EnumWindows(Some(add), LPARAM(&mut windows as *mut _ as isize)) };
+    windows.into_iter().filter(|window| is_program_window(*window) && program_of(*window).as_deref() == Some(program)).map(title_of).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "prints the programs that show pages on this computer"]
+    fn owners_of_pages() {
+        let mut owners: Vec<_> = parents().unwrap().into_keys().filter(|process| process_file(*process).is_some_and(|file| file_name(&file) == PAGE_PROCESS)).filter_map(owner_file).map(|file| file_name(&file).to_string()).collect();
+        owners.sort();
+        owners.dedup();
+        println!("{owners:?}");
+    }
+
+    #[test]
+    fn a_process_that_is_not_a_page_owns_itself() {
+        let own = std::process::id();
+        assert_eq!(owner_file(own), process_file(own));
+        assert!(started(own).unwrap() >= started(*parents().unwrap().get(&own).unwrap()).unwrap());
+    }
 
     #[test]
     fn finds_the_file_of_a_process() {

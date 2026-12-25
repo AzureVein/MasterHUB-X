@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { dialFunctions, dialSlot, type DialState } from './dialMenu';
+import { dialFunctions, dialSlot, lookKey, type DialState } from './dialMenu';
 import { ROOT_PAGE } from './keyPages';
 import { hiddenTimers, screenContent, type Live } from './looks';
 import { countsTime, obsStatus, obsWidget, type ObsState } from './obs';
 import { isTimer } from './model';
 import { useProgramIcons } from './useProgramIcons';
-import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays } from './lib';
+import { WARNING_IDS } from './moduleLights';
+import { deviceCaption, deviceStatus } from './soundDevice';
+import { useSurroundings, type Song } from './useSurroundings';
+import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays, type Computer } from './lib';
+import type { ObsStatus } from './obs';
+import type { Warning } from './moduleLights';
+import type { Settings } from './storage';
 import type { Action, Gesture, Profile } from './types';
-import { clock, gauge, isMetric, isOver, pressTimer, timer, timerLength, type Metric, type Readings, type TimerState, type Widget } from './widgets';
+import { clock, gauge, isMetric, isOver, pressTimer, timer, timerLength, timerParam, timerSeconds, type Metric, type Readings, type TimerState, type Widget } from './widgets';
 import { currentLanguage, errorText, t } from './i18n';
 
 /** Asks this many times before saying that the computer does not provide a value. */
@@ -22,10 +28,22 @@ export interface Displays {
   isMissing: (metric: string) => boolean;
   /** Icon of the program or of the website of an action, once it is loaded. */
   pictureOf: (action?: Action) => string | undefined;
+  /** What the light of the base warns about. */
+  warning?: Warning;
+  /** Nobody is at the computer. */
+  dark: boolean;
+  song?: Song;
+  computer?: Computer;
+  /** Timers that ring now. The name is what the user has called the key. */
+  rung: { id: string; name?: string }[];
+  stopTimer: (id: string) => void;
+  addMinute: (id: string) => void;
+  /** The dial itself has the song on its screen. */
+  dialShowsSong: boolean;
 }
 
 /** Runs the gauges, clocks and timers. Timers of other pages and profiles go on in the background. */
-export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, obs: ObsState, failed: ReadonlySet<string>, siteIcons: boolean, notify: (message: string) => void): Displays {
+export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, obs: ObsState, failed: ReadonlySet<string>, settings: Settings, away: boolean, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
   const [readings, setReadings] = useState<Readings>({});
@@ -53,6 +71,20 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     });
   };
 
+  const locate = (id: string) => {
+    const [profileId, page, control, slot] = id.split('/');
+    const profile = profiles.find((item) => item.id === profileId);
+    const place = page && page !== ROOT_PAGE ? profile?.pages.find((item) => item.id === page) : profile;
+    return { action: place?.bindings[control]?.[slot as Gesture], look: (control === 'dial' ? profile : place)?.looks[lookKey(control, slot as Gesture)] };
+  };
+  const stopTimer = (id: string) => { void setAlarm(false); setTimers(({ [id]: _, ...rest }) => rest); };
+  /** The timer goes on for one more minute. */
+  const addMinute = (id: string) => {
+    const { action } = locate(id);
+    void setAlarm(false);
+    if (isTimer(action)) setTimers((all) => all[id] ? { ...all, [id]: { elapsed: timerLength(action) - 60_000, since: Date.now() } } : all);
+  };
+
   const onPress = useRef((_control: string, _action: Action, _reset: boolean) => {});
   onPress.current = (control, action, reset) => press(control, slotOf(control, action), reset);
   useEffect(() => {
@@ -70,15 +102,13 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   // The sound comes also when the timer is on another page or in another profile.
   useEffect(() => {
     for (const [id, state] of Object.entries(timers)) {
-      const [profileId, page, control, slot] = id.split('/');
-      const profile = profiles.find((item) => item.id === profileId);
-      const bindings = page && page !== ROOT_PAGE ? profile?.pages.find((item) => item.id === page)?.bindings : profile?.bindings;
-      const action = bindings?.[control]?.[slot as Gesture];
+      const { action } = locate(id);
       if (!isTimer(action)) setTimers(({ [id]: _, ...rest }) => rest);
       else if (!state.rung && isOver(action, state, now)) {
         setTimers((all) => ({ ...all, [id]: { ...state, rung: true } }));
         void setAlarm(true);
-        notify(t('Minutnik: minęło {0} min.', timerLength(action) / 60_000));
+        const length = timerParam(timerSeconds(action.param) ?? 0);
+        notify(t('Minutnik: minął czas {0}.', length.includes(':') ? length : `${length} min`));
       }
     }
   }, [timers, now, profiles, notify]);
@@ -88,6 +118,19 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const shown = [...states.map((state) => screenContent(view, 'dial', state)), ...KEYS.map((key) => screenContent(view, key, dialState))];
   const metrics = [...new Set(shown.flatMap(({ show }) => show?.type === 'gauge' ? [show.metric] : []))].sort().join();
   const ticks = shown.some(({ show, action }) => show?.type === 'clock' || (!show && countsTime(action, obs))) || Object.values(timers).some((state) => state.since !== undefined);
+  const { warnings, help } = settings;
+  const dialShowsSong = screenContent(view, 'dial', dialState).show?.type === 'song';
+  const { song, devices, computer } = useSurroundings({
+    song: help.song || shown.some(({ show }) => show?.type === 'song'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
+    microphone: warnings.microphone || help.call || shown.some(({ show, action }) => !show && action?.type === 'mute'), call: warnings.call || help.call, screenshots: help.screenshot, downloads: help.download,
+    blank: { minutes: settings.darkAfter, locked: settings.darkLocked },
+  }, notify);
+  const rung = Object.keys(timers).filter((id) => timers[id].rung).map((id) => ({ id, name: locate(id).look?.label }));
+  const rings = rung.length > 0;
+  const causes: Record<Warning, boolean | undefined> = { timer: rings, recording: obs.record?.active || obs.stream?.active, microphone: computer?.microphoneMuted, call: Boolean(computer?.call) };
+  const warning = WARNING_IDS.find((id) => warnings[id] && causes[id]);
+  // The end of a timer has to be seen.
+  const dark = Boolean(computer?.dark) && !rings;
   useEffect(() => {
     if (desktop) watchDisplays({ metrics: metrics ? metrics.split(',') : [], ticks }).catch((error) => notify(t('Nie udało się uruchomić wskaźników: {0}', errorText(error))));
   }, [desktop, metrics, ticks, notify]);
@@ -110,15 +153,17 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     return look.place === 'none' && !covering.state ? { ...covering, label: '' } : covering;
   };
   /** A gauge or a clock chosen for the screen has nothing to do with the action. */
-  const status = (control: string, state = dialState) => {
+  const status = (control: string, state = dialState): ObsStatus | undefined => {
     const { show, action } = screenContent(view, control, state);
-    return show && show.type !== 'icon' ? undefined : obsStatus(action, obs);
+    if (!show && action?.type === 'away') return away ? 'on' : 'off';
+    if (!show && action?.type === 'mute' && computer) return computer.microphoneMuted ? 'on' : 'off';
+    return show && show.type !== 'icon' ? undefined : obsStatus(action, obs) ?? deviceStatus(action, devices);
   };
-  const pictureOf = useProgramIcons(view, siteIcons);
+  const pictureOf = useProgramIcons(view, settings.siteIcons);
   const live = (control: string, state: DialState = dialState): Live => {
     const { show, action } = screenContent(view, control, state);
-    return { widget: widget(control, state), status: status(control, state), ...(show ? {} : { picture: pictureOf(action) }), failed: failed.has(control) };
+    return { widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(!show && action?.type === 'soundDevice' ? { caption: deviceCaption(action, devices) } : {}), ...(show ? {} : { picture: pictureOf(action) }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ live, press, isMissing, pictureOf }), [now, obs, readings, timers, view, pageId, dialState, isMissing, pictureOf, failed, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, readings, timers, view, pageId, dialState, isMissing, pictureOf, failed, currentLanguage()]);
 }

@@ -1,6 +1,6 @@
 [package]
 name = "action-executor-windows"
-version = "0.27.0"
+version = "0.28.0"
 edition = "2021"
 license = "MIT"
 description = "Performs actions in Windows: programs, keys, sound"
@@ -8,14 +8,19 @@ description = "Performs actions in Windows: programs, keys, sound"
 [target.'cfg(windows)'.dependencies]
 action-engine = { path = "../action-engine" }
 url = "2"
+serde = { version = "1", features = ["derive"] }
+windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Foundation",
+    "Foundation_Collections",
+    "Media_Control",
     "Media_Core",
     "Media_Playback",
     "Storage",
     "Storage_Streams",
     "Win32_Foundation",
     "Win32_Devices_Display",
+    "Win32_Devices_FunctionDiscovery",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
@@ -26,14 +31,19 @@ windows = { version = "0.62", features = [
     "Win32_Globalization",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
+    "Win32_System_Environment",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_Power",
     "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
     "Win32_System_Rpc",
     "Win32_System_Shutdown",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_System_Wmi",

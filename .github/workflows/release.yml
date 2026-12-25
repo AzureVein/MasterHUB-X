@@ -25,7 +25,13 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: cargo test --workspace --locked
-      - run: npm run tauri build -- --bundles nsis
+      - name: Build and sign the installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "The secret TAURI_SIGNING_PRIVATE_KEY is missing. See docs/releasing.md."; exit 1; fi
+          npm run tauri build -- --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
       - name: Install, update and uninstall
         shell: pwsh
         run: ./scripts/check-installer.ps1 (Get-Item target/release/bundle/nsis/*_x64-setup.exe).FullName
@@ -35,4 +41,6 @@ jobs:
         run: |
           installer="MasterHUB-X_${GITHUB_REF_NAME#v}_x64-setup.exe"
           mv target/release/bundle/nsis/*_"${GITHUB_REF_NAME#v}"_x64-setup.exe "$installer"
-          gh release create "$GITHUB_REF_NAME" "$installer" --draft --prerelease --verify-tag --title "MasterHUB X ${GITHUB_REF_NAME#v} beta" --notes-file release-notes.md
+          mv target/release/bundle/nsis/*_"${GITHUB_REF_NAME#v}"_x64-setup.exe.sig installer.sig
+          node scripts/update-file.mjs "$GITHUB_REF_NAME" "$installer" installer.sig release-notes.md > latest.json
+          gh release create "$GITHUB_REF_NAME" "$installer" latest.json --draft --verify-tag --title "MasterHUB X ${GITHUB_REF_NAME#v} beta" --notes-file release-notes.md

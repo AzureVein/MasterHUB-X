@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, CircleSlash, Clock, Gauge, ImagePlus, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
+import { ChevronDown, CircleSlash, Clock, Disc3, Gauge, ImagePlus, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
 import { menuSlots, lookKey } from './dialMenu';
 import { readPicture } from './faces';
 import { iconFilter } from './iconSearch';
@@ -27,6 +27,7 @@ const CONTENTS: { show?: Show; name: string; Icon: typeof Gauge }[] = [
   { show: { type: 'none' }, name: 'Bez ikony', Icon: CircleSlash },
   { show: { type: 'clock' }, name: 'Zegar', Icon: Clock },
   { show: { type: 'timer' }, name: 'Minutnik lub stoper', Icon: Timer },
+  { show: { type: 'song' }, name: 'Odtwarzany utwór', Icon: Disc3 },
   ...(Object.keys(METRICS) as Metric[]).map((metric) => ({ show: { type: 'gauge', metric } as const, name: METRICS[metric][0], Icon: Gauge })),
 ];
 
@@ -125,7 +126,8 @@ export function Appearance({ control, gesture, onGesture, profile, names, displa
   const hasTimer = isMenu ? isTimer(action) : gesturesOf(control).some(([id]) => isTimer(bindings[id]));
   const { show } = look;
   const isGauge = show?.type === 'gauge';
-  const isWidget = isGauge || show?.type === 'clock' || show?.type === 'timer' || action?.type === 'screen' || (!show && isTimer(action));
+  const isSong = show?.type === 'song';
+  const isWidget = isSong || isGauge || show?.type === 'clock' || show?.type === 'timer' || action?.type === 'screen' || (!show && isTimer(action));
   const hasOwnIcon = Boolean(displays.pictureOf(action));
   const hasIcon = show?.type === 'icon' || (!show && !isWidget && action && !look.image);
 
@@ -141,7 +143,7 @@ export function Appearance({ control, gesture, onGesture, profile, names, displa
 
   if (isMenu && !action) return <p className="hint">{t('Najpierw dodaj funkcję w zakładce Akcje.')}</p>;
   const places: [TextPlace, string][] = [['top', t('Góra')], ...(isWidget ? [] : [['middle', t('Środek')] as [TextPlace, string]]), ['bottom', t('Dół')], ['none', t('Brak')]];
-  const place = look.place === 'middle' && isWidget ? 'top' : look.place ?? (isWidget ? 'top' : 'bottom');
+  const place = look.place === 'middle' && isWidget ? 'top' : look.place ?? (isWidget && !isSong ? 'top' : 'bottom');
   const caption = isWidget ? t('Domyślny') : !action || look.image || show?.type === 'none' ? t('Bez tekstu') : dial ? actionName(action.type) : defaultCaption(action, names);
   const hasText = look.place !== 'none';
   return (
@@ -162,13 +164,14 @@ export function Appearance({ control, gesture, onGesture, profile, names, displa
       </select><ChevronDown size={18} /></div></label>}
       {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik albo Stoper w zakładce Akcje, na przykład do dwukliku.')}</p>}
 
-      <label className="field"><span>{isWidget ? t('Nazwa') : t('Tekst')}</span><input className="input" data-field="label" maxLength={24} value={look.label ?? ''} placeholder={caption} disabled={!hasText} onChange={(event) => change({ label: event.target.value || undefined }, 'label')} /></label>
+      {isSong && <p className="hint">{t('Okładka, tytuł i wykonawca z programu, który teraz odtwarza. Gdy nic nie gra, wraca zwykły wygląd.')}</p>}
+      {!isSong && <label className="field"><span>{isWidget ? t('Nazwa') : t('Tekst')}</span><input className="input" data-field="label" maxLength={24} value={look.label ?? ''} placeholder={caption} disabled={!hasText} onChange={(event) => change({ label: event.target.value || undefined }, 'label')} /></label>}
       <div className="field"><span>{t('Miejsce tekstu')}</span><Segmented label="" value={place} options={places} onChange={(value) => change({ place: value }, 'place')} /></div>
       <FontField value={look.font} onChange={(font) => change({ font }, 'font')} />
       {hasText && <div className="field"><span>{t('Rozmiar tekstu')}</span><Slider label="" name={t('Rozmiar tekstu')} {...SIZE_RANGE} step={5} value={look.textSize ?? 100} onChange={(textSize) => change({ textSize }, 'textSize')} /></div>}
-      {(hasIcon || isWidget) && <div className="field"><span>{isWidget ? t('Rozmiar wartości') : t('Rozmiar ikony')}</span><Slider label="" name={t('Rozmiar ikony lub wartości')} {...SIZE_RANGE} step={5} value={look.mainSize ?? 100} onChange={(mainSize) => change({ mainSize }, 'mainSize')} /></div>}
+      {(hasIcon || (isWidget && !isSong)) && <div className="field"><span>{isWidget ? t('Rozmiar wartości') : t('Rozmiar ikony')}</span><Slider label="" name={t('Rozmiar ikony lub wartości')} {...SIZE_RANGE} step={5} value={look.mainSize ?? 100} onChange={(mainSize) => change({ mainSize }, 'mainSize')} /></div>}
       {hasIcon && (show || !hasOwnIcon) && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, look)} onChange={(color) => change({ color }, 'color')} /></div>}
-      {isWidget && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
+      {isWidget && (!isSong || dial) && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
       {(hasText || isWidget) && <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={look.textColor} onChange={(textColor) => change({ textColor }, 'textColor')} /></div>}
       <PictureField screen={dial ? 'dial' : 'key'} image={look.image} onChange={setImage} notify={notify} />
       <div className="look-buttons">

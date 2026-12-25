@@ -4,9 +4,11 @@ import { HTTP_METHODS, readRequest, requestText, type HttpRequest } from './http
 import { errorText, t } from './i18n';
 import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
 import { checkAction, checkSteps, inDesktopApp, listAudioPrograms, pickPath } from './lib';
-import { ACTIONS, turnShortcuts } from './model';
+import { ACTIONS, turnShortcuts, withoutHeld } from './model';
+import { MonitorInputFields } from './MonitorInputFields';
 import { ObsFields } from './ObsFields';
 import { ProgramDialog, ProgramSelect } from './ProgramPicker';
+import { SoundDeviceFields } from './SoundDeviceFields';
 import { EXTRA_KEYS, shortcutText, withExtraKey } from './shortcut';
 import type { Action, MacroStep, Profile } from './types';
 
@@ -112,6 +114,20 @@ function TurnShortcutFields({ action, onChange }: { action: Action; onChange: (t
   );
 }
 
+export function TimerFields({ param = '', onChange }: { param?: string; onChange: (text: string) => void }) {
+  const [minutes, seconds = '0'] = param.split(':');
+  const change = (newMinutes: string, newSeconds: string) => {
+    const rest = Math.min(59, Math.max(0, Math.floor(Number(newSeconds))));
+    onChange(`${Math.min(599, Math.max(0, Math.floor(Number(newMinutes))))}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`);
+  };
+  return (
+    <div className="field-row timer-fields">
+      <label className="field"><span>{t('Minuty')}</span><input className="input" type="number" min={0} max={599} value={String(Number(minutes))} onChange={(event) => change(event.target.value, seconds)} /></label>
+      <label className="field"><span>{t('Sekundy')}</span><input className="input" type="number" min={0} max={59} value={String(Number(seconds))} onChange={(event) => change(minutes, event.target.value)} /></label>
+    </div>
+  );
+}
+
 function HttpFields({ param, onChange }: { param?: string; onChange: (text: string) => void }) {
   const request = readRequest(param);
   const change = (part: Partial<HttpRequest>) => onChange(requestText({ ...request, ...part }));
@@ -121,9 +137,11 @@ function HttpFields({ param, onChange }: { param?: string; onChange: (text: stri
         {HTTP_METHODS.map((method) => <option key={method}>{method}</option>)}
       </select><ChevronDown size={18} /></div></label>
       <label className="field"><span>{t('Adres')}</span><input className="input" spellCheck={false} value={request.address} placeholder={t('np. http://192.168.1.10/webhook')} onChange={(event) => change({ address: event.target.value })} /></label>
+      <label className="field"><span>{t('Nagłówki (niewymagane)')}</span>
+        <textarea className="input" rows={2} spellCheck={false} value={request.headers} placeholder={'Authorization: Bearer …'} onChange={(event) => change({ headers: event.target.value })} /></label>
       {request.method !== 'GET' && <label className="field"><span>{t('Treść (niewymagana)')}</span>
         <textarea className="input" rows={4} spellCheck={false} value={request.body} placeholder={'{ "text": "MasterHUB X" }'} onChange={(event) => change({ body: event.target.value })} /></label>}
-      <p className="hint field-hint">{t('Adres i treść trafiają do pliku z profilami, więc nie udostępniaj go, jeśli zawierają hasła lub klucze.')}</p>
+      <p className="hint field-hint">{t('Adres, nagłówki i treść trafiają do pliku z profilami, więc nie udostępniaj go, jeśli zawierają hasła lub klucze.')}</p>
     </>
   );
 }
@@ -143,9 +161,11 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   const { type } = action;
   const { param } = ACTIONS[type];
   if (!param) return null;
-  if (type === 'appVolume') return <ProgramField action={action} inMacro={inMacro} onChange={onChange} notify={notify} />;
+  if (type === 'appVolume' || type === 'muteProgram') return <ProgramField action={action} inMacro={inMacro} onChange={onChange} notify={notify} />;
   if (type === 'keys') return <ShortcutField value={action.param ?? ''} onChange={onChange} />;
   if (type === 'text') return <TextField param={action.param} onChange={onChange} />;
+  if (type === 'soundDevice') return <SoundDeviceFields param={action.param} onChange={onChange} notify={notify} />;
+  if (type === 'monitorInput') return <MonitorInputFields param={action.param} onChange={onChange} notify={notify} />;
   if (type === 'http') return <HttpFields param={action.param} onChange={onChange} />;
   if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
   if (type === 'app' || type === 'folder' || type === 'script' || type === 'sound') return <PathField action={action} onChange={onChange} notify={notify} />;
@@ -154,7 +174,7 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
     <label className="field"><span>{t(param.label)}</span>
       <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => onChange(event.target.value)}>
         {type === 'profile' && <option value="">{profiles.length ? t('Wybierz profil') : t('Najpierw dodaj drugi profil')}</option>}
-        {type === 'profile' ? profiles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>) : param.options!.map((name) => <option key={name} value={name}>{t(name)}</option>)}
+        {type === 'profile' ? profiles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>) : (inMacro ? withoutHeld(param.options!) : param.options!).map((name) => <option key={name} value={name}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>
   );
   return <label className="field"><span>{t(param.label)}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder && t(param.placeholder)} onChange={(event) => onChange(event.target.value)} /></label>;

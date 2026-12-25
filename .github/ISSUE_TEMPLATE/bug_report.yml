@@ -42,6 +42,11 @@ body:
     validations:
       required: true
   - type: textarea
+    id: state
+    attributes:
+      label: State of the modules
+      description: Filled in when the report is started from the application.
+  - type: textarea
     id: logs
     attributes:
       label: Logs or screenshots

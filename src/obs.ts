@@ -19,8 +19,10 @@ export interface ObsState {
   record: ObsOutput | null;
   stream: ObsOutput | null;
   virtualCamera: boolean | null;
+  /** Null while it is turned off in the settings of OBS. */
+  replay: boolean | null;
 }
-export const NO_OBS: ObsState = { phase: 'off', scene: null, scenes: [], inputs: [], record: null, stream: null, virtualCamera: null };
+export const NO_OBS: ObsState = { phase: 'off', scene: null, scenes: [], inputs: [], record: null, stream: null, virtualCamera: null, replay: null };
 
 /** Settings of an action, kept in lines because names in OBS may have any other character. */
 export const obsParts = (param = '') => param.split('\n');
@@ -44,6 +46,8 @@ export function obsStatus(action: Action | undefined, obs: ObsState): ObsStatus 
     case 'recordPause': return known(obs.record?.paused);
     case 'stream': return known(obs.stream?.active);
     case 'virtualCamera': return known(obs.virtualCamera);
+    case 'replayBuffer': return known(obs.replay);
+    case 'replaySave': return known(obs.replay || null) === 'missing' ? 'missing' : 'off';
     case 'scene': return known(obs.scenes.some(({ name, group }) => !group && name === action.param) ? obs.scene === action.param : null);
     case 'sourceVisibility': return known(sourceOf(obs, obsParts(action.param))?.visible);
     case 'obsMute': case 'obsVolume': return known(inputOf(obs, action)?.muted);
@@ -88,6 +92,8 @@ export function obsProblem(action: Action | undefined, obs: ObsState): string | 
     default: return t('OBS nie przyjął połączenia. Sprawdź je w zakładce Integracje.');
   }
   const [first, second] = obsParts(action.param);
+  if (action.type === 'replaySave' && obs.replay === false) return t('Bufor powtórek w OBS nie jest uruchomiony.');
+  if (action.type === 'replayBuffer' || action.type === 'replaySave') return t('Włącz bufor powtórek w ustawieniach OBS, w części Wyjście.');
   if (action.type === 'scene') return t('W OBS nie ma teraz sceny: {0}', first);
   if (action.type === 'sourceVisibility') return t('W OBS nie ma teraz źródła {0} w scenie: {1}', second ?? '', first);
   return action.type === 'obsMute' || action.type === 'obsVolume' ? t('W OBS nie ma teraz źródła dźwięku: {0}', first) : null;

@@ -143,7 +143,7 @@ fn read_external(monitor: HANDLE) -> Option<(Scale, u8)> {
     (read && highest > lowest).then(|| (scale, scale.percent(current)))
 }
 
-fn for_each_physical(screen: HMONITOR, mut visit: impl FnMut(HANDLE)) {
+pub(crate) fn for_each_physical(screen: HMONITOR, mut visit: impl FnMut(HANDLE)) {
     // SAFETY: the list has the size that Windows asked for, and every handle is released.
     unsafe {
         let mut count = 0;
@@ -178,6 +178,9 @@ fn monitors(screens: Screens) -> Vec<HMONITOR> {
         }
     }
 }
+
+/// Every monitor but the screen of a laptop.
+pub(crate) fn external_monitors() -> Vec<HMONITOR> { monitors(Screens::All).into_iter().filter(|screen| !is_built_in(*screen)).collect() }
 
 /// Whether the picture goes to the screen of a laptop.
 fn is_built_in(screen: HMONITOR) -> bool {

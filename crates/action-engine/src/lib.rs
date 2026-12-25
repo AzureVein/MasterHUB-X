@@ -2,12 +2,14 @@
 //! Turns control movements into actions (`Engine`) and actions into tasks for the executor (`plan`).
 
 mod condition;
+mod help;
 mod macros;
 mod plan;
 mod recording;
 mod rules;
 mod shortcut;
 
+pub use help::GuestInput;
 pub use condition::{Condition, Fact, World};
 pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
@@ -15,6 +17,7 @@ pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramSta
 pub use plan::{plan, Adjust, ObsTask, Screens, Switch, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
+use help::{caught, lends, Grip, Guest, MEANT_BEFORE};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -43,12 +46,12 @@ impl Timing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
-    App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Stop, Previous, Next, Mute, Sound, Record, Scene, Profile, Page, KeyFolder,
-    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, RecordPause, Stream, VirtualCamera, SourceVisibility, ObsMute, ObsVolume,
+    App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Stop, Previous, Next, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
+    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     /// Only shows something on the screen of the dial.
     Screen,
     Timer, Stopwatch,
-    Volume, AppVolume, OtherVolume, Microphone, Brightness, Scroll, Zoom, Timeline,
+    Volume, AppVolume, OtherVolume, Microphone, Brightness, ModuleBrightness, Scroll, Zoom, Timeline,
     /// Two opposite actions, one for each direction.
     TurnTrack, TurnUndo, TurnDesktop, TurnKeys,
 }
@@ -59,7 +62,7 @@ impl ActionType {
 
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
-        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::ObsVolume | Self::Scroll | Self::Zoom | Self::Timeline
+        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::ModuleBrightness | Self::ObsVolume | Self::Scroll | Self::Zoom | Self::Timeline
             | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
     }
 }
@@ -83,8 +86,15 @@ pub struct Action {
 
 fn is_off(value: &bool) -> bool { !value }
 
+/// Settings of the microphone action that last as long as the control is held. The same texts are in `src/model.ts`.
+pub(crate) const TALK_WHILE_HELD: &str = "Mów, gdy trzymasz";
+pub(crate) const MUTE_WHILE_HELD: &str = "Wycisz, gdy trzymasz";
+
 impl Action {
     pub fn new(kind: ActionType, param: &str) -> Self { Self { kind, param: Some(param.into()), fast: false, reverse: false, second: None } }
+
+    /// Works from the press to the release, instead of once.
+    pub fn is_held(&self) -> bool { self.kind == ActionType::Mute && matches!(self.param.as_deref(), Some(TALK_WHILE_HELD | MUTE_WHILE_HELD)) }
 }
 
 /// Actions of one control. `turn` also covers moving a fader.
@@ -111,6 +121,8 @@ pub enum Motion {
     Once,
     /// A timer was held down.
     Reset,
+    /// Pressed, and later released.
+    Held(bool),
     Steps(i32),
     Level { value: u8, change: i32 },
 }
@@ -185,6 +197,14 @@ pub struct Engine {
     turns: HashMap<String, (Instant, i32)>,
     /// Actions whose next press does the second thing.
     switched: Vec<Switched>,
+    /// Actions that last until their control is released, also when another page is opened meanwhile.
+    held: HashMap<String, Action>,
+    /// A held key may lend its value to the dial.
+    lending: bool,
+    grip: Option<Grip>,
+    /// Programs that free knobs have taken.
+    caught: HashMap<String, String>,
+    guest: Guest,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -195,6 +215,22 @@ impl Engine {
         // A press in progress keeps the actions it started with.
         self.bindings = bindings;
     }
+
+    pub fn set_lending(&mut self, on: bool) {
+        self.lending = on;
+        if !on { self.grip = None; }
+    }
+
+    /// Programs by the free knobs that control them.
+    pub fn set_caught(&mut self, caught: HashMap<String, String>) { self.caught = caught; }
+
+    /// From now on the movements of the dial go to `take_guest_inputs`, or back to its own actions.
+    pub fn set_guest(&mut self, here: bool) { self.guest.here = here; }
+
+    pub fn take_guest_inputs(&mut self) -> Vec<GuestInput> { std::mem::take(&mut self.guest.inputs) }
+
+    /// The value that the dial changes for a held key.
+    pub fn lent(&self, now: Instant) -> Option<&Action> { self.grip.as_ref().filter(|grip| grip.shows(now)).map(|grip| &grip.lends) }
 
     pub fn set_timing(&mut self, timing: Timing) { self.timing = timing; }
 
@@ -212,12 +248,21 @@ impl Engine {
 
     pub fn menu_state(&self) -> MenuState { self.menu.state }
 
-    /// Forgets presses in progress, because their release may never come.
-    pub fn cancel_presses(&mut self) {
+    /// Forgets presses in progress, because their release may never come. Returns the ends of the held actions.
+    pub fn cancel_presses(&mut self) -> Vec<Trigger> {
         self.pending.clear();
+        self.grip = None;
+        if std::mem::take(&mut self.guest.down) { self.guest.inputs.push(GuestInput::Up); }
+        self.held.drain().map(|(control, action)| Trigger { control, action, motion: Motion::Held(false) }).collect()
     }
 
     pub fn handle(&mut self, input: Input, now: Instant) -> Option<Trigger> {
+        if let Input::Up(control) = &input {
+            if let Some(action) = self.held.remove(control) { return Some(Trigger { control: control.clone(), action, motion: Motion::Held(false) }); }
+        }
+        let down = matches!(input, Input::Down(_));
+        if let Some(trigger) = self.lend(&input, now) { return trigger; }
+        if self.receive(&input, now) { return None; }
         let mut trigger = self.read(input, now)?;
         if let Motion::Steps(steps) = &mut trigger.motion {
             let direction = steps.signum();
@@ -225,12 +270,64 @@ impl Engine {
             if let Some((at, _)) = last.filter(|(_, before)| trigger.action.fast && *before == direction) { *steps *= speed(now.saturating_duration_since(at)); }
             if trigger.action.reverse { *steps = -*steps; }
         }
-        Some(self.alternate(trigger))
+        let trigger = self.alternate(trigger);
+        self.hold(trigger, down)
+    }
+
+    /// While a key is held, the dial changes its value. `Some` means that the movement was for this.
+    fn lend(&mut self, input: &Input, now: Instant) -> Option<Option<Trigger>> {
+        let grip = self.grip.as_mut()?;
+        match input {
+            Input::Turn(control, steps) if control == DIAL => {
+                grip.turned = true;
+                let action = grip.lends.clone();
+                let last = self.turns.insert(DIAL.into(), (now, steps.signum()));
+                let faster = last.filter(|(_, before)| *before == steps.signum()).map_or(1, |(at, _)| speed(now.saturating_duration_since(at)));
+                Some(Some(Trigger { control: DIAL.into(), action, motion: Motion::Steps(steps * faster) }))
+            }
+            Input::Up(control) if *control == grip.control => {
+                let used = grip.shows(now);
+                self.grip = None;
+                // The press was only for the value.
+                if used { self.pending.remove(control); }
+                used.then_some(None)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the movement of the dial belongs to its guest.
+    fn receive(&mut self, input: &Input, now: Instant) -> bool {
+        let guest = &mut self.guest;
+        match input {
+            Input::Down(control) if control == DIAL && guest.here => { guest.down = true; guest.inputs.push(GuestInput::Down); true }
+            Input::Up(control) if control == DIAL && guest.down => { guest.down = false; guest.inputs.push(GuestInput::Up); true }
+            Input::Turn(control, steps) if control == DIAL => {
+                if guest.here && guest.own_turn.is_none_or(|at| now.saturating_duration_since(at) >= MEANT_BEFORE) { guest.inputs.push(GuestInput::Turn(*steps)); return true; }
+                guest.own_turn = Some(now);
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// The actions of a control, also of a free knob.
+    fn bindings_of(&self, control: &str) -> Option<Bindings> {
+        let own = self.bindings.get(control);
+        match self.caught.get(control) { Some(program) => Some(caught(own, program)), None => own.cloned() }
+    }
+
+    /// Remembers an action that lasts until the release. After the release there is nothing to hold.
+    fn hold(&mut self, trigger: Trigger, down: bool) -> Option<Trigger> {
+        if !trigger.action.is_held() { return Some(trigger); }
+        if !down { return None; }
+        self.held.insert(trigger.control.clone(), trigger.action.clone());
+        Some(Trigger { motion: Motion::Held(true), ..trigger })
     }
 
     /// Every press takes the other one of two actions. The state stays when another page or profile is opened.
     fn alternate(&mut self, trigger: Trigger) -> Trigger {
-        let Some(second) = trigger.action.second.clone().filter(|_| trigger.motion == Motion::Once) else { return trigger };
+        let Some(second) = trigger.action.second.clone().filter(|_| trigger.motion == Motion::Once && !trigger.action.is_held()) else { return trigger };
         let state = Switched { control: trigger.control, action: trigger.action };
         let action = if let Some(index) = self.switched.iter().position(|item| *item == state) {
             self.switched.swap_remove(index);
@@ -260,7 +357,7 @@ impl Engine {
                 if let Some(first) = self.pending.remove(&control) {
                     if let Stage::Released(_) = first.stage { return once(control, first.bindings.double?); }
                 }
-                let bindings = self.bindings.get(&control)?.clone();
+                let bindings = self.bindings_of(&control)?;
                 self.press(control, bindings, now)
             }
             Input::Up(control) => {
@@ -282,6 +379,16 @@ impl Engine {
     }
 
     fn press(&mut self, control: String, bindings: Bindings, now: Instant) -> Option<Trigger> {
+        // Speaking cannot wait until it is known whether this is a hold or a double click.
+        if bindings.press.as_ref().is_some_and(Action::is_held) { return once(control, bindings.press?); }
+        // The key may be meant to lend its value, so its action waits for the release.
+        if self.lending && control != DIAL && bindings.hold.is_none() {
+            if let Some(lends) = bindings.press.as_ref().and_then(lends) {
+                self.grip = Some(Grip { control: control.clone(), lends, since: now, turned: false, told: false });
+                self.pending.insert(control, Pending { bindings, resets: None, stage: Stage::Down(None) });
+                return None;
+            }
+        }
         let timer = [&bindings.press, &bindings.double].into_iter().flatten().find(|action| action.kind.is_timer());
         let resets = if bindings.hold.is_none() { timer.cloned() } else { None };
         let holds = resets.is_some() || bindings.hold.is_some();
@@ -293,21 +400,26 @@ impl Engine {
     }
 
     fn turn(&self, control: String, motion: Motion) -> Option<Trigger> {
-        let action = self.bindings.get(&control)?.turn.clone()?;
+        let action = self.bindings_of(&control)?.turn?;
         Some(Trigger { control, action, motion })
     }
 
     /// Holds, and single presses that did not become a double click. A later release does nothing.
     pub fn due(&mut self, now: Instant) -> Vec<Trigger> {
+        if let Some(grip) = self.grip.as_mut().filter(|grip| grip.shows(now)) { grip.told = true; }
         let due: Vec<String> = self.pending.iter().filter(|(_, pending)| pending.deadline().is_some_and(|deadline| now >= deadline)).map(|(control, _)| control.clone()).collect();
         due.into_iter().filter_map(|control| {
-            self.pending.remove(&control)?.late(control)
-        }).collect::<Vec<_>>().into_iter().map(|trigger| self.alternate(trigger)).collect()
+            let pending = self.pending.remove(&control)?;
+            let down = matches!(pending.stage, Stage::Down(_));
+            let trigger = pending.late(control)?;
+            let trigger = self.alternate(trigger);
+            self.hold(trigger, down)
+        }).collect()
     }
 
     /// When `due` has to be called next.
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.pending.values().filter_map(Pending::deadline).min()
+        self.pending.values().filter_map(Pending::deadline).chain(self.grip.as_ref().filter(|grip| !grip.turned && !grip.told).map(Grip::shows_at)).min()
     }
 }
 
@@ -368,6 +480,86 @@ mod tests {
         assert_eq!(kind(engine.handle(down("button-1"), start)), Some(ActionType::Play));
         assert!(engine.due(after(start, 900)).is_empty());
         assert_eq!(engine.handle(up("button-1"), after(start, 1000)), None);
+    }
+
+    #[test]
+    fn a_held_key_lends_its_value_to_the_dial() {
+        let (mut engine, start) = (Engine::default(), Instant::now());
+        let bindings = r#"{"button-1": {"press": {"type": "app", "param": "C:\\x\\Spotify.exe"}}, "button-2": {"press": {"type": "app", "param": "a.exe"}, "hold": {"type": "play"}}, "dial": {"turn": {"type": "zoom"}}}"#;
+        engine.set_bindings(serde_json::from_str(bindings).unwrap());
+        assert_eq!(kind(engine.handle(down("button-1"), start)), Some(ActionType::App), "without lending nothing waits");
+        engine.set_lending(true);
+        assert_eq!(engine.handle(down("button-1"), start), None);
+        assert_eq!(kind(engine.handle(up("button-1"), after(start, 100))), Some(ActionType::App), "a short press works on the release");
+
+        engine.handle(down("button-1"), after(start, 1000));
+        assert!(engine.lent(after(start, 1100)).is_none());
+        let turned = engine.handle(Input::Turn("dial".into(), 1), after(start, 1100)).unwrap();
+        assert_eq!((turned.control.as_str(), turned.action.kind, turned.motion), ("dial", ActionType::AppVolume, Motion::Steps(1)));
+        assert!(engine.lent(after(start, 1100)).is_some());
+        assert_eq!(engine.handle(up("button-1"), after(start, 1150)), None);
+        assert_eq!(kind(engine.handle(Input::Turn("dial".into(), 1), after(start, 1200))), Some(ActionType::Zoom));
+
+        engine.handle(down("button-1"), after(start, 2000));
+        assert_eq!(engine.next_deadline(), Some(after(start, 2350)));
+        assert!(engine.due(after(start, 2350)).is_empty() && engine.lent(after(start, 2350)).is_some());
+        assert_eq!(engine.next_deadline(), None, "the same moment does not come again");
+        assert_eq!(engine.handle(up("button-1"), after(start, 2400)), None, "looking at the value starts nothing");
+        // A key with its own hold action does not lend.
+        engine.handle(down("button-2"), after(start, 3000));
+        assert_eq!(kind(engine.due(after(start, 3600)).pop()), Some(ActionType::Play));
+    }
+
+    #[test]
+    fn a_guest_takes_the_dial_but_not_what_was_meant_before() {
+        let (mut engine, start) = (engine(), Instant::now());
+        let turn = || Input::Turn("dial".into(), 1);
+        assert!(engine.handle(turn(), start).is_some());
+        engine.set_guest(true);
+        assert!(engine.handle(turn(), after(start, 300)).is_some() && engine.handle(turn(), after(start, 800)).is_some());
+        assert_eq!(engine.handle(turn(), after(start, 1500)), None);
+        engine.handle(down("dial"), after(start, 1600));
+        engine.set_guest(false);
+        engine.handle(up("dial"), after(start, 1700));
+        assert_eq!(engine.take_guest_inputs(), [GuestInput::Turn(1), GuestInput::Down, GuestInput::Up]);
+        assert!(engine.handle(turn(), after(start, 1800)).is_some() && engine.take_guest_inputs().is_empty());
+    }
+
+    #[test]
+    fn a_free_knob_controls_the_program_it_has_taken() {
+        let (mut engine, start) = (engine(), Instant::now());
+        assert_eq!(engine.handle(Input::Turn("knob-1".into(), 1), start), None);
+        engine.set_caught(HashMap::from([("knob-1".to_string(), "game.exe".to_string())]));
+        let turned = engine.handle(Input::Turn("knob-1".into(), 1), start).unwrap();
+        assert_eq!((turned.action.kind, turned.action.param.as_deref()), (ActionType::AppVolume, Some("game.exe")));
+        assert_eq!(kind(engine.handle(down("knob-1"), start)), Some(ActionType::MuteProgram));
+        engine.set_caught(HashMap::new());
+        assert_eq!(engine.handle(Input::Turn("knob-1".into(), 1), start), None);
+    }
+
+    #[test]
+    fn a_held_action_always_ends() {
+        let (mut engine, start) = (Engine::default(), Instant::now());
+        engine.set_bindings(serde_json::from_str(r#"{
+            "button-1": {"press": {"type": "mute", "param": "Mów, gdy trzymasz"}, "double": {"type": "play"}},
+            "button-2": {"press": {"type": "play"}, "hold": {"type": "mute", "param": "Wycisz, gdy trzymasz"}}
+        }"#).unwrap());
+        let motion = |trigger: Option<Trigger>| trigger.map(|trigger| trigger.motion);
+        assert_eq!(motion(engine.handle(down("button-1"), start)), Some(Motion::Held(true)));
+        // Another page is opened while the key is held.
+        engine.set_bindings(HashMap::new());
+        assert_eq!(motion(engine.handle(up("button-1"), after(start, 50))), Some(Motion::Held(false)));
+        assert_eq!(engine.handle(up("button-1"), after(start, 60)), None);
+
+        engine.set_bindings(serde_json::from_str(r#"{"button-2": {"press": {"type": "play"}, "hold": {"type": "mute", "param": "Wycisz, gdy trzymasz"}}}"#).unwrap());
+        engine.handle(down("button-2"), start);
+        assert_eq!(engine.due(after(start, 600)).into_iter().map(|trigger| trigger.motion).collect::<Vec<_>>(), [Motion::Held(true)]);
+        assert_eq!(engine.cancel_presses().into_iter().map(|trigger| trigger.motion).collect::<Vec<_>>(), [Motion::Held(false)]);
+        assert_eq!(engine.handle(up("button-2"), after(start, 700)), None);
+        // The release came before the hold was noticed.
+        engine.handle(down("button-2"), start);
+        assert_eq!(engine.handle(up("button-2"), after(start, 900)), None);
+        assert!(engine.cancel_presses().is_empty());
     }
 
     #[test]

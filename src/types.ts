@@ -47,9 +47,9 @@ export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
-  | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep'
-  | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
+  | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
+  | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away'
+  | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
 export interface Action {
   type: ActionType;
@@ -119,7 +119,9 @@ export type Show =
   | { type: 'gauge'; metric: Metric; format?: GaugeFormat }
   | { type: 'clock'; style?: string }
   /** The timer or the stopwatch assigned to this control. */
-  | { type: 'timer' };
+  | { type: 'timer' }
+  /** The song that plays now, with its cover. */
+  | { type: 'song' };
 
 export type TextPlace = 'top' | 'middle' | 'bottom' | 'none';
 

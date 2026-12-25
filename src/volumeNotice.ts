@@ -38,7 +38,10 @@ export class MovementWatch {
 export function volumeFace(profile: Profile, control: string, names: NameLookup, level?: number): Face | undefined {
   const action = profile.bindings[control]?.turn;
   if (!action || !controlsVolume(action)) return undefined;
-  const name = paramText(action, names) ?? actionName(action.type);
-  const face: Face = { screen: 'dial', turn: turnOf(profile, 'dial'), color: '#ffffff', textColor: '#ffffff', textSize: 130 };
+  return levelFace(action, paramText(action, names) ?? actionName(action.type), turnOf(profile, 'dial'), level);
+}
+
+export function levelFace(action: Action, name: string, turn: number, level?: number): Face {
+  const face: Face = { screen: 'dial', turn, color: '#ffffff', textColor: '#ffffff', textSize: 130 };
   return level === undefined ? { ...face, action, title: name } : { ...face, widget: { label: name, value: String(level), unit: '%', fraction: level / 100 } };
 }

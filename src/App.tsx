@@ -4,16 +4,19 @@ import { AutomationPage } from './AutomationPage';
 import type { DialState } from './dialMenu';
 import { BrandMark } from './icons';
 import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
-import { alignToBase } from './orientation';
+import { alignToBase, turnOf } from './orientation';
 import { deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
 import { ProfileTabs } from './ProfileTabs';
+import { useUpdates } from './useUpdates';
+import { UsesContext, countUses } from './actionOrder';
 import { ObsContext, useObs } from './useObs';
 import { exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, saveMacros, saveProfiles, saveRules, saveSettings, type Settings } from './storage';
 import { Studio, type EditProfile, type StudioPanel } from './Studio';
 import type { Macro, PageId, Profile, Rule } from './types';
 import { useMenu } from './ui';
+import { lightsNow } from './moduleLights';
 import { hideWindow, inDesktopApp, saveProfilesFile } from './lib';
 import { useActions } from './useActions';
 import { useApi } from './useApi';
@@ -21,10 +24,13 @@ import { useBackground } from './useBackground';
 import { useBackups } from './useBackups';
 import { useDisplays } from './useDisplays';
 import { useProgramProfiles } from './useProgramProfiles';
+import { useModuleActions } from './useModuleActions';
 import { useOutputs } from './useOutputs';
 import { withSwitched } from './alternate';
 import { useRules } from './useRules';
 import { useVolumeNotice } from './useVolumeNotice';
+import { useAway, useHelp } from './useHelp';
+import { useMoments } from './useMoments';
 import { useHardware, type Hardware } from './useHardware';
 import { errorText, localize, setLanguage, t } from './i18n';
 
@@ -100,6 +106,7 @@ export default function App() {
   const view = useMemo(() => viewPage(shown, pageId), [shown, pageId]);
   const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : (type === 'macro' ? macros : profiles).find((item) => item.id === id)?.name;
 
+  const uses = useMemo(() => countUses(profiles, macros, rules), [profiles, macros, rules]);
   const obs = useObs(settings.obs, notify);
   const api = useApi(settings.api, macros, notify);
   const { failed, switched } = useActions(view, macros, settings, (id) => {
@@ -110,11 +117,18 @@ export default function App() {
     if (id) openPage(id);
     else notify(t('Nie ma już strony wybranej w tej akcji.'));
   }, setDialState, setRunningMacros, notify);
+  const own = useMemo(() => withSwitched(view, switched), [view, switched]);
   /** What the screens show now. */
-  const screens = useMemo(() => withSwitched(view, switched), [view, switched]);
-  const displays = useDisplays(profiles, screens, pageId, dialState, obs, failed, settings.siteIcons, notify);
-  const notice = useVolumeNotice(view, names, hardware.live, settings.volumeNotice, notify);
-  useOutputs(screens, names, dialState, displays.live, notice, notify);
+  const { shown: screens, lentFace } = useHelp(own, names, hardware.live, settings.modules, notify);
+  const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
+  const displays = useDisplays(profiles, screens, pageId, dialState, obs, failed, settings, away, notify);
+  const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, notify);
+  const moment = useMoments(settings.help, displays, turnOf(screens, 'dial'), notify);
+  /** Shown on the dial instead of its own screen. */
+  const notice = lentFace ?? moved ?? moment;
+  /** The preview has the same lights as the modules. */
+  const preview = useMemo(() => ({ ...screens, lights: lightsNow(screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning]);
+  useOutputs(screens, names, dialState, displays, settings.modules, notice, Object.keys(screens.lights).filter((id) => !own.lights[id]).join(), notify);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
   useProgramProfiles(profiles, { activeId: profile.id, page: pageId }, (place) => {
@@ -122,6 +136,7 @@ export default function App() {
     setOpened({ profileId: place.activeId, pageId: place.page });
   }, notify);
   const backups = useBackups({ profiles, activeId: profile.id, macros, rules }, notify);
+  const updates = useUpdates(settings.checkUpdates, backups, notify);
   const ruleLive = useRules(rules, names, notify);
 
   useEffect(() => {
@@ -149,15 +164,16 @@ export default function App() {
     const removed = changed.pages.find((item) => !kept.pages.includes(item) && !kept.pages.some((other) => other.id === item.id));
     editProfile(() => kept, removed ? { ...options, message: t('Usunięto folder z zawartością: {0}', removed.name || 'Folder') } : options);
   };
+  useModuleActions(profile.lights, (change) => setSettings((old) => { const next = change(old); saveSettings(next); return next; }), editProfile, notify);
   /** The profile does not have to be the active one. */
   const changeProfile = (id: string, change: Partial<Profile>, message: string) => commit({ profiles: profiles.map((item) => item.id === id ? { ...item, ...change } : item) }, { message });
   const addProfile = (added: Profile, message: string) => commit({ profiles: [...profiles, added], activeId: added.id }, { message });
 
   return (
-    <ObsContext.Provider value={obs}><div className="app">
+    <ObsContext.Provider value={obs}><UsesContext.Provider value={uses}><div className="app">
       <nav className="rail" aria-label={t('Menu główne')}>
         <BrandMark />
-        {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setPanel(null); }}><Icon size={22} strokeWidth={1.7} />{t(name)}</button>)}
+        {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setPanel(null); }}><Icon size={22} strokeWidth={1.7} />{t(name)}{id === 'settings' && updates.found && <i className="news" title={t('Wersja {0} jest gotowa', updates.found.version)} />}</button>)}
       </nav>
       <header className="topbar">
         {page === 'studio' && <ProfileTabs profiles={profiles} active={profile} onActivate={activate}
@@ -182,10 +198,10 @@ export default function App() {
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && <Studio profile={view} screens={screens} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />}
+        {page === 'studio' && <Studio profile={view} screens={preview} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />}
         {page === 'automation' && <AutomationPage profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
-        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} backups={backups}
+        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} backups={backups} updates={updates}
           onRestore={(stored, message) => { void backups.make('restore'); commit(stored, { message }); }}
           onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules] },
             { message: `${t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', '))}${added.rules.length ? ` ${t('Wczytane reguły są wyłączone. Włączysz je w zakładce Automatyzacje.')}` : ''}` }); }} />}
@@ -196,7 +212,7 @@ export default function App() {
         hideWindow().catch((error) => notify(errorText(error)));
       }} />}
       {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>{t('Cofnij')}</button>}</div>}
-    </div></ObsContext.Provider>
+    </div></UsesContext.Provider></ObsContext.Provider>
   );
 }
 

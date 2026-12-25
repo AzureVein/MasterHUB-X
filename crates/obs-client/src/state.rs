@@ -52,11 +52,13 @@ pub struct Snapshot {
     pub record: Option<Output>,
     pub stream: Option<Output>,
     pub virtual_camera: Option<bool>,
+    /// Nothing while it is turned off in the settings of OBS.
+    pub replay: Option<bool>,
 }
 
 /// A question whose answer changes the state.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Ask { Scenes, Items { scene: String, group: bool }, Inputs, Mute(String), Volume(String), Record, Stream, Camera }
+pub enum Ask { Scenes, Items { scene: String, group: bool }, Inputs, Mute(String), Volume(String), Record, Stream, Camera, Replay }
 
 impl Ask {
     pub fn request(&self) -> (&'static str, Value) {
@@ -70,12 +72,13 @@ impl Ask {
             Self::Record => ("GetRecordStatus", json!({})),
             Self::Stream => ("GetStreamStatus", json!({})),
             Self::Camera => ("GetVirtualCamStatus", json!({})),
+            Self::Replay => ("GetReplayBufferStatus", json!({})),
         }
     }
 }
 
 /// Everything that can be asked about at the start.
-pub fn all() -> Vec<Ask> { vec![Ask::Scenes, Ask::Inputs, Ask::Record, Ask::Stream, Ask::Camera] }
+pub fn all() -> Vec<Ask> { vec![Ask::Scenes, Ask::Inputs, Ask::Record, Ask::Stream, Ask::Camera, Ask::Replay] }
 
 /// What an event means for the connection.
 #[derive(Debug, PartialEq, Eq)]
@@ -145,6 +148,7 @@ impl Snapshot {
             Ask::Record => update(&mut self.record, data, now),
             Ask::Stream => update(&mut self.stream, data, now),
             Ask::Camera => self.virtual_camera = data["outputActive"].as_bool(),
+            Ask::Replay => self.replay = data["outputActive"].as_bool(),
         }
         Vec::new()
     }
@@ -169,6 +173,7 @@ impl Snapshot {
             // The event has no time, and a pause is reported in the same way.
             "RecordStateChanged" => return Effect::Ask(vec![Ask::Record]),
             "StreamStateChanged" => return Effect::Ask(vec![Ask::Stream]),
+            "ReplayBufferStateChanged" => return Effect::Ask(vec![Ask::Replay]),
             "VirtualcamStateChanged" => return Effect::Ask(vec![Ask::Camera]),
             "CurrentSceneCollectionChanging" => { self.scene = None; self.scenes.clear(); self.inputs.clear(); return Effect::Clear; }
             "CurrentSceneCollectionChanged" | "SceneCreated" | "SceneRemoved" | "SceneNameChanged" | "SceneListChanged" | "InputCreated" | "InputRemoved" | "InputNameChanged"
@@ -188,6 +193,15 @@ impl Snapshot {
             ObsTask::Record(wanted) => output(self.record, *wanted, ["StopRecord", "StartRecord", ""]),
             ObsTask::Stream(wanted) => output(self.stream, *wanted, ["StopStream", "StartStream", ""]),
             ObsTask::Camera(wanted) => output(self.virtual_camera.map(|active| Output { active, ..Output::default() }), *wanted, ["StopVirtualCam", "StartVirtualCam", ""]),
+            ObsTask::Replay(wanted) => {
+                let active = self.replay.ok_or(NO_REPLAY)?;
+                Ok(change(active, *wanted).map(|on| (if on { "StartReplayBuffer" } else { "StopReplayBuffer" }, json!({}))))
+            }
+            ObsTask::SaveReplay => match self.replay {
+                None => Err(NO_REPLAY.into()),
+                Some(false) => Err("Bufor powtórek w OBS nie jest uruchomiony.".into()),
+                Some(true) => Ok(Some(("SaveReplayBuffer", json!({})))),
+            },
             ObsTask::Pause => {
                 if !self.record.is_some_and(|record| record.active) { return Err("OBS teraz nie nagrywa.".into()); }
                 Ok(Some(("ToggleRecordPause", json!({}))))
@@ -209,6 +223,8 @@ impl Snapshot {
         }
     }
 }
+
+const NO_REPLAY: &str = "Włącz bufor powtórek w ustawieniach OBS, w części Wyjście.";
 
 pub fn no_sound(input: &str) -> String { format!("W OBS nie ma źródła dźwięku: {input}") }
 
@@ -239,7 +255,7 @@ mod tests {
     fn connected() -> Snapshot {
         Snapshot {
             phase: Phase::Connected, scene: Some("Kamera".into()), scenes: vec![scene("Kamera", &[(4, "Obraz", true)]), scene("Ekran", &[])],
-            inputs: vec![Input { name: "Mikrofon".into(), muted: false, level: 80 }], record: Some(Output::default()), stream: Some(Output::default()), virtual_camera: Some(false),
+            inputs: vec![Input { name: "Mikrofon".into(), muted: false, level: 80 }], record: Some(Output::default()), stream: Some(Output::default()), virtual_camera: Some(false), replay: None,
         }
     }
 
@@ -304,6 +320,18 @@ mod tests {
         assert_eq!(state.record.unwrap().since, 117_000);
         state.answer(&Ask::Record, &json!({ "outputActive": false }), 131_000);
         assert_eq!(state.record, Some(Output::default()));
+    }
+
+    #[test]
+    fn a_replay_is_saved_only_from_a_running_buffer() {
+        let mut state = connected();
+        assert!(state.command(&ObsTask::SaveReplay).unwrap_err().contains("ustawieniach"));
+        state.answer(&Ask::Replay, &json!({ "outputActive": false }), 0);
+        assert!(state.command(&ObsTask::SaveReplay).is_err());
+        assert_eq!(state.command(&ObsTask::Replay(Switch::Toggle)).unwrap().unwrap().0, "StartReplayBuffer");
+        assert_eq!(state.event("ReplayBufferStateChanged", &json!({})), Effect::Ask(vec![Ask::Replay]));
+        state.answer(&Ask::Replay, &json!({ "outputActive": true }), 0);
+        assert_eq!(state.command(&ObsTask::SaveReplay).unwrap().unwrap().0, "SaveReplayBuffer");
     }
 
     #[test]

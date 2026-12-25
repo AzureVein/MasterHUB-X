@@ -1,4 +1,4 @@
-use crate::{parse_shortcut, Action, ActionType, Motion};
+use crate::{parse_shortcut, Action, ActionType, Motion, MUTE_WHILE_HELD, TALK_WHILE_HELD};
 
 /// Volume change for one step of a dial or a knob, in percent.
 const VOLUME_STEP: i32 = 2;
@@ -34,6 +34,10 @@ pub enum ObsTask {
     Pause,
     Stream(Switch),
     Camera(Switch),
+    /// Keeps the last moments in memory.
+    Replay(Switch),
+    /// Writes these moments to a file.
+    SaveReplay,
     Scene(String),
     /// The scene may also be a group.
     Source { scene: String, source: String, shown: Switch },
@@ -47,7 +51,8 @@ pub enum Task {
     Open { target: String, arguments: String },
     OpenFolder(String),
     PowerShell(String),
-    Http { method: String, address: String, body: String },
+    /// Headers as `Name: value`.
+    Http { method: String, headers: Vec<String>, address: String, body: String },
     Shortcut(Vec<u16>),
     Text(String),
     PlayPause,
@@ -56,13 +61,26 @@ pub enum Task {
     NextTrack,
     /// Plays a file, or stops it when it is still playing.
     Sound(String),
-    ToggleMicrophone,
+    /// On means that nobody can hear the user.
+    MuteMicrophone(Switch),
+    /// Makes a device the default one: the first, or the second while the first is in use. Without names it is the next one on the list.
+    SoundDevice { input: bool, first: String, second: String },
     Volume(VolumeTarget, Adjust),
     /// File name of the program, for example `Spotify.exe`.
     ProgramVolume(String, Adjust),
     /// Every program with sound but these, in lower case. The plan does not know them, so the caller fills them in.
     OtherPrograms { except: Vec<String>, adjust: Adjust },
+    /// File name of the program.
+    MuteProgram(String, Switch),
     Brightness(Screens, Adjust),
+    /// Input of an external monitor, counted from 1. With two inputs they take turns.
+    MonitorInput { monitor: usize, first: u8, second: Option<u8> },
+    /// Screens and lights of the modules. The window knows how they are set.
+    ModuleBrightness { screens: bool, lights: bool, adjust: Adjust },
+    /// Turns the lights on or off, or changes their effect or color.
+    ModuleLight(String),
+    /// Mutes the computer and hides the windows, or brings them back.
+    Away,
     Obs(ObsTask),
     Lock,
     Suspend { hibernate: bool },
@@ -82,7 +100,14 @@ pub enum Task {
 }
 
 /// Longer times do not fit on a key.
-const TIMER_MINUTES: std::ops::RangeInclusive<u32> = 1..=599;
+const TIMER_SECONDS: std::ops::RangeInclusive<u32> = 1..=599 * 60 + 59;
+
+/// Minutes, or minutes and seconds as `1:30`. The same is in `src/widgets.ts`.
+fn timer_seconds(param: &str) -> Option<u32> {
+    let (minutes, seconds) = param.split_once(':').unwrap_or((param, "0"));
+    let (minutes, seconds) = (minutes.trim().parse::<u32>().ok()?, seconds.trim().parse::<u32>().ok().filter(|seconds| *seconds < 60)?);
+    minutes.checked_mul(60)?.checked_add(seconds).filter(|all| TIMER_SECONDS.contains(all))
+}
 
 /// `Ok(None)` means that this movement has no effect yet.
 pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
@@ -93,13 +118,13 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
     let adjust = match motion {
         Motion::Steps(steps) => Some(Adjust::By(steps * VOLUME_STEP)),
         Motion::Level { value, .. } => Some(Adjust::To(value.min(100))),
-        Motion::Once | Motion::Reset => None,
+        Motion::Once | Motion::Reset | Motion::Held(_) => None,
     };
     let volume = |target| adjust.map(|adjust| Task::Volume(target, adjust));
     let moved = match motion {
         Motion::Steps(steps) => steps,
         Motion::Level { value, change } => crossed_steps(value, change),
-        Motion::Once | Motion::Reset => 0,
+        Motion::Once | Motion::Reset | Motion::Held(_) => 0,
     };
     let steps = |task: fn(i32) -> Task| (moved != 0).then(|| task(moved));
     // Once for a movement, also a fast one, because these are easy to overdo.
@@ -139,18 +164,24 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::ZoomOut => Some(Task::Zoom(-1)),
         ActionType::ScrollUp => Some(Task::Scroll(SCROLL_PRESS)),
         ActionType::ScrollDown => Some(Task::Scroll(-SCROLL_PRESS)),
-        ActionType::Mute => Some(Task::ToggleMicrophone),
+        ActionType::Mute => Some(Task::MuteMicrophone(match (param, motion) {
+            (TALK_WHILE_HELD, Motion::Held(down)) => if down { Switch::Off } else { Switch::On },
+            (MUTE_WHILE_HELD, Motion::Held(down)) => if down { Switch::On } else { Switch::Off },
+            (TALK_WHILE_HELD | MUTE_WHILE_HELD, _) => return Err("Ta akcja działa tylko wtedy, gdy trzymasz przycisk.".into()),
+            _ => switch(param),
+        })),
+        ActionType::SoundDevice => Some(Task::SoundDevice { input: line(0).as_deref() == Some("Mikrofon"), first: line(1).unwrap_or_default(), second: line(2).unwrap_or_default() }),
         ActionType::Profile => Some(Task::SwitchProfile(required("Wybierz profil.")?)),
         ActionType::Page | ActionType::KeyFolder => Some(Task::OpenPage(required("Wybierz stronę.")?)),
         ActionType::Screen => None,
-        ActionType::Timer if !param.parse().is_ok_and(|minutes| TIMER_MINUTES.contains(&minutes)) => return Err("Wpisz liczbę minut od 1 do 599.".into()),
+        ActionType::Timer if timer_seconds(param).is_none() => return Err("Ustaw czas od 1 sekundy do 599 minut.".into()),
         ActionType::Timer | ActionType::Stopwatch => Some(Task::Timer { reset: motion == Motion::Reset }),
         ActionType::AppVolume => {
-            let path = unquote(&required("Wybierz program.")?);
-            let name = path.rsplit(['\\', '/']).next().unwrap_or_default().to_string();
-            if !name.to_lowercase().ends_with(".exe") { return Err("Wybierz plik programu z końcówką .exe.".into()); }
+            let name = program_file(&required("Wybierz program.")?)?;
             adjust.map(|adjust| Task::ProgramVolume(name, adjust))
         }
+        ActionType::MuteProgram => Some(Task::MuteProgram(program_file(&required("Wybierz program.")?)?, Switch::Toggle)),
+        ActionType::Away => Some(Task::Away),
         ActionType::OtherVolume => adjust.map(|adjust| Task::OtherPrograms { except: Vec::new(), adjust }),
         ActionType::Volume => volume(if param == "Aktywny program" { VolumeTarget::ActiveProgram } else { VolumeTarget::System }),
         ActionType::Microphone => volume(VolumeTarget::Microphone),
@@ -158,6 +189,16 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let screens = match param { "Główny ekran" => Screens::Main, "Ekran z kursorem" => Screens::Pointer, _ => Screens::All };
             let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * BRIGHTNESS_STEP)) } else { adjust };
             adjust.map(|adjust| Task::Brightness(screens, adjust))
+        }
+        ActionType::ModuleBrightness => {
+            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * BRIGHTNESS_STEP)) } else { adjust };
+            adjust.map(|adjust| Task::ModuleBrightness { screens: param != "Podświetlenie", lights: param != "Ekrany", adjust })
+        }
+        ActionType::ModuleLight => Some(Task::ModuleLight(param.into())),
+        ActionType::MonitorInput => {
+            let number = |index| line(index).and_then(|text| text.trim().parse::<u8>().ok()).filter(|number| *number > 0);
+            let second = match line(2) { None => None, Some(_) => Some(number(2).ok_or("Wybierz wejście monitora.")?) };
+            Some(Task::MonitorInput { monitor: number(0).unwrap_or(1).into(), first: number(1).ok_or("Wybierz wejście monitora.")?, second })
         }
         ActionType::Lock => Some(Task::Lock),
         ActionType::Sleep => Some(Task::Suspend { hibernate: param == "Hibernuj" }),
@@ -180,6 +221,8 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::RecordPause => Some(Task::Obs(ObsTask::Pause)),
         ActionType::Stream => Some(Task::Obs(ObsTask::Stream(switch(param)))),
         ActionType::VirtualCamera => Some(Task::Obs(ObsTask::Camera(switch(param)))),
+        ActionType::ReplayBuffer => Some(Task::Obs(ObsTask::Replay(switch(param)))),
+        ActionType::ReplaySave => Some(Task::Obs(ObsTask::SaveReplay)),
         ActionType::Scene => Some(Task::Obs(ObsTask::Scene(line(0).ok_or("Wybierz scenę.")?))),
         ActionType::SourceVisibility => Some(Task::Obs(ObsTask::Source { scene: line(0).ok_or("Wybierz scenę.")?, source: line(1).ok_or("Wybierz źródło.")?, shown: switch(&line(2).unwrap_or_default()) })),
         ActionType::ObsMute => Some(Task::Obs(ObsTask::Mute { input: line(0).ok_or("Wybierz źródło dźwięku.")?, muted: switch(&line(1).unwrap_or_default()) })),
@@ -190,7 +233,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
     })
 }
 
-/// The same texts are in `src/obs.ts`.
+/// The same texts are in `src/obs.ts` and `src/model.ts`.
 fn switch(param: &str) -> Switch {
     match param {
         "Rozpocznij" | "Pokaż" | "Wycisz" => Switch::On,
@@ -223,6 +266,13 @@ fn split_command(text: &str) -> Result<(String, String), String> {
     Ok((target.trim().to_string(), arguments.trim().to_string()))
 }
 
+/// File name of the program, which is how Windows knows it in the volume mixer.
+fn program_file(path: &str) -> Result<String, String> {
+    let path = unquote(path);
+    let name = path.rsplit(['\\', '/']).next().unwrap_or_default();
+    if name.to_lowercase().ends_with(".exe") { Ok(name.to_string()) } else { Err("Wybierz plik programu z końcówką .exe.".into()) }
+}
+
 /// Only web pages: other schemes could start programs.
 fn web_address(text: &str) -> Result<String, String> {
     let wrong = || format!("To nie jest adres strony: „{text}”.");
@@ -233,17 +283,31 @@ fn web_address(text: &str) -> Result<String, String> {
     Ok(address)
 }
 
-/// The method, the address and the content, one after another in lines. The same order is in `src/http.ts`.
+/// A line of a header is written into the request as it is, so it must not hold anything else.
+fn http_header(text: &str) -> Result<String, String> {
+    let wrong = || format!("Nagłówek musi mieć postać „Nazwa: wartość”: {}", text.split(':').next().unwrap_or_default());
+    let (name, value) = text.split_once(':').ok_or_else(wrong)?;
+    let (name, value) = (name.trim(), value.trim());
+    if name.is_empty() || value.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c)) || value.chars().any(char::is_control) { return Err(wrong()); }
+    // These follow from the address and the content.
+    if ["host", "content-length", "transfer-encoding"].contains(&name.to_ascii_lowercase().as_str()) { return Err(format!("Tego nagłówka nie można ustawić: {name}")); }
+    Ok(format!("{name}: {value}"))
+}
+
+/// The method, the address and the content, one after another in lines. Headers follow the method, each after a tab. The same order is in `src/http.ts`.
 fn http_request(param: &str) -> Result<Task, String> {
     let mut parts = param.splitn(3, '\n');
-    let (method, address, body) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default().trim(), parts.next().unwrap_or_default());
+    let (first, address, body) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default().trim(), parts.next().unwrap_or_default());
+    let mut words = first.split('\t');
+    let method = words.next().unwrap_or_default();
     if address.is_empty() { return Err("Wpisz adres żądania.".into()); }
     if !["GET", "POST", "PUT", "PATCH", "DELETE"].contains(&method) { return Err("Wybierz metodę żądania.".into()); }
     let address = web_address(address)?;
     // A name and a password in the address would be shown and exported with the profile.
     let server = address.split_once("://").map_or("", |(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default());
     if server.contains('@') { return Err("Adres nie może zawierać nazwy użytkownika ani hasła.".into()); }
-    Ok(Task::Http { method: method.into(), address, body: if method == "GET" { String::new() } else { body.into() } })
+    let headers = words.filter(|text| !text.trim().is_empty()).map(http_header).collect::<Result<_, _>>()?;
+    Ok(Task::Http { method: method.into(), headers, address, body: if method == "GET" { String::new() } else { body.into() } })
 }
 
 #[cfg(test)]
@@ -276,12 +340,36 @@ mod tests {
 
     #[test]
     fn a_request_has_a_method_an_address_and_a_content() {
-        let http = |method: &str, address: &str, body: &str| Ok(Some(Task::Http { method: method.into(), address: address.into(), body: body.into() }));
+        let http = |method: &str, address: &str, body: &str| Ok(Some(Task::Http { method: method.into(), headers: Vec::new(), address: address.into(), body: body.into() }));
         assert_eq!(task(ActionType::Http, "POST\nhttp://192.168.1.5:8123/api/webhook/x\n{\n \"a\": 1\n}", Motion::Once), http("POST", "http://192.168.1.5:8123/api/webhook/x", "{\n \"a\": 1\n}"));
         assert_eq!(task(ActionType::Http, "GET\n example.com/@a \nleft over", Motion::Once), http("GET", "https://example.com/@a", ""));
         for wrong in ["", "POST", "POST\n", "https://example.com", "CONNECT\nexample.com", "POST\nfile:///C:/x", "POST\nhttps://me:secret@example.com/x"] {
             assert!(task(ActionType::Http, wrong, Motion::Once).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn headers_are_checked_before_they_are_sent() {
+        let Ok(Some(Task::Http { method, headers, body, .. })) = task(ActionType::Http, "PUT\tAuthorization:  Bearer a:b \t\tX-Id: 5\nexample.com\n{}", Motion::Once) else { panic!() };
+        assert_eq!((method.as_str(), headers, body.as_str()), ("PUT", vec!["Authorization: Bearer a:b".to_string(), "X-Id: 5".into()], "{}"));
+        for wrong in ["no colon", "A b: c", "A:", "Host: x", "A: b\rC: d"] {
+            assert!(task(ActionType::Http, &format!("GET\t{wrong}\nexample.com"), Motion::Once).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_monitor_and_the_modules() {
+        assert_eq!(task(ActionType::MonitorInput, "2\n17\n18", Motion::Once), Ok(Some(Task::MonitorInput { monitor: 2, first: 17, second: Some(18) })));
+        assert_eq!(task(ActionType::MonitorInput, "1\n15\n", Motion::Once), Ok(Some(Task::MonitorInput { monitor: 1, first: 15, second: None })));
+        for wrong in ["", "1\n0", "1\n300", "1\n17\nx"] { assert!(task(ActionType::MonitorInput, wrong, Motion::Once).is_err(), "{wrong}"); }
+        assert_eq!(task(ActionType::ModuleBrightness, "Ekrany", Motion::Steps(-2)), Ok(Some(Task::ModuleBrightness { screens: true, lights: false, adjust: Adjust::By(-10) })));
+        assert_eq!(task(ActionType::ModuleBrightness, "", Motion::Level { value: 30, change: 1 }), Ok(Some(Task::ModuleBrightness { screens: true, lights: true, adjust: Adjust::To(30) })));
+    }
+
+    #[test]
+    fn a_timer_may_have_seconds() {
+        assert_eq!(["5", "0:01", "1:30", "599:59"].map(timer_seconds), [Some(300), Some(1), Some(90), Some(35_999)]);
+        for wrong in ["", "0", "0:00", "1:60", "600", "x", "1:", "-1"] { assert_eq!(timer_seconds(wrong), None, "{wrong}"); }
     }
 
     #[test]
@@ -305,6 +393,8 @@ mod tests {
         }
         assert_eq!(task(ActionType::AppVolume, "", Motion::Steps(1)), Err("Wybierz program.".into()));
         assert!(task(ActionType::AppVolume, r"C:\x\Spotify.lnk", Motion::Steps(1)).is_err());
+        assert_eq!(task(ActionType::MuteProgram, r"C:\x\Spotify.exe", Motion::Once), Ok(Some(Task::MuteProgram("Spotify.exe".into(), Switch::Toggle))));
+        assert!(task(ActionType::MuteProgram, "", Motion::Once).is_err());
         assert_eq!(task(ActionType::Page, "next", Motion::Once), Ok(Some(Task::OpenPage("next".into()))));
         assert_eq!(task(ActionType::KeyFolder, "page-1", Motion::Once), Ok(Some(Task::OpenPage("page-1".into()))));
     }
@@ -365,6 +455,24 @@ mod tests {
         assert_eq!(task(ActionType::Brightness, "Ekran z kursorem", Motion::Level { value: 40, change: 1 }), Ok(Some(Task::Brightness(Screens::Pointer, Adjust::To(40)))));
         assert_eq!(task(ActionType::Lock, "", Motion::Once), Ok(Some(Task::Lock)));
         assert_eq!(["Uśpij", "Hibernuj"].map(|param| task(ActionType::Sleep, param, Motion::Once)), [false, true].map(|hibernate| Ok(Some(Task::Suspend { hibernate }))));
+    }
+
+    #[test]
+    fn the_microphone_follows_the_held_key() {
+        let mute = |param, motion| task(ActionType::Mute, param, motion);
+        assert_eq!(mute("", Motion::Once), Ok(Some(Task::MuteMicrophone(Switch::Toggle))));
+        assert_eq!(mute("Wycisz", Motion::Once), Ok(Some(Task::MuteMicrophone(Switch::On))));
+        assert_eq!([true, false].map(|down| mute(TALK_WHILE_HELD, Motion::Held(down))), [Switch::Off, Switch::On].map(|muted| Ok(Some(Task::MuteMicrophone(muted)))));
+        assert_eq!([true, false].map(|down| mute(MUTE_WHILE_HELD, Motion::Held(down))), [Switch::On, Switch::Off].map(|muted| Ok(Some(Task::MuteMicrophone(muted)))));
+        assert!(mute(TALK_WHILE_HELD, Motion::Once).is_err());
+    }
+
+    #[test]
+    fn a_sound_device_may_take_turns_with_another() {
+        let device = |input, first: &str, second: &str| Ok(Some(Task::SoundDevice { input, first: first.into(), second: second.into() }));
+        assert_eq!(task(ActionType::SoundDevice, "", Motion::Once), device(false, "", ""));
+        assert_eq!(task(ActionType::SoundDevice, "Głośniki\nSłuchawki (USB)\nGłośniki (Realtek)", Motion::Once), device(false, "Słuchawki (USB)", "Głośniki (Realtek)"));
+        assert_eq!(task(ActionType::SoundDevice, "Mikrofon\nMikrofon (USB)", Motion::Once), device(true, "Mikrofon (USB)", ""));
     }
 
     #[test]
