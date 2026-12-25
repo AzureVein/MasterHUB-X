@@ -502,3 +502,6 @@ button:disabled { opacity: .4; cursor: default; }
 .placing .field-button { margin-top: 14px; }
 .look-settings .placing { max-width: 460px; }
 .look-settings .placing-pad { max-width: 100%; }
+
+.start-problem { max-width: 520px; margin: auto; padding: 24px; display: grid; gap: 14px; justify-items: start; line-height: 1.5; }
+.start-problem h1 { font-size: 22px; font-weight: 600; }

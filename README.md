@@ -141,7 +141,6 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
 - Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.
 - A profile file contains the paths, addresses and pictures used in the profiles. Check it before sharing.
-- Pictures are static. Animated files show their first frame.
 - Light effects run only while the application is running. Lighting is not stored in the modules and returns to the module default when the application is not running and the hub is reconnected.
 - Typing a text sends it to the program in front, and the text is stored in the profile without encryption. Do not use it for passwords.
 - Windows does not deliver simulated keys to programs running as administrator.

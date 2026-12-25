@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
-import { getStartup, openProfilesFile, readBackupFile, saveProfilesFile, setAutostart, tryAction, windowsVersion, type Backup } from './lib';
+import { dataFolder, getStartup, openProfilesFile, readBackupFile, saveProfilesFile, setAutostart, tryAction, windowsVersion, type Backup } from './lib';
 import { takeAnimations, withAnimations } from './animations';
 import { shrinkPictures } from './faces';
 import { controlName, describeEvent, deviceStateLabel } from './model';
@@ -118,6 +118,8 @@ function ProfilesGroup({ profiles, macros, rules, backups, onImport, onRestore, 
         <div className="row"><span>{t('Kopie zapasowe')}<small>{t('Powstają same: raz dziennie oraz przed wczytaniem pliku, usunięciem profilu i przywróceniem kopii. Zostaje 30 ostatnich.')}{backups.list[0] && ` ${t('Ostatnia: {0}.', dateOf(backups.list[0].time))}`}</small></span>
           <button className="button field-button" data-field="backup" onClick={() => void backups.make('manual').then((made) => { if (made) notify(t('Zrobiono kopię zapasową.')); })}>{t('Zrób teraz')}</button>
           <button className="button field-button" data-field="restore" disabled={!backups.list.length} onClick={() => setChoosing(true)}>{t('Przywróć')}</button></div>
+        <div className="row"><span>{t('Folder z danymi')}<small>{t('Każdy profil jest osobnym plikiem. Zanim coś tam zmienisz, zamknij program.')}</small></span>
+          <button className="button field-button" data-field="data-folder" onClick={run(async () => tryAction({ type: 'folder', param: await dataFolder() }))}>{t('Otwórz')}</button></div>
       </div>
       {choosing && <BackupDialog list={backups.list} onPick={restore} onClose={() => setChoosing(false)} />}
       {report && <ImportReport report={report} onClose={() => setReport(null)} />}

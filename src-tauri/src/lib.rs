@@ -8,6 +8,7 @@ mod background;
 mod away;
 mod backup;
 mod catch;
+mod data;
 mod displays;
 mod foreground;
 mod levels;
@@ -438,6 +439,9 @@ pub fn run() {
             actions::get_site_icon,
             actions::save_profiles_file,
             actions::open_profiles_file,
+            data::load_data,
+            data::save_data,
+            data::data_folder,
             backup::list_backups,
             backup::create_backup,
             backup::read_backup,

@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { DataBridge } from './dataFiles';
 import type { DialState } from './dialMenu';
 import type { Readings } from './widgets';
 import type { ObsState } from './obs';
@@ -192,6 +193,10 @@ export const subscribeCloseExplain = (onClose: () => void): Promise<UnlistenFn> 
 /** Both show a system dialog. Null means that the user cancelled. `name` is the proposed name of the file. */
 export const saveProfilesFile = (content: string, name = 'profile') => invoke<string | null>('save_profiles_file', { content, name });
 export const openProfilesFile = () => invoke<string | null>('open_profiles_file');
+
+/** Files with the profiles, macros, rules and settings. */
+export const dataBridge: DataBridge = { load: () => invoke('load_data'), save: (files, removed) => invoke('save_data', { files, removed }) };
+export const dataFolder = () => invoke<string>('data_folder');
 
 export type BackupReason = 'daily' | 'manual' | 'import' | 'delete' | 'restore';
 /** `time` is in milliseconds since 1970. */

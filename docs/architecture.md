@@ -188,7 +188,11 @@ The native part reports problems in Polish, and `localize` translates the finish
 
 ## Storage
 
-Profiles are stored in the WebView local storage under `masterhubx.profiles.v2`. Data from version 0.6 (`v1`) is migrated on first start and left unchanged.
+Profiles, macros, rules and settings are JSON files in the folder `data` next to the backups (`%APPDATA%\pl.entevo.masterhubx`). Each profile has its own file in `data\profiles`, and `order.json` names the active profile and the order. `src/dataFiles.ts` keeps the content in memory and writes only the files that changed. `src-tauri/src/data.rs` replaces a file only after the new content is complete on the disk. `order.json` is written last.
+
+A file that is not valid JSON is renamed to `.broken`, and the user is told. When a file cannot be read at all, for example because another program holds it, the application shows an error instead of starting, so that it never writes over data that it has not seen.
+
+Up to 0.29.2 the data was in the WebView local storage. The first start moves it to the files. The old copy stays unchanged and is not read again, so an older version installed later shows the state from before the move. The storage of the window still keeps small things that can be lost, such as icons of websites and the order of the action list. In a browser, which is used only for development, it keeps everything.
 
 A profile file is JSON with a `format` and a `version`. It also contains the macros and the rules. A macro or a rule identical to an existing one is not added again, and loaded rules are turned off, because a file from someone else must not start anything by itself. Its content is checked in the same way as the stored profiles. Loaded profiles get new ids, and actions that change the profile are redirected to them.
 

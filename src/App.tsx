@@ -14,7 +14,7 @@ import { useUpdates } from './useUpdates';
 import { UsesContext, countUses } from './actionOrder';
 import { ObsContext, useObs } from './useObs';
 import { withAnimations } from './animations';
-import { animationsOf, exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, saveMacros, saveProfiles, saveRules, saveSettings, type Settings } from './storage';
+import { animationsOf, brokenFiles, exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, onDataError, saveMacros, saveProfiles, saveRules, saveSettings, type Settings } from './storage';
 import { Studio, controlFor, type EditProfile, type StudioPanel } from './Studio';
 import { FindDialog, showText } from './FindDialog';
 import type { Place } from './find';
@@ -71,6 +71,11 @@ function useWorkspace(showToast: (toast: Toast | null) => void) {
     const saved = [saveMacros(workspace.macros), saveRules(workspace.rules), saveProfiles(workspace.profiles, workspace.activeId)];
     if (saved.includes(false)) showToast({ text: t('Nie udało się zapisać profili: brakuje miejsca. Usuń część obrazków.') });
   }, [workspace, showToast]);
+  useEffect(() => { onDataError((error) => showToast({ text: errorText(error) })); }, [showToast]);
+  useEffect(() => {
+    const broken = brokenFiles();
+    if (broken.length) showToast({ text: t('Nie da się odczytać: {0}. Plik odłożono w folderze z danymi. Wcześniejszy stan przywrócisz w Ustawieniach z kopii zapasowej.', broken.join(', ')) });
+  }, [showToast]);
   useEffect(() => { if (inDesktopApp()) void tidyAnimations(animationsOf(initial.profiles)); }, [initial]);
   useEffect(() => {
     if (initial.skipped) showToast({ text: t('Profile przeniesiono z wersji 0.6. Pominięto przypisania, które nie pasują do elementu: {0}.', initial.skipped) });

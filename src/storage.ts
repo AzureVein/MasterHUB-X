@@ -1,4 +1,5 @@
 import { validPort } from './api.ts';
+import { DataFiles, profileFile, type DataBridge } from './dataFiles.ts';
 import { PAGE_MOTIONS, type PageMotion } from './pageMotion.ts';
 import { ZOOM } from './placing.ts';
 import { isOrientation } from './orientation.ts';
@@ -16,7 +17,7 @@ import { FACTS, aboutProgram, macroUses, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TI
 import { RULE_LIMIT, readRules, sameRule } from './rules.ts';
 import { readProgramPages, readPrograms } from './programProfiles.ts';
 import type { Action, ActionType, Bindings, Fact, Gesture, KeyLook, KeyPage, Placing, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show } from './types.ts';
-import { systemLanguage, t, type Language } from './i18n.ts';
+import { setLanguage, systemLanguage, t, type Language } from './i18n.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
 const MACROS_KEY = 'masterhubx.macros.v1';
@@ -24,6 +25,8 @@ const RULES_KEY = 'masterhubx.rules.v1';
 const ACTIVE_KEY = 'masterhubx.activeProfile.v1';
 const SETTINGS_KEY = 'masterhubx.settings.v1';
 // Written by 0.6 and older. Only read here, never changed, so going back to 0.6 stays possible.
+/** Set once the data has moved from the storage of the window to files. The old copy stays there and is never read again. */
+const MOVED_KEY = 'masterhubx.moved.v1';
 const OLD_PROFILES_KEY = 'masterhubx.profiles.v1';
 const OLD_LABELS_KEY = 'masterhubx.controlLabels.v1';
 
@@ -413,36 +416,124 @@ export function migrateOldProfiles(rawProfiles: unknown, rawLabels: unknown): { 
   return { profiles, skipped };
 }
 
+/** Null in a browser, where the storage of the window is used. */
+let data: DataFiles | null = null;
+const ORDER = 'order';
+const FILES: Record<string, string> = { [MACROS_KEY]: 'macros', [RULES_KEY]: 'rules', [SETTINGS_KEY]: 'settings' };
+
+const parse = (text: string | null): unknown => { try { return JSON.parse(text ?? 'null'); } catch { return null; } };
+/** A person may want to read the file. */
+const toText = (value: unknown) => JSON.stringify(value, null, 2);
+
 function read(key: string): unknown {
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; }
+  try { return parse(data ? data.get(FILES[key]) : localStorage.getItem(key)); } catch { return null; }
 }
 
-/** Returns false when the storage is full or disabled. */
-function write(key: string, value: string): boolean {
-  try { localStorage.setItem(key, value); return true; } catch { return false; }
+/** Returns false when the storage is full or disabled. Problems with files are reported by `onDataError`. */
+function write(key: string, value: unknown): boolean {
+  if (data) { data.set(FILES[key], toText(value)); return true; }
+  try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); return true; } catch { return false; }
+}
+
+/**
+ * From now on everything is kept in files. The first time, the data of the older version moves there.
+ * Fails when the files cannot be read, because a start without them would write over them.
+ */
+export async function openData(bridge: DataBridge) {
+  data = null;
+  const moved = localStorage.getItem(MOVED_KEY) !== null;
+  let files: DataFiles;
+  try { files = new DataFiles(bridge, await bridge.load()); } catch (error) {
+    // Nothing has moved yet, so the older place still has everything.
+    if (moved) throw error;
+    return;
+  }
+  if (moved || files.get(ORDER) !== null || files.broken.length) { data = files; return; }
+  const settings = loadSettings();
+  setLanguage(settings.language);
+  const [{ profiles, activeId, skipped }, macros, rules] = [loadProfiles(), loadMacros(), loadRules()];
+  data = files;
+  saveSettings(settings);
+  saveMacros(macros);
+  saveRules(rules);
+  saveProfiles(profiles, activeId);
+  try {
+    await files.saved();
+    localStorage.setItem(MOVED_KEY, '1');
+    skippedBefore = skipped;
+  } catch { data = null; }
+}
+/** Assignments of version 0.6 left out while the data was moving. */
+let skippedBefore = 0;
+
+export const brokenFiles = () => data?.broken ?? [];
+export const onDataError = (listener: (error: unknown) => void) => data?.onError(listener);
+
+/** Names of the files that the current profiles came from. */
+let profileFiles: string[] = [];
+/** A profile that did not change is not turned into text again. */
+const profileTexts = new WeakMap<Profile, string>();
+
+/** A file that is not a profile, or repeats one, is left alone. */
+function readProfileFiles(files: DataFiles): { profiles: Profile[]; activeId: string | null } {
+  const stored = parse(files.get(ORDER));
+  const { active, profiles: ids } = isRecord(stored) ? stored : {};
+  const order = (Array.isArray(ids) ? ids : []).map((id) => profileFile(String(id)));
+  const place = (name: string) => order.includes(name) ? order.indexOf(name) : order.length;
+  const names = files.names().filter((name) => name.startsWith('profiles/')).sort((a, b) => place(a) - place(b) || a.localeCompare(b));
+  const found = new Map<string, Profile>();
+  profileFiles = [];
+  for (const name of names) {
+    const profile = readProfile(parse(files.get(name)));
+    if (!profile || found.has(profile.id)) continue;
+    found.set(profile.id, profile);
+    profileFiles.push(name);
+  }
+  return { profiles: [...found.values()], activeId: typeof active === 'string' ? active : null };
+}
+
+function writeProfileFiles(files: DataFiles, profiles: Profile[], activeId: string) {
+  const names = profiles.map((profile) => {
+    let text = profileTexts.get(profile);
+    if (!text) profileTexts.set(profile, text = toText(profile));
+    const name = profileFile(profile.id);
+    files.set(name, text);
+    return name;
+  });
+  files.set(ORDER, toText({ active: activeId, profiles: profiles.map(({ id }) => id) }));
+  // Windows sees no difference between small and capital letters.
+  for (const name of profileFiles) if (!names.includes(name.toLowerCase())) files.set(name, null);
+  profileFiles = names;
 }
 
 export function loadProfiles(): { profiles: Profile[]; activeId: string; skipped: number } {
-  const stored = read(PROFILES_KEY);
-  let profiles = (Array.isArray(stored) ? stored : []).map(readProfile).filter((profile): profile is Profile => profile !== null);
+  let profiles: Profile[];
+  let activeId: string | null = null;
   let skipped = 0;
-  if (!profiles.length) ({ profiles, skipped } = migrateOldProfiles(read(OLD_PROFILES_KEY), read(OLD_LABELS_KEY)));
+  if (data) {
+    ({ profiles, activeId } = readProfileFiles(data));
+    skipped = skippedBefore;
+  } else {
+    const stored = read(PROFILES_KEY);
+    profiles = (Array.isArray(stored) ? stored : []).map(readProfile).filter((profile): profile is Profile => profile !== null);
+    try { activeId = localStorage.getItem(ACTIVE_KEY); } catch { /* storage may be disabled */ }
+  }
+  if (!profiles.length && !data) ({ profiles, skipped } = migrateOldProfiles(read(OLD_PROFILES_KEY), read(OLD_LABELS_KEY)));
   if (!profiles.length) profiles = [{ ...newProfile('production', t('Produkcja')), bindings: { 'button-2': { press: { type: 'play' } } } }];
   profiles = oneDefault(profiles);
-  let activeId: string | null = null;
-  try { activeId = localStorage.getItem(ACTIVE_KEY); } catch { /* storage may be disabled */ }
   return { profiles, activeId: (profiles.find((profile) => profile.isDefault) ?? profiles.find((profile) => profile.id === activeId) ?? profiles[0]).id, skipped };
 }
 
 export function saveProfiles(profiles: Profile[], activeId: string): boolean {
-  const saved = write(PROFILES_KEY, JSON.stringify(profiles));
+  if (data) { writeProfileFiles(data, profiles, activeId); return true; }
+  const saved = write(PROFILES_KEY, profiles);
   return write(ACTIVE_KEY, activeId) && saved;
 }
 
 export const loadMacros = () => readMacros(read(MACROS_KEY));
-export const saveMacros = (macros: Macro[]) => write(MACROS_KEY, JSON.stringify(macros));
+export const saveMacros = (macros: Macro[]) => write(MACROS_KEY, macros);
 export const loadRules = () => readRules(read(RULES_KEY));
-export const saveRules = (rules: Rule[]) => write(RULES_KEY, JSON.stringify(rules));
+export const saveRules = (rules: Rule[]) => write(RULES_KEY, rules);
 
 /** What an action needs besides its type. */
 const texts = ({ param, name, icon }: Record<string, unknown>) => ({ ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
@@ -473,4 +564,4 @@ export function loadSettings(): Settings {
   };
 }
 
-export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, JSON.stringify(settings));
+export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);

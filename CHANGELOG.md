@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.29.3] - 2026-12-25
+
+### Added
+
+- Settings > Profiles opens the folder with the data.
+
+### Changed
+
+- Profiles, macros, rules and settings are kept as files instead of in the storage of the window, which had a limit of a few megabytes. The first start moves the present data by itself. The old copy stays, so an older version still shows the state from before the move.
+- A damaged file no longer takes the other profiles with it. It is set aside and the program says which one it was.
+
 ## [0.29.2] - 2026-12-25
 
 ### Added
