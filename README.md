@@ -44,6 +44,8 @@
 - **Key folders and pages.** A key opens another set of 15 keys, and folders can be nested.
 - **A dial with several functions**: turning chooses one and a press starts it.
 - **Easy arranging**: controls can be dragged, copied and pasted between pages and profiles.
+- **Functions of programs by name**: 379 functions of 21 programs, such as Excel, Teams, Photoshop and DaVinci Resolve, and ready profiles for them.
+- **One search** (Ctrl+F) for keys, actions, macros and settings.
 
 ### Sound
 
@@ -62,7 +64,8 @@ All of it is optional and off until it is turned on.
 
 ### Screens and lights
 
-- **Appearance** of every screen, independent of the action: pictures, about 2000 icons, colors and fonts.
+- **Appearance** of every screen, independent of the action: still and animated pictures, about 2000 icons, colors, backgrounds, frames and captions with several lines. An active function can have a look of its own.
+- **Ready styles** and **one picture on all 15 keys**, tried on the modules before they are kept.
 - **Gauges, clock, timer and stopwatch**: processor, graphics card, memory, disks, network and battery.
 - **Lighting** of the base and of each knob and fader, with a live preview. The base can warn about a recording, a call or a muted microphone.
 - **Resting**: the modules go dark when nobody uses the computer.
@@ -86,9 +89,11 @@ All of it is optional and off until it is turned on.
 - **Updates** that are installed only after a confirmation, with the changes shown first. It is possible to go back to the previous version.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
 
-| Macros | OBS Studio | Lighting |
-|---|---|---|
-| ![Macros](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) | ![Lighting](docs/images/lighting.png) |
+| Ready styles | Lighting |
+|---|---|
+| ![Ready styles](docs/images/look.png) | ![Lighting](docs/images/lighting.png) |
+| **Macros** | **OBS Studio** |
+| ![Macros](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) |
 
 ## Supported hardware
 

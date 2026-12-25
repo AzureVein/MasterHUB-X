@@ -3,7 +3,7 @@ import type { GaugeFormat, Metric } from './widgets.ts';
 export type ModuleId = 'dial' | 'knobs' | 'keys' | 'faders' | 'roller';
 /** Which side the base stands on. `portrait` is the left one, `auto` asks the base. */
 export type Orientation = 'landscape' | 'portrait' | 'portraitRight' | 'flipped' | 'auto';
-export type PageId = 'studio' | 'automation' | 'integrations' | 'settings';
+export type PageId = 'studio' | 'look' | 'automation' | 'integrations' | 'settings';
 
 export type DeviceState = 'offline' | 'initializing' | 'ready' | 'error';
 
@@ -56,6 +56,8 @@ export interface Action {
   param?: string;
   /** Name of the program that was chosen from the list. Shown instead of its file name. */
   name?: string;
+  /** Icon of a function chosen by its name, from `setIcons.ts`. */
+  icon?: string;
   /** Only for turning: quick turning does more, and the other way round. */
   fast?: true;
   reverse?: true;
@@ -130,6 +132,19 @@ export interface KeyLook {
   show?: Show;
   label?: string;
   place?: TextPlace;
+  /** Middle of the caption in pixels of the screen, from the top. It replaces `place`. */
+  textY?: number;
+  /** Id of the file with the moving version of `image`. */
+  animation?: string;
+  /** Background, and the other end of its gradient. */
+  fill?: string;
+  fill2?: string;
+  /** Color of the frame. */
+  frame?: string;
+  /** Icons with filled shapes and colors of their kind. */
+  filled?: boolean;
+  /** What is different while the function is on. */
+  on?: Omit<KeyLook, 'on'>;
   font?: string;
   /** Percent of the usual size of the caption, and of the icon or the value. */
   textSize?: number;
@@ -143,6 +158,15 @@ export interface KeyLook {
 }
 
 /** Another set of the 15 keys. */
+/** One picture over all keys. */
+export interface Wallpaper {
+  image: string;
+  /** Percent of black over it, so that icons stay readable. */
+  shade: number;
+  /** Pages without a picture of their own have it as well. */
+  everywhere?: boolean;
+}
+
 export interface KeyPage {
   id: string;
   name: string;
@@ -150,6 +174,7 @@ export interface KeyPage {
   parent?: string;
   bindings: Record<string, Bindings>;
   looks: Record<string, KeyLook>;
+  wallpaper?: Wallpaper;
 }
 
 export type ScreenDevice = 'keys' | 'dial';
@@ -180,6 +205,8 @@ export interface Profile {
   /** Keyed by control id: `dial`, `knob-1`, `button-1`, `fader-1`. */
   bindings: Record<string, Bindings>;
   looks: Record<string, KeyLook>;
+  /** Behind the keys of the first page. */
+  wallpaper?: Wallpaper;
   pages: KeyPage[];
   /** What activates the profile: file names of programs in lower case, or `title:` with a part of the title of a window. Each belongs to one profile. */
   programs: string[];

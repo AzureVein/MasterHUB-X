@@ -91,20 +91,22 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   stopwatch: { name: 'Stoper', display: true, kind: 'press', category: 'System' },
   volume: { name: 'Głośność', kind: 'turn', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
   appVolume: { name: 'Głośność programu', kind: 'turn', param: { label: 'Program' } },
-  otherVolume: { name: 'Głośność pozostałych', kind: 'turn' },
-  microphone: { name: 'Poziom mikrofonu', kind: 'turn' },
-  brightness: { name: 'Jasność ekranu', kind: 'turn', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
-  moduleBrightness: { name: 'Jasność modułów', kind: 'turn', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
+  otherVolume: { name: 'Głośność pozostałych', kind: 'turn', short: 'Pozostałe' },
+  microphone: { name: 'Poziom mikrofonu', kind: 'turn', short: 'Mikrofon' },
+  brightness: { name: 'Jasność ekranu', kind: 'turn', short: 'Jasność', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
+  moduleBrightness: { name: 'Jasność modułów', kind: 'turn', short: 'Moduły', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
   scroll: { name: 'Przewijanie', kind: 'turn' },
   zoom: { name: 'Powiększenie', kind: 'turn' },
   timeline: { name: 'Oś czasu', kind: 'turn' },
-  turnTrack: { name: 'Zmiana utworu', kind: 'turn' },
-  turnUndo: { name: 'Cofanie i ponawianie', kind: 'turn' },
-  turnDesktop: { name: 'Zmiana pulpitu', kind: 'turn' },
-  turnKeys: { name: 'Dwa skróty', kind: 'turn', param: { label: 'Skróty' } },
+  turnTrack: { name: 'Zmiana utworu', kind: 'turn', short: 'Utwór' },
+  turnUndo: { name: 'Cofanie i ponawianie', kind: 'turn', short: 'Cofanie' },
+  turnDesktop: { name: 'Zmiana pulpitu', kind: 'turn', short: 'Pulpit' },
+  turnKeys: { name: 'Dwa skróty', kind: 'turn', short: 'Skróty', param: { label: 'Skróty' } },
 };
 export const actionName = (type: ActionType) => t(ACTIONS[type].name);
+/** A function chosen by its name keeps that name. */
+export const actionTitle = ({ type, icon, name }: Action): string => icon && name ? name : actionName(type);
 export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];
 
 /** `name` is a category or an integration. The first category has everything but the integrations. */
@@ -204,7 +206,7 @@ export function siteOf(action?: Action): string | undefined {
 export const iconSource = (action?: Action): string | undefined => programOf(action) ?? siteOf(action);
 
 /** The old name does not belong to the new setting. */
-export const withParam = ({ name: _, ...action }: Action, param: string, name?: string): Action => ({ ...action, param, ...(name ? { name } : {}) });
+export const withParam = ({ name: _, icon: _icon, ...action }: Action, param: string, name?: string): Action => ({ ...action, param, ...(name ? { name } : {}) });
 
 /** The action and the one that takes turns with it. */
 export const partsOf = (action?: Action): Action[] => action ? [action, ...(action.second ? [action.second] : [])] : [];
@@ -241,7 +243,14 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   return ACTIONS[action.type].param?.options ? t(action.param) : action.param;
 }
 
-export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : KEY_COLORS[0][0]);
+/** Colors of filled icons. */
+const KIND_COLORS: Record<string, string> = { System: '#5fb4ff', Edycja: '#f5b556', Multimedia: '#b48cff', [TURN_CATEGORY]: '#5fc78e' };
+const kindColor = (type: ActionType) => ACTIONS[type].integration === 'obs' ? '#ff7a80' : KIND_COLORS[ACTIONS[type].category ?? TURN_CATEGORY];
+export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(action.type) : KEY_COLORS[0][0]);
+
+/** Actions that show whether they are on. */
+const WITH_STATE: ActionType[] = ['record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice'];
+export const hasState = (action?: Action) => action !== undefined && WITH_STATE.includes(action.type);
 
 /** Caption shown on a key when the user has not typed one. */
 export function defaultCaption(action: Action, names: NameLookup): string {
@@ -255,7 +264,7 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (!param) return short;
   if (action.name) return action.name;
   if (action.type === 'app') return commandFile(param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
-  if (action.type === 'muteProgram') return programName(param);
+  if (action.type === 'muteProgram' || action.type === 'appVolume') return programName(param);
   const target = obsTarget(action);
   if (target) return target;
   if (action.type === 'sound') return soundName(param) || short;

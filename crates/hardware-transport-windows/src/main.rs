@@ -535,7 +535,7 @@ fn run_device_worker(
             match reports.iter().try_for_each(|report| send_report(&device.handle, report)) {
                 Ok(()) => {
                     send_failed = false;
-                    log_line(log, mode, &format!("[SEND-OK] {} {part:?} reports={}", device.label, reports.len()));
+                    if sent.worth_logging(*part, Instant::now()) { log_line(log, mode, &format!("[SEND-OK] {} {part:?} reports={}", device.label, reports.len())); }
                 }
                 Err(error) => {
                     log_line(log, mode, &format!("[SEND-ERROR] {} {part:?}: {error}", device.label));

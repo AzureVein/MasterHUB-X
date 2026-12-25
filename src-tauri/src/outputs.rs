@@ -1,5 +1,7 @@
 //! What the modules should show. Kept here, so it can be sent again when the transport is restarted.
 
+use crate::animations::Player;
+use crate::turns::Turner;
 use crate::SessionControl;
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use serde_json::{json, Value};
@@ -41,12 +43,13 @@ impl Outputs {
         self.set("levels-knobs".into(), &json!({ "kind": "levels", "data": { "device": "knobs", "levels": levels } }));
     }
 
-    fn set(&self, key: String, command: &Value) {
-        let line = command.to_string();
+    fn set(&self, key: String, command: &Value) { self.set_line(key, &command.to_string()); }
+
+    pub(crate) fn set_line(&self, key: String, line: &str) {
         let mut current = self.current();
-        if current.lines.get(&key) == Some(&line) { return; }
-        if let Some(transport) = &current.transport { send(transport, &line); }
-        current.lines.insert(key, line);
+        if current.lines.get(&key).is_some_and(|known| known == line) { return; }
+        if let Some(transport) = &current.transport { send(transport, line); }
+        current.lines.insert(key, line.into());
     }
 }
 
@@ -65,9 +68,9 @@ fn screen(name: &str) -> Option<(&'static str, u8, u16)> {
 }
 
 /// Baseline JPEG with full colour resolution, as in the pictures sent by the original program.
-fn encode(pixels: &[u8], size: u16) -> Result<Vec<u8>, String> {
+fn encode(pixels: &[u8], size: u16, best: u8) -> Result<Vec<u8>, String> {
     if pixels.len() != usize::from(size) * usize::from(size) * 4 { return Err("Obraz ma zły rozmiar.".into()); }
-    for quality in [92, 80, 65, 45] {
+    for quality in [best, 80, 65, 45] {
         let mut jpeg = Vec::new();
         let mut encoder = Encoder::new(&mut jpeg, quality);
         encoder.set_sampling_factor(SamplingFactor::F_1_1);
@@ -77,14 +80,24 @@ fn encode(pixels: &[u8], size: u16) -> Result<Vec<u8>, String> {
     Err("Obraz jest zbyt złożony dla tego ekranu.".into())
 }
 
-/// The body holds RGBA pixels, the `screen` header says where they go.
-#[tauri::command]
-pub fn set_screen(request: Request<'_>, outputs: State<'_, Outputs>) -> Result<(), String> {
-    let name = request.headers().get("screen").and_then(|value| value.to_str().ok()).unwrap_or_default();
+/// The command for the transport.
+fn image_line(name: &str, pixels: &[u8], best: u8) -> Result<String, String> {
     let (device, slot, size) = screen(name).ok_or("Nieznany ekran.")?;
+    let jpeg = encode(pixels, size, best)?.iter().fold(String::new(), |mut text, byte| { let _ = write!(text, "{byte:02x}"); text });
+    Ok(json!({ "kind": "image", "data": { "device": device, "slot": slot, "jpeg": jpeg } }).to_string())
+}
+
+/// Smaller than a still picture, because many of them are sent.
+pub(crate) fn encode_frame(name: &str, pixels: &[u8]) -> Result<String, String> { image_line(name, pixels, 85) }
+
+/// The body holds RGBA pixels, the `screen` header says where they go. With `turn` the old picture turns into the new one.
+#[tauri::command]
+pub fn set_screen(request: Request<'_>, outputs: State<'_, Outputs>, player: State<'_, Player>, turner: State<'_, Turner>) -> Result<(), String> {
+    let name = request.headers().get("screen").and_then(|value| value.to_str().ok()).unwrap_or_default();
     let InvokeBody::Raw(pixels) = request.body() else { return Err("Obraz dotarł w złym formacie.".into()) };
-    let jpeg = encode(pixels, size)?.iter().fold(String::new(), |mut text, byte| { let _ = write!(text, "{byte:02x}"); text });
-    outputs.set(name.to_string(), &json!({ "kind": "image", "data": { "device": device, "slot": slot, "jpeg": jpeg } }));
+    let line = image_line(name, pixels, 92)?;
+    player.stop(name);
+    turner.show(name, pixels, line, request.headers().contains_key("turn"), std::time::Instant::now(), &outputs);
     Ok(())
 }
 
@@ -115,10 +128,10 @@ mod tests {
     fn even_noise_fits_the_limit_as_a_baseline_jpeg() {
         let mut seed = 1u32;
         let noise: Vec<u8> = (0..240 * 240 * 4).map(|_| { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 24) as u8 }).collect();
-        let jpeg = encode(&noise, 240).unwrap();
+        let jpeg = encode(&noise, 240, 92).unwrap();
         assert!(jpeg.len() <= MAX_JPEG_LENGTH, "{}", jpeg.len());
         assert!(jpeg.starts_with(&[0xFF, 0xD8, 0xFF, 0xE0]) && jpeg.ends_with(&[0xFF, 0xD9]));
         assert!(jpeg.windows(2).any(|pair| pair == [0xFF, 0xC0]), "baseline");
-        assert!(encode(&noise, 72).is_err());
+        assert!(encode(&noise, 72, 92).is_err());
     }
 }

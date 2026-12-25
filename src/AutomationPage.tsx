@@ -7,17 +7,20 @@ import { ActionIcon } from './icons';
 import { ProgramRules } from './ProgramRules';
 import { inDesktopApp, setRecordingArea, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction, type ClickArea } from './lib';
 import { FACTS, aboutProgram, DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro, endsRounds } from './macros';
-import { actionName, controlName, withParam, type NameLookup } from './model';
+import { actionTitle, controlName, withParam, type NameLookup } from './model';
 import { freeName } from './names';
 import { OPEN_PROGRAMS, ProgramSelect } from './ProgramPicker';
 import { entries, withGap, withKey, withoutPress } from './recording';
 import { typesKeys, whenText } from './rules';
 import { RulesTab } from './RulesTab';
-import type { ActionType, Condition, Fact, InputEvent, Macro, MacroStep, Profile, Rule } from './types';
+import type { Place } from './find';
+import type { Action, ActionType, Condition, Fact, InputEvent, Macro, MacroStep, Profile, Rule } from './types';
 import { Segmented, Slider, useCountdown } from './ui';
 import type { RuleLive } from './useRules';
 
 interface AutomationPageProps {
+  /** Where the search has led. */
+  start?: Place;
   profiles: Profile[];
   activeId: string;
   macros: Macro[];
@@ -32,19 +35,19 @@ interface AutomationPageProps {
   notify: (message: string) => void;
 }
 
-export function AutomationPage({ profiles, activeId, commit, notify, ruleLive, names, ...macros }: AutomationPageProps) {
-  const [tab, setTab] = useState<'macros' | 'programs' | 'rules'>('macros');
+export function AutomationPage({ start, profiles, activeId, commit, notify, ruleLive, names, ...macros }: AutomationPageProps) {
+  const [tab, setTab] = useState<'macros' | 'programs' | 'rules'>(start?.automation ?? 'macros');
   return (
     <section className="page"><div className="page-content automation">
       <header><h1>{t('Automatyzacje')}</h1><Segmented label="" value={tab} options={[['macros', t('Makra')], ['programs', t('Profile i strony')], ['rules', t('Reguły')]]} onChange={setTab} /></header>
       {tab === 'macros' ? <Macros profiles={profiles} commit={commit} notify={notify} {...macros} />
-        : tab === 'rules' ? <RulesTab rules={macros.rules} live={ruleLive} names={names} profiles={profiles} macros={macros.macros} notify={notify} onChange={(rules, options) => commit({ rules }, options)} />
+        : tab === 'rules' ? <RulesTab startId={start?.ruleId} rules={macros.rules} live={ruleLive} names={names} profiles={profiles} macros={macros.macros} notify={notify} onChange={(rules, options) => commit({ rules }, options)} />
         : <ProgramRules profiles={profiles} activeId={activeId} notify={notify} onChange={(next, message) => commit({ profiles: next }, { message })} />}
     </div></section>
   );
 }
 
-function Macros({ profiles, macros, rules, running, chosenId, onChoose, commit, notify }: Omit<AutomationPageProps, 'activeId' | 'ruleLive' | 'names'>) {
+function Macros({ profiles, macros, rules, running, chosenId, onChoose, commit, notify }: Omit<AutomationPageProps, 'start' | 'activeId' | 'ruleLive' | 'names'>) {
   const chosen = macros.find((item) => item.id === chosenId) ?? macros[0];
   const add = () => {
     const added = newMacro(`macro-${Date.now()}`, freeName(t('Nowe makro'), macros.map((item) => item.name)));
@@ -117,7 +120,7 @@ function MacroEditor({ macro, taken, profiles, rules, running, onChange, onRemov
     if (steps.length >= STEP_LIMIT) notify(t('Makro mieści najwyżej {0} kroków.', STEP_LIMIT));
     return steps.length >= STEP_LIMIT;
   };
-  const add = (type: ActionType | 'wait') => { if (!isFull()) setSteps([...steps, newStep(type)]); };
+  const add = (type: ActionType | 'wait', ready?: Action) => { if (!isFull()) setSteps([...steps, newStep(type, ready)]); };
   /** The step that is recorded now. The number of steps means a new one. */
   const [recorded, setRecorded] = useState<number | null>(null);
   const finishRecording = (raw: unknown) => {
@@ -196,7 +199,7 @@ interface StepRowProps {
 }
 
 function StepRow({ step, number, last, problem, profiles, onChange, onRecord, onMove, onRemove, notify }: StepRowProps) {
-  const title = 'wait' in step ? t('Czekaj') : 'recording' in step ? t('Nagranie') : actionName(step.action.type);
+  const title = 'wait' in step ? t('Czekaj') : 'recording' in step ? t('Nagranie') : actionTitle(step.action);
   const button = (label: string, Icon: typeof ChevronUp, disabled: boolean, onClick: () => void) =>
     <button className="icon-button" title={label} aria-label={`${label}: ${number}. ${title}`} disabled={disabled} onClick={onClick}><Icon size={18} /></button>;
   const { when } = step;

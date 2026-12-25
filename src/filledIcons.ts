@@ -1,0 +1,127 @@
+// Each icon has a module of its own, so that the large set stays out of the start of the application.
+import { faAnglesDown } from '@fortawesome/free-solid-svg-icons/faAnglesDown';
+import { faAnglesUp } from '@fortawesome/free-solid-svg-icons/faAnglesUp';
+import { faBackward } from '@fortawesome/free-solid-svg-icons/faBackward';
+import { faBackwardStep } from '@fortawesome/free-solid-svg-icons/faBackwardStep';
+import { faCamera } from '@fortawesome/free-solid-svg-icons/faCamera';
+import { faCirclePause } from '@fortawesome/free-solid-svg-icons/faCirclePause';
+import { faClapperboard } from '@fortawesome/free-solid-svg-icons/faClapperboard';
+import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
+import { faClockRotateLeft } from '@fortawesome/free-solid-svg-icons/faClockRotateLeft';
+import { faComputerMouse } from '@fortawesome/free-solid-svg-icons/faComputerMouse';
+import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { faDisplay } from '@fortawesome/free-solid-svg-icons/faDisplay';
+import { faDoorOpen } from '@fortawesome/free-solid-svg-icons/faDoorOpen';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faEyeSlash } from '@fortawesome/free-solid-svg-icons/faEyeSlash';
+import { faFilm } from '@fortawesome/free-solid-svg-icons/faFilm';
+import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons/faFloppyDisk';
+import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
+import { faForwardStep } from '@fortawesome/free-solid-svg-icons/faForwardStep';
+import { faGlobe } from '@fortawesome/free-solid-svg-icons/faGlobe';
+import { faHardDrive } from '@fortawesome/free-solid-svg-icons/faHardDrive';
+import { faHeadphones } from '@fortawesome/free-solid-svg-icons/faHeadphones';
+import { faICursor } from '@fortawesome/free-solid-svg-icons/faICursor';
+import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
+import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
+import { faLightbulb } from '@fortawesome/free-solid-svg-icons/faLightbulb';
+import { faListOl } from '@fortawesome/free-solid-svg-icons/faListOl';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
+import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlass';
+import { faMagnifyingGlassMinus } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlassMinus';
+import { faMagnifyingGlassPlus } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlassPlus';
+import { faMicrophone } from '@fortawesome/free-solid-svg-icons/faMicrophone';
+import { faMicrophoneSlash } from '@fortawesome/free-solid-svg-icons/faMicrophoneSlash';
+import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon';
+import { faMusic } from '@fortawesome/free-solid-svg-icons/faMusic';
+import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
+import { faPaste } from '@fortawesome/free-solid-svg-icons/faPaste';
+import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
+import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
+import { faRightLeft } from '@fortawesome/free-solid-svg-icons/faRightLeft';
+import { faRotateLeft } from '@fortawesome/free-solid-svg-icons/faRotateLeft';
+import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
+import { faScissors } from '@fortawesome/free-solid-svg-icons/faScissors';
+import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders';
+import { faStop } from '@fortawesome/free-solid-svg-icons/faStop';
+import { faStopwatch } from '@fortawesome/free-solid-svg-icons/faStopwatch';
+import { faSun } from '@fortawesome/free-solid-svg-icons/faSun';
+import { faTableCellsLarge } from '@fortawesome/free-solid-svg-icons/faTableCellsLarge';
+import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
+import { faTowerBroadcast } from '@fortawesome/free-solid-svg-icons/faTowerBroadcast';
+import { faTurnUp } from '@fortawesome/free-solid-svg-icons/faTurnUp';
+import { faVideo } from '@fortawesome/free-solid-svg-icons/faVideo';
+import { faVolumeHigh } from '@fortawesome/free-solid-svg-icons/faVolumeHigh';
+import { faVolumeLow } from '@fortawesome/free-solid-svg-icons/faVolumeLow';
+import { faVolumeXmark } from '@fortawesome/free-solid-svg-icons/faVolumeXmark';
+import { faWindowMaximize } from '@fortawesome/free-solid-svg-icons/faWindowMaximize';
+import type { ActionType, IconShape } from './types';
+
+type Definition = typeof faPlay;
+const shape = ({ iconName, icon: [width, height, , , path] }: Definition): IconShape => ({ name: iconName, width, height, path: Array.isArray(path) ? path.join('') : path });
+
+/** The same meaning as the usual icons, with filled shapes. */
+export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
+  app: shape(faWindowMaximize),
+  keys: shape(faKeyboard),
+  text: shape(faICursor),
+  macro: shape(faListOl),
+  folder: shape(faHardDrive),
+  keyFolder: shape(faFolder),
+  web: shape(faGlobe),
+  http: shape(faPaperPlane),
+  script: shape(faTerminal),
+  play: shape(faPlay),
+  stop: shape(faStop),
+  previous: shape(faBackwardStep),
+  next: shape(faForwardStep),
+  sound: shape(faMusic),
+  mute: shape(faMicrophoneSlash),
+  muteProgram: shape(faVolumeXmark),
+  soundDevice: shape(faHeadphones),
+  recordPause: shape(faCirclePause),
+  stream: shape(faTowerBroadcast),
+  virtualCamera: shape(faVideo),
+  replayBuffer: shape(faBackward),
+  replaySave: shape(faFloppyDisk),
+  scene: shape(faClapperboard),
+  sourceVisibility: shape(faEye),
+  obsMute: shape(faVolumeXmark),
+  obsVolume: shape(faSliders),
+  monitorInput: shape(faPlug),
+  moduleLight: shape(faLightbulb),
+  moduleBrightness: shape(faSun),
+  away: shape(faDoorOpen),
+  profile: shape(faLayerGroup),
+  page: shape(faTableCellsLarge),
+  undo: shape(faRotateLeft),
+  redo: shape(faRotateRight),
+  copy: shape(faCopy),
+  cut: shape(faScissors),
+  paste: shape(faPaste),
+  zoomIn: shape(faMagnifyingGlassPlus),
+  zoomOut: shape(faMagnifyingGlassMinus),
+  scrollUp: shape(faAnglesUp),
+  scrollDown: shape(faAnglesDown),
+  desktop: shape(faDisplay),
+  screenshot: shape(faCamera),
+  lock: shape(faLock),
+  sleep: shape(faMoon),
+  screen: shape(faDisplay),
+  timer: shape(faClock),
+  stopwatch: shape(faStopwatch),
+  volume: shape(faVolumeHigh),
+  appVolume: shape(faVolumeHigh),
+  otherVolume: shape(faVolumeLow),
+  microphone: shape(faMicrophone),
+  brightness: shape(faSun),
+  scroll: shape(faComputerMouse),
+  zoom: shape(faMagnifyingGlass),
+  timeline: shape(faFilm),
+  turnTrack: shape(faMusic),
+  turnUndo: shape(faClockRotateLeft),
+  turnDesktop: shape(faDisplay),
+  turnKeys: shape(faRightLeft),
+};
+/** For a state or a setting of the action. */
+export const FILLED_STATE = { up: shape(faTurnUp), undo: FILLED.undo, microphone: FILLED.microphone, muted: FILLED.mute, hidden: shape(faEyeSlash), volume: FILLED.volume };

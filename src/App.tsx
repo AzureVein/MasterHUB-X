@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Blocks, Check, Lightbulb, Move, Power, Settings as SettingsIcon, SlidersVertical, Workflow, type LucideIcon } from 'lucide-react';
+import { Blocks, Check, Move, Search, Power, Settings as SettingsIcon, SlidersVertical, Palette, Workflow, type LucideIcon } from 'lucide-react';
 import { AutomationPage } from './AutomationPage';
 import type { DialState } from './dialMenu';
 import { BrandMark } from './icons';
@@ -8,16 +8,21 @@ import { alignToBase, turnOf } from './orientation';
 import { deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
+import { programProfile } from './programSets';
 import { ProfileTabs } from './ProfileTabs';
 import { useUpdates } from './useUpdates';
 import { UsesContext, countUses } from './actionOrder';
 import { ObsContext, useObs } from './useObs';
-import { exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, saveMacros, saveProfiles, saveRules, saveSettings, type Settings } from './storage';
-import { Studio, type EditProfile, type StudioPanel } from './Studio';
+import { withAnimations } from './animations';
+import { animationsOf, exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, saveMacros, saveProfiles, saveRules, saveSettings, type Settings } from './storage';
+import { Studio, controlFor, type EditProfile, type StudioPanel } from './Studio';
+import { FindDialog, showText } from './FindDialog';
+import type { Place } from './find';
+import { LookPage, type LookTab } from './LookPage';
 import type { Macro, PageId, Profile, Rule } from './types';
 import { useMenu } from './ui';
 import { lightsNow } from './moduleLights';
-import { hideWindow, inDesktopApp, saveProfilesFile } from './lib';
+import { hideWindow, inDesktopApp, saveProfilesFile, tidyAnimations } from './lib';
 import { useActions } from './useActions';
 import { useApi } from './useApi';
 import { useBackground } from './useBackground';
@@ -35,7 +40,7 @@ import { useHardware, type Hardware } from './useHardware';
 import { errorText, localize, setLanguage, t } from './i18n';
 
 const NAV: [PageId, string, LucideIcon][] = [
-  ['studio', 'Studio', SlidersVertical], ['automation', 'Automatyzacje', Workflow], ['integrations', 'Integracje', Blocks], ['settings', 'Ustawienia', SettingsIcon],
+  ['studio', 'Studio', SlidersVertical], ['look', 'Wygląd i oświetlenie', Palette], ['automation', 'Automatyzacje', Workflow], ['integrations', 'Integracje', Blocks], ['settings', 'Ustawienia', SettingsIcon],
 ];
 const UNDO_LIMIT = 50;
 
@@ -49,7 +54,11 @@ interface Workspace {
 interface Toast {
   text: string;
   undo?: boolean;
+  /** Stays until the user keeps the change or takes it back. */
+  trial?: boolean;
 }
+/** Changes that are tried one after another go back in one step. */
+const TRIAL = 'trial';
 
 /** Profiles, macros and rules with undo. Every change is saved at once. */
 function useWorkspace(showToast: (toast: Toast | null) => void) {
@@ -62,15 +71,17 @@ function useWorkspace(showToast: (toast: Toast | null) => void) {
     const saved = [saveMacros(workspace.macros), saveRules(workspace.rules), saveProfiles(workspace.profiles, workspace.activeId)];
     if (saved.includes(false)) showToast({ text: t('Nie udało się zapisać profili: brakuje miejsca. Usuń część obrazków.') });
   }, [workspace, showToast]);
+  useEffect(() => { if (inDesktopApp()) void tidyAnimations(animationsOf(initial.profiles)); }, [initial]);
   useEffect(() => {
     if (initial.skipped) showToast({ text: t('Profile przeniesiono z wersji 0.6. Pominięto przypisania, które nie pasują do elementu: {0}.', initial.skipped) });
   }, [initial, showToast]);
 
-  const commit = (change: Partial<Workspace>, { message, group }: { message?: string; group?: string } = {}) => {
+  const commit = (change: Partial<Workspace>, { message, group: wanted, trial }: { message?: string; group?: string; trial?: boolean } = {}) => {
+    const group = trial ? TRIAL : wanted;
     if (!group || group !== lastGroup.current) history.current = [...history.current, workspace].slice(-UNDO_LIMIT);
     lastGroup.current = group;
     setWorkspace({ ...workspace, ...change });
-    showToast(message ? { text: message, undo: true } : null);
+    showToast(message ? { text: message, undo: true, trial } : null);
   };
   const undo = () => {
     const previous = history.current.pop();
@@ -78,8 +89,10 @@ function useWorkspace(showToast: (toast: Toast | null) => void) {
     if (previous) setWorkspace(previous);
     showToast(null);
   };
+  /** The next change is a new step. */
+  const keep = () => { lastGroup.current = undefined; showToast(null); };
   const activate = (id: string) => { lastGroup.current = undefined; setWorkspace({ ...workspace, activeId: id }); };
-  return { ...workspace, commit, undo, activate };
+  return { ...workspace, commit, undo, keep, activate };
 }
 
 export default function App() {
@@ -88,6 +101,10 @@ export default function App() {
   setLanguage(settings.language);
   const [page, setPage] = useState<PageId>('studio');
   const [panel, setPanel] = useState<StudioPanel | null>(null);
+  const [lookTab, setLookTab] = useState<LookTab>('screens');
+  const [finding, setFinding] = useState(false);
+  /** Where the search has led. Every use of it opens the page anew. */
+  const [start, setStart] = useState<{ count: number; place?: Place }>({ count: 0 });
   const [opened, setOpened] = useState({ profileId: '', pageId: ROOT_PAGE });
   const [toast, setToast] = useState<Toast | null>(null);
   const [macroId, setMacroId] = useState('');
@@ -95,7 +112,7 @@ export default function App() {
   const [dialState, setDialState] = useState<DialState>({ index: 0, active: false });
   const notify = useCallback((text: string) => setToast({ text }), []);
   const hardware = useHardware(notify, settings.autoConnect);
-  const { profiles, activeId, macros, rules, commit, undo, activate } = useWorkspace(setToast);
+  const { profiles, activeId, macros, rules, commit, undo, keep, activate } = useWorkspace(setToast);
   const profile = profiles.find((item) => item.id === activeId) ?? profiles[0];
 
   // Every profile starts on its first page.
@@ -128,7 +145,7 @@ export default function App() {
   const notice = lentFace ?? moved ?? moment;
   /** The preview has the same lights as the modules. */
   const preview = useMemo(() => ({ ...screens, lights: lightsNow(screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning]);
-  useOutputs(screens, names, dialState, displays, settings.modules, notice, Object.keys(screens.lights).filter((id) => !own.lights[id]).join(), notify);
+  useOutputs(screens, names, dialState, displays, settings.modules, notice, Object.keys(screens.lights).filter((id) => !own.lights[id]).join(), settings.turnPages ? `${profile.id}/${pageId}` : undefined, notify);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
   useProgramProfiles(profiles, { activeId: profile.id, page: pageId }, (place) => {
@@ -140,7 +157,7 @@ export default function App() {
   const ruleLive = useRules(rules, names, notify);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.trial) return;
     const timeout = window.setTimeout(() => setToast(null), 6000);
     return () => window.clearTimeout(timeout);
   }, [toast]);
@@ -150,6 +167,7 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setPanel(null);
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') { event.preventDefault(); if (!document.querySelector('dialog[open]')) setFinding(true); return; }
       const typing = event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLInputElement && event.target.type !== 'range');
       if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'z' && !typing) { event.preventDefault(); undoRef.current(); }
     };
@@ -169,20 +187,40 @@ export default function App() {
   const changeProfile = (id: string, change: Partial<Profile>, message: string) => commit({ profiles: profiles.map((item) => item.id === id ? { ...item, ...change } : item) }, { message });
   const addProfile = (added: Profile, message: string) => commit({ profiles: [...profiles, added], activeId: added.id }, { message });
 
+  const go = (place: Place) => {
+    setFinding(false);
+    setPanel(null);
+    setPage(place.page);
+    if (place.profileId) {
+      if (place.profileId !== profile.id) activate(place.profileId);
+      setOpened({ profileId: place.profileId, pageId: place.pageId ?? ROOT_PAGE });
+    }
+    if (place.look) setLookTab(place.look);
+    if (place.macroId) setMacroId(place.macroId);
+    setStart(({ count }) => ({ count: count + 1, place: place.action ? { ...place, ...controlFor(place.action) } : place }));
+    const { text } = place;
+    if (text) window.setTimeout(() => showText(text), 80);
+  };
+  const studio = (shownPanel: StudioPanel | null) => <Studio key={start.count} start={start.place} profile={view} screens={preview} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={shownPanel} edit={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />;
+
   return (
     <ObsContext.Provider value={obs}><UsesContext.Provider value={uses}><div className="app">
       <nav className="rail" aria-label={t('Menu główne')}>
         <BrandMark />
-        {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setPanel(null); }}><Icon size={22} strokeWidth={1.7} />{t(name)}{id === 'settings' && updates.found && <i className="news" title={t('Wersja {0} jest gotowa', updates.found.version)} />}</button>)}
+        {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setPanel(null); setStart(({ count }) => ({ count })); }}><Icon size={22} strokeWidth={1.7} />{t(name)}{id === 'settings' && updates.found && <i className="news" title={t('Wersja {0} jest gotowa', updates.found.version)} />}</button>)}
       </nav>
       <header className="topbar">
-        {page === 'studio' && <ProfileTabs profiles={profiles} active={profile} onActivate={activate}
+        {(page === 'studio' || page === 'look') && <ProfileTabs profiles={profiles} active={profile} onActivate={activate}
           onAdd={(name) => addProfile({ ...newProfile(`profile-${Date.now()}`, name), lights: profile.lights, screens: profile.screens, group: profile.group }, t('Dodano profil: {0}', name))}
+          onReady={(set, name) => {
+            const added = { ...programProfile(set, `profile-${Date.now()}`, profile, profiles), name };
+            addProfile(added, added.programs.length ? t('Dodano profil: {0}. Włączy się razem z programem.', name) : t('Dodano profil: {0}. Ten program ma już swój profil, więc nowy włączysz ręcznie.', name));
+          }}
           onDuplicate={(source, name) => addProfile({ ...structuredClone(source), id: `profile-${Date.now()}`, name, programs: [], programPages: {}, isDefault: undefined, createdAt: Date.now() }, t('Utworzono kopię: {0}', name))}
           onRename={({ id }, name) => changeProfile(id, { name }, t('Zmieniono nazwę na: {0}', name))}
           onGroup={({ id, name }, group) => changeProfile(id, { group }, group ? t('Przeniesiono do grupy {0}: {1}', group, name) : t('Usunięto z grupy: {0}', name))}
           onDefault={({ id, name }, on) => commit({ profiles: profiles.map((item) => ({ ...item, isDefault: on && item.id === id ? true : undefined })) }, { message: on ? t('Profil domyślny: {0}', name) : t('Nie ma już profilu domyślnego.') })}
-          onExport={inDesktopApp() ? (source) => { saveProfilesFile(exportProfile(source, macros), source.name).then((path) => { if (path) notify(t('Zapisano profil: {0}', path)); }, (error) => notify(errorText(error))); } : undefined}
+          onExport={inDesktopApp() ? (source) => { withAnimations(exportProfile(source, macros), animationsOf([source])).then((text) => saveProfilesFile(text, source.name)).then((path) => { if (path) notify(t('Zapisano profil: {0}', path)); }, (error) => notify(errorText(error))); } : undefined}
           onDelete={(removed) => {
             void backups.make('delete');
             const rest = profiles.filter((item) => item.id !== removed.id);
@@ -191,27 +229,27 @@ export default function App() {
         <span className="spacer" />
         {page === 'studio' && (panel
           ? <button className="button primary" onClick={() => setPanel(null)}><Check size={18} />{t('Gotowe')}</button>
-          : <>
-            <button className="button quiet" onClick={() => setPanel('light')}><Lightbulb size={18} />{t('Oświetlenie')}</button>
-            <button className="button quiet" onClick={() => setPanel('layout')}><Move size={18} />{t('Zmień układ')}</button>
-          </>)}
+          : <button className="button quiet" onClick={() => setPanel('layout')}><Move size={18} />{t('Zmień układ')}</button>)}
+        <button className="icon-button" data-field="find" title={t('Szukaj (Ctrl+F)')} aria-label={t('Szukaj (Ctrl+F)')} onClick={() => setFinding(true)}><Search size={20} /></button>
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && <Studio profile={view} screens={preview} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={panel} edit={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />}
-        {page === 'automation' && <AutomationPage profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
-        {page === 'integrations' && <IntegrationsPage api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
+        {page === 'studio' && studio(panel)}
+        {page === 'look' && <LookPage turnPages={settings.turnPages} onTurnPages={(turnPages) => changeSettings({ ...settings, turnPages })} tab={lookTab} onTab={setLookTab} lighting={studio('light')} screens={screens} profile={profile} pageId={pageId} names={names} dialState={dialState} displays={displays} editView={editView} editProfile={editProfile} notify={notify} />}
+        {page === 'automation' && <AutomationPage key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
+        {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} backups={backups} updates={updates}
           onRestore={(stored, message) => { void backups.make('restore'); commit(stored, { message }); }}
           onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules] },
             { message: `${t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', '))}${added.rules.length ? ` ${t('Wczytane reguły są wyłączone. Włączysz je w zakładce Automatyzacje.')}` : ''}` }); }} />}
       </main>
+      {finding && <FindDialog profiles={[profile, ...profiles.filter((item) => item !== profile)]} macros={macros} rules={rules} names={names} onPick={go} onClose={() => setFinding(false)} />}
       {explaining && <CloseDialog onCancel={closeExplanation} onAccept={() => {
         closeExplanation();
         changeSettings({ ...settings, backgroundExplained: true });
         hideWindow().catch((error) => notify(errorText(error)));
       }} />}
-      {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>{t('Cofnij')}</button>}</div>}
+      {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>{t('Cofnij')}</button>}{toast.trial && <button className="keep" onClick={keep}>{t('Zostaw')}</button>}</div>}
     </div></UsesContext.Provider></ObsContext.Provider>
   );
 }

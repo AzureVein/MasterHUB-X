@@ -21,7 +21,8 @@ export function recentIntegrations(): string[] {
   } catch { return []; }
 }
 
-export function rememberIntegration(id: IntegrationId): string[] {
+/** Also remembers a set of functions of a program. */
+export function rememberIntegration(id: string): string[] {
   const recent = [id, ...recentIntegrations().filter((item) => item !== id)];
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch { /* only the order is lost */ }
   return recent;

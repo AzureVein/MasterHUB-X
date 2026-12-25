@@ -2,9 +2,9 @@ import type { DragEvent, KeyboardEvent, ReactNode } from 'react';
 import type { DialState } from './dialMenu';
 import { FaderLight, LightPath } from './LightGlow';
 import { faceOf } from './looks';
-import { controlName, gestureFor, type NameLookup } from './model';
+import { controlName, defaultCaption, gestureFor, type NameLookup } from './model';
 import { turnOf } from './orientation';
-import { ScreenFace, type Face } from './ScreenFace';
+import { ScreenFace, clip, type Face } from './ScreenFace';
 import type { ActionType, ModuleId, Profile } from './types';
 import type { Displays } from './useDisplays';
 import type { LiveStates } from './useHardware';
@@ -122,6 +122,20 @@ function Upright({ art, id, x, y, children }: { art: ArtProps; id: ModuleId; x: 
   return <g transform={turn ? `rotate(${-turn} ${x} ${y})` : undefined}>{children}</g>;
 }
 
+const NAME_SIZE = 9;
+/** What the control does, written below it. The text stays below and upright when the module is turned. */
+function Name({ art, id, module, x, y, half: [width, height], room }: { art: ArtProps; id: string; module: ModuleId; x: number; y: number; /** Half of the width and height of the control. */ half: [number, number]; /** For the text, lengthwise and across the module. */ room: [number, number] }) {
+  const own = art.profile.bindings[id];
+  const action = own?.turn ?? own?.press;
+  if (!action) return null;
+  const turn = turnOf(art.profile, module);
+  const across = turn % 180 !== 0;
+  const angle = turn * Math.PI / 180;
+  const away = (across ? width : height) + NAME_SIZE / 2 + 1;
+  const [left, top] = [x + Math.sin(angle) * away, y + Math.cos(angle) * away];
+  return <text className="art-name" x={left} y={top} transform={turn ? `rotate(${-turn} ${left} ${top})` : undefined} fontSize={NAME_SIZE} textAnchor="middle" dominantBaseline="central">{clip(defaultCaption(action, art.names), NAME_SIZE, room[across ? 1 : 0], 'Segoe UI', 600)}</text>;
+}
+
 function DialArt(art: ArtProps) {
   const face = art.notice ?? faceOf(art.profile, 'dial', art.dialState, art.names, art.content('dial'));
   const widget = face.widget;
@@ -162,6 +176,7 @@ function KnobsArt(art: ArtProps) {
             <circle cx={x} cy={y} r="21.3" fill="none" stroke="#fff" strokeOpacity=".16" />
             <circle cx={x} cy={y} r="16.5" fill={live?.pressed ? 'url(#art-key-pressed)' : 'url(#art-knob-top)'} />
             <path className="turning" d={`M${x} ${y - 14.5}v7`} stroke="#fff" strokeWidth="2.2" strokeLinecap="round" style={{ transform: `rotate(${(live?.turn ?? 0) * DEGREES_PER_STEP}deg)`, transformOrigin: `${x}px ${y}px` }} />
+            <Name art={art} id={id} module="knobs" x={x} y={y} half={turnOf(art.profile, 'knobs') ? [31, 30] : [27, 25]} room={[66, 60]} />
             <circle className="outline" cx={x} cy={y} r="33" />
           </Control>
         );
@@ -216,6 +231,7 @@ function FadersArt(art: ArtProps) {
               <path d="M-12 -8.5h24M-13 -5.5h26M-13 6h26M-13 9h26" stroke="#000" opacity=".35" />
               <path d="M-14 0h28" stroke="#fff" strokeWidth="1.8" />
             </g>
+            <Name art={art} id={id} module="faders" x={x} y={82} half={[16, 61]} room={[54, 120]} />
             <rect className="outline" x={x - 26} y="14" width="52" height="136" rx="8" />
           </Control>
         );
@@ -229,15 +245,18 @@ function RollerArt(art: ArtProps) {
     <>
       <Body size={ART_SIZE.roller} inset={7} />
       {[17, 127].map((x, index) => {
+        // The name is always below the roller.
+        const top = turnOf(art.profile, 'roller') === 180 ? 20 : 12;
         const id = `roller-${index + 1}`;
         // One notch moves the grooves by a third of their distance.
         const shift = (((-(art.live[id]?.turn ?? 0) * 3) % 9) + 9) % 9;
         return (
           <Control key={id} id={id} art={art}>
-            <rect x={x} y="16" width="104" height="30" rx="5" fill="url(#art-roll)" stroke="#050408" />
-            <path d={[0, 1, 2, 3].map((row) => row * 9 + shift).filter((y) => y > 1 && y < 29).map((y) => `M${x + 1} ${16 + y}h102`).join('')} stroke="#000" strokeWidth="1.6" opacity=".45" />
-            <path d={`M${x + 39} 49.5h26`} stroke={art.profile.bindings[id]?.turn ? ACCENT : UNASSIGNED} strokeWidth="2.5" strokeLinecap="round" />
-            <rect className="outline" x={x - 3} y="13" width="110" height="36" rx="7" />
+            <rect x={x} y={top} width="104" height="30" rx="5" fill="url(#art-roll)" stroke="#050408" />
+            <path d={[0, 1, 2, 3].map((row) => row * 9 + shift).filter((y) => y > 1 && y < 29).map((y) => `M${x + 1} ${top + y}h102`).join('')} stroke="#000" strokeWidth="1.6" opacity=".45" />
+            {!art.profile.bindings[id]?.turn && <path d={`M${x + 39} ${top === 12 ? 48.5 : 13.5}h26`} stroke={UNASSIGNED} strokeWidth="2.5" strokeLinecap="round" />}
+            <Name art={art} id={id} module="roller" x={x + 52} y={top + 15} half={[45, 17]} room={[100, 48]} />
+            <rect className="outline" x={x - 3} y="8" width="110" height="46" rx="7" />
           </Control>
         );
       })}

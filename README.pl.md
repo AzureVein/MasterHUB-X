@@ -44,6 +44,8 @@
 - **Foldery i strony przycisków.** Przycisk otwiera kolejny układ 15 przycisków, a foldery można zagnieżdżać.
 - **Dial z wieloma funkcjami**: obrót wybiera funkcję, a naciśnięcie ją uruchamia.
 - **Wygodne układanie**: elementy można przeciągać, kopiować i wklejać między stronami i profilami.
+- **Funkcje programów po nazwie**: 379 funkcji 21 programów, na przykład Excela, Teams, Photoshopa i DaVinci Resolve, oraz gotowe profile dla nich.
+- **Jedna wyszukiwarka** (Ctrl+F) przycisków, akcji, makr i ustawień.
 
 ### Dźwięk
 
@@ -62,7 +64,8 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 
 ### Ekrany i światła
 
-- **Wygląd** każdego ekranu niezależny od akcji: obrazki, około 2000 ikon, kolory i czcionki.
+- **Wygląd** każdego ekranu niezależny od akcji: obrazki, także animowane, około 2000 ikon, kolory, tła, ramki i napisy w wielu liniach. Włączona funkcja może mieć własny wygląd.
+- **Gotowe style** i **jeden obraz na wszystkich 15 przyciskach**, najpierw do wypróbowania na modułach.
 - **Wskaźniki, zegar, minutnik i stoper**: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera, z podglądem na żywo. Baza może ostrzegać o nagrywaniu, rozmowie lub wyciszonym mikrofonie.
 - **Wygaszanie**: moduły gasną, gdy nikt nie używa komputera.
@@ -86,9 +89,11 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 - **Aktualizacje** instalowane dopiero po potwierdzeniu, z listą zmian. Można wrócić do poprzedniej wersji.
 - **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
 
-| Makra | OBS Studio | Oświetlenie |
-|---|---|---|
-| ![Makra](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) | ![Oświetlenie](docs/images/lighting.png) |
+| Gotowe style | Oświetlenie |
+|---|---|
+| ![Gotowe style](docs/images/look.png) | ![Oświetlenie](docs/images/lighting.png) |
+| **Makra** | **OBS Studio** |
+| ![Makra](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) |
 
 Tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).
 

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type DragEvent } from 'react';
+import { useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowDownAZ, ArrowDownWideNarrow, Check, ChevronDown, Hourglass, Search } from 'lucide-react';
 import { ORDERS, UsesContext, saveOrder, savedOrder, sortActions, type ActionOrder } from './actionOrder';
 import { locale, t } from './i18n';
@@ -6,41 +6,50 @@ import { ActionIcon, IntegrationIcon } from './icons';
 import { INTEGRATIONS, INTEGRATION_IDS, orderByUse, recentIntegrations, rememberIntegration, type IntegrationId } from './integrations';
 import { ACTIONS, CATEGORIES, TURN_CATEGORY, actionName, inLibrary } from './model';
 import { phaseText } from './obs';
-import type { ActionType } from './types';
+import { PROGRAM_SETS, findFunctions, functionAction, nameOf, type ProgramFunction, type ProgramSet } from './programSets';
+import type { Action, ActionType } from './types';
 import { useMenu } from './ui';
 import { ObsContext } from './useObs';
 
 const ALL = CATEGORIES[0];
+/** More of them would be hard to look through. */
+const FOUND_LIMIT = 30;
 
 interface ActionLibraryProps {
   title: string;
   types: ActionType[];
   current?: ActionType;
-  onPick: (type: ActionType) => void;
+  /** A text to search for at the start. */
+  startSearch?: string;
+  onStarted?: () => void;
+  /** `ready` is a function of a program, which needs no settings. */
+  onPick: (type: ActionType, ready?: Action) => void;
   /** Adds a tile for waiting, which is a step and not an action. */
   onWait?: () => void;
-  onDragStart?: (type: ActionType) => void;
+  onDragStart?: (type: ActionType, ready?: Action) => void;
   onDragEnd?: () => void;
 }
 
 /** Tiles with actions. Those of an integration are shown after choosing it or by the search, so that the list stays short. */
-export function ActionLibrary({ title, types, current, onPick, onWait, onDragStart, onDragEnd }: ActionLibraryProps) {
+export function ActionLibrary({ title, types, current, startSearch, onStarted, onPick, onWait, onDragStart, onDragEnd }: ActionLibraryProps) {
   const [picked, setPicked] = useState<string>(ALL);
   /** The integration of the selected action. It gives way to a choice of the user. */
   const [own, setOwn] = useState<IntegrationId>();
   const category = own ?? picked;
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(startSearch ?? '');
+  useEffect(() => { if (startSearch) onStarted?.(); }, []);
   const integration = current && ACTIONS[current].integration;
   // The action of the selected control should be on the list.
   useEffect(() => {
     setOwn(integration);
-    if (current && !integration) setPicked((name) => name in INTEGRATIONS ? ALL : name);
+    if (current && !integration) setPicked((name) => name in INTEGRATIONS || (current !== 'keys' && PROGRAM_SETS.some(({ id }) => id === name)) ? ALL : name);
   }, [current, integration]);
   const has = (name: string) => types.some((type) => inLibrary(type, name));
   const categories = [ALL, TURN_CATEGORY, ...CATEGORIES.slice(1)].filter((name) => name === ALL || has(name));
   // With one kind of actions there is nothing to choose from.
   const chips = categories.length > 2 ? categories : [ALL];
   const integrations = INTEGRATION_IDS.filter(has);
+  const sets = types.includes('keys') ? PROGRAM_SETS : [];
   const wanted = search.trim().toLowerCase();
   const found = (...names: string[]) => names.some((name) => name.toLowerCase().includes(wanted));
   const uses = useContext(UsesContext);
@@ -50,6 +59,8 @@ export function ActionLibrary({ title, types, current, onPick, onWait, onDragSta
     return wanted ? found(actionName(type), owner ? INTEGRATIONS[owner].name : '') : inLibrary(type, category);
   });
   const shown = sortActions(fitting, actionName, locale(), order === 'use' ? uses : {});
+  const chosenSet = sets.find(({ id }) => id === category);
+  const functions: { set?: ProgramSet; item: ProgramFunction }[] = wanted ? (sets.length ? findFunctions(wanted).slice(0, FOUND_LIMIT) : []) : chosenSet?.functions.map((item) => ({ item })) ?? [];
   const waits = onWait && (wanted ? found(t('Czekaj')) : category === ALL);
   const choose = (name: string) => { setPicked(name); setOwn(undefined); setSearch(''); };
   const pick = (type: ActionType) => {
@@ -57,17 +68,17 @@ export function ActionLibrary({ title, types, current, onPick, onWait, onDragSta
     if (owner) rememberIntegration(owner);
     onPick(type);
   };
-  const startDrag = (event: DragEvent, type: ActionType) => {
-    event.dataTransfer.setData('text/plain', actionName(type));
+  const startDrag = (event: DragEvent, type: ActionType, ready?: Action) => {
+    event.dataTransfer.setData('text/plain', ready?.name ?? actionName(type));
     event.dataTransfer.effectAllowed = 'copy';
-    onDragStart?.(type);
+    onDragStart?.(type, ready);
   };
   return (
     <>
       <div className="drawer-head">
         <h2>{title}</h2>
         {chips.map((name) => <button key={name} className="chip" aria-pressed={!wanted && category === name} onClick={() => choose(name)}>{t(name)}</button>)}
-        {integrations.length > 0 && <IntegrationPicker ids={integrations} chosen={wanted ? '' : category} onChoose={choose} />}
+        {integrations.length + sets.length > 0 && <IntegrationPicker ids={integrations} sets={sets} chosen={wanted ? '' : category} onChoose={choose} />}
         <OrderPicker order={order} onChange={(next) => { saveOrder(next); setOrder(next); }} />
         <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Szukaj')} aria-label={t('Szukaj akcji')} /></label>
       </div>
@@ -78,7 +89,15 @@ export function ActionLibrary({ title, types, current, onPick, onWait, onDragSta
             <ActionIcon action={{ type }} /><span>{actionName(type)}</span>
           </button>
         ))}
-        {!shown.length && !waits && <p className="hint">{t('Nie ma takiej akcji. Spróbuj innego słowa.')}</p>}
+        {functions.map(({ set, item }) => {
+          const ready = functionAction(item);
+          return (
+            <button key={`${set?.id}:${item.keys}`} data-function={item.keys} title={item.keys} draggable={Boolean(onDragStart)} onClick={() => onPick('keys', ready)} onDragStart={(event) => startDrag(event, 'keys', ready)} onDragEnd={onDragEnd}>
+              <ActionIcon action={ready} /><span>{ready.name}{set && <small>{nameOf(set)}</small>}</span>
+            </button>
+          );
+        })}
+        {!shown.length && !functions.length && !waits && <p className="hint">{t('Nie ma takiej akcji. Spróbuj innego słowa.')}</p>}
       </div>
     </>
   );
@@ -97,21 +116,37 @@ function OrderPicker({ order, onChange }: { order: ActionOrder; onChange: (order
   );
 }
 
-/** The last used integration at hand, and the others on a list. */
-function IntegrationPicker({ ids, chosen, onChoose }: { ids: IntegrationId[]; chosen: string; onChoose: (id: IntegrationId) => void }) {
+type Choice = { id: string; name: string; note?: string; icon: ReactNode };
+
+/** The last used integration or program at hand, and the others on a list. */
+function IntegrationPicker({ ids, sets, chosen, onChoose }: { ids: IntegrationId[]; sets: ProgramSet[]; chosen: string; onChoose: (id: string) => void }) {
   const menu = useMenu();
   const { phase } = useContext(ObsContext);
   const [recent, setRecent] = useState(recentIntegrations);
-  const ordered = orderByUse(ids.map((id) => ({ id, name: INTEGRATIONS[id].name })), recent);
-  const shown = ordered.find((id) => id === chosen) ?? ordered[0];
+  const [search, setSearch] = useState('');
   const state: Partial<Record<IntegrationId, string>> = { obs: phaseText(phase) };
-  const choose = (id: IntegrationId) => { menu.setOpen(false); setRecent(rememberIntegration(id)); onChoose(id); };
+  const inOrder = (items: Choice[]) => orderByUse(items, recent).map((id) => items.find((item) => item.id === id)!);
+  const own = inOrder(ids.map((id) => ({ id, name: INTEGRATIONS[id].name, note: state[id], icon: <IntegrationIcon id={id} size={18} /> })));
+  const programs = inOrder(sets.map((set) => ({ id: set.id, name: nameOf(set), icon: <ActionIcon action={{ type: 'keys', icon: set.icon }} size={18} /> })));
+  const all = [...own, ...programs];
+  const last = recent.find((id) => all.some((item) => item.id === id));
+  const shown = all.find(({ id }) => id === chosen) ?? all.find(({ id }) => id === last) ?? all[0];
+  const wanted = search.trim().toLowerCase();
+  const sections = [{ title: t('Integracje'), items: own }, { title: t('Funkcje programów'), items: programs }].map(({ title, items }) => ({ title, items: items.filter(({ name }) => name.toLowerCase().includes(wanted)) })).filter(({ items }) => items.length);
+  const choose = (id: string) => { menu.setOpen(false); setRecent(rememberIntegration(id)); onChoose(id); };
   return (
-    <div className="menu-anchor integration-picker" ref={menu.ref} data-chosen={chosen === shown || undefined}>
-      <button className="chip" aria-pressed={chosen === shown} onClick={() => choose(shown)}><IntegrationIcon id={shown} size={16} />{INTEGRATIONS[shown].name}</button>
-      <button className="chip" title={t('Wybierz integrację')} aria-label={t('Wybierz integrację')} aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><ChevronDown size={16} /></button>
-      {menu.open && <div className="menu">
-        {ordered.map((id) => <button key={id} data-integration={id} onClick={() => choose(id)}><IntegrationIcon id={id} size={18} /><span>{INTEGRATIONS[id].name}<small>{state[id]}</small></span>{chosen === id && <Check size={18} />}</button>)}
+    <div className="menu-anchor integration-picker" ref={menu.ref} data-chosen={chosen === shown.id || undefined}>
+      <button className="chip" aria-pressed={chosen === shown.id} onClick={() => choose(shown.id)}>{shown.icon}{shown.name}</button>
+      <button className="chip" title={t('Wybierz program lub integrację')} aria-label={t('Wybierz program lub integrację')} aria-expanded={menu.open} onClick={() => { setSearch(''); menu.setOpen(!menu.open); }}><ChevronDown size={16} /></button>
+      {menu.open && <div className="menu profile-list">
+        <label className="search"><Search size={18} /><input className="input" autoFocus value={search} placeholder={t('Szukaj programu')} aria-label={t('Szukaj programu')} onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && sections.length) choose(sections[0].items[0].id); }} /></label>
+        <div className="profile-sections">
+          {sections.map(({ title, items }) => <section key={title}><h3>{title}</h3>
+            {items.map(({ id, name, note, icon }) => <button key={id} data-integration={id} onClick={() => choose(id)}>{icon}<span>{name}{note && <small>{note}</small>}</span>{chosen === id && <Check size={18} />}</button>)}
+          </section>)}
+          {!sections.length && <p className="hint">{t('Nie ma takiego programu.')}</p>}
+        </div>
       </div>}
     </div>
   );

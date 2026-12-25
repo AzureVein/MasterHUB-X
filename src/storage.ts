@@ -37,6 +37,8 @@ export interface Settings {
   backgroundExplained: boolean;
   /** The dial shows the name of the program whose fader or knob is moved. */
   volumeNotice: boolean;
+  /** Pictures turn like cards when the page or the track changes. */
+  turnPages: boolean;
   /** The volume window of Windows. */
   volumePopup: boolean;
   /** Websites are asked for their icons. */
@@ -127,10 +129,22 @@ function readLook(stored: Record<string, unknown>): KeyLook {
   if (typeof stored.font === 'string') look.font = stored.font;
   const place = (['top', 'middle', 'bottom', 'none'] as const).find((item) => item === stored.place);
   if (place) look.place = place;
-  for (const color of ['color', 'textColor', 'gaugeColor'] as const) { const value = stored[color]; if (isColor(value)) look[color] = value; }
+  if (typeof stored.textY === 'number' && stored.textY >= 0 && stored.textY <= 240) look.textY = Math.round(stored.textY);
+  for (const color of ['color', 'textColor', 'gaugeColor', 'fill', 'fill2', 'frame'] as const) { const value = stored[color]; if (isColor(value)) look[color] = value; }
   for (const size of ['textSize', 'mainSize'] as const) { const value = stored[size]; if (typeof value === 'number' && value >= SIZE_RANGE.min && value <= SIZE_RANGE.max) look[size] = value; }
   if (typeof stored.image === 'string' && stored.image.startsWith('data:image/')) look.image = stored.image;
+  if (look.image && isAnimationId(stored.animation)) look.animation = stored.animation;
+  if (stored.filled === true) look.filled = true;
+  if (isRecord(stored.on)) {
+    const { on: _, ...on } = readLook(stored.on);
+    if (Object.keys(on).length) look.on = on;
+  }
   return look;
+}
+
+function readWallpaper(raw: unknown): Pick<KeyPage, 'wallpaper'> {
+  if (!isRecord(raw) || typeof raw.image !== 'string' || !raw.image.startsWith('data:image/')) return {};
+  return { wallpaper: { image: raw.image, shade: percent(raw.shade, 35), ...(raw.everywhere === true ? { everywhere: true } : {}) } };
 }
 
 /** In 0.15 a gauge and a clock were actions. The gauge also opened Task Manager. */
@@ -178,6 +192,9 @@ function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 
 
 const percent = (value: unknown, fallback: number) => typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : fallback;
 
+/** Name of the file with an animation. */
+const isAnimationId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{16}$/.test(value);
+
 const isColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
 function readLight(raw: unknown): Light | null {
@@ -195,9 +212,9 @@ function readProfile(raw: unknown): Profile | null {
   if (!isRecord(raw)) return null;
   const profile = readCommon(raw);
   if (!profile) return null;
-  Object.assign(profile, readControls(raw), { dialMenu: raw.dialMenu === true, programs: readPrograms(raw.programs) });
+  Object.assign(profile, readControls(raw), readWallpaper(raw.wallpaper), { dialMenu: raw.dialMenu === true, programs: readPrograms(raw.programs) });
   for (const page of Array.isArray(raw.pages) ? raw.pages : []) {
-    if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page) });
+    if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page), ...readWallpaper(page.wallpaper) });
   }
   for (const page of profile.pages) if (page.parent && !profile.pages.some((item) => item.id === page.parent)) page.parent = ROOT_PAGE;
   profile.programPages = readProgramPages(raw.programPages, profile);
@@ -270,6 +287,9 @@ export function readBackup(text: string): Stored {
   const { activeId } = raw;
   return { profiles, activeId: profiles.find(({ id }) => id === activeId)?.id ?? profiles[0].id, macros: readMacros(raw.macros), rules: readRules(raw.rules) };
 }
+
+/** Ids of all animations in the profiles. */
+export const animationsOf = (profiles: Profile[]) => [...new Set(profiles.flatMap((profile) => [profile, ...profile.pages]).flatMap(({ looks }) => Object.values(looks).flatMap(({ animation, on }) => [animation, on?.animation].filter((id) => id !== undefined))))];
 
 /** One profile with the macros that it starts. */
 export function exportProfile(profile: Profile, macros: Macro[]): string {
@@ -414,7 +434,7 @@ export const loadRules = () => readRules(read(RULES_KEY));
 export const saveRules = (rules: Rule[]) => write(RULES_KEY, JSON.stringify(rules));
 
 /** What an action needs besides its type. */
-const texts = ({ param, name }: Record<string, unknown>) => ({ ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
+const texts = ({ param, name, icon }: Record<string, unknown>) => ({ ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
 
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);
@@ -428,7 +448,7 @@ export function loadSettings(): Settings {
   return {
     language: settings.language === 'pl' || settings.language === 'en' ? settings.language : systemLanguage(),
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
-    volumeNotice: settings.volumeNotice !== false, volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, checkUpdates: settings.checkUpdates !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
+    volumeNotice: settings.volumeNotice !== false, turnPages: settings.turnPages !== false, volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, checkUpdates: settings.checkUpdates !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
     modules: { screens: time(modules.screens, { min: 5, max: 100 }, 100), lights: time(modules.lights, { min: 0, max: 100 }, 100), lightsOn: modules.lightsOn !== false },
     warnings: Object.fromEntries(WARNING_IDS.map((id) => [id, warnings[id] === true])) as Settings['warnings'],
     help: Object.fromEntries(HELP_IDS.map((id) => [id, help[id] === true])) as Help,

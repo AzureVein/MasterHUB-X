@@ -1,5 +1,5 @@
 import { hasLevel, STEP_ACTIONS } from './macros.ts';
-import { ACTIONS, actionName, paramText, programName, type NameLookup } from './model.ts';
+import { ACTIONS, actionTitle, paramText, programName, type NameLookup } from './model.ts';
 import { METRICS, isMetric, type Metric, type Reading } from './widgets.ts';
 import type { ActionType, Rule, RuleWhen } from './types.ts';
 import { locale, t } from './i18n.ts';
@@ -79,7 +79,7 @@ export function whenText(when: RuleWhen): string {
 export function thenText({ action, level }: Rule, names: NameLookup): string {
   if (!action) return t('Wybierz akcję');
   const detail = [paramText(action, names), level === undefined ? undefined : `${level}%`].filter(Boolean).join(', ');
-  return detail ? `${actionName(action.type)}: ${detail}` : actionName(action.type);
+  return detail ? `${actionTitle(action)}: ${detail}` : actionTitle(action);
 }
 
 /** What is still missing in the event, or null. */

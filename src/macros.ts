@@ -26,7 +26,9 @@ export const endsRounds = (steps: MacroStep[]) => steps.some((step) => 'action' 
 
 export const newMacro = (id: string, name: string): Macro => ({ id, name, steps: [], onError: 'stop', repeat: 'ignore', times: 1 });
 
-export function newStep(type: ActionType | 'wait'): MacroStep {
+/** `ready` is an action that already has its settings. */
+export function newStep(type: ActionType | 'wait', ready?: Action): MacroStep {
+  if (ready) return { action: ready };
   if (type === 'wait') return { wait: 1000 };
   const param = type === 'page' ? 'next' : ACTIONS[type].param?.options?.[0];
   return { action: { type, ...(param ? { param } : {}) }, ...(hasLevel(type) ? { level: 50 } : {}) };

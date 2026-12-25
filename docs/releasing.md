@@ -1,7 +1,7 @@
 # Releasing
 
 1. Set the version in `package.json`, `src-tauri/tauri.conf.json` and the `Cargo.toml` files, and describe it in [CHANGELOG.md](../CHANGELOG.md).
-2. Push the commit and a tag such as `v0.28.0`. The [release workflow](../.github/workflows/release.yml) runs the tests, builds and signs the installer, checks it and saves a draft release with the installer and `latest.json`.
+2. Push the commit and a tag such as `v0.29.0`. The [release workflow](../.github/workflows/release.yml) runs the tests, builds and signs the installer, checks it and saves a draft release with the installer and `latest.json`.
 3. Read the draft and publish it as the latest release. Installed applications find it through `releases/latest/download/latest.json`, so a draft or a pre-release is not offered to anyone.
 
 ## Signing key

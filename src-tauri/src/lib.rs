@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 mod actions;
+mod animations;
+mod turns;
 mod api;
 mod background;
 mod away;
@@ -381,6 +383,8 @@ pub fn run() {
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .manage(AppState::default())
         .manage(Outputs::default())
+        .manage(animations::Player::default())
+        .manage(turns::Turner::default())
         .manage(actions::Recorder::default())
         .manage(background::Closing::default())
         .manage(background::TrayProfiles::default())
@@ -389,6 +393,8 @@ pub fn run() {
         .setup(|app| {
             // Until the window turns it on, it does not connect.
             app.manage(Obs::start(app.handle().clone()));
+            animations::Player::start(app.handle().clone());
+            turns::Turner::start(app.handle().clone());
             // Before the actions, which tell it about running macros. It listens only after the window turns it on.
             app.manage(api::LocalApi::new(app.handle().clone()));
             app.manage(away::AwaySwitch::start(app.handle().clone()));
@@ -462,6 +468,11 @@ pub fn run() {
             surroundings::list_sound_devices,
             surroundings::read_monitor_input,
             outputs::set_screen,
+            animations::save_animation,
+            animations::read_animation,
+            animations::tidy_animations,
+            animations::add_frame,
+            animations::play_animation,
             outputs::set_light,
             outputs::set_screen_brightness
         ])

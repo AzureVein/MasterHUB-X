@@ -48,6 +48,8 @@ impl Default for Outputs {
 #[derive(Default)]
 pub struct SentOutputs {
     versions: HashMap<Part, u64>,
+    /// When a part was sent, to keep moving pictures out of the log.
+    times: HashMap<Part, Instant>,
     lights: LightSender,
 }
 
@@ -83,13 +85,15 @@ impl Outputs {
         Ok(())
     }
 
-    /// The next thing to send to this device. It counts as sent from now on.
+    /// The next thing to send to this device. It counts as sent from now on. The part that has waited longest goes first,
+    /// so that moving pictures on some keys never hold back the other ones.
     pub fn take_next(&self, product: u16, sent: &mut SentOutputs) -> Option<(Part, Vec<HostReport>)> {
         let store = self.store();
         let (part, version, reports) = store.parts.iter()
             .filter(|((owner, _), _)| *owner == product)
             .map(|((_, part), (version, reports))| (*part, *version, reports))
-            .find(|(part, version, _)| sent.versions.get(part) != Some(version))?;
+            .filter(|(part, version, _)| sent.versions.get(part) != Some(version))
+            .min_by_key(|(part, _, _)| (*part != Part::ScreenBrightness, sent.versions.get(part).copied().unwrap_or(0), *part))?;
         sent.versions.insert(part, version);
         Some((part, reports.clone()))
     }
@@ -108,6 +112,11 @@ impl Outputs {
 }
 
 impl SentOutputs {
+    /// False for a picture that comes soon after the last one on the same screen.
+    pub fn worth_logging(&mut self, part: Part, now: Instant) -> bool {
+        self.times.insert(part, now).is_none_or(|last| now.duration_since(last) >= Duration::from_secs(1))
+    }
+
     /// A light can follow the position of a fader.
     pub fn fader_moved(&mut self, fader: u8, percent: u8) { self.lights.set_position(fader, percent); }
 }
@@ -148,6 +157,21 @@ mod tests {
         assert!(drain(&outputs, KEYS, &mut sent).is_empty());
         assert!(drain(&outputs, FADERS, &mut SentOutputs::default()).is_empty());
         assert_eq!(drain(&outputs, KEYS, &mut SentOutputs::default()), all);
+    }
+
+    #[test]
+    fn moving_pictures_take_turns() {
+        let outputs = Outputs::default();
+        let mut sent = SentOutputs::default();
+        let mut order = Vec::new();
+        for round in 0..4 {
+            // The pictures change faster than they can be sent.
+            for slot in 0..4 { outputs.accept(&image(slot, &format!("{:02x}", round * 4 + slot))).unwrap(); }
+            for _ in 0..2 { order.push(outputs.take_next(KEYS, &mut sent).unwrap().0); }
+        }
+        assert_eq!(order, [0, 1, 2, 3, 0, 1, 2, 3].map(Part::Image));
+        let now = Instant::now();
+        assert!(sent.worth_logging(Part::Image(0), now) && !sent.worth_logging(Part::Image(0), now + Duration::from_millis(50)));
     }
 
     #[test]

@@ -1,8 +1,12 @@
 import { Bell, Camera, Download, Mic, MicOff, Music, type LucideIcon } from 'lucide-react';
+import { blockTop, captionBlock, freePlace, wrapText } from './caption';
 import { ActionIcon } from './icons';
 import type { MomentFace, MomentKind } from './moments';
 import type { ObsStatus } from './obs';
 import type { Action, IconShape, TextPlace } from './types';
+import { SCREEN_SIZE } from './screenSize';
+import { useAnimation } from './animations';
+import { wallPicture, type Wall } from './wallpaper';
 import type { Widget } from './widgets';
 
 /** Everything that a screen shows, except the pixels of the picture. */
@@ -14,6 +18,8 @@ export interface Face {
   /** Icon of a program. It replaces the icon of the action. */
   picture?: string;
   image?: string;
+  /** The moving version of the picture. */
+  animation?: string;
   title?: string;
   subtitle?: string;
   widget?: Widget;
@@ -21,10 +27,22 @@ export interface Face {
   song?: { title: string; artist: string; playing: boolean; fraction?: number };
   /** Something that has just happened, with what a press of the dial does about it. A picture is in `image`. */
   moment?: MomentFace;
+  /** Part of the picture that is spread over all keys. */
+  wall?: Wall;
+  fill?: string;
+  fill2?: string;
+  frame?: string;
+  filled?: true;
+  /** The user has chosen how the screen looks while the function is on. */
+  chosen?: true;
   color: string;
   textColor?: string;
   gaugeColor?: string;
   place?: TextPlace;
+  /** Middle of the caption in pixels. */
+  textY?: number;
+  /** The user has typed the caption, so it may take several lines. */
+  own?: true;
   font?: string;
   /** Percent of the usual size of the caption, and of the icon or the value. */
   textSize?: number;
@@ -41,8 +59,6 @@ export interface Face {
   turn: number;
 }
 
-/** Pixels of the real screens. */
-export const SCREEN_SIZE = { key: 72, dial: 240 };
 export const DEFAULT_FONT = 'Segoe UI';
 
 const ACCENT = '#a98bff';
@@ -68,7 +84,7 @@ function widthOf(text: string, font: string, weight: number): number {
   return width;
 }
 
-function clip(text: string, size: number, room: number, font: string, weight: number): string {
+export function clip(text: string, size: number, room: number, font: string, weight: number): string {
   if (widthOf(text, font, weight) * size <= room) return text;
   let shown = text;
   while (shown.length > 1 && widthOf(`${shown}…`, font, weight) * size > room) shown = shown.slice(0, -1);
@@ -89,13 +105,18 @@ interface ScreenFaceProps {
 export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
   const { screen, image, widget, icon, action, menu, moment } = face;
   const side = SCREEN_SIZE[screen];
+  const blank = !moment && !face.song && !widget && !icon && !action && !face.title;
+  const moving = useAnimation(withImage ? face.animation : undefined);
   const layers = (widget || icon) && image;
   return (
     <svg xmlns="http://www.w3.org/2000/svg" className="screen-face" width={size} height={size} x={x} y={y} viewBox={`0 0 ${side} ${side}`}>
-      {withImage && image && <image href={image} width={side} height={side} preserveAspectRatio="xMidYMid slice" style={{ clipPath: screen === 'dial' ? 'circle(50%)' : 'inset(0 round 10px)' }} />}
+      {withImage && image && <image href={moving ?? image} width={side} height={side} preserveAspectRatio="xMidYMid slice" style={{ clipPath: screen === 'dial' ? 'circle(50%)' : 'inset(0 round 10px)' }} />}
+      {withImage && face.wall && <g clipPath="url(#key-shape)"><clipPath id="key-shape"><rect width={side} height={side} rx="10" /></clipPath><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={wallPicture(face.wall.id)} width={face.wall.width} height={face.wall.height} preserveAspectRatio="xMidYMid slice" /></svg></g>}
+      {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={withImage ? 10 : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
+      {face.fill && !image && !blank && <Fill screen={screen} from={face.fill} to={face.fill2} round={withImage} />}
       {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx="10" fill={SHADE} />)}
       <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.song ? <SongBody face={face} song={face.song} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
-      {face.status === 'on' && <Frame screen={screen} />}
+      {face.frame && !blank ? <Frame screen={screen} color={face.frame} /> : face.status === 'on' && !face.chosen && <Frame screen={screen} />}
       {menu && <Menu {...menu} />}
       {face.failed && <Failure screen={screen} />}
     </svg>
@@ -112,43 +133,77 @@ const Text = ({ y, x, size, weight = 600, fill, family, children }: { y: number;
 /** Room for a text at this height of a round screen. */
 const chord = (y: number, size: number) => 2 * Math.sqrt(Math.max(0, 108 ** 2 - (Math.abs(y - 120) + size / 2) ** 2));
 
+/** A caption typed by the user is wrapped. The other ones stay in one line. */
+function captionOf(face: Face, text: string) {
+  const dial = face.screen === 'dial';
+  const family = familyOf(face);
+  const wanted = scaled(dial ? 24 : 12.5, face.textSize);
+  const measure = (part: string) => widthOf(part, family, 600);
+  const width = (height: number) => dial ? Math.min(196, chord(face.textY ?? 120, height)) : 66;
+  if (!face.own) return { lines: [clip(text, wanted, width(wanted), family, 600)], size: wanted, step: wanted * 1.2, height: wanted * 1.2 };
+  return captionBlock(text, wanted, dial ? 180 : 68, width, measure);
+}
+
+function Lines({ block, top, x, family, fill }: { block: ReturnType<typeof captionOf>; top: number; x: number; family: string; fill: string }) {
+  return <>{block.lines.map((line, index) => <Text key={index} x={x} y={top + block.step * (index + 0.5)} size={block.size} family={family} fill={fill}>{line}</Text>)}</>;
+}
+
+/** Where the caption stands while the user has not moved it. */
+export function captionMiddle(face: Face): number {
+  const dial = face.screen === 'dial';
+  if (face.textY !== undefined) return face.textY;
+  if (face.widget || face.song) return Math.round((face.place ?? (face.song ? 'bottom' : 'top')) === 'bottom' ? (dial ? 176 : 58) : dial ? 64 : 12);
+  if (face.place === 'middle') return dial ? 120 : 36;
+  const height = face.title ? captionOf(face, face.title).height : 0;
+  const lone = !face.icon && !face.action;
+  if (dial) return Math.round(face.place === 'top' ? (lone ? 34 : 90) + height / 2 : lone ? 196 - height / 2 : 150 + height / 2);
+  if (lone && !face.image && !face.place) return 36;
+  return Math.round(face.place === 'top' ? 5 + height / 2 : 67 - height / 2);
+}
+
 function IconBody({ face }: { face: Face }) {
   const { screen, action, icon, image, title, subtitle, place = 'bottom' } = face;
   const family = familyOf(face);
   const dial = screen === 'dial';
   const middle = dial ? 120 : 36;
-  const text = title && scaled(dial ? 24 : 12.5, face.textSize);
+  const block = title ? captionOf(face, title) : undefined;
   const small = subtitle && scaled(dial ? 18 : 0, face.textSize);
   /** Top and bottom of the space for the icon together with the text. */
   const [top, bottom] = dial ? [34, 196] : [5, 67];
   const gap = dial ? 10 : 3;
-  const textHeight = (text ? text * 1.2 : 0) + (small ? small * 1.25 : 0);
+  const textHeight = (block?.height ?? 0) + (small ? small * 1.25 : 0);
   const drawn = icon || action;
-  const beside = drawn && text && place !== 'middle';
-  const iconSize = Math.min(scaled(dial ? 62 : 30, face.mainSize), bottom - top - (beside ? textHeight + gap : 0));
+  const placed = block && face.textY !== undefined;
+  const beside = drawn && block && place !== 'middle' && !placed;
+  let iconSize = Math.min(scaled(dial ? 62 : 30, face.mainSize), bottom - top - (beside ? textHeight + gap : 0));
   let iconY = middle;
   let textTop = middle - textHeight / 2;
-  if (beside) {
+  /** The icon is under the text. */
+  let behind = Boolean(block) && place === 'middle' && !placed;
+  if (placed) {
+    textTop = blockTop(face.textY!, textHeight, middle * 2);
+    const [from, to] = freePlace(textTop, textHeight, [top, bottom], gap);
+    behind = to - from < iconSize * 0.45;
+    if (!behind) { iconSize = Math.min(iconSize, to - from); iconY = dial ? Math.min(Math.max(middle, from + iconSize / 2), to - iconSize / 2) : (from + to) / 2; }
+  } else if (beside) {
     // On the dial they stand together in the middle, on a key the text stays at the edge.
     const start = dial ? middle - (iconSize + gap + textHeight) / 2 - 2 : top;
     const end = dial ? start + iconSize + gap + textHeight : bottom;
     textTop = place === 'top' ? start : end - textHeight;
     iconY = place === 'top' ? (start + textHeight + gap + end) / 2 : (start + end - textHeight - gap) / 2;
-  } else if (text && place !== 'middle' && (image || dial)) textTop = place === 'top' ? top : bottom - textHeight;
-  else if (text && place !== 'middle' && face.place) textTop = place === 'top' ? top : bottom - textHeight;
-  const titleY = textTop + (text || 0) * 0.6;
+  } else if (block && place !== 'middle' && (image || dial)) textTop = place === 'top' ? top : bottom - textHeight;
+  else if (block && place !== 'middle' && face.place) textTop = place === 'top' ? top : bottom - textHeight;
   const smallY = textTop + textHeight - (small || 0) * 0.6;
-  const room = (y: number, size: number) => dial ? Math.min(196, chord(y, size)) : 66;
   const corner = { x: middle - iconSize / 2, y: iconY - iconSize / 2 };
   return (
     <>
-      {drawn && <g opacity={text && place === 'middle' ? 0.3 : 1}>
+      {drawn && iconSize >= (dial ? 28 : 11) && <g opacity={behind ? 0.3 : 1}>
         {face.picture ? <image {...corner} href={face.picture} width={iconSize} height={iconSize} /> : icon ? <svg {...corner} width={iconSize} height={iconSize} viewBox={`0 0 ${icon.width} ${icon.height}`}><path d={icon.path} fill={face.color} /></svg>
-          : <ActionIcon action={action!} status={face.status} {...corner} size={iconSize} color={face.color} />}
+          : <ActionIcon action={action!} status={face.status} filled={face.filled} {...corner} size={iconSize} color={face.color} />}
       </g>}
-      {image && text && !dial && <rect y={textTop - 2} width="72" height={textHeight + 4} fill="#000000a8" />}
-      {text && <Text x={middle} y={titleY} size={text} family={family} fill={face.textColor ?? '#ffffff'}>{clip(title, text, room(titleY, text), family, 600)}</Text>}
-      {small && <Text x={middle} y={smallY} size={small} weight={400} family={family} fill={face.textColor ?? QUIET}>{clip(subtitle, small, room(smallY, small), family, 400)}</Text>}
+      {image && block && !dial && <rect y={textTop - 2} width="72" height={textHeight + 4} fill="#000000a8" />}
+      {block && <Lines block={block} top={textTop} x={middle} family={family} fill={face.textColor ?? '#ffffff'} />}
+      {small && <Text x={middle} y={smallY} size={small} weight={400} family={family} fill={face.textColor ?? QUIET}>{clip(subtitle, small, Math.min(196, chord(smallY, small)), family, 400)}</Text>}
     </>
   );
 }
@@ -164,10 +219,10 @@ function SongBody({ face, song }: { face: Face; song: NonNullable<Face['song']> 
   const title = song.title || song.artist;
   const artist = song.title ? song.artist : '';
   const height = large * 1.2 + (artist ? small * 1.25 : 0);
-  const top = dial ? (place === 'top' ? 54 : 186 - height) : place === 'top' ? 3 : 69 - height;
+  const top = face.textY !== undefined ? blockTop(face.textY, height, middle * 2) : dial ? (place === 'top' ? 54 : 186 - height) : place === 'top' ? 3 : 69 - height;
   const [titleY, artistY] = [top + large * 0.6, top + height - small * 0.6];
   const room = (y: number, size: number) => dial ? Math.min(180, chord(y, size) - 16) : 66;
-  const picture = named ? (place === 'top' ? (top + height + (dial ? 200 : 69)) / 2 : (top + (dial ? 40 : 3)) / 2) : middle;
+  const picture = named ? ((face.textY === undefined ? place === 'top' : top + height / 2 < middle) ? (top + height + (dial ? 200 : 69)) / 2 : (top + (dial ? 40 : 3)) / 2) : middle;
   const note = scaled(dial ? 56 : 26, face.mainSize);
   const filled = Math.min(1, Math.max(0, song.fraction ?? 0));
   return (
@@ -228,12 +283,21 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
   const main = alert ? ALERT : face.gaugeColor ?? '#ffffff';
   const accent = alert ? ALERT : face.gaugeColor ?? ACCENT;
   const filled = Math.min(1, Math.max(0, fraction ?? 0));
-  const [top, bottom] = dial ? [48, fraction === undefined ? 196 : 190] : [5, fraction === undefined ? 67 : 58];
+  let [top, bottom] = dial ? [48, fraction === undefined ? 196 : 190] : [5, fraction === undefined ? 67 : 58];
   const room = dial ? 166 : 64;
 
   const percent = !dial && unit === '%';
   const lines: { text: string; size: number; weight?: number }[] = [];
-  if (label) lines.push({ text: label, size: scaled(dial ? 21 : 11.5, face.textSize) });
+  const labelSize = scaled(dial ? 21 : 11.5, face.textSize);
+  const labels = label ? wrapText(label, (dial ? 150 : 66) / labelSize, (part) => widthOf(part, family, 600)) : [];
+  let labelTop: number | undefined;
+  if (labels.length && face.textY !== undefined) {
+    const tall = labels.length * labelSize * 1.16;
+    labelTop = blockTop(face.textY, tall, middle * 2);
+    const [from, to] = freePlace(labelTop, tall, [top, bottom], 1);
+    // Without enough room the value stays where it was, and the label is over it.
+    if (to - from >= (dial ? 60 : 20)) [top, bottom] = [from, to];
+  } else lines.push(...labels.map((text) => ({ text, size: labelSize })));
   const under: typeof lines = [];
   if (dial && unit) under.push({ text: unit, size: scaled(21, face.textSize) });
   // A key has room for one line. The detail repeats the unit.
@@ -253,6 +317,7 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
       </> : <>
         <rect x="9" y="61" width="54" height="4" rx="2" fill="#332f42" /><rect x="9" y="61" width={54 * filled} height="4" rx="2" fill={accent} />
       </>)}
+      {labelTop !== undefined && <Lines block={{ lines: labels, size: labelSize, step: labelSize * 1.16, height: 0 }} top={labelTop} x={middle} family={family} fill={quiet} />}
       {rows.map((row, index) => {
         const line = row.size * ('value' in row ? 1.05 : 1.25);
         const at = y + line / 2;
@@ -268,8 +333,18 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
 }
 
 /** The action is on: OBS records, the scene is live, or the source is visible or muted. */
-const Frame = ({ screen }: Pick<Face, 'screen'>) => screen === 'dial' ? <circle className="state-frame" cx="120" cy="120" r="116" fill="none" stroke={STATE_ON} strokeWidth="5" />
-  : <rect className="state-frame" x="1.5" y="1.5" width="69" height="69" rx="9" fill="none" stroke={STATE_ON} strokeWidth="3" />;
+const Frame = ({ screen, color = STATE_ON }: Pick<Face, 'screen'> & { color?: string }) => screen === 'dial' ? <circle className="state-frame" cx="120" cy="120" r="116" fill="none" stroke={color} strokeWidth="5" />
+  : <rect className="state-frame" x="1.5" y="1.5" width="69" height="69" rx="9" fill="none" stroke={color} strokeWidth="3" />;
+
+/** One color, or a gradient from the upper left to the lower right. */
+function Fill({ screen, from, to, round }: { screen: Face['screen']; from: string; to?: string; round?: boolean }) {
+  const id = `fill-${from.slice(1)}-${to?.slice(1)}`;
+  const paint = to ? `url(#${id})` : from;
+  return <>
+    {to && <linearGradient id={id} x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient>}
+    {screen === 'dial' ? <circle cx="120" cy="120" r="120" fill={paint} /> : <rect width="72" height="72" rx={round ? 10 : 0} fill={paint} />}
+  </>;
+}
 
 /** The corner is easy to see also over a picture. On the dial it is a badge at the top. */
 const Failure = ({ screen }: Pick<Face, 'screen'>) => screen === 'dial'

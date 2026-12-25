@@ -1,8 +1,8 @@
 import { EFFECT, LIGHT_IDS, fits, hasSpeed, isDirected, usesColor } from './light';
 import { controlName } from './model';
-import { COMMON_EFFECTS, DEFAULT_LIGHT, DEFAULT_SCREEN, FULL_LEVELS, LIGHT_COLORS, type ModuleLevels } from './moduleLights';
+import { COMMON_EFFECTS, DEFAULT_LIGHT, FULL_LEVELS, LIGHT_COLORS, type ModuleLevels } from './moduleLights';
 import type { EditProfile } from './Studio';
-import type { Light, Profile, ScreenDevice } from './types';
+import type { Light, Profile } from './types';
 import { ColorSwatches, Segmented, Slider } from './ui';
 import { t } from './i18n';
 
@@ -46,12 +46,10 @@ export function LightPanel({ profile, edit, target, onTarget, levels, onLevels }
   const change = (part: Partial<Light>, name?: string) => edit((current) => ({
     ...current, lights: { ...current.lights, ...Object.fromEntries(ids.map((id) => [id, { ...(current.lights[id] ?? light ?? DEFAULT_LIGHT), ...part }])) },
   }), { group: name && `${name}:${target}` });
-  const setScreen = (device: ScreenDevice, percent: number) => edit((current) => ({ ...current, screens: { ...current.screens, [device]: percent } }), { group: `screen:${device}` });
 
   return (
     <section className="drawer" aria-label={t('Oświetlenie')}>
       <div className="drawer-head">
-        <h2>{t('Oświetlenie')}</h2>
         <Segmented label="" value={group} options={[['all', t('Wszystko')], ['base', t('Baza')], ['knob', t('Pokrętła')], ['fader', t('Fadery')]]} onChange={onTarget} />
         {elements.length > 0 && <Segmented label="" value={target} options={[[group, t('Wszystkie')], ...elements.map((id): [string, string] => [id, id.split('-')[1]])]} onChange={onTarget} />}
         <span className="hint">{withoutVolume ? t('Świecą tylko pokrętła, które regulują głośność.') : light ? (target.includes('-') ? controlName(target) : t('Kliknij pokrętło lub fader, aby ustawić je osobno.')) : t('Moduły używają teraz własnego oświetlenia. Wybierz efekt, aby je zmienić.')}</span>
@@ -67,8 +65,6 @@ export function LightPanel({ profile, edit, target, onTarget, levels, onLevels }
         {light && isDirected(light.effect) && <Segmented label={t('Kierunek')} value={light.reverse ? 'left' : 'right'} options={[['left', t('W lewo')], ['right', t('W prawo')]]} onChange={(direction) => change({ reverse: direction === 'left' })} />}
         {light && hasSpeed(light.effect) && <Slider label={t('Tempo')} value={light.speed} onChange={(speed) => change({ speed }, 'speed')} />}
         {light && light.effect !== EFFECT.off && <Slider label={t('Jasność')} value={light.brightness} min={5} onChange={(brightness) => change({ brightness }, 'brightness')} />}
-        <Slider label={t('Ekrany przycisków')} value={profile.screens.keys ?? DEFAULT_SCREEN} min={5} onChange={(percent) => setScreen('keys', percent)} />
-        <Slider label={t('Ekran dialu')} value={profile.screens.dial ?? DEFAULT_SCREEN} min={5} onChange={(percent) => setScreen('dial', percent)} />
       </div>
     </section>
   );

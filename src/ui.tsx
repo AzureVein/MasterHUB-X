@@ -73,7 +73,21 @@ export function Slider({ label, name, value, min = 0, max = 100, step, disabled,
   return (
     <label className={`setting ${disabled ? 'disabled' : ''}`}><span>{label}</span>
       <input type="range" aria-label={name} min={min} max={max} step={step} value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} />
-      <output>{value}{unit}</output>
+      <NumberField name={name ?? label} {...{ value, min, max, step, disabled, unit, onChange }} />
     </label>
+  );
+}
+
+/** The value of a slider, which can also be typed. It is used once it is in the range. */
+function NumberField({ name, value, min, max, step = 1, disabled, unit, onChange }: { name: string; value: number; min: number; max: number; step?: number; disabled?: boolean; unit: string; onChange: (value: number) => void }) {
+  const [text, setText] = useState<string>();
+  return (
+    <span className="number">
+      <input type="number" aria-label={name} min={min} max={max} step={step} value={text ?? value} disabled={disabled} onFocus={(event) => event.target.select()}
+        onChange={(event) => { setText(event.target.value); const typed = Math.round(Number(event.target.value)); if (event.target.value && typed >= min && typed <= max) onChange(typed); }}
+        onBlur={() => { if (text) onChange(Math.min(max, Math.max(min, Math.round(Number(text))))); setText(undefined); }}
+        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+      <span>{unit}</span>
+    </span>
   );
 }

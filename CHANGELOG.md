@@ -4,6 +4,47 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-25
+
+### Added
+
+Texts and pictures:
+
+- Captions with several lines, up to five with the wrapped ones. A long text gets smaller before it is cut off.
+- The position of a caption in pixels, with a slider or typed.
+- Animated pictures (GIF, WebP and animated PNG) on the keys and on the dial. They also move while the window is minimized.
+- A background color or gradient, a frame, and filled icons.
+- A look of its own for a function that is on, for example a red key while the microphone is muted.
+
+**Look and lighting**, a new section of the menu:
+
+- Eight ready styles for a page or for the whole profile.
+- One picture spread over all 15 keys, for a page or for the whole profile, also when the module is turned.
+- A style or a picture is tried on the modules first, and then kept or taken back.
+- The screens turn like cards when the page or the track changes. This can be turned off.
+- The lighting of the modules and the brightness of the screens are now here instead of the Studio.
+
+Functions of programs:
+
+- 379 functions of 21 programs, such as Word, Excel, Teams, Photoshop, DaVinci Resolve and Visual Studio Code, chosen by their names. Each one sends the default shortcut of the program.
+- Ready profiles for these programs. Such a profile turns on together with its program.
+
+Application:
+
+- **Ctrl+F** finds keys, pages, profiles, actions, macros, rules and settings, and opens them.
+- Names of the functions at the knobs, faders and rollers in the Studio.
+- The value of every slider can be typed.
+
+### Changed
+
+- The place of a caption (top, middle or bottom) has become a position in pixels. Places chosen earlier are kept.
+- A changed page appears on the screens without the former delay of 150 ms.
+
+### Known limitations
+
+- An animated picture that was loaded before this version has only one frame. It has to be loaded again.
+- Functions of programs use the default shortcuts. They do not work after the shortcuts of the program have been changed, and some programs have others in other languages.
+
 ## [0.28.0] - 2026-12-25
 
 ### Added

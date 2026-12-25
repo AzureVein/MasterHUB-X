@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Copy, Download, Ellipsis, FolderInput, Pencil, Plus, Search, Star, StarOff, Trash2 } from 'lucide-react';
 import { t } from './i18n';
 import { freeName as findFreeName } from './names';
+import { ActionIcon } from './icons';
 import { ruleName } from './programProfiles';
+import { PROGRAM_SETS, nameOf, type ProgramSet } from './programSets';
 import type { Profile } from './types';
 import { NameField, useMenu } from './ui';
 
@@ -18,6 +20,8 @@ interface ProfileTabsProps {
   active: Profile;
   onActivate: (id: string) => void;
   onAdd: (name: string) => void;
+  /** A profile with functions of a program. */
+  onReady: (set: ProgramSet, name: string) => void;
   onDuplicate: (profile: Profile, name: string) => void;
   onRename: (profile: Profile, name: string) => void;
   onGroup: (profile: Profile, group?: string) => void;
@@ -28,7 +32,7 @@ interface ProfileTabsProps {
 
 const groupsOf = (profiles: Profile[]) => [...new Set(profiles.flatMap(({ group }) => group ?? []))].sort((a, b) => a.localeCompare(b));
 
-export function ProfileTabs({ profiles, active, onActivate, onAdd, onDuplicate, onRename, onGroup, onDefault, onExport, onDelete }: ProfileTabsProps) {
+export function ProfileTabs({ profiles, active, onActivate, onAdd, onReady, onDuplicate, onRename, onGroup, onDefault, onExport, onDelete }: ProfileTabsProps) {
   const [naming, setNaming] = useState<'new' | Profile | null>(null);
   const [grouping, setGrouping] = useState<Profile | null>(null);
   const options = useOptions();
@@ -58,7 +62,7 @@ export function ProfileTabs({ profiles, active, onActivate, onAdd, onDuplicate, 
         ))}
         {naming === 'new' && field(freeName(t('Nowy profil')))}
       </div>
-      <button className="icon-button" title={t('Nowy profil')} aria-label={t('Nowy profil')} onClick={() => setNaming('new')}><Plus size={18} /></button>
+      <NewProfile onEmpty={() => setNaming('new')} onReady={(set) => onReady(set, freeName(nameOf(set)))} />
       {options.open && target && <div className="menu profile-menu" data-profile={target.id} style={{ left: options.open.left }} {...options.menu}>
         <button onClick={run(setNaming)}><Pencil size={18} />{t('Zmień nazwę')}</button>
         <button onClick={run((item) => onDefault(item, !item.isDefault))} title={t('Włącza się po uruchomieniu i gdy wyjdziesz z programu, który ma swój profil.')}>{target.isDefault ? <StarOff size={18} /> : <Star size={18} />}{target.isDefault ? t('Przestań używać jako domyślny') : t('Ustaw jako domyślny')}</button>
@@ -102,6 +106,30 @@ function useOptions() {
     }),
     menu: { ref, onPointerEnter: stay, onPointerLeave: leave },
   };
+}
+
+function NewProfile({ onEmpty, onReady }: { onEmpty: () => void; onReady: (set: ProgramSet) => void }) {
+  const menu = useMenu();
+  const [search, setSearch] = useState('');
+  const wanted = search.trim().toLowerCase();
+  const sets = PROGRAM_SETS.filter((set) => nameOf(set).toLowerCase().includes(wanted));
+  const pick = (action: () => void) => { menu.setOpen(false); action(); };
+  return (
+    <div className="menu-anchor new-profile" ref={menu.ref}>
+      <button className="icon-button" title={t('Nowy profil')} aria-label={t('Nowy profil')} aria-expanded={menu.open} onClick={() => { setSearch(''); menu.setOpen(!menu.open); }}><Plus size={18} /></button>
+      {menu.open && <div className="menu profile-list">
+        <button data-profile="empty" onClick={() => pick(onEmpty)}><Plus size={18} />{t('Pusty profil')}</button>
+        <hr />
+        <p className="hint">{t('Gotowy profil ma na przyciskach najważniejsze funkcje programu i włącza się razem z nim.')}</p>
+        <label className="search"><Search size={18} /><input className="input" value={search} placeholder={t('Szukaj programu')} aria-label={t('Szukaj programu')} onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && sets.length) pick(() => onReady(sets[0])); }} /></label>
+        <div className="profile-sections">
+          {sets.map((set) => <button key={set.id} data-profile={set.id} onClick={() => pick(() => onReady(set))}><ActionIcon action={{ type: 'keys', icon: set.icon }} size={18} />{nameOf(set)}</button>)}
+          {!sets.length && <p className="hint">{t('Nie ma takiego programu.')}</p>}
+        </div>
+      </div>}
+    </div>
+  );
 }
 
 function ProfileList({ profiles, groups, active, onActivate }: { profiles: Profile[]; groups: string[]; active: Profile; onActivate: (id: string) => void }) {

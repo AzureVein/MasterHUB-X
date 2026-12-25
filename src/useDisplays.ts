@@ -125,7 +125,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     microphone: warnings.microphone || help.call || shown.some(({ show, action }) => !show && action?.type === 'mute'), call: warnings.call || help.call, screenshots: help.screenshot, downloads: help.download,
     blank: { minutes: settings.darkAfter, locked: settings.darkLocked },
   }, notify);
-  const rung = Object.keys(timers).filter((id) => timers[id].rung).map((id) => ({ id, name: locate(id).look?.label }));
+  const rung = Object.keys(timers).filter((id) => timers[id].rung).map((id) => ({ id, name: locate(id).look?.label?.replace(/\s+/g, ' ') }));
   const rings = rung.length > 0;
   const causes: Record<Warning, boolean | undefined> = { timer: rings, recording: obs.record?.active || obs.stream?.active, microphone: computer?.microphoneMuted, call: Boolean(computer?.call) };
   const warning = WARNING_IDS.find((id) => warnings[id] && causes[id]);

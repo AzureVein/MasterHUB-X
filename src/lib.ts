@@ -202,8 +202,16 @@ export const listBackups = () => invoke<Backup[]>('list_backups');
 export const createBackup = (reason: BackupReason, content: string) => invoke<Backup[]>('create_backup', { reason, content });
 export const readBackupFile = (id: string) => invoke<string>('read_backup', { id });
 
-/** `screen` is `dial` or a key such as `button-1`, `pixels` are RGBA. */
-export const setScreen = (screen: string, pixels: Uint8Array) => invoke<void>('set_screen', pixels, { headers: { screen } });
+/** `screen` is `dial` or a key such as `button-1`, `pixels` are RGBA. With `turning` the old picture turns into the new one like a card. */
+export const setScreen = (screen: string, pixels: Uint8Array, turning = false) => invoke<void>('set_screen', pixels, { headers: { screen, ...(turning ? { turn: '1' } : {}) } });
+/** The frames are played by the native part. False when it does not have them yet. */
+export const playAnimation = (screen: string, film: string, cover: Uint8Array) => invoke<boolean>('play_animation', cover, { headers: { screen, film } });
+export const addFrame = ({ film, index, count, length }: { film: string; index: number; count: number; length: number }, pixels: Uint8Array) =>
+  invoke<void>('add_frame', pixels, { headers: { film, index: String(index), count: String(count), length: String(length) } });
+export const saveAnimation = (bytes: Uint8Array) => invoke<string>('save_animation', bytes);
+export const readAnimation = (id: string) => invoke<ArrayBuffer>('read_animation', { id });
+/** Files that no profile has used for a long time go away. */
+export const tidyAnimations = (used: string[]) => invoke<void>('tidy_animations', { used });
 export interface ElementLight { element: number; effect: number; color: Rgb; color2: Rgb; reverse: boolean; brightness: number; speed: number }
 export const setLight = (device: string, elements: ElementLight[]) => invoke<void>('set_light', { device, elements });
 export const setScreenBrightness = (device: ScreenDevice, percent: number) => invoke<void>('set_screen_brightness', { device, percent });

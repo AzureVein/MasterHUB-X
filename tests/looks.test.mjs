@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { blockTop, captionBlock, freePlace, wrapText } from '../src/caption.ts';
 import { moveSlot, setDialMenu } from '../src/dialMenu.ts';
 import { iconFilter } from '../src/iconSearch.ts';
 import { changeLook, faceOf, hiddenTimers, screenContent, withStyle } from '../src/looks.ts';
@@ -85,4 +86,27 @@ test('a timer next to another action waits hidden until it is started', () => {
   assert.deepEqual(hidden(both, { show: { type: 'clock' } }), []);
   assert.deepEqual(hidden(both, { show: { type: 'timer' } }), []);
   assert.deepEqual(hidden({ double: { type: 'stopwatch' } }), []);
+});
+
+test('a caption takes up to five lines and shrinks to fit', () => {
+  const measure = (text) => text.length * 0.5;
+  assert.deepEqual(wrapText('Ala ma kota', 3, measure), ['Ala ma', 'kota']);
+  assert.deepEqual(wrapText('A\n\nB', 3, measure), ['A', '', 'B']);
+  assert.deepEqual(wrapText('abcdefgh', 2, measure), ['abcd', 'efgh']);
+  assert.deepEqual(wrapText('1\n2\n3\n4\n5\n6', 3, measure), ['1', '2', '3', '4', '5 6']);
+  const room = () => 66;
+  const five = captionBlock('1\n2\n3\n4\n5', 12.5, 68, room, measure);
+  assert.equal(five.lines.length, 5);
+  assert.ok(five.size < 12.5 && five.height <= 68, JSON.stringify(five));
+  assert.equal(captionBlock('Play', 12.5, 68, room, measure).size, 12.5);
+  const long = captionBlock('Lorem ipsum '.repeat(12).trim(), 12.5, 68, room, measure);
+  assert.ok(long.lines.length === 5 && long.lines[4].endsWith('…') && long.height <= 68, JSON.stringify(long));
+});
+
+test('the caption stays on the screen and the icon takes the larger free place', () => {
+  assert.deepEqual([blockTop(0, 20, 72), blockTop(36, 20, 72), blockTop(72, 20, 72)], [1, 26, 51]);
+  assert.deepEqual(freePlace(51, 20, [5, 67], 3), [5, 48]);
+  assert.deepEqual(freePlace(1, 20, [5, 67], 3), [24, 67]);
+  const read = load({ ...newProfile('a', 'A'), looks: { 'button-1': { label: 'A\nB', textY: 41 }, 'button-2': { textY: 500 } } });
+  assert.deepEqual(read.looks, { 'button-1': { label: 'A\nB', textY: 41 }, 'button-2': {} });
 });

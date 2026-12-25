@@ -12,3 +12,10 @@ members = [
     "crates/usb-ports-windows",
     "src-tauri",
 ]
+
+# Debug data of every build filled tens of gigabytes. Line numbers are enough for a backtrace.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

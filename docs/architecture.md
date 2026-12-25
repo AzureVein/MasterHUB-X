@@ -148,6 +148,16 @@ What a control does (`bindings`) and what its screen shows (`looks`) are stored 
 
 `src/ScreenFace.tsx` draws the face for the preview and for the real screen. The icon library (`src/iconSet.ts`) is loaded only when it is opened. The shape of a chosen icon is stored in the profile.
 
+A caption is divided into lines in `src/caption.ts`, for the preview and for the modules alike. `src/wallpaper.ts` cuts one picture into 15 parts by the real places of the keys, also when the module is turned.
+
+The profile keeps only the name of an animated picture. The file is in the folder of the application data. The UI decodes it once and sends its frames to `src-tauri/src/animations.rs`, which plays them, because Windows slows down the timers of a minimized window. The UI also sends what is drawn over the frames.
+
+`src-tauri/src/turns.rs` makes the pictures of the turning cards. The UI only says that the page or the track has changed. The action of the pressed key does not wait for it.
+
+## Functions of programs
+
+`src/programSets.json` lists the programs with their file names and the names, icons and default shortcuts of their functions. A chosen function is a usual keyboard shortcut with a name and an icon, so the rest of the application does not have to know about programs.
+
 ## Volume notice
 
 While a fader or a knob changes a volume, `src/useVolumeNotice.ts` replaces the dial screen with the name of the program and the level. The change applies to the real screen and to the preview. The notice ends one second after the last movement, or as soon as the dial is used.

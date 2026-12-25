@@ -62,6 +62,8 @@ interface SettingsProps {
   notify: (message: string) => void;
 }
 interface IntegrationsPageProps extends SettingsProps {
+  /** The integration that the search has led to. */
+  start?: IntegrationId;
   api: ApiState;
   macros: Macro[];
   profiles: Profile[];
@@ -71,8 +73,8 @@ const OBS_STATES: Record<ObsPhase, IntegrationState> = { off: 'off', waiting: 'w
 
 const VIEWS = [['tiles', LayoutGrid, 'Kafelki'], ['list', List, 'Lista']] as const;
 
-export function IntegrationsPage({ settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
-  const [opened, setOpened] = useState<IntegrationId | null>(null);
+export function IntegrationsPage({ start, settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
+  const [opened, setOpened] = useState<IntegrationId | null>(start ?? null);
   const { phase } = useContext(ObsContext);
   const { integrationsView: view } = settings;
   const states: Record<IntegrationId, [IntegrationState, string]> = {

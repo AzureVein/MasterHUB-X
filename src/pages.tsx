@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
 import { getStartup, openProfilesFile, readBackupFile, saveProfilesFile, setAutostart, tryAction, windowsVersion, type Backup } from './lib';
+import { takeAnimations, withAnimations } from './animations';
 import { shrinkPictures } from './faces';
 import { controlName, describeEvent, deviceStateLabel } from './model';
 import { ChevronDown } from 'lucide-react';
 import { WARNINGS, WARNING_IDS } from './moduleLights';
-import { DARK_AFTER, DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, exportProfiles, importProfiles, readBackup, type Imported, type Settings, type Stored } from './storage';
+import { DARK_AFTER, DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, animationsOf, exportProfiles, importProfiles, readBackup, type Imported, type Settings, type Stored } from './storage';
 import type { Macro, Profile, Rule } from './types';
 import { reportUrl } from './report';
 import { Segmented, Slider, Switch } from './ui';
@@ -97,13 +98,13 @@ function ProfilesGroup({ profiles, macros, rules, backups, onImport, onRestore, 
   const restore = ({ id, time }: Backup) => { setChoosing(false); run(async () => onRestore(readBackup(await readBackupFile(id)), t('Przywrócono kopię: {0}', dateOf(time))))(); };
   const run = (action: () => Promise<void>) => () => { action().catch((error) => notify(errorText(error))); };
   const save = run(async () => {
-    const path = await saveProfilesFile(exportProfiles(profiles, macros, rules));
+    const path = await saveProfilesFile(await withAnimations(exportProfiles(profiles, macros, rules), animationsOf(profiles)));
     if (path) notify(t('Zapisano profile: {0}', path));
   });
   const open = run(async () => {
     const text = await openProfilesFile();
     if (text === null) return;
-    const { original, ...added } = importProfiles(text, profiles, macros, rules);
+    const { original, ...added } = importProfiles(await takeAnimations(text), profiles, macros, rules);
     onImport(original ? { ...added, profiles: await Promise.all(added.profiles.map(shrinkPictures)) } : added);
     if (original?.some(({ leftovers }) => leftovers.length)) setReport(original);
   });

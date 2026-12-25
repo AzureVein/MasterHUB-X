@@ -6,11 +6,11 @@ import { errorText, locale, localize, t } from './i18n';
 import { ActionIcon } from './icons';
 import { inDesktopApp, tryRule } from './lib';
 import { hasLevel, newStep } from './macros';
-import { ACTIONS, actionName, withParam, type NameLookup } from './model';
+import { ACTIONS, actionTitle, withParam, type NameLookup } from './model';
 import { OPEN_PROGRAMS, ProgramSelect } from './ProgramPicker';
 import { ObsChoice } from './ObsFields';
 import { HOLDS, LIMITS, OBS_EVENTS, PROGRAM_STATES, RULE_ACTIONS, RULE_LIMIT, WEEK, dayName, holdText, newReading, newWhen, numberText, readLimit, readTime, readingText, thenProblem, thenText, timeText, typesKeys, whenProblem, whenText } from './rules';
-import type { ActionType, Macro, Profile, Rule, RuleWhen } from './types';
+import type { Action, ActionType, Macro, Profile, Rule, RuleWhen } from './types';
 import { Segmented, Slider, Switch, useCountdown } from './ui';
 import { ObsContext } from './useObs';
 import type { RuleLive, RuleRun } from './useRules';
@@ -19,6 +19,8 @@ import { METRICS, type Metric } from './widgets';
 type When<T extends RuleWhen['type']> = Extract<RuleWhen, { type: T }>;
 
 export interface RulesTabProps {
+  /** The rule to show first. */
+  startId?: string;
   rules: Rule[];
   live: RuleLive;
   names: NameLookup;
@@ -29,8 +31,8 @@ export interface RulesTabProps {
 }
 
 /** Actions started by a program, an hour, a reading of the computer or OBS. */
-export function RulesTab({ rules, live, names, profiles, macros, onChange, notify }: RulesTabProps) {
-  const [chosenId, setChosenId] = useState('');
+export function RulesTab({ startId, rules, live, names, profiles, macros, onChange, notify }: RulesTabProps) {
+  const [chosenId, setChosenId] = useState(startId ?? '');
   const chosen = rules.find(({ id }) => id === chosenId) ?? rules[0];
   const add = () => {
     if (rules.length >= RULE_LIMIT) { notify(t('Możesz mieć najwyżej {0} reguł.', RULE_LIMIT)); return; }
@@ -77,8 +79,8 @@ function RuleEditor({ rule, live, names, profiles, macros, onChange, onRemove, n
   const problem = action && (thenProblem(rule, names) ?? wrong ?? null);
   const start = () => { if (action) tryRule(rule.id, action, level).catch((error) => notify(errorText(error))); };
   const countdown = useCountdown(start);
-  const pick = (type: ActionType) => {
-    const step = newStep(type);
+  const pick = (type: ActionType, ready?: Action) => {
+    const step = newStep(type, ready);
     if ('action' in step) onChange({ action: type === 'macro' ? { type, param: macros[0]?.id ?? '' } : step.action, level: step.level }, { group: undefined });
     setChoosing(false);
   };
@@ -105,7 +107,7 @@ function RuleEditor({ rule, live, names, profiles, macros, onChange, onRemove, n
 
       {action && <h2>{t('To')}</h2>}
       {action && <div className="group rule-part">
-        <div className="rule-action"><ActionIcon action={action} /><b>{actionName(action.type)}</b><button className="button field-button" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}><Pencil size={18} />{t('Zmień akcję')}</button></div>
+        <div className="rule-action"><ActionIcon action={action} /><b>{actionTitle(action)}</b><button className="button field-button" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}><Pencil size={18} />{t('Zmień akcję')}</button></div>
         {action.type === 'macro' ? <label className="field"><span>{t(ACTIONS.macro.param!.label)}</span><div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setParam(event.target.value)}>
           <option value="">{macros.length ? t('Wybierz makro') : t('Najpierw dodaj makro w zakładce Makra')}</option>
           {macros.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
