@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List } from 'lucide-react';
 import { ApiSettings } from './ApiSettings';
+import { ClaudeSettings } from './ClaudeSettings';
 import { homePhaseText, type HomePhase } from './home';
 import { HomeSettings } from './HomeSettings';
 import { errorText, t } from './i18n';
@@ -14,6 +15,7 @@ import { SpotifySettings } from './SpotifySettings';
 import { DEFAULT_OBS, type Settings } from './storage';
 import type { ActionType, Macro, Profile } from './types';
 import type { ApiState } from './useApi';
+import { ClaudeContext } from './useClaude';
 import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
 import { SpotifyContext } from './useSpotify';
@@ -74,6 +76,7 @@ interface IntegrationsPageProps extends SettingsProps {
   /** Shows a function of an integration in the Studio. */
   onFunction: (type: ActionType) => void;
   onMusicSet: () => void;
+  onClaudeSet: () => void;
   onPlaylists: (lists: Playlist[]) => void;
   api: ApiState;
   macros: Macro[];
@@ -86,16 +89,18 @@ const SPOTIFY_STATES: Record<SpotifyPhase, IntegrationState> = { off: 'off', con
 
 const VIEWS = [['tiles', LayoutGrid, 'Kafelki'], ['list', List, 'Lista']] as const;
 
-export function IntegrationsPage({ start, onFunction, onMusicSet, onPlaylists, settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
+export function IntegrationsPage({ start, onFunction, onMusicSet, onClaudeSet, onPlaylists, settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
   const [opened, setOpened] = useState<IntegrationId | null>(start ?? null);
   const { phase } = useContext(ObsContext);
   const home = useContext(HomeContext).phase;
   const spotify = useContext(SpotifyContext).phase;
+  const claude = useContext(ClaudeContext).setup;
   const { integrationsView: view } = settings;
   const states: Record<IntegrationId, [IntegrationState, string]> = {
     obs: [OBS_STATES[phase], phaseText(phase)],
     home: [HOME_STATES[home], homePhaseText(home)],
     spotify: [SPOTIFY_STATES[spotify], spotifyPhaseText(spotify)],
+    claude: claude.on && claude.elsewhere ? ['problem', t('Wymaga uwagi')] : claude.on || (claude.tools && settings.claude.profiles) || settings.claude.assistant ? ['ok', t('Włączone')] : ['off', t('Wyłączone')],
     api: [api.phase, api.phase === 'ok' ? t('Działa') : api.phase === 'problem' ? t('Wymaga uwagi') : t('Wyłączone')],
   };
   if (opened) return (
@@ -106,8 +111,9 @@ export function IntegrationsPage({ start, onFunction, onMusicSet, onPlaylists, s
       {opened === 'obs' ? <ObsSettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'home' ? <HomeSettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'spotify' ? <SpotifySettings settings={settings} onSettings={onSettings} notify={notify} />
+        : opened === 'claude' ? <ClaudeSettings settings={settings} onSettings={onSettings} notify={notify} />
         : <ApiSettings settings={settings} onSettings={onSettings} state={api} macros={macros} profiles={profiles} notify={notify} />}
-      <IntegrationFunctions id={opened} onOpen={onFunction} onMusicSet={onMusicSet} onPlaylists={onPlaylists} notify={notify} />
+      <IntegrationFunctions id={opened} onOpen={onFunction} onMusicSet={onMusicSet} onClaudeSet={onClaudeSet} onPlaylists={onPlaylists} notify={notify} />
     </div></section></div>
   );
   return (

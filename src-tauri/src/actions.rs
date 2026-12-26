@@ -7,6 +7,7 @@ use crate::levels::LevelWatcher;
 use crate::masterhub_file;
 use crate::home::Home;
 use crate::obs::Obs;
+use crate::claude::Claude;
 use crate::spotify::Spotify;
 use crate::surroundings::Surroundings;
 use crate::rules;
@@ -298,6 +299,12 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         Task::Playlists(adjust) => {
             let (by, to) = match adjust { Some(Adjust::By(steps)) => (Some(steps), None), Some(Adjust::To(level)) => (None, Some(level)), None => (None, None) };
             app.emit("action-playlists", serde_json::json!({ "by": by, "to": to })).map_err(|error| error.to_string())
+        }
+        Task::Claude(task) => {
+            // Showing a window takes a moment.
+            let app = app.clone();
+            thread::spawn(move || { let result = app.state::<Claude>().perform(task); later(&app, result); });
+            return None;
         }
         Task::OpenPage(page) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
         Task::ProgramVolume(program, adjust) => session.set_program_volume(program, adjust),

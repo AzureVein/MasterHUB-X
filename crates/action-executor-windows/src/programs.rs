@@ -42,7 +42,7 @@ pub fn front_and_title() -> (Front, String) {
     (front, title)
 }
 
-fn title_of(window: HWND) -> String {
+pub(crate) fn title_of(window: HWND) -> String {
     let mut title = [0u16; 512];
     // SAFETY: the buffer is valid for the call. Windows keeps the titles of other programs, so one that hangs does not block this.
     let length = unsafe { GetWindowTextW(window, &mut title) };
@@ -81,6 +81,14 @@ pub(crate) fn window_list() -> Vec<Window> {
         let own = || Some(file_name(&process_file(process_of(window))?).to_string());
         Some(Window { id: window.0 as isize, program: program_of(window).or_else(own)?, minimized })
     }).collect()
+}
+
+/// From the front to the back.
+pub(crate) fn windows_of_programs() -> Vec<HWND> {
+    let mut windows = Vec::new();
+    // SAFETY: the vector outlives the enumeration.
+    let _ = unsafe { EnumWindows(Some(add), LPARAM(&mut windows as *mut _ as isize)) };
+    windows.into_iter().filter(|window| is_program_window(*window)).collect()
 }
 
 /// File names of everything that runs now, also without a window. `None` when Windows did not tell.

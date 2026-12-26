@@ -99,6 +99,7 @@ textarea.caption-input { min-height: 62px; resize: none; field-sizing: content; 
 .switch { flex: none; position: relative; width: 44px; height: 24px; border-radius: 12px; background: #3b374d; box-shadow: inset 0 1px 3px #000a, inset 0 0 0 1px var(--track); transition: background .16s; }
 .switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(#fff, #cfcada); box-shadow: 0 1px 3px #000a; transition: left .16s var(--ease); }
 .switch[aria-checked='true'] { background: var(--accent-fill); box-shadow: inset 0 1px 0 #ffffff30, 0 0 14px -2px #8b66f6aa; }
+.switch:disabled { opacity: .45; cursor: default; }
 .switch[aria-checked='true']::after { left: 23px; }
 
 /* A slider looks like a small fader */
@@ -569,3 +570,23 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--raised); box-shado
 }
 @media (max-height: 800px) { .rail button { min-height: 60px; padding: 4px 2px; } .brand-mark { margin-bottom: 8px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* The assistant covers the panel beside the modules and leaves the modules to be seen. */
+.assistant { position: fixed; z-index: 15; top: 60px; right: 0; bottom: 0; width: 400px; display: flex; flex-direction: column; background: var(--panel); box-shadow: inset 1px 0 0 var(--edge-strong), -18px 0 40px #0008; }
+main:has(+ .assistant) .page { margin-right: 400px; }
+.assistant header { flex: none; height: 48px; padding: 0 12px 0 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--edge); }
+.assistant header b { flex: 1; }
+.assistant header > svg { color: var(--accent-text); }
+.talk { flex: 1; min-height: 0; padding: 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.said { max-width: 92%; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.said[data-who='user'] { align-self: flex-end; padding: 8px 12px; border-radius: 14px 14px 4px; background: var(--selected); }
+.said[data-who='problem'] { color: var(--warn); }
+.said .button { display: flex; margin-top: 10px; }
+.ideas { display: grid; justify-items: start; gap: 8px; }
+.ideas p { margin-bottom: 8px; color: var(--muted); line-height: 1.5; }
+.ideas .button { height: auto; min-height: 36px; padding: 8px 12px; text-align: left; white-space: normal; }
+.doing { display: flex; align-items: center; gap: 9px; }
+.assistant form { flex: none; position: relative; padding: 12px 20px 20px; border-top: 1px solid var(--edge); }
+.assistant textarea { width: 100%; height: auto; padding: 10px 52px 10px 12px; line-height: 1.45; resize: none; }
+.assistant .send { position: absolute; right: 28px; bottom: 32px; background: var(--accent-fill); color: #fff; }
+.assistant .send:disabled { background: var(--hover); color: var(--dim); }

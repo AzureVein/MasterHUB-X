@@ -24,6 +24,7 @@ import { freeName } from './names';
 import { homeProblem } from './home';
 import { obsProblem } from './obs';
 import { spotifyProblem } from './spotify';
+import { claudeProblem } from './claude';
 import { ScreenFace } from './ScreenFace';
 import { Stage, type StageProps } from './Stage';
 import type { Settings } from './storage';
@@ -31,6 +32,7 @@ import { themeName } from './themes';
 import type { Action, ActionType, EditProfile, Gesture, KeyLook, Macro, MenuSlot, Profile, Theme } from './types';
 import { Segmented, Switch } from './ui';
 import { useControlTools } from './useControlTools';
+import { ClaudeContext } from './useClaude';
 import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
 import { SpotifyContext } from './useSpotify';
@@ -222,8 +224,9 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
   const obs = useContext(ObsContext);
   const home = useContext(HomeContext);
   const spotify = useContext(SpotifyContext);
+  const claude = useContext(ClaudeContext).setup;
   const wrong = useProblem(action?.type === 'macro' && !macros.some((item) => item.id === action.param) ? { type: 'macro' } : action);
-  const problem = wrong ?? obsProblem(action, obs) ?? homeProblem(action, home) ?? spotifyProblem(action, spotify);
+  const problem = wrong ?? obsProblem(action, obs) ?? homeProblem(action, home) ?? spotifyProblem(action, spotify) ?? claudeProblem(action, claude);
   const isDial = control === 'dial';
 
   /** Changes the action that is being edited: the first one or the second one. */

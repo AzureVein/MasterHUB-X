@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactElement } from 'react';
-import { Bell, Camera, Download, Heart, Mic, MicOff, Music, type LucideIcon } from 'lucide-react';
+import { Bell, Bot, Camera, Download, Heart, Mic, MicOff, Music, type LucideIcon } from 'lucide-react';
 import { blockTop, captionBlock, freePlace, wrapText } from './caption';
 import { ActionIcon } from './icons';
 import { timeLeft, type Countdown, type MomentFace, type MomentKind } from './moments';
@@ -341,7 +341,7 @@ function PartOfBar({ from, to, y, height, filled, first, last, color }: { from: 
   );
 }
 
-const MOMENT_ICONS: Record<MomentKind, LucideIcon> = { call: Mic, screenshot: Camera, download: Download, timer: Bell, song: Music };
+const MOMENT_ICONS: Record<MomentKind, LucideIcon> = { call: Mic, screenshot: Camera, download: Download, timer: Bell, claude: Bot, song: Music };
 
 /** What is left of the time, for the previews. On the module the native part draws it. */
 function useTimeLeft(countdown?: Countdown): number | undefined {
@@ -368,6 +368,7 @@ function MomentBody({ face, moment }: { face: Face; moment: MomentFace }) {
   const Icon = useMemo((): MomentIcon => type ? (props) => <ActionIcon action={{ type, param }} {...props} /> : muted ? MicOff : MOMENT_ICONS[kind as MomentKind], [type, param, muted, kind]);
   // A level has to be read at a glance.
   const level = kind === 'level';
+  if (kind === 'question') return <QuestionBody face={face} moment={moment} left={Math.min(1, Math.max(0, running ?? 1))} />;
   const dots = style === 'cover' ? 24 : style === 'minimal' ? 224 : 219;
   return (
     <>
@@ -378,6 +379,27 @@ function MomentBody({ face, moment }: { face: Face; moment: MomentFace }) {
 }
 
 const DARK = '#07060b';
+/** The whole question with one of its answers. The time runs on the same ring as in the `ring` style, because the native part moves it. */
+function QuestionBody({ face, moment: { title, detail, color, count, at }, left }: { face: Face; moment: MomentFace; left: number }) {
+  const family = familyOf(face);
+  const measure = (weight: number) => (text: string) => widthOf(text, family, weight);
+  const asked = wrapText(detail, 170 / 17, measure(400), 3);
+  const answer = captionBlock(title, 24, 58, () => 164, measure(600));
+  const lines = answer.lines.slice(0, 3);
+  const top = 146 - lines.length * answer.step / 2;
+  return (
+    <>
+      <circle cx="120" cy="120" r="120" fill={DARK} />
+      <path d={RING} fill="none" stroke="#2b2738" strokeWidth="7" strokeLinecap="round" />
+      {left > 0 && <path d={RING} pathLength="100" strokeDasharray={`${left * 100} 200`} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />}
+      {asked.map((line, index) => <Text key={index} x={120} y={76 + (index - (asked.length - 1) / 2) * 21} size={17} weight={400} family={family} fill="#d6d2e4">{line}</Text>)}
+      <rect x="30" y="112" width="180" height="68" rx="16" fill={color} fillOpacity="0.22" />
+      {lines.map((line, index) => <Text key={index} x={120} y={top + answer.step * (index + 0.5)} size={answer.size} family={family} fill="#ffffff">{line}</Text>)}
+      {Array.from({ length: count }, (_, index) => <circle key={index} cx={120 + (index - (count - 1) / 2) * 15} cy={200} r="4" fill={index === at ? '#ffffff' : '#6d6880'} />)}
+    </>
+  );
+}
+
 /** A part of a closed ring that starts at the top. */
 const closedRing = (radius: number, left: number) => ({ d: `M120 ${120 - radius}a${radius} ${radius} 0 1 1 -0.01 0`, pathLength: 100, strokeDasharray: `${left * 100} 200`, fill: 'none' });
 const Shade = ({ id, from, to }: { id: string; from: number; to: number }) => (

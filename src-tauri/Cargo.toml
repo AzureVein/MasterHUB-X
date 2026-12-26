@@ -1,6 +1,6 @@
 [package]
 name = "masterhub-x-app"
-version = "0.31.3"
+version = "0.31.4"
 description = "MasterHUB X desktop control center"
 authors = ["AzureVein x Entevo"]
 repository = "https://github.com/AzureVein/MasterHUB-X"
@@ -21,6 +21,7 @@ action-engine = { path = "../crates/action-engine" }
 system-readings-windows = { path = "../crates/system-readings-windows" }
 action-executor-windows = { path = "../crates/action-executor-windows" }
 local-api = { path = "../crates/local-api" }
+claude-link = { path = "../crates/claude-link" }
 home-assistant = { path = "../crates/home-assistant" }
 obs-client = { path = "../crates/obs-client" }
 serde = { version = "1", features = ["derive"] }

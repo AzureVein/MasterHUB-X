@@ -36,7 +36,7 @@ export function usePlaylistCovers(view: Profile, connected: boolean): (action?: 
   return useCallback((action?: Action) => action?.type === 'spotifyPlay' ? readyCover(playlistId(action.param)) : undefined, [loaded]);
 }
 
-export interface PlaylistPicker { face?: Face; /** The movements of the dial belong to it. */ open: boolean; receive: (input: GuestInput) => void }
+export interface PlaylistPicker { face?: Face; /** The movements of the dial belong to it. */ open: boolean; /** Not at once, but after so many milliseconds. */ delay?: number; receive: (input: GuestInput) => void }
 
 /** Choosing a playlist by its cover: the dial shows it, turning goes to the next one and a press plays it. */
 export function usePlaylistPicker(turn: number, spotify: SpotifyState, notify: (message: string) => void): PlaylistPicker {

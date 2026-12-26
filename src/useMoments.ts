@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { stateText, toolText, type ClaudeState } from './claude';
 import { songCover } from './faces';
 import { errorText, t } from './i18n';
-import { inDesktopApp, openDownload, readProgramLevel, setDialGuest, subscribeMoments, takeScreenshot, tryAction, type GuestInput } from './lib';
+import { inDesktopApp, isClaudeSessionSeen, openDownload, readProgramLevel, setDialGuest, showClaudeSession, subscribeMoments, takeScreenshot, tryAction, type GuestInput } from './lib';
 import { programName } from './model';
 import { MEANT_BEFORE, MOMENT_KINDS, NO_MOMENTS, PUT_AWAY, expire, happen, keep, momentFace, nextEnd, nextMoment, shownMoment, takesDial, type Help, type Moment, type MomentKind, type Moments } from './moments';
 import { onTryMoment } from './momentTrial';
@@ -19,7 +20,7 @@ const LEVEL_DELAY = 80;
 const START = 3000;
 
 /** For a while replaces the screen of the dial with what has just happened. Returns that screen. */
-export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong }: Displays, turn: number, picker: PlaylistPicker, notify: (message: string) => void): Face | undefined {
+export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong }: Displays, claude: ClaudeState, turn: number, picker: PlaylistPicker, notify: (message: string) => void): Face | undefined {
   const desktop = inDesktopApp();
   const [moments, setMoments] = useState<Moments>(NO_MOMENTS);
   const [now, setNow] = useState(Date.now);
@@ -53,6 +54,25 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
     told.current = new Set(ids);
   }, [rings]);
 
+  // What has already waited when the application starts, or what the user looks at, is not news.
+  const waiting = claude.sessions.filter(({ state }) => state === 'asks' || state === 'done');
+  const toldOf = useRef<Record<string, string>>({});
+  const news = JSON.stringify(waiting.map(({ id, state, since }) => [id, `${state}${since}`]));
+  useEffect(() => {
+    const now_ = Object.fromEntries(JSON.parse(news) as [string, string][]);
+    const fresh = waiting.filter(({ id }) => toldOf.current[id] !== now_[id]);
+    toldOf.current = now_;
+    setMoments((old) => keep(old, ({ kind, id }) => kind !== 'claude' || id in now_));
+    if (!help.claude) return;
+    for (const session of fresh) {
+      if (claude.question?.session === session.id) continue;
+      void isClaudeSessionSeen(session.id).catch(() => false).then((seen) => {
+        // It may have gone on in the meantime.
+        if (!seen && toldOf.current[session.id] === now_[session.id]) add({ kind: 'claude', id: session.id, title: session.project, detail: [stateText(session.state), session.state === 'asks' ? toolText(session.tool) : undefined].filter(Boolean).join(' · ') });
+      });
+    }
+  }, [news]);
+
   const started = useRef(Date.now());
   const track = song?.playing ? `${song.title}\n${song.artist}` : '';
   useEffect(() => {
@@ -82,7 +102,7 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
   const guest = picker.open || takesDial(moments);
   useEffect(() => {
     if (!desktop || !guest) return;
-    const timeout = window.setTimeout(() => void setDialGuest(true).catch(() => {}), picker.open ? 0 : MEANT_BEFORE);
+    const timeout = window.setTimeout(() => void setDialGuest(true).catch(() => {}), picker.open ? picker.delay ?? 0 : MEANT_BEFORE);
     return () => { window.clearTimeout(timeout); void setDialGuest(false).catch(() => {}); };
   }, [desktop, guest, picker.open]);
 
@@ -121,6 +141,7 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
       if (moment.kind === 'screenshot') tryAction({ type: 'paste' }).catch(fail);
       if (moment.kind === 'download') openDownload(moment.id).catch(fail);
       if (moment.kind === 'timer') stopTimer(moment.id);
+      if (moment.kind === 'claude') showClaudeSession(moment.id).catch(fail);
       return;
     }
     if (moments.list.length > 1) { setMoments((old) => old.list.length > 1 ? nextMoment(old, input.steps) : old); return; }
@@ -137,7 +158,7 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
   const muted = computer?.microphoneMuted === true;
   const level = callLevel && now - callLevel.at < LEVEL_TIME ? callLevel.level : undefined;
   const press = shown.kind === 'call' ? muted ? t('włącz') : t('wycisz')
-    : shown.kind === 'screenshot' ? t('wklej') : shown.kind === 'timer' ? t('wyłącz') : shown.kind === 'download' ? shown.document ? t('otwórz') : t('pokaż folder') : undefined;
+    : shown.kind === 'screenshot' ? t('wklej') : shown.kind === 'timer' ? t('wyłącz') : shown.kind === 'claude' ? t('pokaż okno') : shown.kind === 'download' ? shown.document ? t('otwórz') : t('pokaż folder') : undefined;
   const face = momentFace(moments, style, muted, turn, press);
   if (!face?.moment || shown.kind !== 'call') return face;
   const time = duration(Math.max(0, Math.floor((now - callStart.current) / 1000)));

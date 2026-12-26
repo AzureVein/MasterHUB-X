@@ -13,6 +13,7 @@ import type { Action, ActionType } from './types';
 import { useMenu } from './ui';
 import { homePhaseText } from './home';
 import { spotifyPhaseText } from './spotify';
+import { ClaudeContext } from './useClaude';
 import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
 import { SpotifyContext } from './useSpotify';
@@ -133,7 +134,7 @@ function IntegrationPicker({ ids, sets, chosen, onChoose }: { ids: IntegrationId
   const { phase } = useContext(ObsContext);
   const [recent, setRecent] = useState(recentIntegrations);
   const [search, setSearch] = useState('');
-  const state: Partial<Record<IntegrationId, string>> = { obs: phaseText(phase), home: homePhaseText(useContext(HomeContext).phase), spotify: spotifyPhaseText(useContext(SpotifyContext).phase) };
+  const state: Partial<Record<IntegrationId, string>> = { obs: phaseText(phase), home: homePhaseText(useContext(HomeContext).phase), spotify: spotifyPhaseText(useContext(SpotifyContext).phase), claude: useContext(ClaudeContext).setup.on ? t('Włączone') : t('Wyłączone') };
   const inOrder = (items: Choice[]) => orderByUse(items, recent).map((id) => items.find((item) => item.id === id)!);
   const own = inOrder(ids.map((id) => ({ id, name: INTEGRATIONS[id].name, note: state[id], icon: <IntegrationIcon id={id} size={18} /> })));
   const programs = inOrder(sets.map((set) => ({ id: set.id, name: nameOf(set), icon: <ActionIcon action={{ type: 'keys', icon: set.icon }} size={18} /> })));

@@ -66,6 +66,21 @@ pub enum SpotifyTask {
     Volume(Adjust),
 }
 
+/// For the sessions of Claude Code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClaudeTask {
+    /// Shows the window of a session, by its place on the list or of the one that needs the user the most.
+    Show(Option<usize>),
+    /// Chooses an answer by its place, or leaves the question to the window of Claude.
+    Answer(Option<usize>),
+    /// Another session on the screens that show the most urgent one.
+    Browse(Adjust),
+}
+
+/// Places of sessions and of answers. The same texts are in `src/claude.ts`.
+const SESSIONS: [&str; 6] = ["Najpilniejsza", "Pierwsza", "Druga", "Trzecia", "Czwarta", "Piąta"];
+const ANSWERS: [&str; 5] = ["Pierwsza", "Druga", "Trzecia", "Czwarta", "W oknie Claude"];
+
 /// What the executor has to do. Everything the user typed is already checked here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
@@ -111,6 +126,7 @@ pub enum Task {
     Obs(ObsTask),
     Home(HomeTask),
     Spotify(SpotifyTask),
+    Claude(ClaudeTask),
     /// The dial shows the playlists. Without a movement it opens them, or plays the one that it shows.
     Playlists(Option<Adjust>),
     Lock,
@@ -287,6 +303,19 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::SpotifyPlay => Some(Task::Spotify(SpotifyTask::Play(playlist(param)?))),
         ActionType::SpotifyDevice => Some(Task::Spotify(SpotifyTask::Device(line(0).map(|id| (id, line(1).unwrap_or_default()))))),
         ActionType::SpotifyVolume => adjust.map(|adjust| Task::Spotify(SpotifyTask::Volume(adjust))),
+        ActionType::ClaudeSession => {
+            let place = if param.is_empty() { 0 } else { SESSIONS.iter().position(|name| *name == param).ok_or("Wybierz sesję z listy.")? };
+            Some(Task::Claude(ClaudeTask::Show(place.checked_sub(1))))
+        }
+        ActionType::ClaudeAnswer => {
+            let place = if param.is_empty() { 0 } else { ANSWERS.iter().position(|name| *name == param).ok_or("Wybierz odpowiedź z listy.")? };
+            Some(Task::Claude(ClaudeTask::Answer((place + 1 < ANSWERS.len()).then_some(place))))
+        }
+        ActionType::ClaudeBrowse => match motion {
+            Motion::Steps(steps) => Some(Task::Claude(ClaudeTask::Browse(Adjust::By(steps)))),
+            Motion::Level { value, .. } => Some(Task::Claude(ClaudeTask::Browse(Adjust::To(value)))),
+            _ => None,
+        },
         ActionType::SpotifyPick => Some(Task::Playlists(None)),
         ActionType::SpotifyBrowse => match motion {
             Motion::Steps(steps) => Some(Task::Playlists(Some(Adjust::By(steps)))),
@@ -467,6 +496,15 @@ mod tests {
         assert_eq!(task(ActionType::Volume, "Cały system", Motion::Steps(-3)), Ok(Some(Task::Volume(VolumeTarget::System, Adjust::By(-6)))));
         assert_eq!(task(ActionType::Volume, "Aktywny program", Motion::Level { value: 40, change: 1 }), Ok(Some(Task::Volume(VolumeTarget::ActiveProgram, Adjust::To(40)))));
         assert_eq!(task(ActionType::Microphone, "", Motion::Level { value: 0, change: -1 }), Ok(Some(Task::Volume(VolumeTarget::Microphone, Adjust::To(0)))));
+    }
+
+    #[test]
+    fn claude_is_controlled_by_places() {
+        let claude = |kind, param, motion| task(kind, param, motion).map(|task| match task { Some(Task::Claude(task)) => task, other => panic!("{other:?}") });
+        assert_eq!(["", "Najpilniejsza", "Pierwsza", "Piąta"].map(|name| claude(ActionType::ClaudeSession, name, Motion::Once)), [None, None, Some(0), Some(4)].map(|place| Ok(ClaudeTask::Show(place))));
+        assert_eq!(["", "Druga", "W oknie Claude"].map(|name| claude(ActionType::ClaudeAnswer, name, Motion::Once)), [Some(0), Some(1), None].map(|place| Ok(ClaudeTask::Answer(place))));
+        assert!(claude(ActionType::ClaudeAnswer, "Szósta", Motion::Once).is_err() && claude(ActionType::ClaudeSession, "x", Motion::Once).is_err());
+        assert_eq!(claude(ActionType::ClaudeBrowse, "", Motion::Steps(-1)), Ok(ClaudeTask::Browse(Adjust::By(-1))));
     }
 
     #[test]

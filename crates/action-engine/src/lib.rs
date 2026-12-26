@@ -14,7 +14,7 @@ pub use condition::{Condition, Fact, World};
 pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
 pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramState, Rule, RuleEngine, When};
-pub use plan::{plan, Adjust, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
+pub use plan::{plan, Adjust, ClaudeTask, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
 use help::{caught, lends, Grip, Guest, MEANT_BEFORE};
@@ -49,6 +49,7 @@ pub enum ActionType {
     App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay, SpotifyQueue, SpotifyDevice, SpotifyVolume, SpotifyPick, SpotifyBrowse,
+    ClaudeSession, ClaudeAnswer, ClaudeBrowse,
     /// Only shows something on the screen.
     Screen, HaShow,
     Timer, Stopwatch,
@@ -65,7 +66,7 @@ impl ActionType {
 
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
-        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::ModuleBrightness | Self::ObsVolume | Self::HaLevel | Self::SpotifyVolume | Self::SpotifyBrowse | Self::Seek | Self::Scroll | Self::Zoom | Self::Timeline
+        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::ModuleBrightness | Self::ObsVolume | Self::HaLevel | Self::SpotifyVolume | Self::SpotifyBrowse | Self::ClaudeBrowse | Self::Seek | Self::Scroll | Self::Zoom | Self::Timeline
             | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
     }
 }

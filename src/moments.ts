@@ -9,6 +9,7 @@ export const MOMENTS = {
   screenshot: { name: 'Zrzut ekranu', detail: 'Miniatura przez 20 sekund. Naciśnięcie wkleja zrzut.' },
   download: { name: 'Pobrany plik', detail: 'Naciśnięcie otwiera dokument, a przy innych plikach folder.' },
   timer: { name: 'Koniec minutnika', detail: 'Naciśnięcie wyłącza dźwięk, obrót dodaje minutę.' },
+  claude: { name: 'Claude czeka na Ciebie', detail: 'Gdy Claude Code skończy albo o coś zapyta, a nie patrzysz na jego okno. Naciśnięcie je pokazuje.' },
   song: { name: 'Nowy utwór', detail: 'Tytuł i okładka przez 6 sekund.' },
 } satisfies Record<string, { name: string; detail: string }>;
 export type MomentKind = keyof typeof MOMENTS;
@@ -28,7 +29,7 @@ export interface Moment {
 }
 
 /** Milliseconds. A call and a timer stay until they end. */
-const STAYS: Partial<Record<MomentKind, number>> = { screenshot: 20_000, download: 20_000, song: 6000 };
+const STAYS: Partial<Record<MomentKind, number>> = { screenshot: 20_000, download: 20_000, claude: 20_000, song: 6000 };
 /** What the user did just after it came was still meant for the usual screen of the dial. */
 export const MEANT_BEFORE = 600;
 /** Pressing the dial this long puts the moment away. */
@@ -78,11 +79,11 @@ export const timeLeft = ({ came, stays }: Countdown, now: number): number => Mat
 /** When the next moment ends. */
 export const nextEnd = ({ list }: Moments): number => Math.min(...list.map((moment) => moment.came + (STAYS[moment.kind] ?? Infinity)));
 
-const COLORS: Record<MomentKind, string> = { call: '#37d67a', screenshot: '#4fb4ff', download: '#8ee0d0', timer: '#ffd23d', song: '#ff8f3a' };
+const COLORS: Record<MomentKind, string> = { call: '#37d67a', screenshot: '#4fb4ff', download: '#8ee0d0', timer: '#ffd23d', claude: '#f0a07a', song: '#ff8f3a' };
 const MUTED = '#ff6a00';
 
-/** `level` belongs to a fader or a knob that is moved, and `playlist` to choosing one. Both have the icon of their action. */
-export interface MomentFace { kind: MomentKind | 'level' | 'playlist'; action?: Action; muted?: boolean; title: string; detail: string; /** What a press does. */ press?: string; style: MomentStyle; /** Part of the ring, for a level. */ ring?: number; countdown?: Countdown; color: string; count: number; at: number }
+/** `level` belongs to a fader or a knob that is moved, and `playlist` to choosing one. Both have the icon of their action. A `question` has its text as the detail and one of the answers as the title. */
+export interface MomentFace { kind: MomentKind | 'level' | 'playlist' | 'question'; action?: Action; muted?: boolean; title: string; detail: string; /** What a press does. */ press?: string; style: MomentStyle; /** Part of the ring, for a level. */ ring?: number; countdown?: Countdown; color: string; count: number; at: number }
 
 /** `press` is already translated. */
 export function momentFace(moments: Moments, style: MomentStyle, muted: boolean, turn: number, press: string | undefined): Face | undefined {

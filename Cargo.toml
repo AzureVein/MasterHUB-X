@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/action-engine",
     "crates/action-executor-windows",
+    "crates/claude-link",
     "crates/hardware-protocol",
     "crates/system-readings-windows",
     "crates/hardware-core",

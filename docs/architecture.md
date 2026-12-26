@@ -11,6 +11,7 @@ flowchart LR
   A --> O[obs-client] <-->|WebSocket| B[OBS Studio]
   A --> H[home-assistant] <-->|WebSocket| D[Home Assistant]
   A --> S[spotify-client] -->|HTTPS| W[Spotify Web API]
+  C[Claude Code] -->|hooks and MCP| K[the same program without a window] -->|named pipe| A
   P[Other programs] -->|HTTP on 127.0.0.1| L[local-api] --> A
   A <-->|Tauri commands and events| U[src: React UI]
 ```
@@ -27,6 +28,7 @@ flowchart LR
 | `crates/obs-client` | Connects to OBS Studio, follows its state and sends commands. Independent of Windows and of the UI |
 | `crates/home-assistant` | Connects to Home Assistant, follows the chosen entities and sends commands. Independent of Windows and of the UI |
 | `crates/spotify-client` | Signs in to Spotify and sends commands to its Web API. Independent of Windows and of the UI |
+| `crates/claude-link` | Follows the sessions of Claude Code, prepares its hooks, answers its questions, describes the tools for profiles and reads the conversation of the assistant. Independent of Windows and of the UI |
 | `crates/local-api` | Lets other programs on the computer start macros and profiles. Independent of Windows and of the UI |
 | `src-tauri` | Supervises the transport and connects events, actions and the UI |
 | `src` | User interface |
@@ -144,6 +146,16 @@ An action keeps the id of the entity in `param` and its friendly name in `name`.
 The window tells what its screens and controls need (`Wanted`: the like, the queue, the device, the playlist). Only that is asked about: every 30 seconds and after a new track or another order that Windows reports. A device is stored as its id and its name in two lines of `param`, because Spotify does not promise that the id stays the same. Movements of the volume are joined and sent at most four times a second, and the state has the new level at once. After an answer with the code 429 nothing is sent for as long as Spotify asks.
 
 Covers of playlists are loaded by `get_spotify_cover` only over HTTPS and only from the picture servers of Spotify, without the access token. The window makes them as small as the screen of the dial, loads at most four at once and refreshes them after a day (`src/playlistCovers.ts`). The addresses that Spotify gives stop working within a day, so they are not stored. While a playlist is chosen with the dial, the dial is a guest of the window in the same way as during a notification (`src/usePlaylists.ts`).
+
+## Claude
+
+Claude Code starts `masterhub-x-app.exe` in one of two ways without a window (`serve_claude` in `src-tauri/src/claude.rs`): `--claude-event` as a hook, and `--claude-tools` as an MCP server on the standard input and output. Both only pass one line to the running application through a named pipe (`crates/action-executor-windows/src/pipe.rs`) and wait for one line back. The pipe is named after the identifier of the application, belongs to the user and refuses other computers. When the application does not run, the hook ends at once without a word, so Claude Code works as usual. A hook always ends with the code 0, because another code could stop a tool.
+
+- **Sessions** (`crates/claude-link/src/sessions.rs`): a hook tells the event, the folder and the process of Claude Code. The text of the prompt is not passed on. A closed terminal does not say anything, so every five seconds the processes of the known sessions are checked.
+- **Settings of Claude Code** (`hooks.rs`): the file `settings.json` is read each time and is the only truth about what is turned on. Changing it keeps everything else, leaves a copy next to it and replaces the file at once. A file that cannot be read is never written.
+- **Questions**: only questions with one answer to choose, and permissions for tools that read (`Read`, `Glob`, `Grep`, `LS`, `WebSearch`). They wait 30 seconds, and only while there is a module to answer on and the user is at the computer. When Claude stops waiting, the pipe closes and the question disappears. An answer in the first 600 ms is left out, because it was meant for what the screen showed before.
+- **Tools** (`mcp.rs` describes them and `src/claudeTools.ts` performs them in the window, which owns the profiles). A call with any mistake changes nothing. Programs have to come from the list of installed ones. Functions that run scripts, send requests or call services can be set only by the user, and texts typed by keys are not shown to Claude. Every change goes through the same undo as a change of the user.
+- **The assistant** (`talk.rs`) is Claude Code in its headless mode, without its own tools and without the settings of the user. Its calls carry a random key, so the tools work for it also when they are turned off for other sessions.
 
 ## Descriptions of actions
 

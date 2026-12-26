@@ -82,6 +82,8 @@ export interface Settings {
   home: { enabled: boolean; address: string };
   /** The app that the user has registered at Spotify. The sign-in is kept by Windows. */
   spotify: { clientId: string };
+  /** Claude may work with the profiles, and the panel of the assistant is on. What Claude Code tells about its sessions is in its own settings. */
+  claude: { profiles: boolean; assistant: boolean };
   /** For other programs on this computer. The token is kept by Windows. */
   api: { enabled: boolean; port: number };
 }
@@ -654,6 +656,7 @@ export function loadSettings(): Settings {
   const home = isRecord(settings.home) ? settings.home : {};
   const spotify = isRecord(settings.spotify) ? settings.spotify : {};
   const api = isRecord(settings.api) ? settings.api : {};
+  const claude = isRecord(settings.claude) ? settings.claude : {};
   const modules = isRecord(settings.modules) ? settings.modules : {};
   const warnings = isRecord(settings.warnings) ? settings.warnings : {};
   const help = isRecord(settings.help) ? settings.help : {};
@@ -674,6 +677,7 @@ export function loadSettings(): Settings {
     },
     home: { enabled: home.enabled === true, address: typeof home.address === 'string' && home.address.trim() ? home.address : DEFAULT_HOME.address },
     spotify: { clientId: typeof spotify.clientId === 'string' ? spotify.clientId : '' },
+    claude: { profiles: claude.profiles === true, assistant: claude.assistant === true },
     api: { enabled: api.enabled === true, port: validPort(api.port) ? api.port : DEFAULT_API.port },
   };
 }

@@ -1,5 +1,7 @@
 // Each icon has a module of its own, so that the large set stays out of the start of the application.
 import { faAnglesDown } from '@fortawesome/free-solid-svg-icons/faAnglesDown';
+import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faReply } from '@fortawesome/free-solid-svg-icons/faReply';
 import { faAnglesUp } from '@fortawesome/free-solid-svg-icons/faAnglesUp';
 import { faForward } from '@fortawesome/free-solid-svg-icons/faForward';
 import { faRepeat } from '@fortawesome/free-solid-svg-icons/faRepeat';
@@ -146,6 +148,9 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   spotifyPlay: shape(faCirclePlay),
   spotifyPick: shape(faCompactDisc),
   spotifyBrowse: shape(faCompactDisc),
+  claudeSession: shape(faRobot),
+  claudeAnswer: shape(faReply),
+  claudeBrowse: shape(faRobot),
   spotifyQueue: shape(faForwardStep),
   spotifyDevice: shape(faHeadphones),
   spotifyVolume: shape(faVolumeHigh),

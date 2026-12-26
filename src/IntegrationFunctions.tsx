@@ -19,7 +19,7 @@ const API_FUNCTIONS = [
 const usedBy = (type: ActionType) => ACTIONS[type].kind === 'turn' ? t('Pokrętło, rolka lub fader') : ACTIONS[type].display ? t('Przycisk lub Dial') : t('Naciśnięcie');
 
 /** Everything that the integration can do, before anything is connected. A click leads to the function in the Studio. */
-export function IntegrationFunctions({ id, onOpen, onMusicSet, onPlaylists, notify }: { id: IntegrationId; onOpen: (type: ActionType) => void; /** Puts the song and the buttons of the player on the keys. */ onMusicSet: () => void; onPlaylists: (lists: Playlist[]) => void; notify: (message: string) => void }) {
+export function IntegrationFunctions({ id, onOpen, onMusicSet, onClaudeSet, onPlaylists, notify }: { id: IntegrationId; onOpen: (type: ActionType) => void; /** Puts the song and the buttons of the player on the keys. */ onMusicSet: () => void; onClaudeSet: () => void; onPlaylists: (lists: Playlist[]) => void; notify: (message: string) => void }) {
   const own = ACTION_TYPES.filter((type) => ACTIONS[type].integration === id);
   const also = WORKS_WITH[id] ?? [];
   const list = (types: ActionType[]) => (
@@ -40,6 +40,8 @@ export function IntegrationFunctions({ id, onOpen, onMusicSet, onPlaylists, noti
       {id === 'spotify' && <div className="group"><div className="row" data-field="music-set"><span>{t('Gotowy zestaw muzyczny')}<small>{t('Okładka z tytułem, a pod nią poprzedni, pauza i następny. Zajmie dziewięć wolnych przycisków albo nowy folder.')}</small></span>
         <button className="button field-button" onClick={onMusicSet}>{t('Ustaw na przyciskach')}</button></div>
         <PlaylistSet onPick={onPlaylists} notify={notify} /></div>}
+      {id === 'claude' && <div className="group"><div className="row" data-field="claude-set"><span>{t('Gotowy zestaw')}<small>{t('Pięć sesji w jednym rzędzie, a pod nimi odpowiedzi. Zajmie nowy folder na przyciskach.')}</small></span>
+        <button className="button field-button" onClick={onClaudeSet}>{t('Ustaw na przyciskach')}</button></div></div>}
       {also.length > 0 && <>
         <div className="functions-head"><h2>{t('Funkcje bez połączenia')}</h2><small>{t('Dotyczą programu, który właśnie gra.')}</small></div>
         {list(also)}

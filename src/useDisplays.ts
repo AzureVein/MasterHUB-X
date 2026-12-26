@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dialFunctions, dialSlot, lookKey, type DialState } from './dialMenu';
 import { ROOT_PAGE } from './keyPages';
+import { claudeLook, type ClaudeLook, type ClaudeState } from './claude';
 import { hiddenTimers, screenContent, type Live } from './looks';
 import { homeNote, homeStatus, homeWidget, type HomeState } from './home';
 import { countsTime, obsStatus, obsWidget, type ObsState } from './obs';
@@ -47,7 +48,7 @@ export interface Displays {
 }
 
 /** Runs the gauges, clocks and timers. Timers of other pages and profiles go on in the background. */
-export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify }: { obs: ObsState; home: HomeState; spotify: SpotifyState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, notify: (message: string) => void): Displays {
+export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
   const [readings, setReadings] = useState<Readings>({});
@@ -168,7 +169,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     if (!show && action?.type === 'seek') { const place = songPlace(song); if (place) return named(place); }
     if (show?.type === 'timer') return named({ label: t('Minutnik'), value: '–' });
     const started = hiddenTimers(view, control, state).find((gesture) => timers[idOf(control, gesture)]);
-    const live = show ? undefined : obsWidget(action, obs, now) ?? homeWidget(action, home);
+    const live = show ? undefined : obsWidget(action, obs, now) ?? homeWidget(action, home) ?? claudeLook(action, claude).widget;
     if (!started) return live && named(live);
     // The chosen caption belongs to the action that is covered.
     const covering = timer(view.bindings[control][started]!, timers[idOf(control, started)], now);
@@ -179,7 +180,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     const { show, action } = screenContent(view, control, state);
     if (!show && action?.type === 'away') return away ? 'on' : 'off';
     if (!show && action?.type === 'mute' && computer) return computer.microphoneMuted ? 'on' : 'off';
-    return show && show.type !== 'icon' ? undefined : obsStatus(action, obs) ?? homeStatus(action, home) ?? spotifyStatus(action, spotify) ?? deviceStatus(action, devices) ?? playerStatus(action, song);
+    return show && show.type !== 'icon' ? undefined : obsStatus(action, obs) ?? homeStatus(action, home) ?? spotifyStatus(action, spotify) ?? claudeLook(action, claude).status ?? deviceStatus(action, devices) ?? playerStatus(action, song);
   };
   const pictureOf = useProgramIcons(view, settings.siteIcons);
   const coverOf = usePlaylistCovers(view, connected);
@@ -187,9 +188,10 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     const { show, action } = screenContent(view, control, state);
     const texts = show && show.type !== 'icon' ? {} : spotifyTexts(action, spotify);
     const note = show && show.type !== 'icon' ? undefined : homeNote(action, home) ?? texts.note;
-    const caption = texts.caption ?? (!show && action?.type === 'soundDevice' ? deviceCaption(action, devices) : repeatCaption(action, song));
-    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) }), failed: failed.has(control) };
+    const { tint, bare, caption: words } = show ? {} as ClaudeLook : claudeLook(action, claude);
+    const caption = words ?? texts.caption ?? (!show && action?.type === 'soundDevice' ? deviceCaption(action, devices) : repeatCaption(action, song));
+    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, readings, timers, view, pageId, dialState, isMissing, pictureOf, coverOf, failed, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, claude, readings, timers, view, pageId, dialState, isMissing, pictureOf, coverOf, failed, currentLanguage()]);
 }

@@ -59,5 +59,5 @@ test('a program on a free knob has its volume in the light', () => {
 test('nothing helps until the user turns it on', () => {
   const stored = new Map([['masterhubx.settings.v1', JSON.stringify({ help: { lend: true, call: 'yes', other: true } })]]);
   globalThis.localStorage = { getItem: (key) => stored.get(key) ?? null, setItem: () => {} };
-  assert.deepEqual(loadSettings().help, { freeKnob: false, lend: true, call: false, screenshot: false, download: false, timer: false, song: false });
+  assert.deepEqual(loadSettings().help, { freeKnob: false, lend: true, call: false, screenshot: false, download: false, timer: false, claude: false, song: false });
 });

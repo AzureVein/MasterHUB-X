@@ -48,7 +48,7 @@ export function hiddenTimers(profile: Profile, control: string, state: DialState
 }
 
 /** What changes on a screen by itself. */
-export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; /** A state in words, under the caption. */ note?: string; song?: Song; /** Picture of the playlist that the action plays. */ cover?: string }
+export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; /** A state in words, under the caption. */ note?: string; song?: Song; /** Picture of the playlist that the action plays. */ cover?: string; /** Color of a state, behind everything while the user has not chosen a background. */ tint?: string; /** The caption is all that the screen shows, and it may take several lines. */ bare?: true }
 
 /** The style and the background that the theme gives to a screen. The place of the picture belongs to the keys, so the dial has it in the middle. */
 function themed({ background, keys, dial }: Skin, onDial: boolean): { style: KeyStyle; backdrop: Backdrop } {
@@ -88,10 +88,18 @@ function tileFace(profile: Profile, control: string, song: Song, failed?: boolea
   };
 }
 
-export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song, cover: playlist }: Live = {}): Face {
+/** Words that have come for a while. They take the whole screen, whatever the user has put on it. */
+function textFace(profile: Profile, control: string, { look, action }: ScreenContent, text: string, fill?: string): Face {
+  const dial = control === 'dial';
+  const style = { ...themeStyle(profile, control), ...look };
+  return { screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'), title: text, own: true, place: 'middle', ...(fill ? { fill } : {}), color: keyColor(action, look), font: style.font, textSize: style.textSize, ...(style.round && !dial ? { round: true } : {}) };
+}
+
+export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song, cover: playlist, tint, bare }: Live = {}): Face {
   const tile = song && control !== 'dial' ? tileFace(profile, control, song, failed) : undefined;
   if (tile) return tile;
   const content = screenContent(profile, control, state);
+  if (bare && caption && !content.show) return textFace(profile, control, content, caption, tint);
   // The look of a function that is on lies over the usual one.
   const chosen = status === 'on' ? content.look.on : undefined;
   const dial = control === 'dial';
@@ -117,11 +125,11 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const name = captioned ? look.label || (silent || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial && !cover && !(caption && described.type === 'spotifyQueue') ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
   const noted = Boolean(name && note && described && !dial);
   const title = noted ? `${name}\n${note}` : name;
-  const covered = Boolean(own.image || own.fill || !backdrop);
+  const covered = Boolean(own.image || own.fill || tint || !backdrop);
   const { image: pattern } = backdrop ?? {};
   const wall = !covered && backdrop!.kind === 'image' && pattern ? wallOf({ ...backdrop!, image: pattern, shade: isOn ? Math.min(85, backdrop!.shade + 40) : backdrop!.shade }, control, turnOf(profile, 'keys')) : undefined;
   const paint = (color: string) => isOn ? calm(color) : color;
-  const fill = own.fill === 'none' || wall ? {} : own.fill ? { fill: own.fill, ...(own.fill2 ? { fill2: own.fill2, ...(own.angle === undefined ? {} : { angle: own.angle }) } : {}) }
+  const fill = own.fill === 'none' || wall ? {} : tint && !own.fill && !own.image ? { fill: tint } : own.fill ? { fill: own.fill, ...(own.fill2 ? { fill2: own.fill2, ...(own.angle === undefined ? {} : { angle: own.angle }) } : {}) }
     : backdrop?.kind === 'color' ? { fill: paint(backdrop.color) } : backdrop?.kind === 'gradient' ? { fill: paint(backdrop.color), fill2: paint(backdrop.color2), angle: backdrop.angle } : {};
   return {
     screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'),

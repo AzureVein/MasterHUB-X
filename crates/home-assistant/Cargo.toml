@@ -1,6 +1,6 @@
 [package]
 name = "home-assistant"
-version = "0.31.3"
+version = "0.31.4"
 edition = "2021"
 license = "MIT"
 description = "Controls devices of Home Assistant through its WebSocket API and follows their state"

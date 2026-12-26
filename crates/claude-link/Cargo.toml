@@ -1,0 +1,11 @@
+[package]
+name = "claude-link"
+version = "0.31.4"
+edition = "2021"
+license = "MIT"
+description = "States of Claude Code sessions, answers to its questions, and tools with which Claude builds profiles"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# The settings of the user keep their order.
+serde_json = { version = "1", features = ["preserve_order"] }

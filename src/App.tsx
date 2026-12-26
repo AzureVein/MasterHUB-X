@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Blocks, Check, Move, Palette, Power, Search, Settings as SettingsIcon, SlidersVertical, Workflow, type LucideIcon } from 'lucide-react';
+import { Assistant, useAssistant } from './Assistant';
 import { AutomationPage } from './AutomationPage';
 import type { DialState } from './dialMenu';
-import { BrandMark } from './icons';
+import { BrandMark, IntegrationIcon } from './icons';
 import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { alignToBase, turnOf } from './orientation';
 import { actionName, deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
-import { withMusicSet, withPlaylists } from './musicSet';
+import { withClaudeSet, withMusicSet, withPlaylists } from './musicSet';
 import { programProfile } from './programSets';
 import { PageTabs } from './PageTabs';
 import { ProfileMenu } from './ProfileMenu';
 import { useUpdates } from './useUpdates';
 import { UsesContext, countUses } from './actionOrder';
 import { usedEntities } from './home';
+import { ClaudeContext, useClaude, useClaudeTools } from './useClaude';
+import { useClaudeQuestion } from './useClaudeQuestion';
 import { HomeContext, useHome } from './useHome';
 import { ObsContext, useObs } from './useObs';
 import { SpotifyContext, useSpotify } from './useSpotify';
@@ -119,6 +122,7 @@ export default function App() {
   /** A theme that is only looked at. The modules show it as well. */
   const [tried, setTried] = useState<string>();
   const [finding, setFinding] = useState(false);
+  const [talking, setTalking] = useState(false);
   /** Where the search has led. Every use of it opens the page anew. */
   const [start, setStart] = useState<{ count: number; place?: Place }>({ count: 0 });
   const [opened, setOpened] = useState({ profileId: '', pageId: ROOT_PAGE });
@@ -146,6 +150,8 @@ export default function App() {
   const obs = useObs(settings.obs, notify);
   const home = useHome(settings.home, useMemo(() => usedEntities(profiles, macros, rules), [profiles, macros, rules]), notify);
   const spotify = useSpotify(settings.spotify.clientId, notify);
+  const claude = useClaude(notify);
+  const assistant = useAssistant(notify);
   const api = useApi(settings.api, macros, notify);
   const { failed, switched } = useActions(view, macros, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
@@ -159,12 +165,13 @@ export default function App() {
   /** What the screens show now. */
   const { shown: screens, lentFace } = useHelp(own, names, hardware.live, settings.modules, settings.momentStyle, notify);
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
-  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify }, failed, settings, away, notify);
+  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, notify);
   const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, settings.momentStyle, displays.song, notify);
   const picker = usePlaylistPicker(turnOf(screens, 'dial'), spotify, notify);
-  const moment = useMoments(settings.help, settings.momentStyle, displays, turnOf(screens, 'dial'), picker, notify);
+  const question = useClaudeQuestion(claude.state.question, turnOf(screens, 'dial'), notify);
+  const moment = useMoments(settings.help, settings.momentStyle, displays, claude.state, turnOf(screens, 'dial'), question.open ? question : picker, notify);
   /** Shown on the dial instead of its own screen. */
-  const notice = picker.face ?? lentFace ?? moved ?? moment;
+  const notice = question.face ?? picker.face ?? lentFace ?? moved ?? moment;
   /** The preview has the same lights as the modules. */
   const preview = useMemo(() => ({ ...screens, lights: lightsNow(screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning]);
   useOutputs(screens, names, dialState, displays, settings.modules, notice, settings.pageMotion, `${profile.id}/${pageId}`, notify);
@@ -176,6 +183,10 @@ export default function App() {
   }, notify);
   const backups = useBackups({ profiles, activeId: profile.id, macros, rules, themes }, notify);
   const updates = useUpdates(settings.checkUpdates, backups, notify);
+  // Without anybody at the modules a question goes straight to the window of Claude.
+  const works = (id: string) => hardware.devices.some((device) => device.id === id && device.state === 'ready');
+  const answers = !displays.dark && !away && (works('dial') || (works('keys') && Object.values(screens.bindings).some((own) => Object.values(own).some((action) => action?.type === 'claudeAnswer'))));
+  useClaudeTools({ profiles, activeId: profile.id, macros, devices: hardware.devices }, answers, settings.claude.profiles, ({ message, ...change }) => commit(change, { message, trial: true }), notify);
   const ruleLive = useRules(rules, names, notify);
 
   useEffect(() => {
@@ -229,7 +240,7 @@ export default function App() {
   const withPages = page === 'studio' || page === 'look';
 
   return (
-    <ObsContext.Provider value={obs}><HomeContext.Provider value={home}><SpotifyContext.Provider value={spotify}><UsesContext.Provider value={uses}><div className="app">
+    <ObsContext.Provider value={obs}><HomeContext.Provider value={home}><SpotifyContext.Provider value={spotify}><ClaudeContext.Provider value={claude}><UsesContext.Provider value={uses}><div className="app">
       <nav className="rail" aria-label={t('Menu główne')}>
         <BrandMark />
         {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setArranging(false); setStart(({ count }) => ({ count: count + 1 })); }}><Icon size={22} strokeWidth={1.7} />{t(name)}{id === 'settings' && updates.found && <i className="news" title={t('Wersja {0} jest gotowa', updates.found.version)} />}</button>)}
@@ -258,6 +269,7 @@ export default function App() {
           ? <button className="button primary" data-field="arranged" onClick={() => setArranging(false)}><Check size={18} />{t('Gotowe')}</button>
           : <button className="button quiet narrow" data-field="arrange" title={t('Zmień układ')} aria-label={t('Zmień układ')} onClick={() => setArranging(true)}><Move size={18} /><span>{t('Zmień układ')}</span></button>)}
         <button className="find-button narrow" data-field="find" title={t('Szukaj (Ctrl+F)')} aria-label={t('Szukaj (Ctrl+F)')} onClick={() => setFinding(true)}><Search size={18} /><span>{t('Szukaj')}</span><kbd>Ctrl F</kbd></button>
+        {settings.claude.assistant && <button className="button quiet narrow" data-field="assistant" title={t('Asystent')} aria-label={t('Asystent')} aria-pressed={talking} onClick={() => setTalking(!talking)}><IntegrationIcon id="claude" size={18} /><span>{t('Asystent')}</span></button>}
         <HardwareButton hardware={hardware} />
       </header>
       <main>
@@ -275,6 +287,10 @@ export default function App() {
           const added = withPlaylists(profile, pageId, `page-${Date.now()}`, lists);
           editProfile(() => added.profile, { message: t('Dodano playlisty na nowej stronie: {0}', t('Playlisty')) });
           go({ page: 'studio', profileId: profile.id, pageId: added.pageId });
+        }} onClaudeSet={() => {
+          const added = withClaudeSet(profile, pageId, `page-${Date.now()}`);
+          editProfile(() => added.profile, { message: t('Dodano zestaw na nowej stronie: {0}', 'Claude') });
+          go({ page: 'studio', profileId: profile.id, pageId: added.pageId });
         }} onMusicSet={() => {
           const added = withMusicSet(profile, pageId, `page-${Date.now()}`);
           editProfile(() => added.profile, { message: added.pageId === pageId ? t('Dodano zestaw muzyczny') : t('Dodano zestaw muzyczny na nowej stronie: {0}', t('Muzyka')) });
@@ -285,6 +301,7 @@ export default function App() {
           onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules], themes: [...themes, ...added.themes] },
             { message: `${t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', '))}${added.rules.length ? ` ${t('Wczytane reguły są wyłączone. Włączysz je w zakładce Automatyzacje.')}` : ''}` }); }} />}
       </main>
+      {settings.claude.assistant && talking && <Assistant talk={assistant} onClose={() => setTalking(false)} notify={notify} />}
       {finding && <FindDialog profiles={[profile, ...profiles.filter((item) => item !== profile)]} macros={macros} rules={rules} names={names} onPick={go} onClose={() => setFinding(false)} />}
       {explaining && <CloseDialog onCancel={closeExplanation} onAccept={() => {
         closeExplanation();
@@ -292,7 +309,7 @@ export default function App() {
         hideWindow().catch((error) => notify(errorText(error)));
       }} />}
       {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>{t('Cofnij')}</button>}{toast.trial && <button className="keep" onClick={keep}>{t('Zostaw')}</button>}</div>}
-    </div></UsesContext.Provider></SpotifyContext.Provider></HomeContext.Provider></ObsContext.Provider>
+    </div></UsesContext.Provider></ClaudeContext.Provider></SpotifyContext.Provider></HomeContext.Provider></ObsContext.Provider>
   );
 }
 

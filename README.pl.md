@@ -79,6 +79,9 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 ### Integracje
 
 - **OBS Studio**: nagrywanie, stream, bufor powtórek, wirtualna kamera, sceny, źródła i ich głośność. Przyciski pokazują rzeczywisty stan.
+- **Home Assistant**: urządzenia, sceny, skrypty i czujniki na przyciskach, pokrętłach, suwakach i Dialu.
+- **Spotify**: polubienia, playlisty z okładkami, kolejka i urządzenia.
+- **Claude**: stan sesji Claude Code na ekranach, odpowiadanie z przycisków i Dialu, układanie profili przez Claude i asystent w oknie. Domyślnie wyłączone, wymaga Claude Code na tym komputerze.
 - **Żądania HTTP** z przycisku oraz [lokalne API](docs/api.md) dla innych programów. API jest domyślnie wyłączone.
 - **Profile z oryginalnego MasterHUB** (pliki `.mhz`): akcje, foldery, obrazki i oświetlenie.
 
@@ -111,7 +114,7 @@ Podstawka na biurko z dwóch części, z czterema kątami ustawienia i bez śrub
 
 Pliki do druku: [próbka pasowania](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/1-fit-test.3mf) · [ramka](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/2-frame.3mf) · [podstawka](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/3-base.3mf) · [STEP](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/stand.step) · [instrukcja po angielsku](stand/README.md)
 
-Odnośniki zawsze prowadzą do najnowszej wersji. Projekt sprawdzono obliczeniowo, ale jeszcze go nie wydrukowano, dlatego zacznij od próbki.
+Odnośniki zawsze prowadzą do najnowszej wersji. Wydruk potwierdził, że ramka pasuje do szczeliny. Całą podstawkę sprawdzono obliczeniowo, ale jeszcze jej nie wydrukowano, dlatego najpierw przeczytaj instrukcję.
 
 ## Połączenie z OBS Studio
 
@@ -131,7 +134,7 @@ MasterHUB X nie zapisuje firmware ani żadnych ustawień w modułach. Polecenia,
 Tak. Wyeksportuj je do pliku `.mhz` i wczytaj w **Ustawieniach**. Aplikacja wypisze, co trzeba ustawić ponownie.
 
 **Czy program wysyła jakieś dane?**
-Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję. Pobieranie ikon i sprawdzanie wersji można wyłączyć.
+Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję. Po połączeniu ze Spotify łączy się też ze Spotify. W integracji z Claude stan sesji zostaje na tym komputerze, a układanie profili i asystent przekazują do Claude nazwy i zawartość profili przez Twoje Claude Code, bez wpisywanych tekstów i żądań HTTP. Pobieranie ikon i sprawdzanie wersji można wyłączyć.
 
 **Dlaczego Windows pokazuje ostrzeżenie podczas instalacji?**
 Instalator nie jest podpisany płatnym certyfikatem. Powstaje z tego repozytorium w [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).

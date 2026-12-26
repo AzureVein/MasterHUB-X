@@ -3,6 +3,7 @@ import { entityName, homeParts } from './home.ts';
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
 import { WORKS_WITH, type IntegrationId } from './integrations.ts';
+import { ANSWER_PLACES, SESSION_PLACES } from './claude.ts';
 import { MUTE_SWITCH, OUTPUT_SWITCH, obsParts } from './obs.ts';
 import { LIGHT_CHANGES } from './moduleLights.ts';
 import { inputNames, monitorParts, inputName } from './monitorInput.ts';
@@ -82,6 +83,8 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   spotifyQueue: { name: 'Następny w kolejce', display: true, kind: 'press', integration: 'spotify', short: 'Następny' },
   spotifyDevice: { name: 'Zmień urządzenie Spotify', kind: 'press', integration: 'spotify', short: 'Urządzenie', param: { label: 'Urządzenie' } },
   spotifyPick: { name: 'Wybierz playlistę na Dialu', kind: 'press', integration: 'spotify', short: 'Playlisty' },
+  claudeSession: { name: 'Sesja Claude Code', display: true, kind: 'press', integration: 'claude', short: 'Claude', param: { label: 'Która sesja', options: SESSION_PLACES } },
+  claudeAnswer: { name: 'Odpowiedz Claude', display: true, kind: 'press', integration: 'claude', short: 'Odpowiedź', param: { label: 'Która odpowiedź', options: ANSWER_PLACES } },
   undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
   redo: { name: 'Ponów', kind: 'press', category: 'Edycja', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
   copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja' },
@@ -114,6 +117,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   haLevel: { name: 'Jasność lub poziom urządzenia', kind: 'turn', integration: 'home', short: 'Poziom', param: { label: 'Urządzenie' } },
   spotifyVolume: { name: 'Głośność urządzenia Spotify', kind: 'turn', integration: 'spotify', short: 'Głośność' },
   spotifyBrowse: { name: 'Przeglądaj playlisty', kind: 'turn', integration: 'spotify', short: 'Playlisty' },
+  claudeBrowse: { name: 'Przeglądaj sesje Claude', kind: 'turn', integration: 'claude', short: 'Sesje' },
   seek: { name: 'Przewijanie utworu', kind: 'turn', short: 'Czas', param: { label: 'Jeden krok obrotu', options: ['5 s', '10 s', '30 s'] } },
   scroll: { name: 'Przewijanie', kind: 'turn' },
   zoom: { name: 'Powiększenie', kind: 'turn' },
@@ -274,7 +278,7 @@ export function paramText(action: Action, names: NameLookup): string | undefined
 
 /** Colors of filled icons. */
 const KIND_COLORS: Record<string, string> = { System: '#5fb4ff', Edycja: '#f5b556', Multimedia: '#b48cff', [TURN_CATEGORY]: '#5fc78e' };
-const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760' };
+const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760', claude: '#e58a5f' };
 const kindColor = ({ integration, category = TURN_CATEGORY }: ActionDefinition) => (integration && INTEGRATION_COLORS[integration]) ?? KIND_COLORS[category];
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(ACTIONS[action.type]) : KEY_COLORS[0][0]);
 

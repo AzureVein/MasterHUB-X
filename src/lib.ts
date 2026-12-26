@@ -6,6 +6,7 @@ import type { DialState } from './dialMenu';
 import type { Readings } from './widgets';
 import type { HomeEntity, HomeState } from './home';
 import type { ObsState } from './obs';
+import type { ClaudeSetup, ClaudeState } from './claude';
 import type { Playlist, SpotifyDevice, SpotifyState, SpotifyWanted } from './spotify';
 import type { LevelChange } from './moduleLights';
 import type { SoundDevices } from './soundDevice';
@@ -174,6 +175,29 @@ export const stopSpotifySignIn = () => invoke<void>('stop_spotify_sign_in');
 export const signOutSpotify = () => invoke<void>('sign_out_spotify');
 /** Whether a screen shows the like of the playing track. */
 export const watchSpotify = (wanted: SpotifyWanted) => invoke<void>('watch_spotify', { wanted });
+/** The settings of Claude Code belong to the user, so they are read anew and changed only on demand. */
+export const getClaudeSetup = () => invoke<ClaudeSetup>('get_claude_setup');
+export const setClaudeHooks = (on: boolean, answers: boolean) => invoke<void>('set_claude_hooks', { on, answers });
+export const setClaudeTools = (on: boolean) => invoke<void>('set_claude_tools', { on });
+/** `ready` says that a question can be answered on the modules now. */
+export const setClaude = (ready: boolean, tools: boolean) => invoke<void>('set_claude', { ready, tools });
+/** False when it came too soon after the question to be meant for it. Null leaves the question to the window of Claude. */
+export const answerClaude = (id: number, index: number | null) => invoke<boolean>('answer_claude', { id, index });
+export const showClaudeSession = (id: string) => invoke<void>('show_claude_session', { id });
+export const isClaudeSessionSeen = (id: string) => invoke<boolean>('is_claude_session_seen', { id });
+export async function subscribeClaude(onState: (state: ClaudeState) => void): Promise<UnlistenFn> {
+  const unlisten = await listen<ClaudeState>('claude-state', (event) => onState(event.payload));
+  onState(await invoke<ClaudeState>('get_claude_state'));
+  return unlisten;
+}
+export interface ClaudeCall { id: number; tool: string; arguments: unknown; /** From the panel of this window. */ assistant: boolean }
+export const subscribeClaudeCalls = (onCall: (call: ClaudeCall) => void) => listen<ClaudeCall>('claude-call', (event) => onCall(event.payload));
+export const claudeResult = (id: number, text: string, failed: boolean) => invoke<void>('claude_result', { id, text, failed });
+export type TalkEvent = { type: 'delta' | 'text'; text: string } | { type: 'tool'; name: string } | { type: 'failed'; text: string; signIn: boolean } | { type: 'end' };
+export const subscribeTalk = (onEvent: (event: TalkEvent) => void) => listen<TalkEvent>('claude-talk', (event) => onEvent(event.payload));
+export const sayToClaude = (text: string, language: string) => invoke<void>('say_to_claude', { text, language });
+export const stopClaude = (forget: boolean) => invoke<void>('stop_claude', { forget });
+export const signInClaude = () => invoke<void>('sign_in_claude');
 export const listSpotifyDevices = () => invoke<SpotifyDevice[]>('spotify_devices');
 export const spotifyTrackChanged = () => invoke<void>('spotify_track_changed');
 /** Empty when the playlist has no picture. */

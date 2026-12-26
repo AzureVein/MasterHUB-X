@@ -9,6 +9,7 @@ mod background;
 mod away;
 mod backup;
 mod catch;
+mod claude;
 mod data;
 mod displays;
 mod foreground;
@@ -25,6 +26,8 @@ mod update;
 
 use action_executor_windows as executor;
 use actions::ActionRunner;
+use claude::Claude;
+pub use claude::serve_claude;
 use displays::DisplayClock;
 use foreground::ProgramWatcher;
 use home::Home;
@@ -439,6 +442,8 @@ pub fn run() {
             app.manage(Obs::start(app.handle().clone()));
             app.manage(Home::start(app.handle().clone()));
             app.manage(Spotify::start(app.handle().clone()));
+            // Claude can reach it only after the user has added it to the settings of Claude.
+            app.manage(Claude::start(app.handle().clone()));
             animations::Player::start(app.handle().clone());
             turns::Turner::start(app.handle().clone());
             // Before the actions, which tell it about running macros. It listens only after the window turns it on.
@@ -480,6 +485,18 @@ pub fn run() {
             spotify::spotify_playlists,
             spotify::spotify_devices,
             spotify::get_spotify_cover,
+            claude::get_claude_setup,
+            claude::set_claude_hooks,
+            claude::set_claude_tools,
+            claude::get_claude_state,
+            claude::set_claude,
+            claude::answer_claude,
+            claude::show_claude_session,
+            claude::is_claude_session_seen,
+            claude::claude_result,
+            claude::say_to_claude,
+            claude::stop_claude,
+            claude::sign_in_claude,
             api::set_api,
             api::set_api_macros,
             api::get_api_token,
@@ -547,7 +564,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("MasterHUB X could not start")
-        .run(|app, event| if let tauri::RunEvent::Exit = event { app.state::<ActionRunner>().shut_down(); });
+        .run(|app, event| if let tauri::RunEvent::Exit = event { app.state::<Claude>().close(); app.state::<ActionRunner>().shut_down(); });
 }
 
 #[cfg(test)]

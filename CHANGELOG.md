@@ -2,11 +2,19 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.31.4] - 2026-12-26
 
 ### Added
 
-- **A stand for 3D printing**, with an interactive project, files and instructions in [stand](stand/README.md). It has been checked by calculation and has not been printed yet.
+- **Claude**, a new integration for people who work with Claude Code. Every part is optional and turned off by default.
+  - **The state of the sessions** on keys and on the dial: the project, and whether Claude is working, asks or has finished. A press brings the window of the session to the front, and turning goes through the sessions. The dial can also tell when Claude is waiting and its window is not in front.
+  - **Answering from the modules.** A question with ready answers appears on the dial with all its answers, and on the keys chosen for them. The same works for permissions to read files and to search. Permissions for commands and for changes in files stay in the window of Claude.
+  - **Building profiles.** Claude Code gets tools that read the profiles and create or change them. A change is shown at once and can be taken back in one step.
+  - **An assistant in the window**, a conversation beside the modules that sets them up. It uses the Claude account of the user.
+  - A ready set of keys: five sessions and the answers in a new folder.
+- **A stand for 3D printing**, with an interactive project, files and instructions in [stand](stand/README.md). A print has confirmed the fit of the frame in the slot. The whole stand has been checked by calculation and has not been printed yet.
+
+The entries in the settings of Claude Code are added only after the user turns the function on, and turning it off removes exactly those entries.
 
 ## [0.31.3] - 2026-12-26
 

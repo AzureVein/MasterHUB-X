@@ -1,0 +1,52 @@
+import { useContext, useEffect, useState } from 'react';
+import { Copy, ExternalLink } from 'lucide-react';
+import { errorText, t } from './i18n';
+import { inDesktopApp, setClaudeHooks, setClaudeTools, tryAction } from './lib';
+import type { Settings } from './storage';
+import { Switch } from './ui';
+import { ClaudeContext } from './useClaude';
+
+const PAGE = 'https://claude.com/claude-code';
+
+export function ClaudeSettings({ settings, onSettings, notify }: { settings: Settings; onSettings: (settings: Settings) => void; notify: (message: string) => void }) {
+  const { state, setup, refresh } = useContext(ClaudeContext);
+  const [busy, setBusy] = useState(false);
+  const { claude } = settings;
+  const change = (next: Partial<Settings['claude']>) => onSettings({ ...settings, claude: { ...claude, ...next } });
+  // The user or another program may have changed the settings of Claude Code.
+  useEffect(() => { void refresh(); }, [refresh]);
+  const run = async (task: () => Promise<unknown>) => {
+    setBusy(true);
+    try { await task(); } catch (error) { notify(errorText(error)); }
+    await refresh();
+    setBusy(false);
+  };
+  const off = busy || !inDesktopApp();
+  const profiles = claude.profiles && setup.tools;
+  const count = state.sessions.length;
+  const copy = () => navigator.clipboard.writeText(setup.command).then(() => notify(t('Skopiowano polecenie')), (error) => notify(errorText(error)));
+  return (
+    <>
+      {!setup.installed && <div className="group"><div className="row" data-field="claude-missing"><span>{t('Nie znaleziono Claude Code na tym komputerze.')}<small>{t('Zainstaluj go i otwórz tę stronę ponownie.')}</small></span>
+        <button className="button field-button" onClick={() => { tryAction({ type: 'web', param: PAGE }).catch((error) => notify(errorText(error))); }}><ExternalLink size={18} />{t('Otwórz stronę')}</button></div></div>}
+      <div className="group">
+        <div className="row" data-field="claude-state"><span>{t('Stan sesji Claude Code')}<small>{t('Na ekranach widać, która sesja pracuje, pyta albo skończyła. Działa z sesjami w terminalu, w edytorze i w aplikacji Claude na tym komputerze.')}</small></span>
+          {setup.on && <em data-phase="connected">{count ? t('Sesje: {0}', count) : t('Włączone')}</em>}
+          <Switch label={t('Stan sesji Claude Code')} checked={setup.on} disabled={off} onChange={(on) => void run(() => setClaudeHooks(on, false))} /></div>
+        <div className="row" data-field="claude-answers"><span>{t('Odpowiadanie z modułów')}<small>{t('Pytania z gotowymi odpowiedziami oraz zgody na czytanie plików i wyszukiwanie. O poleceniach i zmianach w plikach decydujesz w oknie Claude.')}</small></span>
+          <Switch label={t('Odpowiadanie z modułów')} checked={setup.on && setup.answers} disabled={off || !setup.on} onChange={(answers) => void run(() => setClaudeHooks(true, answers))} /></div>
+        {setup.on && setup.elsewhere && <div className="row" data-field="claude-elsewhere"><span>{t('Claude Code uruchamia program z innego miejsca.')}<small className="problem">{t('Tak dzieje się po przeniesieniu programu. Popraw wpis, żeby stan sesji znów działał.')}</small></span>
+          <button className="button field-button" disabled={off} onClick={() => void run(() => setClaudeHooks(true, setup.answers))}>{t('Popraw')}</button></div>}
+      </div>
+      <p className="hint">{t('Włączenie dopisuje kilka linii do ustawień Claude Code, a wyłączenie je usuwa. Reszta zostaje bez zmian, a poprzednia wersja pliku jest obok, w settings.json.masterhub-x-backup. Na pytanie masz 30 sekund, potem wraca do okna Claude. W terminalu pokaże się tam dopiero wtedy.')}</p>
+      <div className="group">
+        <div className="row" data-field="claude-profiles"><span>{t('Układanie profili')}<small>{t('Napisz w Claude Code, czego potrzebujesz, a doda albo zmieni profil. Widzi nazwy profili, makr i programów, ale nie treść wpisywanych tekstów. Każdą zmianę możesz cofnąć.')}</small></span>
+          <Switch label={t('Układanie profili')} checked={profiles} disabled={off || (!setup.installed && !profiles)} onChange={(on) => void run(async () => { await setClaudeTools(on); change({ profiles: on }); })} /></div>
+        {profiles && <div className="row" data-field="claude-command"><span>{t('Dodano narzędzia do Claude Code')}<small>{t('Zobaczy je każda nowa rozmowa. Tym poleceniem dodasz je też ręcznie.')}</small></span>
+          <button className="button field-button" onClick={() => void copy()}><Copy size={18} />{t('Kopiuj polecenie')}</button></div>}
+        <div className="row" data-field="claude-assistant"><span>{t('Asystent w oknie')}<small>{t('Rozmowa obok podglądu modułów, pod przyciskiem u góry. Korzysta z Twojego konta Claude i jego limitów. Do Claude trafia to, co napiszesz, oraz opis modułów i profili.')}</small></span>
+          <Switch label={t('Asystent w oknie')} checked={claude.assistant} disabled={off || (!setup.installed && !claude.assistant)} onChange={(assistant) => change({ assistant })} /></div>
+      </div>
+    </>
+  );
+}

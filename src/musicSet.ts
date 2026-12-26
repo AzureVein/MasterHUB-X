@@ -1,3 +1,4 @@
+import { ANSWER_PLACES, SESSION_PLACES } from './claude.ts';
 import { backKey, newFolder, newPage } from './keyPages.ts';
 import { turnOf } from './orientation.ts';
 import type { Playlist } from './spotify.ts';
@@ -53,15 +54,33 @@ function withFolder(profile: Profile, pageId: string, id: string, name: string):
   return { ...opened, pages: [...opened.pages, newFolder(id, name, pageId)] };
 }
 
-/** Playlists on the keys of a new folder. When there are more of them than keys, the last key opens the next folder. */
-export function withPlaylists(profile: Profile, pageId: string, id: string, lists: Playlist[], part = 1): { profile: Profile; pageId: string } {
+/** Sessions of Claude Code in one row and the answers in another one, always in a folder of their own. */
+export function withClaudeSet(profile: Profile, pageId: string, id: string): { profile: Profile; pageId: string } {
+  const added = withFolder(profile, pageId, id, 'Claude');
+  const page = added.pages.find((item) => item.id === id)!;
+  const free = inRows(added, page);
+  const { cols } = keyGrid(turnOf(profile, 'keys'));
+  // Whole rows, so without the one with the key that leads back.
+  const rows = cols >= ANSWER_PLACES.length && free.length % cols ? free.slice(free.length % cols) : free;
+  const wanted = [...SESSION_PLACES.slice(1).map((param) => ({ type: 'claudeSession', param }) as const), ...ANSWER_PLACES.map((param) => ({ type: 'claudeAnswer', param }) as const)];
+  const bindings = Object.fromEntries(wanted.map((press, index): [string, Bindings] => [rows[index], { press }]));
+  return { pageId: id, profile: replaced(added, { ...page, bindings: { ...page.bindings, ...bindings } }) };
+}
+
+/** Free keys of a page, from the top on the left. */
+function inRows(profile: Profile, page: KeyPage): string[] {
   const turn = turnOf(profile, 'keys');
   const { cols } = keyGrid(turn);
+  const place = (key: string) => { const { col, row } = keyCell(KEYS.indexOf(key), turn); return row * cols + col; };
+  const back = backKey(profile, page.id);
+  return KEYS.filter((key) => key !== back && isFree(page, key)).sort((a, b) => place(a) - place(b));
+}
+
+/** Playlists on the keys of a new folder. When there are more of them than keys, the last key opens the next folder. */
+export function withPlaylists(profile: Profile, pageId: string, id: string, lists: Playlist[], part = 1): { profile: Profile; pageId: string } {
   const added = withFolder(profile, pageId, id, part > 1 ? `${t('Playlisty')} ${part}` : t('Playlisty'));
   const page = added.pages.find((item) => item.id === id)!;
-  const place = (key: string) => { const { col, row } = keyCell(KEYS.indexOf(key), turn); return row * cols + col; };
-  const back = backKey(added, id);
-  const keys = KEYS.filter((key) => key !== back && isFree(page, key)).sort((a, b) => place(a) - place(b));
+  const keys = inRows(added, page);
   const here = lists.length > keys.length ? keys.slice(0, -1) : keys;
   const bindings = Object.fromEntries(lists.slice(0, here.length).map((list, index): [string, Bindings] => [here[index], { press: { type: 'spotifyPlay', param: list.id, name: list.name } }]));
   const full = replaced(added, { ...page, bindings: { ...page.bindings, ...bindings } });

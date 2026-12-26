@@ -1,0 +1,462 @@
+//! Connects Claude with the actions and the window: sessions of Claude Code, questions answered on the modules, the tools with
+//! which Claude builds profiles, and the assistant. Everything is off until the user turns it on.
+
+use action_engine::{Adjust, ClaudeTask};
+use action_executor_windows as executor;
+use claude_link::{hooks, mcp, talk, Question, Report, Session, Sessions, ANSWER_ARG, EVENT_ARG, MCP_ARG};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{fs, thread};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+/// A closed terminal does not say anything, so the sessions are checked this often.
+const CHECK: Duration = Duration::from_secs(5);
+/// How often a waiting question looks whether Claude still waits for it.
+const LOOK: Duration = Duration::from_millis(200);
+/// What the user did just after a question came was still meant for something else.
+const MEANT_BEFORE: u64 = 600;
+/// The window has this long for a tool.
+const CALL_TIME: Duration = Duration::from_secs(30);
+/// A session chosen by turning stays on the screens this long.
+const CHOSEN_TIME: u64 = 10_000;
+const NO_WINDOW: u32 = 0x0800_0000;
+const NEW_CONSOLE: u32 = 0x0000_0010;
+const ADDRESS_NAME: &str = "claude.exe";
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum Request {
+    Report { report: Report },
+    Ask { report: Report, questions: Vec<hooks::Asked> },
+    /// `key` belongs to the assistant of the window.
+    Call { tool: String, arguments: Value, key: Option<String> },
+}
+
+/// What the window and the screens show.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Snapshot {
+    sessions: Vec<Session>,
+    /// Id of the session that the user looks at: chosen by turning, or the most urgent one.
+    front: Option<String>,
+    question: Option<Question>,
+}
+
+/// The conversation of the assistant and its process. A message is a line for a process that keeps running.
+#[derive(Default)]
+struct Talk { session: Option<String>, child: Option<Child>, input: Option<ChildStdin>, busy: bool, /** Tells the lines of an older process from those of this one. */ run: u64, key: String }
+
+#[derive(Default)]
+struct Inner {
+    sessions: Sessions,
+    questions: Vec<(Question, mpsc::Sender<Option<usize>>)>,
+    calls: HashMap<u64, mpsc::Sender<Result<String, String>>>,
+    next: u64,
+    chosen: Option<(String, u64)>,
+    /// There are modules on which a question can be answered.
+    ready: bool,
+    /// Claude outside of this window may use the tools.
+    tools: bool,
+}
+
+pub struct Claude { app: AppHandle, pipe: String, inner: Mutex<Inner>, talk: Mutex<Talk>, problem: Option<String> }
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> { mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
+fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_millis() as u64).unwrap_or_default() }
+
+impl Inner {
+    fn front(&self) -> Option<&Session> {
+        let chosen = self.chosen.as_ref().filter(|(_, until)| *until > now()).and_then(|(id, _)| self.sessions.list().iter().find(|session| session.id == *id).map(|session| session.slot));
+        chosen.and_then(|slot| self.sessions.at(slot)).or_else(|| self.sessions.urgent())
+    }
+    fn snapshot(&self) -> Snapshot { Snapshot { sessions: self.sessions.list(), front: self.front().map(|session| session.id.clone()), question: self.questions.first().map(|(question, _)| question.clone()) } }
+}
+
+impl Claude {
+    pub fn start(app: AppHandle) -> Self {
+        // A test build has its own pipe, so it does not take over the hooks of the installed application.
+        let pipe = format!("{}-claude", app.config().identifier);
+        let answers = app.clone();
+        let served = executor::serve_pipe(&pipe, Arc::new(move |line, waits| match (serde_json::from_str(line), answers.try_state::<Self>()) {
+            (Ok(request), Some(claude)) => claude.answer(request, waits).to_string(),
+            _ => "{}".into(),
+        }));
+        let problem = served.err().map(|error| format!("Nie udało się przygotować połączenia z Claude: {error}"));
+        if let Some(problem) = &problem { crate::journal::write(&app, &format!("[CLAUDE-ERROR] {problem}")); }
+        let watched = app.clone();
+        thread::spawn(move || loop {
+            thread::sleep(CHECK);
+            let Some(claude) = watched.try_state::<Self>() else { continue };
+            let changed = { let mut inner = lock(&claude.inner); !inner.sessions.is_empty() && inner.sessions.tidy(now(), executor::is_running) };
+            if changed { claude.show(); }
+        });
+        Self { app, pipe, inner: Mutex::default(), talk: Mutex::default(), problem }
+    }
+
+    fn show(&self) {
+        let snapshot = lock(&self.inner).snapshot();
+        let _ = self.app.emit("claude-state", snapshot);
+    }
+
+    fn folder(&self) -> Result<PathBuf, String> {
+        let folder = self.app.path().app_data_dir().map_err(|error| error.to_string())?.join("claude");
+        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        Ok(folder)
+    }
+
+    fn report(&self, report: &Report) {
+        // The assistant of this window is not a session of the user.
+        if self.folder().is_ok_and(|own| Path::new(&report.folder) == own) { return; }
+        if lock(&self.inner).sessions.report(report, now()) { self.show(); }
+    }
+
+    fn answer(&self, request: Request, waits: &dyn Fn() -> bool) -> Value {
+        match request {
+            Request::Report { report } => { self.report(&report); json!({}) }
+            Request::Ask { report, questions } => {
+                self.report(&report);
+                match self.ask(&report, questions, waits) { Some(chosen) => json!({ "chosen": chosen }), None => json!({}) }
+            }
+            Request::Call { tool, arguments, key } => match self.call(&tool, arguments, key) { Ok(text) => json!({ "text": text }), Err(error) => json!({ "error": error }) },
+        }
+    }
+
+    /// Shows the questions one after another. Nothing when any of them stays without an answer.
+    fn ask(&self, report: &Report, questions: Vec<hooks::Asked>, waits: &dyn Fn() -> bool) -> Option<Vec<usize>> {
+        let mut chosen = Vec::new();
+        for question in questions {
+            let (sender, answer) = mpsc::channel();
+            let (id, until) = {
+                let mut inner = lock(&self.inner);
+                if !inner.ready { return None; }
+                inner.next += 1;
+                let (id, until) = (inner.next, now() + hooks::ANSWER_TIME * 1000);
+                let project = inner.sessions.list().into_iter().find(|session| session.id == report.session).map(|session| session.project).unwrap_or_default();
+                inner.questions.push((Question { id, session: report.session.clone(), project, kind: question.kind, text: question.text, options: question.options, until }, sender));
+                (id, until)
+            };
+            self.show();
+            let given = loop {
+                match answer.recv_timeout(LOOK) {
+                    Ok(given) => break given,
+                    Err(mpsc::RecvTimeoutError::Timeout) if now() < until && waits() => {}
+                    Err(_) => break None,
+                }
+            };
+            lock(&self.inner).questions.retain(|(question, _)| question.id != id);
+            let Some(given) = given else { self.show(); return None };
+            chosen.push(given);
+        }
+        if chosen.is_empty() { return None; }
+        lock(&self.inner).sessions.answered(&report.session, now());
+        self.show();
+        Some(chosen)
+    }
+
+    /// Without an id it is the question on the screen. False when it came too soon to be meant for this question.
+    fn choose(&self, id: Option<u64>, index: Option<usize>) -> Result<bool, String> {
+        let inner = lock(&self.inner);
+        let (question, sender) = inner.questions.iter().find(|(question, _)| id.is_none_or(|id| id == question.id)).ok_or("Claude o nic teraz nie pyta.")?;
+        let count = if question.options.is_empty() { 2 } else { question.options.len() };
+        if index.is_some_and(|index| index >= count) { return Err("To pytanie ma mniej odpowiedzi.".into()); }
+        if now() < question.until - hooks::ANSWER_TIME * 1000 + MEANT_BEFORE { return Ok(false); }
+        sender.send(index).map(|()| true).map_err(|_| "Claude już nie czeka na tę odpowiedź.".into())
+    }
+
+    pub fn perform(&self, task: ClaudeTask) -> Result<(), String> {
+        match task {
+            ClaudeTask::Answer(index) => self.choose(None, index).map(|_| ()),
+            ClaudeTask::Show(place) => {
+                let session = { let inner = lock(&self.inner); match place { Some(slot) => inner.sessions.at(slot), None => inner.front() }.cloned() };
+                self.bring(&session.ok_or("Nie ma teraz takiej sesji Claude Code.")?)
+            }
+            ClaudeTask::Browse(adjust) => {
+                {
+                    let mut inner = lock(&self.inner);
+                    let all = inner.sessions.list();
+                    let Some(at) = inner.front().and_then(|front| all.iter().position(|session| session.id == front.id)) else { return Ok(()) };
+                    let next = match adjust { Adjust::By(steps) => (at as i32 + steps).rem_euclid(all.len() as i32) as usize, Adjust::To(level) => usize::from(level) * (all.len() - 1) / 100 };
+                    inner.chosen = Some((all[next].id.clone(), now() + CHOSEN_TIME));
+                }
+                self.show();
+                // The most urgent one comes back by itself.
+                let app = self.app.clone();
+                thread::spawn(move || { thread::sleep(Duration::from_millis(CHOSEN_TIME + 50)); if let Some(claude) = app.try_state::<Self>() { claude.show(); } });
+                Ok(())
+            }
+        }
+    }
+
+    fn bring(&self, session: &Session) -> Result<(), String> { executor::show_session(session.process.map(|(id, _)| id), &session.project) }
+
+    /// The window does what the tool asks for, because it knows the profiles.
+    fn call(&self, tool: &str, arguments: Value, key: Option<String>) -> Result<String, String> {
+        let own = key.is_some_and(|key| { let talk = lock(&self.talk); !talk.key.is_empty() && talk.key == key });
+        let (sender, result) = mpsc::channel();
+        let id = {
+            let mut inner = lock(&self.inner);
+            if !own && !inner.tools { return Err("The user has not allowed Claude to work with profiles. They can turn it on in MasterHUB X: Integrations, Claude.".into()); }
+            inner.next += 1;
+            let id = inner.next;
+            inner.calls.insert(id, sender);
+            id
+        };
+        self.app.emit("claude-call", json!({ "id": id, "tool": tool, "arguments": arguments, "assistant": own })).map_err(|error| error.to_string())?;
+        let answer = result.recv_timeout(CALL_TIME).unwrap_or_else(|_| Err("The window of MasterHUB X does not answer. Ask the user to open it.".into()));
+        lock(&self.inner).calls.remove(&id);
+        answer
+    }
+
+    fn tell(&self, event: talk::Event) { let _ = self.app.emit("claude-talk", event); }
+
+    fn begin(&self, language: &str) -> Result<(), String> {
+        let program = find_claude().ok_or("Nie znaleziono Claude Code na tym komputerze.")?;
+        let own = own_program()?;
+        let folder = self.folder()?;
+        let file = folder.join("tools.json");
+        let mut talk = lock(&self.talk);
+        talk.key = executor::random_token()?;
+        fs::write(&file, talk::tools_file(&own, &[MCP_ARG, &self.pipe, &talk.key])).map_err(|error| error.to_string())?;
+        let mut child = Command::new(program).args(talk::arguments(&file.to_string_lossy(), language, talk.session.as_deref())).current_dir(&folder)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(NO_WINDOW).spawn().map_err(|error| format!("Nie udało się uruchomić Claude Code: {error}"))?;
+        let (Some(output), Some(errors)) = (child.stdout.take(), child.stderr.take()) else { return Err("Nie udało się uruchomić Claude Code.".into()) };
+        talk.input = child.stdin.take();
+        talk.child = Some(child);
+        talk.run += 1;
+        let (run, app) = (talk.run, self.app.clone());
+        thread::spawn(move || {
+            let said = thread::spawn(move || { let mut text = String::new(); let _ = errors.take(64 * 1024).read_to_string(&mut text); text });
+            let claude = app.state::<Self>();
+            for line in BufReader::new(output).lines().map_while(Result::ok) {
+                let (session, events) = talk::read_line(&line);
+                {
+                    let mut talk = lock(&claude.talk);
+                    if talk.run != run { return; }
+                    if session.is_some() { talk.session = session; }
+                    if events.contains(&talk::Event::End) { talk.busy = false; }
+                }
+                for event in events { claude.tell(event); }
+            }
+            let (child, busy) = {
+                let mut talk = lock(&claude.talk);
+                if talk.run != run { return; }
+                talk.input = None;
+                (talk.child.take(), std::mem::take(&mut talk.busy))
+            };
+            if let Some(mut child) = child { let _ = child.wait(); }
+            if busy { claude.tell(talk::failure(&said.join().unwrap_or_default())); claude.tell(talk::Event::End); }
+        });
+        Ok(())
+    }
+
+    /// Ends the process. The next message goes on with the same conversation, unless it is forgotten.
+    fn end(&self, forget: bool) {
+        let mut talk = lock(&self.talk);
+        talk.run += 1;
+        talk.input = None;
+        if forget { talk.session = None; }
+        if let Some(mut child) = talk.child.take() { let _ = child.kill(); let _ = child.wait(); }
+        if std::mem::take(&mut talk.busy) { drop(talk); self.tell(talk::Event::End); }
+    }
+
+    /// The process must not outlive the application.
+    pub fn close(&self) { self.end(false); }
+}
+
+fn own_program() -> Result<String, String> { std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).map_err(|error| error.to_string()) }
+
+fn home() -> Option<PathBuf> { std::env::var_os("USERPROFILE").map(PathBuf::from) }
+
+/// The folder with the settings of Claude Code, and the file with its MCP servers.
+fn claude_files() -> Result<(PathBuf, PathBuf), String> {
+    if let Some(folder) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|folder| !folder.is_empty()).map(PathBuf::from) { return Ok((folder.join("settings.json"), folder.join(".claude.json"))); }
+    let home = home().ok_or("Nie znaleziono folderu użytkownika.")?;
+    Ok((home.join(".claude").join("settings.json"), home.join(".claude.json")))
+}
+
+/// All folders that match, one level for every part. The newest version comes first.
+fn matching(root: PathBuf, levels: usize) -> Vec<PathBuf> {
+    let mut found = vec![root];
+    for _ in 0..levels { found = found.into_iter().flat_map(|folder| fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path())).collect(); }
+    found
+}
+
+/// Claude Code installed on its own comes first. The application of Claude has a copy as well.
+fn find_claude() -> Option<PathBuf> {
+    let from_path = std::env::var_os("PATH").map(|path| std::env::split_paths(&path).map(|folder| folder.join(ADDRESS_NAME)).collect::<Vec<_>>()).unwrap_or_default();
+    let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let mut places = from_path;
+    places.extend(home().map(|home| home.join(r".local\bin\claude.exe")));
+    places.extend(var("APPDATA").map(|folder| folder.join(r"npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe")));
+    if let Some(found) = places.into_iter().find(|place| place.is_file()) { return Some(found); }
+    let mut copies: Vec<PathBuf> = var("APPDATA").map(|folder| matching(folder.join(r"Claude\claude-code"), 1)).unwrap_or_default();
+    if let Some(local) = var("LOCALAPPDATA") {
+        copies.extend(matching(local.join("Claude-Data"), 1).into_iter().flat_map(|folder| matching(folder.join("claude-code"), 2)));
+    }
+    copies.into_iter().map(|folder| folder.join(ADDRESS_NAME)).filter(|file| file.is_file()).max_by_key(|file| fs::metadata(file).and_then(|data| data.modified()).ok())
+}
+
+/// The old file stays next to it, and the new one replaces it at once.
+fn write_settings(file: &Path, old: Option<&str>, settings: &Value) -> Result<(), String> {
+    let problem = |error: std::io::Error| format!("Nie udało się zapisać ustawień Claude Code: {error}");
+    if let Some(folder) = file.parent() { fs::create_dir_all(folder).map_err(problem)?; }
+    if let Some(old) = old { fs::write(file.with_extension("json.masterhub-x-backup"), old).map_err(problem)?; }
+    let fresh = file.with_extension("json.masterhub-x-new");
+    fs::write(&fresh, format!("{settings:#}\n")).map_err(problem)?;
+    fs::rename(&fresh, file).map_err(problem)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Setup {
+    #[serde(flatten)]
+    hooks: hooks::Connection,
+    /// The tools are on the list of Claude.
+    tools: bool,
+    /// Claude Code is on this computer.
+    installed: bool,
+    /// What a user can write in a terminal to add the tools.
+    command: String,
+}
+
+/// How the settings of Claude look now. They may have been changed by the user or by another program.
+#[tauri::command(async)]
+pub fn get_claude_setup(claude: State<'_, Claude>) -> Result<Setup, String> {
+    let (settings, servers) = claude_files()?;
+    let own = own_program()?;
+    let read = |file: &Path| hooks::read_settings(fs::read_to_string(file).ok().as_deref());
+    let tools = read(&servers).is_ok_and(|all| all["mcpServers"][mcp::SERVER_NAME]["args"][1] == claude.pipe.as_str());
+    Ok(Setup { hooks: hooks::connection(&read(&settings)?, &own, &claude.pipe), tools, installed: find_claude().is_some(), command: format!("claude mcp add --scope user {} -- \"{own}\" {MCP_ARG} {}", mcp::SERVER_NAME, claude.pipe) })
+}
+
+/// Adds the entries of this application to the settings of Claude Code, or takes them away.
+#[tauri::command(async)]
+pub fn set_claude_hooks(claude: State<'_, Claude>, on: bool, answers: bool) -> Result<(), String> {
+    if let Some(problem) = claude.problem.as_ref().filter(|_| on) { return Err(problem.clone()); }
+    let (file, _) = claude_files()?;
+    let old = match fs::read_to_string(&file) { Ok(text) => Some(text), Err(error) if error.kind() == std::io::ErrorKind::NotFound => None, Err(error) => return Err(format!("Nie udało się odczytać ustawień Claude Code: {error}")) };
+    let settings = hooks::with_hooks(hooks::read_settings(old.as_deref())?, &own_program()?, &claude.pipe, on, answers)?;
+    write_settings(&file, old.as_deref(), &settings)?;
+    if !on { lock(&claude.inner).sessions.clear(); claude.show(); }
+    Ok(())
+}
+
+/// Adds the tools to Claude, or removes them. Claude Code changes its own list.
+#[tauri::command(async)]
+pub fn set_claude_tools(claude: State<'_, Claude>, on: bool) -> Result<(), String> {
+    let program = find_claude().ok_or("Nie znaleziono Claude Code na tym komputerze.")?;
+    let run = |arguments: &[&str]| Command::new(&program).args(arguments).stdin(Stdio::null()).creation_flags(NO_WINDOW).output().map_err(|error| format!("Nie udało się uruchomić Claude Code: {error}"));
+    // It refuses to add a name that it already has.
+    let removed = run(&["mcp", "remove", "--scope", "user", mcp::SERVER_NAME])?;
+    if !on { return if removed.status.success() || !claude_files().and_then(|(_, file)| hooks::read_settings(fs::read_to_string(file).ok().as_deref())).is_ok_and(|all| all["mcpServers"][mcp::SERVER_NAME].is_object()) { Ok(()) } else { Err("Claude Code nie usunął narzędzi ze swojej listy.".into()) }; }
+    let added = run(&["mcp", "add", "--scope", "user", mcp::SERVER_NAME, "--", &own_program()?, MCP_ARG, &claude.pipe])?;
+    if added.status.success() { Ok(()) } else { Err(format!("Claude Code nie dodał narzędzi: {}", String::from_utf8_lossy(&added.stderr).trim())) }
+}
+
+#[tauri::command]
+pub fn get_claude_state(claude: State<'_, Claude>) -> Snapshot { lock(&claude.inner).snapshot() }
+
+/// Whether questions can be answered on the modules now, and whether Claude may use the tools.
+#[tauri::command]
+pub fn set_claude(claude: State<'_, Claude>, ready: bool, tools: bool) {
+    let mut inner = lock(&claude.inner);
+    (inner.ready, inner.tools) = (ready, tools);
+}
+
+/// Without an answer the question goes to the window of Claude.
+#[tauri::command]
+pub fn answer_claude(claude: State<'_, Claude>, id: u64, index: Option<usize>) -> Result<bool, String> { claude.choose(Some(id), index) }
+
+#[tauri::command(async)]
+pub fn show_claude_session(claude: State<'_, Claude>, id: String) -> Result<(), String> {
+    let session = lock(&claude.inner).sessions.list().into_iter().find(|session| session.id == id);
+    claude.bring(&session.ok_or("Nie ma teraz takiej sesji Claude Code.")?)
+}
+
+/// The user looks at the session, so nothing has to tell them about it.
+#[tauri::command(async)]
+pub fn is_claude_session_seen(claude: State<'_, Claude>, id: String) -> bool {
+    let session = lock(&claude.inner).sessions.list().into_iter().find(|session| session.id == id);
+    session.is_some_and(|session| executor::session_in_front(session.process.map(|(id, _)| id), &session.project))
+}
+
+/// The window has done what a tool asked for.
+#[tauri::command]
+pub fn claude_result(claude: State<'_, Claude>, id: u64, text: String, failed: bool) {
+    if let Some(sender) = lock(&claude.inner).calls.remove(&id) { let _ = sender.send(if failed { Err(text) } else { Ok(text) }); }
+}
+
+/// Sends a message to the assistant. The answer comes as events.
+#[tauri::command(async)]
+pub fn say_to_claude(claude: State<'_, Claude>, text: String, language: String) -> Result<(), String> {
+    let running = {
+        let mut talk = lock(&claude.talk);
+        if std::mem::replace(&mut talk.busy, true) { return Err("Asystent jeszcze odpowiada.".into()); }
+        talk.input.is_some()
+    };
+    let sent = (if running { Ok(()) } else { claude.begin(&language) }).and_then(|()| {
+        let mut talk = lock(&claude.talk);
+        let input = talk.input.as_mut().ok_or("Nie udało się uruchomić Claude Code.")?;
+        writeln!(input, "{}", talk::message_line(&text)).and_then(|()| input.flush()).map_err(|error| format!("Claude Code przestał odpowiadać: {error}"))
+    });
+    if sent.is_err() { lock(&claude.talk).busy = false; }
+    sent
+}
+
+#[tauri::command(async)]
+pub fn stop_claude(claude: State<'_, Claude>, forget: bool) { claude.end(forget); }
+
+/// Opens a terminal in which the user signs in to their own account. This application does not see any of it.
+#[tauri::command(async)]
+pub fn sign_in_claude(claude: State<'_, Claude>) -> Result<(), String> {
+    claude.end(false);
+    let program = find_claude().ok_or("Nie znaleziono Claude Code na tym komputerze.")?;
+    Command::new(program).args(["auth", "login"]).creation_flags(NEW_CONSOLE).spawn().map(|_| ()).map_err(|error| format!("Nie udało się uruchomić Claude Code: {error}"))
+}
+
+fn ask(pipe: &str, request: &Request) -> Option<Value> { serde_json::from_str(&executor::ask_pipe(pipe, &serde_json::to_string(request).ok()?).ok()?).ok() }
+
+/// Claude Code has started this program after an event. Every problem is silent, because a hook must not disturb the work.
+fn on_event(pipe: &str, answers: bool) {
+    let mut text = String::new();
+    // The input may have a whole file in it.
+    let _ = std::io::stdin().take(64 * 1024 * 1024).read_to_string(&mut text);
+    let Ok(input) = serde_json::from_str::<Value>(&text) else { return };
+    let report = Report { process: executor::claude_process(), ..hooks::report_of(&input) };
+    let questions = if answers { hooks::questions_of(&input) } else { Vec::new() };
+    if questions.is_empty() { ask(pipe, &Request::Report { report }); return; }
+    let Some(answer) = ask(pipe, &Request::Ask { report, questions: questions.clone() }) else { return };
+    let chosen: Vec<usize> = serde_json::from_value(answer["chosen"].clone()).unwrap_or_default();
+    if let Some(output) = hooks::answer(&input, &questions, &chosen) { println!("{output}"); }
+}
+
+/// Claude has started this program to use its tools.
+fn serve_tools(pipe: &str, key: Option<String>) {
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+        let answer = mcp::answer(&message, env!("CARGO_PKG_VERSION"), |tool, arguments| {
+            let answer = ask(pipe, &Request::Call { tool: tool.into(), arguments: arguments.clone(), key: key.clone() }).ok_or("MasterHUB X is not running. Ask the user to start it and try again.")?;
+            answer["text"].as_str().map(String::from).ok_or_else(|| answer["error"].as_str().unwrap_or("MasterHUB X did not answer.").into())
+        });
+        let Some(answer) = answer else { continue };
+        let mut output = std::io::stdout().lock();
+        if writeln!(output, "{answer}").and_then(|()| output.flush()).is_err() { return; }
+    }
+}
+
+/// True when Claude has started this program and not the user. Then there is no window.
+pub fn serve_claude() -> bool {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [EVENT_ARG, pipe, ref rest @ ..] => on_event(pipe, rest.first() == Some(&ANSWER_ARG)),
+        [MCP_ARG, pipe, ref rest @ ..] => serve_tools(pipe, rest.first().map(|key| key.to_string())),
+        _ => return false,
+    }
+    true
+}
