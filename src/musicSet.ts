@@ -1,5 +1,6 @@
 import { backKey, newFolder, newPage } from './keyPages.ts';
 import { turnOf } from './orientation.ts';
+import type { Playlist } from './spotify.ts';
 import { keyCell, keyGrid, sizedShow } from './songTile.ts';
 import type { Bindings, KeyLook, KeyPage, Profile } from './types.ts';
 import { t } from './i18n.ts';
@@ -33,17 +34,37 @@ export function withMusicSet(profile: Profile, pageId: string, id: string): { pr
   const page = profile.pages.find((item) => item.id === pageId);
   const back = backKey(profile, pageId);
   const here = room(page ?? profile, turn, back);
-  const replace = (changed: KeyPage) => profile.pages.map((item) => item.id === changed.id ? changed : item);
-  if (here) return { pageId, profile: page ? { ...profile, pages: replace(filled(page, here)) } : filled(profile, here) };
+  if (here) return { pageId, profile: page ? replaced(profile, filled(page, here)) : filled(profile, here) };
+  const added = withFolder(profile, pageId, id, t('Muzyka'));
+  const music = added.pages.find((item) => item.id === id)!;
+  return { pageId: id, profile: replaced(added, filled(music, room(music, turn, backKey(added, id))!)) };
+}
+
+const replaced = (profile: Profile, changed: KeyPage): Profile => ({ ...profile, pages: profile.pages.map((item) => item.id === changed.id ? changed : item) });
+
+/** A folder opened by the first free key of the page, or a page of its own when every key is taken. */
+function withFolder(profile: Profile, pageId: string, id: string, name: string): Profile {
+  const page = profile.pages.find((item) => item.id === pageId);
+  const back = backKey(profile, pageId);
   const free = KEYS.find((key) => key !== back && isFree(page ?? profile, key));
-  const name = t('Muzyka');
-  const added = free ? newFolder(id, name, pageId) : newPage(id, name);
-  const wide = { ...profile, pages: [...profile.pages, added] };
-  const music = filled(added, room(added, turn, free ? backKey(wide, id) : undefined)!);
-  if (!free) return { pageId: id, profile: { ...profile, pages: [...profile.pages, music] } };
+  if (!free) return { ...profile, pages: [...profile.pages, newPage(id, name)] };
   const opens = { [free]: { press: { type: 'keyFolder', param: id } } } as const;
-  return {
-    pageId: id,
-    profile: page ? { ...profile, pages: [...replace({ ...page, bindings: { ...page.bindings, ...opens } }), music] } : { ...profile, bindings: { ...profile.bindings, ...opens }, pages: [...profile.pages, music] },
-  };
+  const opened = page ? replaced(profile, { ...page, bindings: { ...page.bindings, ...opens } }) : { ...profile, bindings: { ...profile.bindings, ...opens } };
+  return { ...opened, pages: [...opened.pages, newFolder(id, name, pageId)] };
+}
+
+/** Playlists on the keys of a new folder. When there are more of them than keys, the last key opens the next folder. */
+export function withPlaylists(profile: Profile, pageId: string, id: string, lists: Playlist[], part = 1): { profile: Profile; pageId: string } {
+  const turn = turnOf(profile, 'keys');
+  const { cols } = keyGrid(turn);
+  const added = withFolder(profile, pageId, id, part > 1 ? `${t('Playlisty')} ${part}` : t('Playlisty'));
+  const page = added.pages.find((item) => item.id === id)!;
+  const place = (key: string) => { const { col, row } = keyCell(KEYS.indexOf(key), turn); return row * cols + col; };
+  const back = backKey(added, id);
+  const keys = KEYS.filter((key) => key !== back && isFree(page, key)).sort((a, b) => place(a) - place(b));
+  const here = lists.length > keys.length ? keys.slice(0, -1) : keys;
+  const bindings = Object.fromEntries(lists.slice(0, here.length).map((list, index): [string, Bindings] => [here[index], { press: { type: 'spotifyPlay', param: list.id, name: list.name } }]));
+  const full = replaced(added, { ...page, bindings: { ...page.bindings, ...bindings } });
+  const left = lists.slice(here.length);
+  return { pageId: id, profile: left.length ? withPlaylists(full, id, `${id}-${part + 1}`, left, part + 1).profile : full };
 }

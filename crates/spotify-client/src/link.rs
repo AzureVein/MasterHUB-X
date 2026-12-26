@@ -42,6 +42,8 @@ pub struct Snapshot {
     pub device: Option<Device>,
     /// The track after this one.
     pub upcoming: Option<Upcoming>,
+    /// Id of the playlist that plays.
+    pub playlist: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -59,15 +61,16 @@ pub struct Upcoming { pub title: String, pub artist: String }
 /// What the screens and the controls need to know. Without it nothing is asked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
-pub struct Wanted { pub like: bool, pub queue: bool, pub device: bool }
+pub struct Wanted { pub like: bool, pub queue: bool, pub device: bool, pub playlist: bool }
 
-impl Wanted { fn any(self) -> bool { self.like || self.queue || self.device } }
+impl Wanted { fn any(self) -> bool { self.like || self.queue || self.device || self.playlist } }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Playlist { pub id: String, pub name: String }
+pub struct Playlist { pub id: String, pub name: String, /** Address of the picture. It works for less than a day. */ pub cover: Option<String> }
 
 type Done = Box<dyn FnOnce(Result<(), String>) + Send>;
 type GotDevices = Box<dyn FnOnce(Result<Vec<Device>, String>) + Send>;
+type GotCover = Box<dyn FnOnce(Result<Option<String>, String>) + Send>;
 type GotPlaylists = Box<dyn FnOnce(Result<Vec<Playlist>, String>) + Send>;
 enum Order {
     /// Id of the app of the user. Also after signing in or out.
@@ -75,6 +78,7 @@ enum Order {
     Watch(Wanted),
     TrackChanged,
     Playlists(GotPlaylists),
+    Cover(String, GotCover),
     Devices(GotDevices),
     Perform(SpotifyTask, Done),
 }
@@ -93,6 +97,8 @@ impl SpotifyLink {
     pub fn watch(&self, wanted: Wanted) { self.send(Order::Watch(wanted)); }
     pub fn track_changed(&self) { self.send(Order::TrackChanged); }
     pub fn playlists(&self, got: impl FnOnce(Result<Vec<Playlist>, String>) + Send + 'static) { self.send(Order::Playlists(Box::new(got))); }
+    /// Address of the picture of one playlist.
+    pub fn cover(&self, playlist: String, got: impl FnOnce(Result<Option<String>, String>) + Send + 'static) { self.send(Order::Cover(playlist, Box::new(got))); }
     pub fn devices(&self, got: impl FnOnce(Result<Vec<Device>, String>) + Send + 'static) { self.send(Order::Devices(Box::new(got))); }
     pub fn perform(&self, task: SpotifyTask, done: impl FnOnce(Result<(), String>) + Send + 'static) { self.send(Order::Perform(task, Box::new(done))); }
 
@@ -150,11 +156,12 @@ impl Worker {
                 },
                 Ok(Order::Devices(got)) => got(self.devices().map(|all| all.into_iter().map(|(device, _)| device).collect())),
                 Ok(Order::Perform(SpotifyTask::Volume(adjust), done)) => self.change_volume(adjust, done),
-                Ok(Order::Perform(task @ SpotifyTask::Device(_), done)) => {
+                Ok(Order::Perform(task @ (SpotifyTask::Device(_) | SpotifyTask::Play(_)), done)) => {
                     done(self.perform(&task));
                     if wanted.any() { next = Some(Instant::now() + AFTER_CHANGE); }
                 }
                 Ok(Order::Playlists(got)) => got(self.playlists()),
+                Ok(Order::Cover(playlist, got)) => got(self.cover(&playlist)),
                 Ok(Order::Perform(task, done)) => done(self.perform(&task)),
                 // It was the volume that had to be sent.
                 Err(RecvTimeoutError::Timeout) if next.is_none_or(|at| at > Instant::now()) => {}
@@ -218,9 +225,10 @@ impl Worker {
             self.state.device = device(&answer["device"]).map(|(device, _)| device);
             self.volume_read = Some(Instant::now());
         }
+        let playlist = answer["context"]["uri"].as_str().and_then(|uri| uri.strip_prefix("spotify:playlist:")).map(String::from);
+        self.state.playlist.clone_from(&playlist);
         // Podcasts and files from the disk cannot be liked.
         let Some(track) = answer["item"]["uri"].as_str().filter(|uri| uri.starts_with("spotify:track:")) else { return Ok(None) };
-        let playlist = answer["context"]["uri"].as_str().and_then(|uri| uri.strip_prefix("spotify:playlist:")).map(String::from);
         Ok(Some(Playing { track: track.into(), playlist }))
     }
 
@@ -249,6 +257,11 @@ impl Worker {
         // An episode has a show instead of artists.
         let artist = Some(names(&track["artists"])).filter(|text| !text.is_empty()).or_else(|| track["show"]["name"].as_str().map(String::from)).unwrap_or_default();
         Ok(track["name"].as_str().map(|title| Upcoming { title: title.into(), artist }))
+    }
+
+    fn cover(&mut self, playlist: &str) -> Result<Option<String>, String> {
+        if playlist.is_empty() || !playlist.bytes().all(|byte| byte.is_ascii_alphanumeric()) { return Ok(None); }
+        self.call("GET", &format!("/playlists/{playlist}/images"), None).map(|images| picture(&images)).map_err(|(_, message)| message)
     }
 
     /// Together with whether each of them takes commands.
@@ -302,7 +315,7 @@ impl Worker {
         if let SpotifyTask::Play(playlist) = task {
             let address = format!("spotify:playlist:{playlist}");
             return match self.call("PUT", "/me/player/play", Some(json!({ "context_uri": address }))) {
-                Ok(_) => Ok(()),
+                Ok(_) => { self.state.playlist = Some(playlist.clone()); Ok(()) }
                 // No device plays now, so Spotify has to be opened first.
                 Err((404, _)) => self.outside.open(&address),
                 Err(error) => Err(told(error)),
@@ -332,11 +345,18 @@ impl Worker {
         for page in 0..PLAYLIST_PAGES {
             let answer = self.call("GET", &format!("/me/playlists?limit=50&offset={}", page * 50), None).map_err(|(_, message)| message)?;
             let items = answer["items"].as_array().cloned().unwrap_or_default();
-            found.extend(items.iter().filter_map(|item| Some(Playlist { id: item["id"].as_str()?.into(), name: item["name"].as_str()?.into() })));
+            found.extend(items.iter().filter_map(|item| Some(Playlist { id: item["id"].as_str()?.into(), name: item["name"].as_str()?.into(), cover: picture(&item["images"]) })));
             if items.len() < 50 { break; }
         }
         Ok(found)
     }
+}
+
+/// The smallest picture that fills the screen of the dial. Some playlists have only one, without a size.
+fn picture(images: &Value) -> Option<String> {
+    let all = images.as_array()?;
+    let large = all.iter().filter(|image| image["height"].as_u64().is_some_and(|height| height >= 240)).min_by_key(|image| image["height"].as_u64());
+    large.or(all.first())?["url"].as_str().map(String::from)
 }
 
 /// A device, and whether it takes commands. Without an id nothing can be done with it.
@@ -374,9 +394,11 @@ mod tests {
                 ("GET", "/me/library/contains?uris=spotify%3Atrack%3At1") => reply(200, json!([*self.liked.lock().unwrap()])),
                 ("PUT", "/me/library?uris=spotify%3Atrack%3At1") => { *self.liked.lock().unwrap() = true; reply(200, json!({})) }
                 ("DELETE", "/me/library?uris=spotify%3Atrack%3At1") => { *self.liked.lock().unwrap() = false; reply(200, json!({})) }
+                ("GET", "/playlists/p7/images") => reply(200, json!([{ "url": "duzy", "height": 640 }, { "url": "sredni", "height": 300 }, { "url": "maly", "height": 60 }])),
+                ("PUT", "/me/player/play") if body.contains("gra") => Ok(Reply { status: 204, ..Reply::default() }),
                 ("PUT", "/me/player/play") => reply(404, json!({ "error": { "message": "No active device found" } })),
                 ("GET", "/me/playlists?limit=50&offset=0") => reply(200, json!({ "items": (0..50).map(|at| json!({ "id": format!("p{at}"), "name": format!("Lista {at}") })).collect::<Vec<_>>() })),
-                ("GET", _) => reply(200, json!({ "items": [{ "id": "last", "name": "Ostatnia" }, null] })),
+                ("GET", _) => reply(200, json!({ "items": [{ "id": "last", "name": "Ostatnia", "images": [{ "url": "wlasny", "height": null }] }, null] })),
                 (_, "/playlists/obca/items") => reply(403, json!({ "error": { "message": "Forbidden" } })),
                 _ => reply(201, json!({})),
             }
@@ -401,6 +423,23 @@ mod tests {
         let (sender, result) = mpsc::channel();
         link.perform(task, move |outcome| { let _ = sender.send(outcome); });
         result.recv_timeout(Duration::from_secs(5)).unwrap()
+    }
+
+    #[test]
+    fn covers_and_the_playlist_that_plays_are_known() {
+        let (_, link, states) = start(Some("dobry"));
+        let (sender, covers) = mpsc::channel();
+        for id in ["p7", "a/b"] { let sender = sender.clone(); link.cover(id.into(), move |found| { let _ = sender.send(found); }); }
+        let next = || covers.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((next(), next()), (Ok(Some("sredni".into())), Ok(None)));
+        let (sender, lists) = mpsc::channel();
+        link.playlists(move |all| { let _ = sender.send(all); });
+        let all = lists.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!((all[0].cover.clone(), all.last().unwrap().cover.as_deref()), (None, Some("wlasny")));
+        link.watch(Wanted { playlist: true, ..Wanted::default() });
+        until(&states, |state| state.playlist.as_deref() == Some("p1"));
+        assert_eq!(perform(&link, SpotifyTask::Play("gra".into())), Ok(()));
+        until(&states, |state| state.playlist.as_deref() == Some("gra"));
     }
 
     #[test]

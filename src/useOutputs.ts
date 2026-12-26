@@ -38,7 +38,7 @@ async function startCountdown(screen: string, face: Face): Promise<boolean> {
 
 /** Another track than before on the same screen. */
 function otherSong(before: string | undefined, face: Face): boolean {
-  const trackOf = ({ song, part }: Face) => part?.track ?? (song && `${song.title}\n${song.artist}`);
+  const trackOf = ({ song, part }: Face) => part?.track ?? song?.track ?? (song && `${song.title}\n${song.artist}`);
   const [old, track] = [before && trackOf(JSON.parse(before) as Face), trackOf(face)];
   return Boolean(old && track && old !== track);
 }

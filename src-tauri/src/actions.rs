@@ -295,6 +295,10 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         }
         Task::ModuleLight(change) => app.emit("action-module-light", change).map_err(|error| error.to_string()),
         Task::Away => app.state::<AwaySwitch>().switch(),
+        Task::Playlists(adjust) => {
+            let (by, to) = match adjust { Some(Adjust::By(steps)) => (Some(steps), None), Some(Adjust::To(level)) => (None, Some(level)), None => (None, None) };
+            app.emit("action-playlists", serde_json::json!({ "by": by, "to": to })).map_err(|error| error.to_string())
+        }
         Task::OpenPage(page) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
         Task::ProgramVolume(program, adjust) => session.set_program_volume(program, adjust),
         Task::OtherPrograms { adjust, .. } => executor::set_other_volume(&session.own_programs, adjust),

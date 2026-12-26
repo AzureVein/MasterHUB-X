@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.31.3] - 2026-12-26
+
+### Added
+
+- **Playlists with covers on keys.** The page of Spotify in **Integrations** shows the covers of all playlists. The chosen ones get a key each in a new folder, and more folders are made when one is not enough. A key that plays a playlist shows its cover and is marked while the playlist plays. An own picture or icon still comes first.
+- **Choosing a playlist with the dial.** A new action opens the covers on the dial: turning goes to the next playlist, a press plays it, and a hold or eight seconds without a movement closes the choice. Another action does the same directly with the turn of the dial, a knob, a roller or a fader.
+- **The look of the current track on the dial can be adjusted.** Separate sliders set how much of the cover is seen and how strong the information on it is. The title, the artist, the time, the progress bar and the heart can each be turned off.
+- The visibility of an own picture under an icon or a gauge.
+
+### Changed
+
+- The cover behind the current track on the dial is much brighter. The texts have a dark edge, so that they can be read on every cover.
+
 ## [0.31.2] - 2026-12-26
 
 ### Added

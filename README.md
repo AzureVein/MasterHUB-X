@@ -81,7 +81,7 @@ All of it is optional and off until it is turned on.
 
 - **OBS Studio**: recording, streaming, replay buffer, virtual camera, scenes, sources and their volume. The keys show the real state.
 - **Home Assistant**: devices, scenes, scripts and sensors on the keys, the knobs, the faders and the dial. The keys follow the state of the devices.
-- **Spotify**: liking the playing track, playlists, the next track in the queue, and choosing the device that plays together with its volume.
+- **Spotify**: liking the playing track, playlists with their covers on keys and chosen with the dial, the next track in the queue, and choosing the device that plays together with its volume.
 - **HTTP requests** from a key, and a [local API](docs/api.md) for other programs. The API is off by default.
 - **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting.
 
@@ -140,7 +140,7 @@ MasterHUB X never writes firmware, and it does not store anything in the modules
 Yes. Export them to a `.mhz` file and load it in **Settings**. The application lists what has to be set again.
 
 **Does it send any data?**
-There is no telemetry and no account. The application connects to a website only to load the icon of a page that you have put on a key, to addresses that you have entered in an HTTP request, and to GitHub to look for a new version. The icons and looking for versions can be turned off.
+There is no telemetry and no account. The application connects to a website only to load the icon of a page that you have put on a key, to addresses that you have entered in an HTTP request, and to GitHub to look for a new version. After you connect Spotify, it also talks to Spotify and loads the covers of your playlists from its servers. The icons and looking for versions can be turned off.
 
 **Why does Windows show a warning during the installation?**
 The installer is not signed with a paid certificate. It is built from this repository by [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).

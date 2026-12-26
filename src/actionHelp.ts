@@ -79,6 +79,8 @@ export const ABOUT: Record<ActionType, string> = {
   spotifyLike: 'Dodaje grający utwór do Polubionych w Spotify, a następne naciśnięcie go usuwa. Przycisk pokazuje, czy utwór jest polubiony.',
   spotifyAdd: 'Dodaje utwór, który teraz gra w Spotify, do wybranej playlisty.',
   spotifyRemove: 'Usuwa grający utwór z playlisty, z której jest odtwarzany, i włącza następny. Działa na Twoich playlistach.',
+  spotifyPick: 'Dial pokazuje okładki Twoich playlist. Obracanie przechodzi do kolejnej, naciśnięcie ją włącza, a przytrzymanie zamyka wybór.',
+  spotifyBrowse: 'Obrót od razu pokazuje na Dialu okładki Twoich playlist. Naciśnięcie Diala włącza tę, którą widać.',
   spotifyQueue: 'Pokazuje na przycisku lub Dialu, co zagra po obecnym utworze. Naciśnięcie od razu to włącza.',
   spotifyDevice: 'Przenosi muzykę na wybrane urządzenie, na przykład telefon lub głośnik, albo za każdym razem na kolejne. Spotify musi być na nim włączony.',
   spotifyVolume: 'Zmienia głośność urządzenia, na którym teraz gra Spotify, także głośnika. Telefony zwykle na to nie pozwalają.',

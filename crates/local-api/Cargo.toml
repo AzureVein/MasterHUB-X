@@ -1,6 +1,6 @@
 [package]
 name = "local-api"
-version = "0.31.2"
+version = "0.31.3"
 edition = "2021"
 license = "MIT"
 description = "HTTP server on this computer that lets other programs start configured macros and profiles"

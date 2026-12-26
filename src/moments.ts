@@ -81,8 +81,8 @@ export const nextEnd = ({ list }: Moments): number => Math.min(...list.map((mome
 const COLORS: Record<MomentKind, string> = { call: '#37d67a', screenshot: '#4fb4ff', download: '#8ee0d0', timer: '#ffd23d', song: '#ff8f3a' };
 const MUTED = '#ff6a00';
 
-/** `level` belongs to a fader or a knob that is moved, and has the icon of its action. */
-export interface MomentFace { kind: MomentKind | 'level'; action?: Action; muted?: boolean; title: string; detail: string; /** What a press does. */ press?: string; style: MomentStyle; /** Part of the ring, for a level. */ ring?: number; countdown?: Countdown; color: string; count: number; at: number }
+/** `level` belongs to a fader or a knob that is moved, and `playlist` to choosing one. Both have the icon of their action. */
+export interface MomentFace { kind: MomentKind | 'level' | 'playlist'; action?: Action; muted?: boolean; title: string; detail: string; /** What a press does. */ press?: string; style: MomentStyle; /** Part of the ring, for a level. */ ring?: number; countdown?: Countdown; color: string; count: number; at: number }
 
 /** `press` is already translated. */
 export function momentFace(moments: Moments, style: MomentStyle, muted: boolean, turn: number, press: string | undefined): Face | undefined {

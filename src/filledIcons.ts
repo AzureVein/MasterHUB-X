@@ -144,6 +144,8 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   spotifyAdd: shape(faCirclePlus),
   spotifyRemove: shape(faCircleMinus),
   spotifyPlay: shape(faCirclePlay),
+  spotifyPick: shape(faCompactDisc),
+  spotifyBrowse: shape(faCompactDisc),
   spotifyQueue: shape(faForwardStep),
   spotifyDevice: shape(faHeadphones),
   spotifyVolume: shape(faVolumeHigh),

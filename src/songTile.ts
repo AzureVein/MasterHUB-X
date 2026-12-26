@@ -2,7 +2,7 @@ import { PARENT_PAGE } from './keyPages.ts';
 import { turnOf } from './orientation.ts';
 import { t } from './i18n.ts';
 import type { ObsStatus } from './obs.ts';
-import type { Action, KeyLook, Profile, Show } from './types.ts';
+import type { Action, KeyLook, Profile, Show, SongDetail } from './types.ts';
 import type { Widget } from './widgets.ts';
 
 /** The largest size of the playing song. A module on its side has the numbers the other way round. */
@@ -96,6 +96,10 @@ export const songTime = (seconds: number): string => {
 };
 
 interface Playing { title: string; artist: string; playing: boolean; time: [number, number] | null; liked?: boolean }
+
+export const SONG_DETAILS: [SongDetail, string][] = [['title', 'Tytuł'], ['artist', 'Wykonawca'], ['time', 'Czas utworu'], ['bar', 'Pasek postępu'], ['like', 'Serce']];
+/** Parts of the song that the dial does not show. A caption that was turned off before 0.31.3 took all texts with it. */
+export const hiddenDetails = ({ song, place }: KeyLook): SongDetail[] => song?.hide ?? (place === 'none' ? ['title', 'artist', 'time'] : []);
 
 /** Where the song is now, for turning it back and forth. */
 export function songPlace(song?: Playing): Widget | undefined {

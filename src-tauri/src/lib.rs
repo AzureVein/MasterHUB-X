@@ -479,6 +479,7 @@ pub fn run() {
             spotify::spotify_track_changed,
             spotify::spotify_playlists,
             spotify::spotify_devices,
+            spotify::get_spotify_cover,
             api::set_api,
             api::set_api_macros,
             api::get_api_token,

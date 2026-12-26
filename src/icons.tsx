@@ -2,7 +2,7 @@ import {
   Blinds, Braces, CirclePlay, DoorOpen, Fan, Gauge, Heart, House, ListMinus, ListPlus, Power, SlidersHorizontal, Sparkles, Thermometer, User, VolumeOff,
   AlarmClock, Blend, AppWindow, ArrowLeftRight, AudioLines, Camera, CirclePause, Eye, EyeOff, Radio, SlidersVertical, Video, VolumeX, ChevronsDown, ChevronsUp, Clapperboard, ClipboardPaste, Copy, CornerLeftUp, Film, Folder, GalleryHorizontalEnd, Globe, HardDrive, History, Keyboard, Layers, ListMusic, ListOrdered, Mic, MicOff, Monitor, Mouse, Music, PanelsTopLeft, Play,
   Redo2, TextCursorInput, Scissors, Send, SkipBack, SkipForward, Square, SquareTerminal, Speaker, Rewind, Save, Cable, Lightbulb, SunDim, Lock, Moon, Sun, Timer, Undo2, Volume2, Webhook, ZoomIn, ZoomOut, type LucideIcon,
-  Disc3, Repeat, Shuffle, ListEnd, MonitorSpeaker, FastForward,
+  Disc3, Repeat, Shuffle, ListEnd, MonitorSpeaker, FastForward, ListVideo,
 } from 'lucide-react';
 import { FILLED, FILLED_HOME, FILLED_STATE } from './filledIcons';
 import { domainOf } from './home';
@@ -20,7 +20,7 @@ const ICONS: Record<Exclude<ActionType, 'record'>, LucideIcon> = {
   undo: Undo2, redo: Redo2, copy: Copy, cut: Scissors, paste: ClipboardPaste, zoomIn: ZoomIn, zoomOut: ZoomOut, scrollUp: ChevronsUp, scrollDown: ChevronsDown,
   desktop: GalleryHorizontalEnd, screenshot: Camera, lock: Lock, sleep: Moon, screen: Monitor, timer: AlarmClock, stopwatch: Timer,
   volume: Volume2, appVolume: AudioLines, otherVolume: Blend, microphone: Mic, brightness: Sun, scroll: Mouse, zoom: ZoomIn, timeline: Film,
-  haSwitch: Power, haRun: Sparkles, haShow: Gauge, haService: Braces, haLevel: SlidersHorizontal, spotifyLike: Heart, spotifyAdd: ListPlus, spotifyRemove: ListMinus, spotifyPlay: CirclePlay, spotifyQueue: ListEnd, spotifyDevice: MonitorSpeaker, spotifyVolume: Volume2, seek: FastForward,
+  haSwitch: Power, haRun: Sparkles, haShow: Gauge, haService: Braces, haLevel: SlidersHorizontal, spotifyLike: Heart, spotifyAdd: ListPlus, spotifyRemove: ListMinus, spotifyPlay: CirclePlay, spotifyPick: ListVideo, spotifyBrowse: ListVideo, spotifyQueue: ListEnd, spotifyDevice: MonitorSpeaker, spotifyVolume: Volume2, seek: FastForward,
   turnTrack: ListMusic, turnUndo: History, turnDesktop: GalleryHorizontalEnd, turnKeys: ArrowLeftRight,
 };
 

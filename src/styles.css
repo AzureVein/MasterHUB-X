@@ -421,6 +421,18 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--raised); box-shado
 .license summary { cursor: pointer; }
 .license summary:hover em { color: var(--text); }
 .license pre { max-height: 260px; padding: 4px 20px 14px; overflow: auto; color: var(--muted); font-size: 12px; white-space: pre-wrap; user-select: text; }
+.playlists { padding: 16px 20px 20px; display: grid; gap: 16px; }
+.playlist-tiles { max-height: 420px; padding: 4px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px; }
+.playlist-tiles button { min-width: 0; display: grid; gap: 8px; text-align: left; }
+.playlist-tiles i { position: relative; aspect-ratio: 1; border-radius: 10px; display: grid; place-items: center; background: var(--raised); color: var(--muted); box-shadow: 0 0 0 1px var(--edge); overflow: hidden; }
+.playlist-tiles img { width: 100%; height: 100%; object-fit: cover; }
+.playlist-tiles b { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.playlist-tiles button:hover i { box-shadow: 0 0 0 2px var(--edge); }
+.playlist-tiles button[aria-pressed='true'] i { box-shadow: 0 0 0 2px var(--accent); }
+.playlist-tiles span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.playlist-tools { display: flex; align-items: center; gap: 12px; }
+.playlist-tools .hint { flex: 1; }
+.song-view { display: grid; gap: inherit; }
 .functions-head { margin-top: 8px; display: flex; align-items: baseline; gap: 12px; }
 .functions-head small { color: var(--muted); }
 .functions .row { width: 100%; text-align: left; }

@@ -2,11 +2,11 @@ import { validPort } from './api.ts';
 import { DataFiles, profileFile, type DataBridge } from './dataFiles.ts';
 import { PAGE_MOTIONS, type PageMotion } from './pageMotion.ts';
 import { ZOOM } from './placing.ts';
-import { TILE_LIMIT, sizedShow } from './songTile.ts';
+import { SONG_DETAILS, TILE_LIMIT, sizedShow } from './songTile.ts';
 import { isOrientation } from './orientation.ts';
 import { ACTIONS, DEFAULT_ORDER, canAlternate, gestureFor, gesturesOf, mapParts } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
-import { SIZE_RANGE } from './looks.ts';
+import { INFO_MIN, SEEN, SIZE_RANGE } from './looks.ts';
 import { GAUGE_FORMATS, isMetric } from './widgets.ts';
 import { ROOT_PAGE } from './keyPages.ts';
 import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.ts';
@@ -169,6 +169,12 @@ function readLook(stored: Record<string, unknown>): KeyLook {
   if (look.image) Object.assign(look, readPlacing(stored.placing));
   for (const flag of ['filled', 'round'] as const) { const value = stored[flag]; if (typeof value === 'boolean') look[flag] = value; }
   if (stored.smooth === true) look.smooth = true;
+  if (typeof stored.seen === 'number') look.seen = percent(stored.seen, SEEN);
+  if (isRecord(stored.song)) {
+    const { hide, info } = stored.song;
+    const song = { ...(Array.isArray(hide) ? { hide: SONG_DETAILS.map(([id]) => id).filter((id) => hide.includes(id)) } : {}), ...(typeof info === 'number' ? { info: Math.max(INFO_MIN, percent(info, 100)) } : {}) };
+    if (Object.keys(song).length) look.song = song;
+  }
   if (isRecord(stored.on)) {
     const { on: _, ...on } = readLook(stored.on);
     if (Object.keys(on).length) look.on = on;

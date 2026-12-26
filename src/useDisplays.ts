@@ -5,6 +5,7 @@ import { hiddenTimers, screenContent, type Live } from './looks';
 import { homeNote, homeStatus, homeWidget, type HomeState } from './home';
 import { countsTime, obsStatus, obsWidget, type ObsState } from './obs';
 import { isTimer } from './model';
+import { usePlaylistCovers } from './usePlaylists';
 import { useProgramIcons } from './useProgramIcons';
 import { WARNING_IDS } from './moduleLights';
 import { deviceCaption, deviceStatus } from './soundDevice';
@@ -126,9 +127,10 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   /** The icon of one of these actions is on a screen. */
   const showsAction = (...types: ActionType[]) => shown.some(({ show, action }) => (!show || show.type === 'icon') && action && types.includes(action.type));
   const turns = (type: ActionType) => Object.values(view.bindings).some((bindings) => Object.values(bindings).some((action) => action?.type === type));
+  const picksPlaylist = turns('spotifyPick') || turns('spotifyBrowse');
   const showsSong = shown.some(({ show }) => show?.type === 'song');
   const connected = spotify.phase === 'connected';
-  const wanted = JSON.stringify({ like: connected && (showsSong || showsAction('spotifyLike')), queue: connected && showsAction('spotifyQueue'), device: connected && (showsAction('spotifyDevice') || turns('spotifyVolume')) } satisfies SpotifyWanted);
+  const wanted = JSON.stringify({ like: connected && (showsSong || showsAction('spotifyLike')), queue: connected && showsAction('spotifyQueue'), device: connected && (showsAction('spotifyDevice') || turns('spotifyVolume')), playlist: connected && (showsAction('spotifyPlay') || picksPlaylist) } satisfies SpotifyWanted);
   const asksSpotify = wanted.includes('true');
   const { song: heard, devices, computer } = useSurroundings({
     song: help.song || asksSpotify || showsSong || showsAction('shuffle', 'repeat') || turns('seek'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
@@ -180,13 +182,14 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     return show && show.type !== 'icon' ? undefined : obsStatus(action, obs) ?? homeStatus(action, home) ?? spotifyStatus(action, spotify) ?? deviceStatus(action, devices) ?? playerStatus(action, song);
   };
   const pictureOf = useProgramIcons(view, settings.siteIcons);
+  const coverOf = usePlaylistCovers(view, connected);
   const live = (control: string, state: DialState = dialState): Live => {
     const { show, action } = screenContent(view, control, state);
     const texts = show && show.type !== 'icon' ? {} : spotifyTexts(action, spotify);
     const note = show && show.type !== 'icon' ? undefined : homeNote(action, home) ?? texts.note;
     const caption = texts.caption ?? (!show && action?.type === 'soundDevice' ? deviceCaption(action, devices) : repeatCaption(action, song));
-    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(show ? {} : { picture: pictureOf(action) }), failed: failed.has(control) };
+    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, readings, timers, view, pageId, dialState, isMissing, pictureOf, failed, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, readings, timers, view, pageId, dialState, isMissing, pictureOf, coverOf, failed, currentLanguage()]);
 }

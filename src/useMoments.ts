@@ -8,6 +8,7 @@ import { onTryMoment } from './momentTrial';
 import type { MomentStyle } from './momentStyles';
 import type { Face } from './ScreenFace';
 import type { Displays } from './useDisplays';
+import type { PlaylistPicker } from './usePlaylists';
 import { duration } from './widgets';
 
 /** The volume of a call stays on the dial this long after the last turn. */
@@ -18,7 +19,7 @@ const LEVEL_DELAY = 80;
 const START = 3000;
 
 /** For a while replaces the screen of the dial with what has just happened. Returns that screen. */
-export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong }: Displays, turn: number, notify: (message: string) => void): Face | undefined {
+export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong }: Displays, turn: number, picker: PlaylistPicker, notify: (message: string) => void): Face | undefined {
   const desktop = inDesktopApp();
   const [moments, setMoments] = useState<Moments>(NO_MOMENTS);
   const [now, setNow] = useState(Date.now);
@@ -78,12 +79,12 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
   }, [desktop, notify]);
 
   // The dial gives its movements away only when the user has seen why.
-  const guest = takesDial(moments);
+  const guest = picker.open || takesDial(moments);
   useEffect(() => {
     if (!desktop || !guest) return;
-    const timeout = window.setTimeout(() => void setDialGuest(true).catch(() => {}), MEANT_BEFORE);
+    const timeout = window.setTimeout(() => void setDialGuest(true).catch(() => {}), picker.open ? 0 : MEANT_BEFORE);
     return () => { window.clearTimeout(timeout); void setDialGuest(false).catch(() => {}); };
-  }, [desktop, guest]);
+  }, [desktop, guest, picker.open]);
 
   useEffect(() => onTryMoment(() => add({ kind: 'song', id: `try\n${Date.now()}`, title: song?.title || t('Tytuł utworu'), detail: song ? song.artist : t('Wykonawca'), ...(cover ? { picture: cover } : {}) })));
 
@@ -105,6 +106,7 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
   const pressed = useRef<{ at: number; timeout: number } | null>(null);
   const receive = useRef<(input: GuestInput) => void>(() => {});
   receive.current = (input) => {
+    if (picker.open) { picker.receive(input); return; }
     const moment = shownMoment(moments);
     const fail = (error: unknown) => notify(errorText(error));
     const drop = () => { if (moment) setMoments((old) => keep(old, (item) => item.kind !== moment.kind || item.id !== moment.id)); };

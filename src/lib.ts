@@ -176,6 +176,11 @@ export const signOutSpotify = () => invoke<void>('sign_out_spotify');
 export const watchSpotify = (wanted: SpotifyWanted) => invoke<void>('watch_spotify', { wanted });
 export const listSpotifyDevices = () => invoke<SpotifyDevice[]>('spotify_devices');
 export const spotifyTrackChanged = () => invoke<void>('spotify_track_changed');
+/** Empty when the playlist has no picture. */
+export const getSpotifyCover = (id: string, address?: string) => invoke<ArrayBuffer>('get_spotify_cover', { id, address });
+/** Without a movement the action opens the playlists on the dial, or plays the one that is shown. `to` is a percent. */
+export type PlaylistMove = { by: number | null; to: number | null };
+export const subscribePlaylists = (onMove: (move: PlaylistMove) => void): Promise<UnlistenFn> => listen<PlaylistMove>('action-playlists', (event) => onMove(event.payload));
 export const listPlaylists = () => invoke<Playlist[]>('spotify_playlists');
 export async function subscribeSpotify(onState: (state: SpotifyState) => void): Promise<UnlistenFn> {
   const unlisten = await listen<SpotifyState>('spotify-state', (event) => onState(event.payload));

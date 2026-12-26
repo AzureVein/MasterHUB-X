@@ -9,15 +9,15 @@ import { iconFilter } from './iconSearch';
 import { ActionIcon } from './icons';
 import type { IconEntry } from './iconSet';
 import { inDesktopApp, listFonts } from './lib';
-import { SIZE_RANGE, changeLook, faceOf, themeStyle } from './looks';
+import { INFO_MIN, SEEN, SEEN_UNDER_ICON, SIZE_RANGE, changeLook, faceOf, themeStyle } from './looks';
 import { ACTIONS, KEY_COLORS, actionTitle, controlName, defaultCaption, gesturesOf, hasState, isTimer, keyColor, type NameLookup } from './model';
 import { PlacingField } from './PlacingField';
 import { DEFAULT_FONT, ScreenFace, captionMiddle } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
 import { NO_BACKDROP, backToTheme, changedStyle, themeName, type StyleName } from './themes';
-import type { EditProfile, Gesture, KeyLook, Placing, Profile, Show, Theme } from './types';
+import type { EditProfile, Gesture, KeyLook, Placing, Profile, Show, SongDetail, Theme } from './types';
 import { ColorSwatches, Fold, Segmented, Slider, Switch, useMenu } from './ui';
-import { sizedShow, tileOf } from './songTile';
+import { SONG_DETAILS, hiddenDetails, sizedShow, tileOf } from './songTile';
 import { SongTilePicker } from './SongTilePicker';
 import type { Displays } from './useDisplays';
 import { CLOCK_STYLES, GAUGE_FORMATS, METRICS, type GaugeFormat, type Metric } from './widgets';
@@ -205,7 +205,10 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   };
 
   const caption = isWidget ? t('Domyślny') : !action || look.image || show?.type === 'none' ? t('Bez tekstu') : dial ? actionTitle(action) : defaultCaption(action, names);
-  const hasText = look.place !== 'none';
+  const dialSong = isSong && dial;
+  const hidden = hiddenDetails(look);
+  const hasText = dialSong ? !hidden.includes('title') || !hidden.includes('artist') : look.place !== 'none';
+  const showDetail = (id: SongDetail, on: boolean) => change({ song: { ...look.song, hide: on ? hidden.filter((item) => item !== id) : [...hidden, id] }, ...(look.place === 'none' ? { place: undefined } : {}) }, `song-${id}`);
   const side = SCREEN_SIZE[dial ? 'dial' : 'key'];
   const changed = changedStyle(look).map((name) => CHANGED[name]).filter(Boolean).map((name) => t(name));
   const onSwitch = (name: 'filled' | 'round', value: boolean) => change({ [name]: value === Boolean(style[name]) ? undefined : value }, name);
@@ -254,6 +257,11 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
       {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik albo Stoper, na przykład do dwukliku.')}</p>}
       {covering && <p className="hint">{t('Gdy gra muzyka, ten ekran jest częścią utworu z elementu: {0}. Akcja przycisku działa dalej.', controlName(covering))}</p>}
       {isSong && !dial && !covering && <SongTilePicker profile={profile} control={control} names={names} song={displays.song} onPick={(cols, rows) => change({ show: sizedShow(cols, rows) }, 'show')} />}
+      {dialSong && <div className="song-view" data-field="song-view">
+        <div className="field"><span>{look.image ? t('Widoczność obrazka w tle') : t('Widoczność okładki')}</span><Slider label="" name={t('Widoczność okładki')} step={5} value={look.seen ?? SEEN} onChange={(seen) => change({ seen }, 'seen')} /></div>
+        <div className="field"><span>{t('Widoczność informacji')}</span><Slider label="" name={t('Widoczność informacji')} min={INFO_MIN} step={5} value={look.song?.info ?? 100} onChange={(info) => change({ song: { ...look.song, info } }, 'song-info')} /></div>
+        <div className="field"><span>{t('Pokazuj na ekranie')}</span><div className="group-chips" role="group" aria-label={t('Pokazuj na ekranie')}>{SONG_DETAILS.map(([id, name]) => <button key={id} className="chip" data-detail={id} aria-pressed={!hidden.includes(id)} onClick={() => showDetail(id, hidden.includes(id))}>{t(name)}</button>)}</div></div>
+      </div>}
       {isSong && <p className="hint">{t('Okładka, tytuł i wykonawca z programu, który teraz odtwarza. Gdy nic nie gra, wraca zwykły wygląd.')}</p>}
       {hasIcon && (show || !hasOwnIcon) && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, { ...style, ...look })} onChange={(color) => change({ color }, 'color')} /></div>}
       {isWidget && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor ?? style.color} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
@@ -266,12 +274,13 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
       </Fold> : <Fold title={t('Tło, ramka, czcionka i rozmiary')}>
         <BackgroundFields look={look} base={t('Z motywu')} onChange={change} />
         <PictureField screen={dial ? 'dial' : 'key'} image={look.image} placing={look.placing} onPlace={(placing, group) => change({ placing }, `placing-${group}`)} onChange={setImage} notify={notify} />
+        {look.image && !dialSong && (show?.type === 'icon' || (isWidget && !isSong)) && <div className="field"><span>{t('Widoczność obrazka w tle')}</span><Slider label="" name={t('Widoczność obrazka w tle')} step={5} value={look.seen ?? SEEN_UNDER_ICON} onChange={(seen) => change({ seen }, 'seen')} /></div>}
         {look.animation && <div className="line" title={t('Dodaje brakujące klatki, zmieszane z sąsiednich. Widać to na module, nie w podglądzie. Szybki ruch może się lekko rozmywać.')}><span>{t('Płynniejszy ruch')}</span><Switch label={t('Płynniejszy ruch')} checked={Boolean(look.smooth)} onChange={(smooth) => change({ smooth: smooth || undefined }, 'smooth')} /></div>}
         <div className="line"><span>{t('Ramka')}</span><Switch label={t('Ramka')} checked={hasFrame} onChange={(wanted) => change({ frame: wanted ? (style.frame ? undefined : DEFAULT_FRAME) : style.frame ? 'none' : undefined }, 'frame')} /></div>
         {hasFrame && <div className="field"><span>{t('Kolor ramki')}</span><ColorSwatches label={t('Kolor ramki')} colors={KEY_COLORS} value={frame} onChange={(frame) => change({ frame }, 'frame')} /></div>}
         {!dial && <div className="line"><span>{t('Zaokrąglone rogi tła')}</span><Switch label={t('Zaokrąglone rogi tła')} checked={Boolean(look.round ?? style.round)} onChange={(round) => onSwitch('round', round)} /></div>}
         <hr />
-        <div className="line"><span>{isWidget && !isSong ? t('Pokazuj nazwę') : t('Pokazuj tekst')}</span><Switch label={t('Pokazuj tekst')} checked={hasText} onChange={(wanted) => change({ place: wanted ? undefined : 'none' }, 'place')} /></div>
+        {!dialSong && <div className="line"><span>{isWidget && !isSong ? t('Pokazuj nazwę') : t('Pokazuj tekst')}</span><Switch label={t('Pokazuj tekst')} checked={hasText} onChange={(wanted) => change({ place: wanted ? undefined : 'none' }, 'place')} /></div>}
         {(hasText || isWidget) && <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={look.textColor ?? style.textColor} onChange={(textColor) => change({ textColor }, 'textColor')} /></div>}
         {hasText && <div className="field"><span>{t('Wysokość tekstu na ekranie')}</span><Slider label="" name={t('Wysokość tekstu na ekranie')} unit=" px" min={0} max={side} step={1} value={Math.min(side, look.textY ?? captionMiddle(face))} onChange={(textY) => change({ textY }, 'textY')} /></div>}
         {hasText && <div className="field"><span>{t('Rozmiar tekstu')}</span><Slider label="" name={t('Rozmiar tekstu')} {...SIZE_RANGE} step={5} value={look.textSize ?? style.textSize ?? 100} onChange={(textSize) => change({ textSize }, 'textSize')} /></div>}

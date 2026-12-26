@@ -6,6 +6,7 @@ import { timeLeft, type Countdown, type MomentFace, type MomentKind } from './mo
 import type { MomentStyle } from './momentStyles';
 import type { ObsStatus } from './obs';
 import type { Action, IconShape, TextPlace, Placing } from './types';
+import { SEEN, SEEN_UNDER_ICON } from './looks';
 import { SCREEN_SIZE } from './screenSize';
 import { useAnimation } from './animations';
 import { DIAL_IDLE_IMAGE } from './model';
@@ -33,7 +34,9 @@ export interface Face {
   subtitle?: string;
   widget?: Widget;
   /** The song that plays. Its cover is in `image`. */
-  song?: { title: string; artist: string; playing: boolean; fraction?: number; /** The time now and of the whole song. */ time?: string; liked?: boolean };
+  /** Percent of the picture that is seen under what lies on it. */
+  seen?: number;
+  song?: { /** Which one it is, when some of its texts are left out. */ track?: string; /** Percent of the texts, the ring and the heart. */ info?: number; title: string; artist: string; playing: boolean; fraction?: number; /** The time now and of the whole song. */ time?: string; liked?: boolean };
   /** One key of a song that takes several of them. */
   part?: SongPart;
   /** Something that has just happened, with what a press of the dial does about it. A picture is in `image`. */
@@ -80,7 +83,8 @@ const STATE_ON = '#5fc78e';
 const LIKED = '#ff5c8a';
 const QUIET = '#b9b4cc';
 /** Over a picture behind an icon or a gauge, so they stay readable. */
-const SHADE = '#07060bb0';
+const SHADE = '#07060b';
+const veil = (seen: number) => Math.round(100 - seen) / 100;
 
 const measured = new Map<string, number>();
 let context: CanvasRenderingContext2D | null = null;
@@ -135,7 +139,7 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
       {withImage && image && <g clipPath={`url(#shape-${screen}-${corner})`}><image href={moving ?? image} {...placePicture(face.placing ?? {}, side, side)} preserveAspectRatio={aspectOf(face.placing)} /></g>}
       {withImage && face.wall && <g clipPath={`url(#shape-${screen}-${corner})`}><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={movingWall ?? wallPicture(face.wall.id)} {...placePicture(face.wall.placing ?? {}, face.wall.width, face.wall.height)} preserveAspectRatio={aspectOf(face.wall.placing)} /></svg></g>}
       {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={screen === 'dial' ? side / 2 : withImage ? corner : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
-      {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx={withImage ? corner : 0} fill={SHADE} />)}
+      {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} fillOpacity={veil(face.seen ?? SEEN_UNDER_ICON)} /> : <rect width={side} height={side} rx={withImage ? corner : 0} fill={SHADE} fillOpacity={veil(face.seen ?? SEEN_UNDER_ICON)} />)}
       {face.round && !withImage && (!blank || face.wall) && screen === 'key' && <path d={CORNERS} fill="#07060b" />}
       <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.part ? <SongPartBody face={face} part={face.part} /> : face.song ? <SongBody face={face} song={face.song} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
       {face.frame && !blank ? <Frame screen={screen} color={face.frame} /> : face.status === 'on' && !face.chosen && <Frame screen={screen} />}
@@ -148,8 +152,8 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
 const familyOf = ({ font }: Face) => font ? `'${font.replaceAll("'", '')}', '${DEFAULT_FONT}', sans-serif` : `'Segoe UI Variable Text', '${DEFAULT_FONT}', sans-serif`;
 const scaled = (size: number, percent = 100) => size * percent / 100;
 /** Puts the middle of the letters on the given height. */
-const Text = ({ y, x, size, weight = 600, fill, family, children }: { y: number; x: number; size: number; weight?: number; fill: string; family: string; children: string }) => (
-  <text x={x} y={y + size * 0.35} textAnchor="middle" fontFamily={family} fontSize={size} fontWeight={weight} fill={fill}>{children}</text>
+const Text = ({ y, x, size, weight = 600, fill, family, edge, children }: { y: number; x: number; size: number; weight?: number; fill: string; family: string; /** A dark edge, for a text on a bright picture. */ edge?: boolean; children: string }) => (
+  <text x={x} y={y + size * 0.35} textAnchor="middle" fontFamily={family} fontSize={size} fontWeight={weight} fill={fill} {...(edge ? { stroke: SHADE, strokeOpacity: 0.62, strokeWidth: size * 0.22, strokeLinejoin: 'round', paintOrder: 'stroke' } as const : {})}>{children}</text>
 );
 
 /** Room for a text at this height of a round screen. */
@@ -166,8 +170,8 @@ function captionOf(face: Face, text: string) {
   return captionBlock(text, wanted, dial ? 180 : 68, width, measure);
 }
 
-function Lines({ block, top, x, family, fill }: { block: ReturnType<typeof captionOf>; top: number; x: number; family: string; fill: string }) {
-  return <>{block.lines.map((line, index) => <Text key={index} x={x} y={top + block.step * (index + 0.5)} size={block.size} family={family} fill={fill}>{line}</Text>)}</>;
+function Lines({ block, top, x, family, fill, edge }: { block: ReturnType<typeof captionOf>; top: number; x: number; family: string; fill: string; edge?: boolean }) {
+  return <>{block.lines.map((line, index) => <Text key={index} x={x} y={top + block.step * (index + 0.5)} size={block.size} family={family} fill={fill} edge={edge}>{line}</Text>)}</>;
 }
 
 /** Where the caption stands while the user has not moved it. */
@@ -224,7 +228,7 @@ function IconBody({ face }: { face: Face }) {
           : <ActionIcon action={action!} status={face.status} filled={face.filled} {...corner} size={iconSize} color={face.color} />}
       </g>}
       {image && block && !dial && <rect y={textTop - 2} width="72" height={textHeight + 4} fill="#000000a8" />}
-      {block && <Lines block={block} top={textTop} x={middle} family={family} fill={face.textColor ?? '#ffffff'} />}
+      {block && <Lines block={block} top={textTop} x={middle} family={family} fill={face.textColor ?? '#ffffff'} edge={dial && Boolean(image)} />}
       {small && <Text x={middle} y={smallY} size={small} weight={400} family={family} fill={face.textColor ?? QUIET}>{clip(subtitle, small, Math.min(196, chord(smallY, small)), family, 400)}</Text>}
     </>
   );
@@ -236,7 +240,10 @@ function SongBody({ face, song }: { face: Face; song: NonNullable<Face['song']> 
   const family = familyOf(face);
   const dial = screen === 'dial';
   const middle = dial ? 120 : 36;
-  const named = place !== 'none';
+  const named = place !== 'none' && Boolean(song.title || song.artist);
+  const seen = face.seen ?? SEEN;
+  // The weaker the shade, the more the texts need an edge of their own.
+  const edge = dial && Boolean(image) && seen > 35;
   const [large, small] = [scaled(dial ? 24 : 12, face.textSize), scaled(dial ? 18 : 10, face.textSize)];
   const title = song.title || song.artist;
   const artist = song.title ? song.artist : '';
@@ -250,19 +257,22 @@ function SongBody({ face, song }: { face: Face; song: NonNullable<Face['song']> 
   const filled = Math.min(1, Math.max(0, song.fraction ?? 0));
   return (
     <>
-      {image && (dial ? <circle cx="120" cy="120" r="120" fill={named ? SHADE : '#07060b50'} /> : named && <rect y={top - 3} width="72" height={height + 6} fill="#000000b0" />)}
+      {image && (dial ? <circle cx="120" cy="120" r="120" fill={SHADE} fillOpacity={veil(seen)} /> : named && <rect y={top - 3} width="72" height={height + 6} fill="#000000b0" />)}
       {bar && image && <rect y="63" width="72" height="9" fill="#000000b0" />}
       {!image && song.playing && <Music x={middle - note / 2} y={picture - note / 2} size={note} color={face.color} strokeWidth={1.8} aria-hidden />}
       {!song.playing && <Paused x={middle} y={picture} size={dial ? 50 : 26} />}
+      <g opacity={(song.info ?? 100) / 100}>
       {dial && song.fraction !== undefined && <>
+        {edge && <path d={RING} fill="none" stroke={SHADE} strokeOpacity="0.5" strokeWidth="13" strokeLinecap="round" />}
         <path d={RING} fill="none" stroke="#2b2738" strokeWidth="8" strokeLinecap="round" />
         {filled > 0 && <path d={RING} pathLength="100" strokeDasharray={`${filled * 100} 200`} fill="none" stroke={face.gaugeColor ?? ACCENT} strokeWidth="8" strokeLinecap="round" />}
       </>}
-      {dial && named && song.time && <Text x={middle} y={207} size={18} family={family} fill={face.textColor ?? '#ffffff'}>{song.time}</Text>}
-      {song.liked !== undefined && (dial ? <Like x={middle} y={39} size={24} on={song.liked} dark={!named} /> : <Like x={61} y={named && place === 'top' && face.textY === undefined ? 52 : 11} size={13} on={song.liked} dark />)}
+      {dial && song.time && <Text x={middle} y={207} size={18} edge={edge} family={family} fill={face.textColor ?? '#ffffff'}>{song.time}</Text>}
+      {song.liked !== undefined && (dial ? <Like x={middle} y={39} size={24} on={song.liked} dark={edge} /> : <Like x={61} y={named && place === 'top' && face.textY === undefined ? 52 : 11} size={13} on={song.liked} dark />)}
       {bar && <Bar x={4} y={66} width={64} height={4} filled={(song.fraction ?? 0) * 64} color={face.gaugeColor ?? ACCENT} />}
-      {named && <Text x={middle} y={titleY} size={large} family={family} fill={face.textColor ?? '#ffffff'}>{clip(title, large, room(titleY, large), family, 600)}</Text>}
-      {named && artist && <Text x={middle} y={artistY} size={small} weight={400} family={family} fill={face.textColor ?? '#d6d2e4'}>{clip(artist, small, room(artistY, small), family, 400)}</Text>}
+      {named && <Text x={middle} y={titleY} size={large} edge={edge} family={family} fill={face.textColor ?? '#ffffff'}>{clip(title, large, room(titleY, large), family, 600)}</Text>}
+      {named && artist && <Text x={middle} y={artistY} size={small} weight={400} edge={edge} family={family} fill={face.textColor ?? (edge ? '#ffffff' : '#d6d2e4')}>{clip(artist, small, room(artistY, small), family, 400)}</Text>}
+      </g>
     </>
   );
 }

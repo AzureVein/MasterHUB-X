@@ -2,16 +2,21 @@ import { dialFunctions, dialSlot, isMenuSlot, lookKey, type DialState } from './
 import { turnOf } from './orientation.ts';
 import { DIAL_IDLE_IMAGE, actionTitle, defaultCaption, isTimer, keyColor, paramText, type NameLookup } from './model.ts';
 import type { Face } from './ScreenFace.tsx';
-import type { Action, Backdrop, Gesture, KeyLook, KeyStyle, Profile, Show, Skin } from './types.ts';
+import type { Action, Backdrop, Gesture, KeyLook, KeyStyle, Profile, Show, Skin, SongDetail } from './types.ts';
 import type { ObsStatus } from './obs.ts';
 import type { Song } from './useSurroundings.ts';
-import { keysWithin, songPart, songTime, tileOf } from './songTile.ts';
+import { hiddenDetails, keysWithin, songPart, songTime, tileOf } from './songTile.ts';
 import { spreadOver, wallOf } from './wallpaper.ts';
 import type { Widget } from './widgets.ts';
 import { t } from './i18n.ts';
 
 /** Range of both sizes in percent. */
 export const SIZE_RANGE = { min: 60, max: 180 };
+/** How much of the cover is seen under the song on the dial, and of another picture under an icon or a gauge, in percent. */
+export const SEEN = 70;
+export const SEEN_UNDER_ICON = 31;
+/** The song on the dial can be faint but not invisible. */
+export const INFO_MIN = 20;
 
 export interface ScreenContent {
   look: KeyLook;
@@ -43,7 +48,7 @@ export function hiddenTimers(profile: Profile, control: string, state: DialState
 }
 
 /** What changes on a screen by itself. */
-export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; /** A state in words, under the caption. */ note?: string; song?: Song }
+export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; /** A state in words, under the caption. */ note?: string; song?: Song; /** Picture of the playlist that the action plays. */ cover?: string }
 
 /** The style and the background that the theme gives to a screen. The place of the picture belongs to the keys, so the dial has it in the middle. */
 function themed({ background, keys, dial }: Skin, onDial: boolean): { style: KeyStyle; backdrop: Backdrop } {
@@ -83,7 +88,7 @@ function tileFace(profile: Profile, control: string, song: Song, failed?: boolea
   };
 }
 
-export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song }: Live = {}): Face {
+export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song, cover: playlist }: Live = {}): Face {
   const tile = song && control !== 'dial' ? tileFace(profile, control, song, failed) : undefined;
   if (tile) return tile;
   const content = screenContent(profile, control, state);
@@ -105,8 +110,11 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const icon = show?.type === 'icon' ? show : undefined;
   // A picture speaks for itself, so it gets an icon or a caption only when the user asked for one.
   const described = action && !look.image && (!show || icon) ? action : undefined;
+  const cover = described && !icon && !widget && described.type === 'spotifyPlay' ? playlist : undefined;
+  const hidden = dial && playing ? hiddenDetails(look) : [];
+  const shows = (detail: SongDetail) => !hidden.includes(detail);
   const captioned = !widget && !playing && look.place !== 'none';
-  const name = captioned ? look.label || (silent || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial && !(caption && described.type === 'spotifyQueue') ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
+  const name = captioned ? look.label || (silent || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial && !cover && !(caption && described.type === 'spotifyQueue') ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
   const noted = Boolean(name && note && described && !dial);
   const title = noted ? `${name}\n${note}` : name;
   const covered = Boolean(own.image || own.fill || !backdrop);
@@ -117,16 +125,17 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
     : backdrop?.kind === 'color' ? { fill: paint(backdrop.color) } : backdrop?.kind === 'gradient' ? { fill: paint(backdrop.color), fill2: paint(backdrop.color2), angle: backdrop.angle } : {};
   return {
     screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'),
-    action: show || widget ? undefined : described, icon: widget ? undefined : icon, widget, ...(picture && described && !icon && !widget ? { picture } : {}),
-    ...(playing ? { song: { title: playing.title, artist: playing.artist, playing: playing.playing, ...(dial ? playing.liked === undefined ? {} : { liked: playing.liked } : playing.liked ? { liked: true } : {}), ...(dial && playing.time && playing.time[1] > 0 ? { time: `${songTime(playing.time[0])} / ${songTime(playing.time[1])}` } : {}), ...(playing.time && playing.time[1] > 0 ? { fraction: dial ? playing.time[0] / playing.time[1] : Math.round(playing.time[0] / playing.time[1] * KEY_BAR) / KEY_BAR } : {}) } } : {}),
+    action: show || widget || cover ? undefined : described, icon: widget ? undefined : icon, widget, ...(picture && described && !icon && !widget ? { picture } : {}),
+    ...(playing ? { song: { title: shows('title') ? playing.title : '', artist: shows('artist') || (shows('title') && !playing.title) ? playing.artist : '', playing: playing.playing, ...(hidden.length ? { track: `${playing.title}\n${playing.artist}` } : {}), ...(dial && look.song?.info !== undefined ? { info: look.song.info } : {}), ...(dial ? playing.liked === undefined || !shows('like') ? {} : { liked: playing.liked } : playing.liked ? { liked: true } : {}), ...(dial && shows('time') && playing.time && playing.time[1] > 0 ? { time: `${songTime(playing.time[0])} / ${songTime(playing.time[1])}` } : {}), ...(shows('bar') && playing.time && playing.time[1] > 0 ? { fraction: dial ? playing.time[0] / playing.time[1] : Math.round(playing.time[0] / playing.time[1] * KEY_BAR) / KEY_BAR } : {}) } } : {}),
     ...(look.filled ? { filled: true } : {}), ...(chosen ? { chosen: true } : {}), ...(frame && frame !== 'none' ? { frame } : {}),
     ...(wall ? { wall } : fill),
-    image: look.image ?? playing?.picture ?? (dial && !action && !show && !silent && !widget && !look.label && !wall ? DIAL_IDLE_IMAGE : undefined),
+    ...(look.seen === undefined ? {} : { seen: look.seen }),
+    image: look.image ?? playing?.picture ?? cover ?? (dial && !action && !show && !silent && !widget && !look.label && !wall ? DIAL_IDLE_IMAGE : undefined),
     ...(look.image && look.placing ? { placing: look.placing } : {}),
     ...(look.image && look.animation ? { animation: look.animation, ...(look.smooth ? { smooth: true } : {}) } : {}),
     ...(look.round && !dial ? { round: true } : {}),
-    title: title || undefined, subtitle: dial && captioned && described ? note ?? (look.label ? undefined : paramText(described, names)) : undefined,
-    color: own.color ?? (action?.type === 'record' ? keyColor(action) : keyColor(action, look)), textColor: look.textColor, gaugeColor: look.gaugeColor ?? style.color, place: look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize, ...(look.textY === undefined ? {} : { textY: look.textY }), ...(look.label || noted || (title && described?.icon) ? { own: true } : {}),
+    title: title || undefined, subtitle: dial && captioned && described && !cover ? note ?? (look.label ? undefined : paramText(described, names)) : undefined,
+    color: own.color ?? (action?.type === 'record' ? keyColor(action) : keyColor(action, look)), textColor: look.textColor, gaugeColor: look.gaugeColor ?? style.color, place: dial && playing && look.place === 'none' ? undefined : look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize, ...(look.textY === undefined ? {} : { textY: look.textY }), ...(look.label || noted || (title && described?.icon) ? { own: true } : {}),
     ...(status ? { status } : {}), ...(failed ? { failed } : {}),
     ...(count ? { menu: { count, index: Math.min(state.index, count - 1), active: state.active } } : {}),
   };

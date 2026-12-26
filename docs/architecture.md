@@ -141,7 +141,9 @@ An action keeps the id of the entity in `param` and its friendly name in `name`.
 
 `crates/spotify-client` signs in with the authorization code flow and a proof key (PKCE), so the application needs no secret. `sign_in.rs` listens on `127.0.0.1:43125` only until the browser comes back, and accepts only the answer with its own random state. Requests, secrets and the browser come through the `Outside` trait, which `src-tauri/src/spotify.rs` implements with Windows. The tests use a fake one and never reach Spotify.
 
-The window tells what its screens and controls need (`Wanted`: the like, the queue, the device). Only that is asked about: every 30 seconds and after a new track or another order that Windows reports. A device is stored as its id and its name in two lines of `param`, because Spotify does not promise that the id stays the same. Movements of the volume are joined and sent at most four times a second, and the state has the new level at once. After an answer with the code 429 nothing is sent for as long as Spotify asks.
+The window tells what its screens and controls need (`Wanted`: the like, the queue, the device, the playlist). Only that is asked about: every 30 seconds and after a new track or another order that Windows reports. A device is stored as its id and its name in two lines of `param`, because Spotify does not promise that the id stays the same. Movements of the volume are joined and sent at most four times a second, and the state has the new level at once. After an answer with the code 429 nothing is sent for as long as Spotify asks.
+
+Covers of playlists are loaded by `get_spotify_cover` only over HTTPS and only from the picture servers of Spotify, without the access token. The window makes them as small as the screen of the dial, loads at most four at once and refreshes them after a day (`src/playlistCovers.ts`). The addresses that Spotify gives stop working within a day, so they are not stored. While a playlist is chosen with the dial, the dial is a guest of the window in the same way as during a notification (`src/usePlaylists.ts`).
 
 ## Descriptions of actions
 

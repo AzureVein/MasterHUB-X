@@ -49,7 +49,7 @@ export type MenuSlot = `menu-${number}`;
 export type ActionType =
   | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away'
-  | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume'
+  | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume' | 'spotifyPick' | 'spotifyBrowse'
   | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'seek' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
 export interface Action {
@@ -141,6 +141,9 @@ export interface Placing {
   y?: number;
 }
 
+/** What the song on the dial consists of. */
+export type SongDetail = 'title' | 'artist' | 'time' | 'bar' | 'like';
+
 /** What a screen looks like. Keyed by control, or by a function of the dial: `dial:menu-1`. */
 export interface KeyLook {
   show?: Show;
@@ -150,6 +153,10 @@ export interface KeyLook {
   textY?: number;
   /** Where the picture lies, when it is not simply cut to the screen. */
   placing?: Placing;
+  /** Percent of a picture that is seen under a song, an icon or a gauge. */
+  seen?: number;
+  /** Only for the dial: parts of the song that are left out, and how strong the other ones are in percent. */
+  song?: { hide?: SongDetail[]; info?: number };
   /** Id of the file with the moving version of `image`. */
   animation?: string;
   /** Background, and the other end of its gradient. `none` hides the one of the theme. */

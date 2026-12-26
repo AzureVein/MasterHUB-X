@@ -9,6 +9,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Lists of playlists are the longest answers.
 const ANSWER_LIMIT: usize = 4 * 1024 * 1024;
+const COVER_LIMIT: usize = 2 * 1024 * 1024;
+/// Where Spotify keeps its pictures.
+const PICTURE_HOSTS: [&str; 2] = [".scdn.co", ".spotifycdn.com"];
 
 /// Requests, secrets and the browser of Windows.
 struct Windows { secret: String }
@@ -109,4 +112,36 @@ pub fn spotify_playlists(spotify: State<'_, Spotify>) -> Result<Vec<Playlist>, S
     let (sender, lists) = mpsc::channel();
     spotify.link.playlists(move |all| { let _ = sender.send(all); });
     lists.recv().map_err(|error| error.to_string())?
+}
+
+/// The cover of a playlist as a file. Empty when it has none. The address from a fresh list of playlists saves a request.
+#[tauri::command(async)]
+pub fn get_spotify_cover(spotify: State<'_, Spotify>, id: String, address: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let address = match address {
+        Some(address) => Some(address),
+        None => {
+            let (sender, cover) = mpsc::channel();
+            spotify.link.cover(id, move |found| { let _ = sender.send(found); });
+            cover.recv().map_err(|error| error.to_string())??
+        }
+    };
+    let picture = match address.filter(|address| is_picture(address)) { Some(address) => executor::read_address(&address, COVER_LIMIT)?, None => Vec::new() };
+    Ok(tauri::ipc::Response::new(picture))
+}
+
+/// Nothing else is loaded, also when an answer has another address.
+fn is_picture(address: &str) -> bool {
+    let host = address.strip_prefix("https://").and_then(|rest| rest.split(['/', '?', '#']).next()).unwrap_or_default();
+    host.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.') && PICTURE_HOSTS.iter().any(|end| host.ends_with(end))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_picture;
+
+    #[test]
+    fn pictures_come_only_from_spotify() {
+        for address in ["https://i.scdn.co/image/ab67", "https://image-cdn-ak.spotifycdn.com/image/ab67"] { assert!(is_picture(address), "{address}"); }
+        for address in ["http://i.scdn.co/a", "https://scdn.co.example.com/a", "https://example.com/i.scdn.co", "https://a@b.scdn.co/a", "https://127.0.0.1/?.scdn.co", ""] { assert!(!is_picture(address), "{address}"); }
+    }
 }

@@ -13,10 +13,12 @@ export interface SpotifyState {
   device?: SpotifyDevice | null;
   /** The track after this one. */
   upcoming?: { title: string; artist: string } | null;
+  /** Id of the playlist that plays. */
+  playlist?: string | null;
 }
 /** The same as `Wanted` in crates/spotify-client. */
-export interface SpotifyWanted { like: boolean; queue: boolean; device: boolean }
-export interface Playlist { id: string; name: string }
+export interface SpotifyWanted { like: boolean; queue: boolean; device: boolean; playlist: boolean }
+export interface Playlist { id: string; name: string; /** Address of the picture. It works for less than a day. */ cover: string | null }
 export const NO_SPOTIFY: SpotifyState = { phase: 'off', liked: null };
 
 /** The id of a playlist from a link to it. The same is in crates/action-engine. */
@@ -28,10 +30,11 @@ export function playlistId(text = ''): string {
 }
 
 /** Nothing for actions of other programs. */
-export function spotifyStatus(action: Action | undefined, { phase, liked, device }: SpotifyState): ObsStatus | undefined {
+export function spotifyStatus(action: Action | undefined, { phase, liked, device, playlist }: SpotifyState): ObsStatus | undefined {
   if (!action?.type.startsWith('spotify')) return undefined;
   if (phase !== 'connected') return 'missing';
   if (action.type === 'spotifyDevice') return action.param && isDevice(action, device) ? 'on' : 'off';
+  if (action.type === 'spotifyPlay') return playlist && playlistId(action.param) === playlist ? 'on' : 'off';
   return action.type === 'spotifyLike' && liked ? 'on' : 'off';
 }
 

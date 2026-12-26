@@ -8,7 +8,7 @@ import { alignToBase, turnOf } from './orientation';
 import { actionName, deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
-import { withMusicSet } from './musicSet';
+import { withMusicSet, withPlaylists } from './musicSet';
 import { programProfile } from './programSets';
 import { PageTabs } from './PageTabs';
 import { ProfileMenu } from './ProfileMenu';
@@ -43,6 +43,7 @@ import { useRules } from './useRules';
 import { useVolumeNotice } from './useVolumeNotice';
 import { useAway, useHelp } from './useHelp';
 import { useMoments } from './useMoments';
+import { usePlaylistPicker } from './usePlaylists';
 import { useHardware, type Hardware } from './useHardware';
 import { errorText, localize, setLanguage, t } from './i18n';
 
@@ -160,9 +161,10 @@ export default function App() {
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
   const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify }, failed, settings, away, notify);
   const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, settings.momentStyle, displays.song, notify);
-  const moment = useMoments(settings.help, settings.momentStyle, displays, turnOf(screens, 'dial'), notify);
+  const picker = usePlaylistPicker(turnOf(screens, 'dial'), spotify, notify);
+  const moment = useMoments(settings.help, settings.momentStyle, displays, turnOf(screens, 'dial'), picker, notify);
   /** Shown on the dial instead of its own screen. */
-  const notice = lentFace ?? moved ?? moment;
+  const notice = picker.face ?? lentFace ?? moved ?? moment;
   /** The preview has the same lights as the modules. */
   const preview = useMemo(() => ({ ...screens, lights: lightsNow(screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning]);
   useOutputs(screens, names, dialState, displays, settings.modules, notice, settings.pageMotion, `${profile.id}/${pageId}`, notify);
@@ -269,7 +271,11 @@ export default function App() {
           macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'look' && <LookPage key={start.count} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'automation' && <AutomationPage key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
-        {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} onFunction={(action) => go({ page: 'studio', action, search: actionName(action) })} onMusicSet={() => {
+        {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} onFunction={(action) => go({ page: 'studio', action, search: actionName(action) })} onPlaylists={(lists) => {
+          const added = withPlaylists(profile, pageId, `page-${Date.now()}`, lists);
+          editProfile(() => added.profile, { message: t('Dodano playlisty na nowej stronie: {0}', t('Playlisty')) });
+          go({ page: 'studio', profileId: profile.id, pageId: added.pageId });
+        }} onMusicSet={() => {
           const added = withMusicSet(profile, pageId, `page-${Date.now()}`);
           editProfile(() => added.profile, { message: added.pageId === pageId ? t('Dodano zestaw muzyczny') : t('Dodano zestaw muzyczny na nowej stronie: {0}', t('Muzyka')) });
           go({ page: 'studio', profileId: profile.id, pageId: added.pageId });

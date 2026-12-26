@@ -111,6 +111,8 @@ pub enum Task {
     Obs(ObsTask),
     Home(HomeTask),
     Spotify(SpotifyTask),
+    /// The dial shows the playlists. Without a movement it opens them, or plays the one that it shows.
+    Playlists(Option<Adjust>),
     Lock,
     Suspend { hibernate: bool },
     /// Up is positive.
@@ -285,6 +287,12 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::SpotifyPlay => Some(Task::Spotify(SpotifyTask::Play(playlist(param)?))),
         ActionType::SpotifyDevice => Some(Task::Spotify(SpotifyTask::Device(line(0).map(|id| (id, line(1).unwrap_or_default()))))),
         ActionType::SpotifyVolume => adjust.map(|adjust| Task::Spotify(SpotifyTask::Volume(adjust))),
+        ActionType::SpotifyPick => Some(Task::Playlists(None)),
+        ActionType::SpotifyBrowse => match motion {
+            Motion::Steps(steps) => Some(Task::Playlists(Some(Adjust::By(steps)))),
+            Motion::Level { value, .. } => Some(Task::Playlists(Some(Adjust::To(value)))),
+            _ => None,
+        },
     })
 }
 
@@ -582,6 +590,9 @@ mod tests {
         let spotify = |kind, param, motion| task(kind, param, motion).map(|task| match task { Some(Task::Spotify(task)) => task, other => panic!("{other:?}") });
         assert_eq!(spotify(ActionType::SpotifyDevice, "a1\nSalon", Motion::Once), Ok(SpotifyTask::Device(Some(("a1".into(), "Salon".into())))));
         assert_eq!(spotify(ActionType::SpotifyDevice, "", Motion::Once), Ok(SpotifyTask::Device(None)));
+        // One step is one playlist, and a fader goes through all of them.
+        assert_eq!([Motion::Steps(-2), Motion::Level { value: 40, change: 1 }].map(|motion| task(ActionType::SpotifyBrowse, "", motion)), [Adjust::By(-2), Adjust::To(40)].map(|adjust| Ok(Some(Task::Playlists(Some(adjust))))));
+        assert_eq!(task(ActionType::SpotifyPick, "", Motion::Once), Ok(Some(Task::Playlists(None))));
         assert_eq!(spotify(ActionType::SpotifyVolume, "", Motion::Steps(3)), Ok(SpotifyTask::Volume(Adjust::By(6))));
         assert_eq!(spotify(ActionType::SpotifyVolume, "", Motion::Level { value: 30, change: 2 }), Ok(SpotifyTask::Volume(Adjust::To(30))));
     }
