@@ -159,6 +159,13 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 12px; heigh
 .menu .danger { color: #ffb3b8; }
 .menu .danger svg { color: var(--danger); }
 .menu hr { height: 1px; margin: 6px; width: auto; background: var(--edge-strong); }
+.modules-menu { min-width: 264px; }
+.module-state { min-height: 36px; padding: 6px 12px; display: flex; align-items: center; gap: 12px; }
+/* As wide as the icon of the button below. */
+.module-state > .dot { margin: 0 5px; }
+.module-state > span { flex: 1; white-space: nowrap; }
+.module-state > small { flex: none; }
+.module-state.off > span { color: var(--muted); }
 .menu > .hint { padding: 4px 12px 10px; }
 .menu-title { min-height: 40px; display: flex; align-items: center; gap: 6px; }
 .menu-title b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -433,7 +440,7 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--raised); box-shado
 .playlist-tiles span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .playlist-tools { display: flex; align-items: center; gap: 12px; }
 .playlist-tools .hint { flex: 1; }
-.song-view { display: grid; gap: inherit; }
+.song-view, .idle-picture { display: grid; gap: inherit; }
 .functions-head { margin-top: 8px; display: flex; align-items: baseline; gap: 12px; }
 .functions-head small { color: var(--muted); }
 .functions .row { width: 100%; text-align: left; }

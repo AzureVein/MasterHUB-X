@@ -87,7 +87,7 @@ pub fn is_slow(task: &Task) -> bool {
 pub fn perform(task: &Task) -> Result<(), String> {
     match task {
         Task::Open { target, arguments } => shell::open(target, arguments),
-        Task::Show { target, arguments } => shell::show_or_open(target, arguments),
+        Task::Show { target, arguments, again } => shell::show_or_open(target, arguments, *again),
         Task::OpenFolder(path) => shell::open_folder(path),
         Task::PowerShell(path) => shell::run_powershell(path),
         Task::Http { method, headers, address, body } => web::send(method, headers, address, body),

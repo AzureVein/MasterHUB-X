@@ -104,7 +104,9 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const chosen = status === 'on' ? content.look.on : undefined;
   const dial = control === 'dial';
   const { style, backdrop } = profile.skin ? themed(profile.skin, dial) : { style: {} as KeyStyle, backdrop: undefined };
-  const own: KeyLook = chosen ? { ...content.look, ...chosen, ...(chosen.image ? { animation: chosen.animation, placing: chosen.placing } : {}) } : content.look;
+  const usual: KeyLook = chosen ? { ...content.look, ...chosen, ...(chosen.image ? { animation: chosen.animation, placing: chosen.placing } : {}) } : content.look;
+  const resting = dial && content.show?.type === 'song' && !song ? usual.idle : undefined;
+  const own: KeyLook = resting ? { ...usual, image: resting.image, animation: resting.animation, placing: resting.placing, smooth: resting.smooth } : usual;
   // The color of a state comes before the theme, and what the user has changed on this screen comes before both.
   const isOn = status === 'on' && !chosen;
   const look: KeyLook = { ...style, ...own };
@@ -122,7 +124,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const hidden = dial && playing ? hiddenDetails(look) : [];
   const shows = (detail: SongDetail) => !hidden.includes(detail);
   const captioned = !widget && !playing && look.place !== 'none';
-  const name = captioned ? look.label || (silent || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial && !cover && !(caption && described.type === 'spotifyQueue') ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
+  const name = captioned ? look.label || ((silent && !resting) || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial && !cover && !(caption && described.type === 'spotifyQueue') ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
   const noted = Boolean(name && note && described && !dial);
   const title = noted ? `${name}\n${note}` : name;
   const covered = Boolean(own.image || own.fill || tint || !backdrop);

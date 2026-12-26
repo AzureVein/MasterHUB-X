@@ -367,7 +367,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
         : action.type === 'timer' ? <TimerFields param={action.param} onChange={setParam} />
         : <ParamField key={`${control}:${gesture}:${second}`} action={action} profiles={others} onChange={setParam} notify={notify} />)}
       {action && !second && canStart(action.type) && <StartField key={`start:${control}:${gesture}`} value={action.start ?? ''} onChange={setStart} notify={notify} />}
-      {action && <RunningField action={action} onChange={(next) => edit((current) => changeAction(current, () => next), {})} />}
+      {action && <RunningField action={action} onKey onChange={(next) => edit((current) => changeAction(current, () => next), {})} />}
       {action && ACTIONS[action.type].kind === 'turn' && moduleOf(control) !== 'faders' && <div className="turn-options">
         {canSpeedUp(action.type) && <div className="setting"><span>{t('Szybki obrót działa mocniej')}</span><Switch label={t('Szybki obrót działa mocniej')} checked={action.fast === true} onChange={(on) => setTurning('fast', on)} /></div>}
         <div className="setting"><span>{t('Odwróć kierunek')}</span><Switch label={t('Odwróć kierunek')} checked={action.reverse === true} onChange={(on) => setTurning('reverse', on)} /></div>

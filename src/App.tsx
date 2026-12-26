@@ -346,11 +346,11 @@ function HardwareButton({ hardware }: { hardware: Hardware }) {
   return (
     <div className="menu-anchor right" ref={menu.ref}>
       <button className="button quiet hardware-state" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><i className={`dot ${tone}`} />{text}</button>
-      {menu.open && <div className="menu">
+      {menu.open && <div className="menu modules-menu">
         {devices.map((device) => {
           const label = deviceStateLabel(device);
           const color = device.state === 'error' ? 'warn' : device.state === 'initializing' ? 'busy' : device.connected ? 'ok' : '';
-          return <div key={device.id} title={localize(device.detail)}><i className={`dot ${color}`} /><span>{device.label}</span>{color !== 'ok' && <small>{label}</small>}</div>;
+          return <div className={`module-state ${device.connected ? '' : 'off'}`} key={device.id} title={localize(device.detail)}><i className={`dot ${color}`} /><span>{device.label}</span>{color !== 'ok' && <small>{label}</small>}</div>;
         })}
         <hr />
         <button onClick={() => { menu.setOpen(false); void hardware.disconnect(); }}><Power size={18} />{t('Rozłącz sprzęt')}</button>

@@ -2,12 +2,13 @@ use crate::{claude, installed, programs};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::core::{w, HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, HWND};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows::Win32::System::Threading::{CreateProcessW, CREATE_NEW_CONSOLE, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTUPINFOW};
+use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetForegroundWindow, IsIconic, ShowWindowAsync, GA_ROOTOWNER, SW_MINIMIZE, SW_SHOWNORMAL};
 
 /// The variable with the command line of a batch file.
 const BATCH: &str = "MASTERHUBX_BATCH";
@@ -24,12 +25,41 @@ pub fn open(target: &str, arguments: &str) -> Result<(), String> {
 }
 
 /// Goes to the window of a program that already runs. One that has no window, also one that hides next to the clock, is opened.
-pub fn show_or_open(target: &str, arguments: &str) -> Result<(), String> {
-    match installed::program_file(target, arguments).and_then(|file| programs::window_of(&file)) {
-        Some(window) if claude::bring(window) => Ok(()),
-        Some(_) => Err("Windows nie pozwolił pokazać okna tego programu.".into()),
-        None => open(target, arguments),
+/// With `again`, a program that is already in front shows its next window, or puts its only one away.
+pub fn show_or_open(target: &str, arguments: &str, again: bool) -> Result<(), String> {
+    let windows = installed::program_file(target, arguments).map(|file| programs::windows_of(&file)).unwrap_or_default();
+    let Some(nearest) = windows.first().copied() else { return open(target, arguments) };
+    // SAFETY: plain calls. A dialog counts as the window that it belongs to.
+    let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) };
+    // A window that has just been put away stays in front for a moment.
+    // SAFETY: a plain call.
+    let in_front = again && windows.contains(&front) && !unsafe { IsIconic(front) }.as_bool();
+    let shown = match following(&windows.iter().map(|window| window.0 as isize).collect::<Vec<_>>(), front.0 as isize) {
+        _ if !in_front => nearest,
+        Some(next) => HWND(next as *mut _),
+        None => return put_away(front),
+    };
+    if claude::bring(shown) { Ok(()) } else { Err("Windows nie pozwolił pokazać okna tego programu.".into()) }
+}
+
+/// The window after the current one. The order does not change when windows go to the front, so each of them gets its turn. `None` for the only one.
+fn following(windows: &[isize], current: isize) -> Option<isize> {
+    let others = || windows.iter().copied().filter(|window| *window != current);
+    others().filter(|window| *window > current).min().or_else(|| others().min())
+}
+
+fn put_away(window: HWND) -> Result<(), String> {
+    // SAFETY: plain calls. Those on a window that is gone fail.
+    unsafe {
+        // An open dialog waits for an answer, and it would disappear together with the window.
+        if !IsWindowEnabled(window).as_bool() { return Ok(()); }
+        let _ = ShowWindowAsync(window, SW_MINIMIZE);
+        for _ in 0..15 {
+            if IsIconic(window).as_bool() { return Ok(()); }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
+    Err("Windows nie pozwolił schować okna tego programu.".into())
 }
 
 /// The text with values in place of names such as `%USERNAME%`.
@@ -137,6 +167,15 @@ mod tests {
         // The console leaves the folder a moment after the script has ended.
         for _ in 0..40 { if std::fs::remove_dir_all(&folder).is_ok() { break; } std::thread::sleep(std::time::Duration::from_millis(50)); }
         assert_eq!(results, ("\"x & y-z-Windows_NT\"".into(), "ok".into()));
+    }
+
+    #[test]
+    fn every_window_of_a_program_gets_its_turn() {
+        assert_eq!(following(&[7], 7), None);
+        let mut windows = [30, 10, 20];
+        let mut current = 30;
+        let seen = [(); 4].map(|()| { current = following(&windows, current).unwrap(); windows.sort_by_key(|window| *window != current); current });
+        assert_eq!(seen, [10, 20, 30, 10]);
     }
 
     #[test]

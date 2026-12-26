@@ -97,8 +97,8 @@ const ANSWERS: [&str; 5] = ["Pierwsza", "Druga", "Trzecia", "Czwarta", "W oknie 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
     Open { target: String, arguments: String },
-    /// Shows the window of the program, or starts it when it has none.
-    Show { target: String, arguments: String },
+    /// Shows the window of the program, or starts it when it has none. With `again`, a program that is already in front shows its next window or puts its only one away.
+    Show { target: String, arguments: String, again: bool },
     OpenFolder(String),
     PowerShell(String),
     /// Headers as `Name: value`.
@@ -201,7 +201,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
     let shortcut = |keys: &str| parse_shortcut(keys).map(|keys| Some(Task::Shortcut(keys)));
 
     Ok(match action.kind {
-        ActionType::App => Some(program(&required("Wybierz program.")?, action.running)?),
+        ActionType::App => Some(program(&required("Wybierz program.")?, action.running, true)?),
         ActionType::Folder => Some(Task::OpenFolder(unquote(&required("Wybierz folder.")?))),
         ActionType::Web => Some(Task::Open { target: web_address(&required("Wpisz adres strony.")?)?, arguments: String::new() }),
         ActionType::Http => Some(http_request(action.param.as_deref().unwrap_or_default())?),
@@ -244,7 +244,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::SoundDevice => Some(Task::SoundDevice { input: line(0).as_deref() == Some("Mikrofon"), first: line(1).unwrap_or_default(), second: line(2).unwrap_or_default() }),
         ActionType::Profile => Some(Task::SwitchProfile(required("Wybierz profil.")?)),
         ActionType::Page | ActionType::KeyFolder => {
-            let start = action.start.as_deref().map(str::trim).filter(|start| !start.is_empty()).map(|start| program(start, action.running).map(Box::new)).transpose()?;
+            let start = action.start.as_deref().map(str::trim).filter(|start| !start.is_empty()).map(|start| program(start, action.running, false).map(Box::new)).transpose()?;
             Some(Task::OpenPage { page: required("Wybierz stronę.")?, start })
         }
         ActionType::Screen | ActionType::HaShow => None,
@@ -410,9 +410,9 @@ fn unquote(text: &str) -> String {
     text.trim_matches('"').trim().to_string()
 }
 
-fn program(command: &str, running: bool) -> Result<Task, String> {
+fn program(command: &str, running: bool, again: bool) -> Result<Task, String> {
     let (target, arguments) = split_command(command)?;
-    Ok(if running { Task::Show { target, arguments } } else { Task::Open { target, arguments } })
+    Ok(if running { Task::Show { target, arguments, again } } else { Task::Open { target, arguments } })
 }
 
 /// `"C:\a b\x.exe" --flag` has arguments; without quotes the whole text is the program.
@@ -593,7 +593,11 @@ mod tests {
         let with_program = Action { start: Some("\"C:\\Program Files\\Music\\music.exe\" --now".into()), ..Action::new(ActionType::KeyFolder, "page-1") };
         assert_eq!(plan(&with_program, Motion::Once), Ok(Some(Task::OpenPage { page: "page-1".into(), start: Some(Box::new(Task::Open { target: r"C:\Program Files\Music\music.exe".into(), arguments: "--now".into() })) })));
         let shown = Action { running: true, ..Action::new(ActionType::App, "music.exe") };
-        assert_eq!(plan(&shown, Motion::Once), Ok(Some(Task::Show { target: "music.exe".into(), arguments: String::new() })));
+        assert_eq!(plan(&shown, Motion::Once), Ok(Some(Task::Show { target: "music.exe".into(), arguments: String::new(), again: true })));
+        // The keys of a program must not hide it, and a macro goes on in its window.
+        assert_eq!(crate::macros::plan_step(&shown, None), Ok(Some(Task::Show { target: "music.exe".into(), arguments: String::new(), again: false })));
+        let page = Action { running: true, start: Some("music.exe".into()), ..Action::new(ActionType::Page, "page-1") };
+        assert_eq!(plan(&page, Motion::Once), Ok(Some(Task::OpenPage { page: "page-1".into(), start: Some(Box::new(Task::Show { target: "music.exe".into(), arguments: String::new(), again: false })) })));
     }
 
     #[test]

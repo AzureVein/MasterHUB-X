@@ -71,13 +71,13 @@ export function StartField({ value, onChange, notify }: { value: string; onChang
 }
 
 /** What happens to a program that already runs. */
-export function RunningField({ action, onChange }: { action: Action; onChange: (action: Action) => void }) {
+export function RunningField({ action, onKey = false, onChange }: { action: Action; onKey?: boolean; onChange: (action: Action) => void }) {
   if (!startsProgram(action)) return null;
   const { running, ...rest } = action;
   return (
     <>
       <div className="setting"><span>{t('Przejdź do uruchomionego programu')}</span><Switch label={t('Przejdź do uruchomionego programu')} checked={running === true} onChange={(on) => onChange(on ? { ...rest, running: true } : rest)} /></div>
-      <p className="hint field-hint">{t(running ? 'Gdy program już działa, pokaże się jego okno. Gdy nie działa, uruchomi się.' : 'Za każdym razem uruchomi się od nowa. Część programów i tak pozwala tylko na jedno okno.')}</p>
+      <p className="hint field-hint">{t(running ? onKey && action.type === 'app' ? 'Pokazuje okno działającego programu albo go uruchamia. Kolejne naciśnięcie chowa okno, a gdy jest ich kilka, przechodzi do następnego.' : 'Gdy program już działa, pokaże się jego okno. Gdy nie działa, uruchomi się.' : 'Za każdym razem uruchomi się od nowa. Część programów i tak pozwala tylko na jedno okno.')}</p>
     </>
   );
 }

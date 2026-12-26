@@ -4,12 +4,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::{BOOL, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 /// Parts of Windows that show up only for a moment on the way to another program: the taskbar, the list of windows, the Start menu.
@@ -17,6 +17,8 @@ const PASSING: [&str; 9] = [
     "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "ForegroundStaging",
     "TopLevelWindowForOverflowXamlIsland", "NotifyIconOverflowWindow", "Windows.UI.Core.CoreWindow",
 ];
+/// The desktop belongs to the same program as the windows of folders.
+const DESKTOP: [&str; 2] = ["Progman", "WorkerW"];
 /// Shows the windows of the programs from the Microsoft Store.
 const STORE_FRAME: &str = "applicationframehost.exe";
 
@@ -98,15 +100,28 @@ fn is_same(running: &str, wanted: &str, system: &str) -> bool {
     file_name(running) == name && (running.starts_with(&wanted[..=end]) || wanted.starts_with(system))
 }
 
-/// The nearest window of a program, given as `installed::program_file` tells.
-pub(crate) fn window_of(wanted: &str) -> Option<HWND> {
+/// Windows of a program from the front to the back. The program is given as `installed::program_file` tells.
+pub(crate) fn windows_of(wanted: &str) -> Vec<HWND> {
     let system = format!("{}\\", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).to_lowercase();
-    windows_of_programs().into_iter().filter(|window| !PASSING.contains(&class_of(*window).as_str())).find(|window| {
+    windows_of_programs().into_iter().filter(|window| {
+        let class = class_of(*window);
+        !PASSING.contains(&class.as_str()) && !DESKTOP.contains(&class.as_str()) && can_be_shown(*window)
+    }).filter(|window| {
         let Some(file) = process_file(process_of(*window)) else { return false };
         let file = if file_name(&file) == STORE_FRAME { program_of(*window).unwrap_or_default() } else { file };
         // Only the name of a program inside the frame is known.
         if file.contains('\\') { is_same(&file, wanted, &system) } else { file == file_name(wanted) }
-    })
+    }).collect()
+}
+
+/// Some programs keep an empty window, or one that is never meant to be used.
+fn can_be_shown(window: HWND) -> bool {
+    let mut area = RECT::default();
+    // SAFETY: a valid place for the area; a window that is gone only gives empty answers.
+    unsafe {
+        GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE.0 == 0
+            && (IsIconic(window).as_bool() || GetWindowRect(window, &mut area).is_ok() && area.right > area.left && area.bottom > area.top)
+    }
 }
 
 /// File names of everything that runs now, also without a window. `None` when Windows did not tell.

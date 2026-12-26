@@ -203,7 +203,11 @@ pub fn plan_step(action: &Action, level: Option<u8>) -> Result<Option<Task>, Str
         kind if kind.is_continuous() => return Err("Ta akcja nie działa w makrze.".into()),
         _ => Motion::Once,
     };
-    plan(action, motion)
+    Ok(match plan(action, motion)? {
+        // The next steps count on the window being there.
+        Some(Task::Show { target, arguments, .. }) => Some(Task::Show { target, arguments, again: false }),
+        task => task,
+    })
 }
 
 #[cfg(test)]

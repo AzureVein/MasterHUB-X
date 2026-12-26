@@ -177,6 +177,10 @@ function readLook(stored: Record<string, unknown>): KeyLook {
     const song = { ...(Array.isArray(hide) ? { hide: SONG_DETAILS.map(([id]) => id).filter((id) => hide.includes(id)) } : {}), ...(typeof info === 'number' ? { info: Math.max(INFO_MIN, percent(info, 100)) } : {}) };
     if (Object.keys(song).length) look.song = song;
   }
+  if (isRecord(stored.idle)) {
+    const { image, animation, placing, smooth } = readLook({ image: stored.idle.image, animation: stored.idle.animation, placing: stored.idle.placing, smooth: stored.idle.smooth });
+    if (image) look.idle = { image, ...(animation ? { animation } : {}), ...(placing ? { placing } : {}), ...(smooth ? { smooth } : {}) };
+  }
   if (isRecord(stored.on)) {
     const { on: _, ...on } = readLook(stored.on);
     if (Object.keys(on).length) look.on = on;
@@ -368,7 +372,7 @@ export function readBackup(text: string): Stored {
 
 /** Ids of all animations in the profiles and in the themes. */
 export const animationsOf = (profiles: Profile[], themes: Theme[]) => [...new Set([
-  ...profiles.flatMap((profile) => [profile, ...profile.pages]).flatMap(({ looks }) => Object.values(looks).flatMap(({ animation, on }) => [animation, on?.animation])),
+  ...profiles.flatMap((profile) => [profile, ...profile.pages]).flatMap(({ looks }) => Object.values(looks).flatMap(({ animation, idle, on }) => [animation, idle?.animation, on?.animation])),
   ...themes.flatMap(({ background, dial }) => [background.animation, dial.background.animation]),
 ].filter((id) => id !== undefined))];
 export const usedThemes = (profiles: Profile[], themes: Theme[]) => { const ids = profiles.flatMap(themesOf); return themes.filter(({ id }) => ids.includes(id)); };

@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.31.7] - 2026-12-26
+
+### Added
+
+- **A picture for the dial while nothing plays.** A dial that shows the current track can have a fixed picture or a moving one for the time without music, in place of the words `Nothing plays`. The cover comes back with the next track.
+- **Pressing a key again puts a program away.** With `Go to the program if it is running`, a key whose program is already in front hides its window, and the next press shows it again. When the program has several windows, each press goes to the next one instead. Keys that also open a page or a folder, macros and rules only show the window.
+
+### Fixed
+
+- The list of modules under the state of the hardware has proper spacing, and the state dots no longer touch the names.
+- Going to File Explorer shows a window with a folder instead of the desktop.
+
 ## [0.31.6] - 2026-12-26
 
 ### Added

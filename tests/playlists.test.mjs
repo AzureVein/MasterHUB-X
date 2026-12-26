@@ -6,7 +6,7 @@ import { withPlaylists } from '../src/musicSet.ts';
 import { movedTo, playlistFace } from '../src/playlistPicker.ts';
 import { hiddenDetails } from '../src/songTile.ts';
 import { spotifyStatus } from '../src/spotify.ts';
-import { backupText, newProfile, readBackup } from '../src/storage.ts';
+import { animationsOf, backupText, newProfile, readBackup } from '../src/storage.ts';
 
 setLanguage('pl');
 const STATE = { index: 0, active: false };
@@ -62,4 +62,28 @@ test('the dial goes round the playlists', () => {
   const face = playlistFace(lists(3), 1, { playing: 'id1', turn: 0 });
   assert.deepEqual([face.moment.title, face.moment.detail, face.moment.press], ['Lista 1', '2 / 3 · gra teraz', 'odtwórz']);
   assert.deepEqual([playlistFace(undefined, 0, { turn: 0 }), playlistFace([], 0, { turn: 0 }), playlistFace(undefined, 0, { turn: 0, failed: true })].map(({ moment }) => moment.title), ['Wczytuję…', 'Brak playlist', 'Brak odpowiedzi']);
+});
+
+test('the dial has a picture of its own while nothing plays', () => {
+  const PICTURE = 'data:image/jpeg;base64,AA==';
+  const idle = { image: PICTURE, animation: 'a'.repeat(16), placing: { ratio: 2 } };
+  const face = (look, playing, bindings = {}) => faceOf({ ...empty(), bindings, looks: { dial: { show: { type: 'song' }, ...look } } }, 'dial', STATE, names, { song: playing });
+  const quiet = face({ idle });
+  assert.deepEqual([quiet.image, quiet.animation, quiet.placing, quiet.title, quiet.song], [PICTURE, idle.animation, idle.placing, undefined, undefined]);
+  // It also covers the function of the dial, as every picture does.
+  assert.equal(face({ idle }, undefined, { dial: { press: { type: 'mute' } } }).action, undefined);
+  const plays = face({ idle }, { ...song, picture: 'cover' });
+  assert.deepEqual([plays.image, plays.animation, plays.song.title], ['cover', undefined, 'Tytuł']);
+  assert.equal(face({}).title, 'Nic nie gra');
+  // Only the dial that shows the song has it.
+  assert.notEqual(face({ idle, show: { type: 'clock' } }).image, PICTURE);
+});
+
+test('the picture for the time without music survives saving', () => {
+  const idle = { image: 'data:image/jpeg;base64,AA==', animation: 'a'.repeat(16), placing: { ratio: 2 }, smooth: true };
+  const profile = (value) => ({ ...empty(), looks: { dial: { show: { type: 'song' }, idle: value } } });
+  const stored = (value) => readBackup(backupText({ profiles: [profile(value)], activeId: 'p', macros: [], rules: [], themes: [] })).profiles[0];
+  assert.deepEqual(stored(idle).looks.dial.idle, idle);
+  assert.deepEqual(animationsOf([stored(idle)], []), [idle.animation]);
+  assert.equal(stored({ image: 'https://example.com/a.png' }).looks.dial.idle, undefined);
 });

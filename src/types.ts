@@ -161,6 +161,8 @@ export interface KeyLook {
   seen?: number;
   /** Only for the dial: parts of the song that are left out, and how strong the other ones are in percent. */
   song?: { hide?: SongDetail[]; info?: number };
+  /** Only for the dial that shows the song: the picture while nothing plays. */
+  idle?: Pick<KeyLook, 'image' | 'animation' | 'placing' | 'smooth'>;
   /** Id of the file with the moving version of `image`. */
   animation?: string;
   /** Background, and the other end of its gradient. `none` hides the one of the theme. */

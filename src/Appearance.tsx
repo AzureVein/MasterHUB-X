@@ -193,6 +193,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   };
   const pictureMessage = ({ image }: Pick<KeyLook, 'image'>) => image ? t('Ustawiono obrazek: {0}', controlName(control)) : t('Usunięto obrazek: {0}', controlName(control));
   const setImage = ({ image, ...rest }: Pick<KeyLook, 'image' | 'animation' | 'placing'>) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], { image, ...rest, smooth: undefined }) } }), { message: pictureMessage({ image }) });
+  const setIdle = ({ image, placing, animation }: Pick<KeyLook, 'image' | 'animation' | 'placing'>) => change({ idle: image ? { image, ...(placing ? { placing } : {}), ...(animation ? { animation } : {}) } : undefined }, 'idle', image ? t('Ustawiono obrazek, gdy nic nie gra') : t('Usunięto obrazek, gdy nic nie gra'));
   const pickContent = (next: Show | undefined, name: string) => {
     menu.setOpen(false);
     edit((current) => {
@@ -261,8 +262,12 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         <div className="field"><span>{look.image ? t('Widoczność obrazka w tle') : t('Widoczność okładki')}</span><Slider label="" name={t('Widoczność okładki')} step={5} value={look.seen ?? SEEN} onChange={(seen) => change({ seen }, 'seen')} /></div>
         <div className="field"><span>{t('Widoczność informacji')}</span><Slider label="" name={t('Widoczność informacji')} min={INFO_MIN} step={5} value={look.song?.info ?? 100} onChange={(info) => change({ song: { ...look.song, info } }, 'song-info')} /></div>
         <div className="field"><span>{t('Pokazuj na ekranie')}</span><div className="group-chips" role="group" aria-label={t('Pokazuj na ekranie')}>{SONG_DETAILS.map(([id, name]) => <button key={id} className="chip" data-detail={id} aria-pressed={!hidden.includes(id)} onClick={() => showDetail(id, hidden.includes(id))}>{t(name)}</button>)}</div></div>
+        <div className="idle-picture" data-field="idle">
+          <PictureField label={t('Obrazek, gdy nic nie gra')} screen="dial" image={look.idle?.image} placing={look.idle?.placing} onPlace={(placing, group) => change({ idle: { ...look.idle, placing } }, `idle-${group}`)} onChange={setIdle} notify={notify} />
+          {look.idle?.animation && <div className="line" title={t('Dodaje brakujące klatki, zmieszane z sąsiednich. Widać to na module, nie w podglądzie. Szybki ruch może się lekko rozmywać.')}><span>{t('Płynniejszy ruch')}</span><Switch label={t('Płynniejszy ruch')} checked={Boolean(look.idle.smooth)} onChange={(smooth) => change({ idle: { ...look.idle, smooth: smooth || undefined } }, 'idle-smooth')} /></div>}
+        </div>
       </div>}
-      {isSong && <p className="hint">{t('Okładka, tytuł i wykonawca z programu, który teraz odtwarza. Gdy nic nie gra, wraca zwykły wygląd.')}</p>}
+      {isSong && <p className="hint">{t(dial && look.idle ? 'Okładka, tytuł i wykonawca z programu, który teraz odtwarza. Gdy nic nie gra, widać wybrany obrazek.' : 'Okładka, tytuł i wykonawca z programu, który teraz odtwarza. Gdy nic nie gra, wraca zwykły wygląd.')}</p>}
       {hasIcon && (show || !hasOwnIcon) && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, { ...style, ...look })} onChange={(color) => change({ color }, 'color')} /></div>}
       {isWidget && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor ?? style.color} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
 
@@ -273,7 +278,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         <div className="line"><span>{t('Zaokrąglone rogi tła')}</span><Switch label={t('Zaokrąglone rogi tła')} checked={Boolean(look.round ?? style.round)} onChange={(round) => onSwitch('round', round)} /></div>
       </Fold> : <Fold title={t('Tło, ramka, czcionka i rozmiary')}>
         <BackgroundFields look={look} base={t('Z motywu')} onChange={change} />
-        <PictureField screen={dial ? 'dial' : 'key'} image={look.image} placing={look.placing} onPlace={(placing, group) => change({ placing }, `placing-${group}`)} onChange={setImage} notify={notify} />
+        <PictureField label={dialSong ? t('Obrazek zamiast okładki') : undefined} screen={dial ? 'dial' : 'key'} image={look.image} placing={look.placing} onPlace={(placing, group) => change({ placing }, `placing-${group}`)} onChange={setImage} notify={notify} />
         {look.image && !dialSong && (show?.type === 'icon' || (isWidget && !isSong)) && <div className="field"><span>{t('Widoczność obrazka w tle')}</span><Slider label="" name={t('Widoczność obrazka w tle')} step={5} value={look.seen ?? SEEN_UNDER_ICON} onChange={(seen) => change({ seen }, 'seen')} /></div>}
         {look.animation && <div className="line" title={t('Dodaje brakujące klatki, zmieszane z sąsiednich. Widać to na module, nie w podglądzie. Szybki ruch może się lekko rozmywać.')}><span>{t('Płynniejszy ruch')}</span><Switch label={t('Płynniejszy ruch')} checked={Boolean(look.smooth)} onChange={(smooth) => change({ smooth: smooth || undefined }, 'smooth')} /></div>}
         <div className="line"><span>{t('Ramka')}</span><Switch label={t('Ramka')} checked={hasFrame} onChange={(wanted) => change({ frame: wanted ? (style.frame ? undefined : DEFAULT_FRAME) : style.frame ? 'none' : undefined }, 'frame')} /></div>
