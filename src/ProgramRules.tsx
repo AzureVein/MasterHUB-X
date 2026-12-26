@@ -26,19 +26,19 @@ export function ProgramRules({ profiles, activeId, onChange, notify }: ProgramRu
   const [title, setTitle] = useState('');
   const addTitle = () => { if (title.trim()) add(titleKey(title)); setTitle(''); };
   return (
-    <div className="program-rules">
-      <p className="hint">{profiles.some((item) => item.isDefault) ? t('Gdy przejdziesz do programu z listy, włączy się wybrany profil i strona przycisków. Gdy przejdziesz do innego, wróci profil domyślny.') : t('Gdy przejdziesz do programu z listy, włączy się wybrany profil i strona przycisków. Gdy przejdziesz do innego, wróci to, co było wcześniej.')}</p>
+    <div className="work"><div className="work-content program-rules">
+      <div className="work-head"><p className="hint">{profiles.some((item) => item.isDefault) ? t('Gdy przejdziesz do programu z listy, włączy się wybrany profil i strona przycisków. Gdy przejdziesz do innego, wróci profil domyślny.') : t('Gdy przejdziesz do programu z listy, włączy się wybrany profil i strona przycisków. Gdy przejdziesz do innego, wróci to, co było wcześniej.')}</p>
+        <button className="button primary" data-field="add-program" onClick={() => setChoosing(true)}><Plus size={18} />{t('Dodaj program')}</button></div>
       {rules.length > 0 && <div className="group">
         {rules.map((rule) => <Rule key={rule.program} rule={rule} profiles={profiles} onChange={set}
           onRemove={() => onChange(removeRule(profiles, rule.program), t('Usunięto z listy: {0}', ruleName(rule.program)))} />)}
       </div>}
-      <button className="button field-button add-program" onClick={() => setChoosing(true)}><Plus size={18} />{t('Dodaj program')}</button>
       {choosing && <ProgramDialog wanted="program" first={OPEN_PROGRAMS} onPick={add} onClose={() => setChoosing(false)} notify={notify} />}
       <form className="field" onSubmit={(event) => { event.preventDefault(); addTitle(); }}><span>{t('Dodaj stronę internetową lub okno')}</span><div className="field-row">
         <input className="input" data-field="title-rule" aria-label={t('Fragment tytułu okna')} maxLength={TITLE_LIMIT} value={title} placeholder={t('np. YouTube')} onChange={(event) => setTitle(event.target.value)} />
         <button className="button field-button" disabled={!title.trim()}><Plus size={18} />{t('Dodaj')}</button>
       </div><p className="hint field-hint">{t('Wpisz fragment tytułu okna. W przeglądarce tytułem okna jest nazwa otwartej strony.')}</p></form>
-    </div>
+    </div></div>
   );
 }
 

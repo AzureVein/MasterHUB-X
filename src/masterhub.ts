@@ -176,7 +176,7 @@ function readLights(raw: Raw): Record<string, Light> {
 export function convertMasterHub(source: unknown, empty: Profile): Converted | null {
   const raw = record(source);
   if (!('keypad' in raw) && !('knobsList' in raw) && !('sliders5List' in raw)) return null;
-  const profile: Profile = { ...empty, name: text(raw.profileName) || 'MasterHUB', lights: readLights(raw) };
+  const profile: Profile = { ...empty, name: text(raw.profileName) || 'MasterHUB', theme: '', lights: readLights(raw) };
   const macros: Macro[] = [];
   const leftovers: Leftover[] = [];
 

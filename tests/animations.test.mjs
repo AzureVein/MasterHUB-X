@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { chooseFrames, mixFrames } from '../src/frames.ts';
 import { faceOf } from '../src/looks.ts';
 import { placeOf, wallOf } from '../src/wallpaper.ts';
+import { NO_BACKDROP, newTheme } from '../src/themes.ts';
 import { animationsOf, loadProfiles, newProfile } from '../src/storage.ts';
 
 const ID = '0123456789abcdef';
@@ -22,7 +23,7 @@ test('an animation belongs to its picture', () => {
   globalThis.localStorage = { getItem: (key) => data[key] ?? null, setItem() {} };
   const { profiles } = loadProfiles();
   assert.deepEqual(profiles[0].looks, { 'button-1': { image, animation: ID }, 'button-2': {}, 'button-3': { image } });
-  assert.deepEqual(animationsOf(profiles), [ID]);
+  assert.deepEqual(animationsOf(profiles, []), [ID]);
   assert.equal(faceOf(profiles[0], 'button-1', { index: 0, active: false }, () => undefined).animation, ID);
 });
 
@@ -40,8 +41,9 @@ test('missing frames are mixed from the neighboring ones', () => {
 });
 
 test('the picture on all keys keeps its animation', () => {
-  const profile = { ...newProfile('A'), wallpaper: { image: 'data:image/jpeg;base64,AA==', shade: 35, animation: ID } };
-  assert.deepEqual(animationsOf([profile]), [ID]);
-  assert.equal(wallOf(profile.wallpaper, 'button-7', 0).animation, ID);
+  const picture = { image: 'data:image/jpeg;base64,AA==', shade: 35, animation: ID };
+  const theme = newTheme('t', 'T', { background: { ...NO_BACKDROP, kind: 'image', ...picture } });
+  assert.deepEqual(animationsOf([], [theme]), [ID]);
+  assert.equal(wallOf(picture, 'button-7', 0).animation, ID);
   assert.deepEqual(placeOf(6, 180), { x: 480 - 104 - 72, y: 272 - 101 - 72 });
 });

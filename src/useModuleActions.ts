@@ -3,18 +3,17 @@ import { errorText, t } from './i18n';
 import { inDesktopApp, subscribeModuleActions } from './lib';
 import { LIGHT_SWITCH, changeLevels, changeLights, type LevelChange } from './moduleLights';
 import type { Settings } from './storage';
-import type { EditProfile } from './Studio';
 import type { Profile } from './types';
 
-/** Actions that change the brightness and the lights of the modules. */
-export function useModuleActions(lights: Profile['lights'], changeSettings: (change: (settings: Settings) => Settings) => void, edit: EditProfile, notify: (message: string) => void) {
+/** `lights` are those of the open page. Actions that change the brightness and the lights of the modules. */
+export function useModuleActions(lights: Profile['lights'], changeSettings: (change: (settings: Settings) => Settings) => void, onLights: (change: (lights: Profile['lights']) => Profile['lights']) => void, notify: (message: string) => void) {
   const change = useRef<{ level: (change: LevelChange) => void; light: (change: string) => void }>(null!);
   change.current = {
     level: (wanted) => changeSettings((settings) => ({ ...settings, modules: changeLevels(settings.modules, wanted) })),
     light: (wanted) => {
-      if (wanted === LIGHT_SWITCH && !Object.keys(lights).length) { notify(t('Najpierw wybierz efekt w Oświetleniu.')); return; }
+      if (wanted === LIGHT_SWITCH && !Object.keys(lights).length) { notify(t('Najpierw wybierz efekt w motywie, w części Światło.')); return; }
       changeSettings((settings) => ({ ...settings, modules: { ...settings.modules, lightsOn: wanted === LIGHT_SWITCH ? !settings.modules.lightsOn : true } }));
-      if (wanted !== LIGHT_SWITCH) edit((profile) => ({ ...profile, lights: changeLights(profile.lights, wanted) }), { group: 'module-light' });
+      if (wanted !== LIGHT_SWITCH) onLights((now) => changeLights(now, wanted));
     },
   };
   useEffect(() => {

@@ -2,7 +2,7 @@ import { dialFunctions, dialSlot, isMenuSlot, lookKey, type DialState } from './
 import { turnOf } from './orientation.ts';
 import { DIAL_IDLE_IMAGE, actionTitle, defaultCaption, isTimer, keyColor, paramText, type NameLookup } from './model.ts';
 import type { Face } from './ScreenFace.tsx';
-import type { Action, Gesture, KeyLook, Profile, Show } from './types.ts';
+import type { Action, Backdrop, Gesture, KeyLook, KeyStyle, Profile, Show, Skin } from './types.ts';
 import type { ObsStatus } from './obs.ts';
 import type { Song } from './useSurroundings.ts';
 import { wallOf } from './wallpaper.ts';
@@ -44,12 +44,32 @@ export function hiddenTimers(profile: Profile, control: string, state: DialState
 /** What changes on a screen by itself. */
 export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; song?: Song }
 
+/** The style and the background that the theme gives to a screen. The place of the picture belongs to the keys, so the dial has it in the middle. */
+function themed({ background, keys, dial }: Skin, onDial: boolean): { style: KeyStyle; backdrop: Backdrop } {
+  if (!onDial) return { style: keys, backdrop: background };
+  if (!dial.same) return { style: dial.color ? { color: dial.color, textColor: dial.color } : {}, backdrop: dial.background };
+  const { frame: _, round: __, ...style } = keys;
+  const { x: ___, y: ____, ...placing } = background.placing ?? {};
+  return { style, backdrop: { ...background, ...(background.placing ? { placing } : {}) } };
+}
+
+/** The style that the theme gives to a screen, under the changes made by hand. */
+export const themeStyle = (profile: Profile, control: string): KeyStyle => profile.skin ? themed(profile.skin, control === 'dial').style : {};
+
+/** Closer to black, so that the color of a function that is on stays easy to see. */
+const calm = (hex: string) => `#${[1, 3, 5].map((at) => Math.round(parseInt(hex.slice(at, at + 2), 16) * 0.3 + 7).toString(16).padStart(2, '0')).join('')}`;
+
 export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, song }: Live = {}): Face {
   const content = screenContent(profile, control, state);
   // The look of a function that is on lies over the usual one.
   const chosen = status === 'on' ? content.look.on : undefined;
-  const look: KeyLook = chosen ? { ...content.look, ...chosen, ...(chosen.image ? { animation: chosen.animation, placing: chosen.placing } : {}) } : content.look;
   const dial = control === 'dial';
+  const { style, backdrop } = profile.skin ? themed(profile.skin, dial) : { style: {} as KeyStyle, backdrop: undefined };
+  const own: KeyLook = chosen ? { ...content.look, ...chosen, ...(chosen.image ? { animation: chosen.animation, placing: chosen.placing } : {}) } : content.look;
+  // The color of a state comes before the theme, and what the user has changed on this screen comes before both.
+  const isOn = status === 'on' && !chosen;
+  const look: KeyLook = { ...style, ...own };
+  const frame = own.frame ?? (isOn ? undefined : style.frame);
   const playing = content.show?.type === 'song' ? song : undefined;
   // While nothing plays, the screen looks as if nothing had been chosen for it.
   const show = content.show?.type === 'song' && !playing ? undefined : content.show;
@@ -61,47 +81,27 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const described = action && !look.image && (!show || icon) ? action : undefined;
   const captioned = !widget && !playing && look.place !== 'none';
   const title = captioned ? look.label || (silent ? t('Nic nie gra') : described && (dial ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
-  const wall = profile.wallpaper && !dial ? wallOf(profile.wallpaper, control, turnOf(profile, 'keys')) : undefined;
+  const covered = Boolean(own.image || own.fill || !backdrop);
+  const { image: pattern } = backdrop ?? {};
+  const wall = !covered && backdrop!.kind === 'image' && pattern ? wallOf({ ...backdrop!, image: pattern, shade: isOn ? Math.min(85, backdrop!.shade + 40) : backdrop!.shade }, control, turnOf(profile, 'keys')) : undefined;
+  const paint = (color: string) => isOn ? calm(color) : color;
+  const fill = own.fill === 'none' || wall ? {} : own.fill ? { fill: own.fill, ...(own.fill2 ? { fill2: own.fill2, ...(own.angle === undefined ? {} : { angle: own.angle }) } : {}) }
+    : backdrop?.kind === 'color' ? { fill: paint(backdrop.color) } : backdrop?.kind === 'gradient' ? { fill: paint(backdrop.color), fill2: paint(backdrop.color2), angle: backdrop.angle } : {};
   return {
     screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'),
     action: show || widget ? undefined : described, icon: widget ? undefined : icon, widget, ...(picture && described && !icon && !widget ? { picture } : {}),
     ...(playing ? { song: { title: playing.title, artist: playing.artist, playing: playing.playing, ...(dial && playing.time ? { fraction: playing.time[0] / playing.time[1] } : {}) } } : {}),
-    ...(look.filled ? { filled: true } : {}), ...(chosen ? { chosen: true } : {}), ...(look.frame ? { frame: look.frame } : {}),
-    ...(wall && !look.image && !chosen?.fill ? { wall } : look.fill ? { fill: look.fill, ...(look.fill2 ? { fill2: look.fill2 } : {}) } : {}),
-    image: look.image ?? playing?.picture ?? (dial && !action && !show && !silent && !widget && !look.label ? DIAL_IDLE_IMAGE : undefined),
+    ...(look.filled ? { filled: true } : {}), ...(chosen ? { chosen: true } : {}), ...(frame && frame !== 'none' ? { frame } : {}),
+    ...(wall ? { wall } : fill),
+    image: look.image ?? playing?.picture ?? (dial && !action && !show && !silent && !widget && !look.label && !wall ? DIAL_IDLE_IMAGE : undefined),
     ...(look.image && look.placing ? { placing: look.placing } : {}),
     ...(look.image && look.animation ? { animation: look.animation, ...(look.smooth ? { smooth: true } : {}) } : {}),
     ...(look.round && !dial ? { round: true } : {}),
     title: title || undefined, subtitle: dial && captioned && !look.label && described ? paramText(described, names) : undefined,
-    color: keyColor(action, look), textColor: look.textColor, gaugeColor: look.gaugeColor, place: look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize, ...(look.textY === undefined ? {} : { textY: look.textY }), ...(look.label || (title && described?.icon) ? { own: true } : {}),
+    color: own.color ?? (action?.type === 'record' ? keyColor(action) : keyColor(action, look)), textColor: look.textColor, gaugeColor: look.gaugeColor ?? style.color, place: look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize, ...(look.textY === undefined ? {} : { textY: look.textY }), ...(look.label || (title && described?.icon) ? { own: true } : {}),
     ...(status ? { status } : {}), ...(failed ? { failed } : {}),
     ...(count ? { menu: { count, index: Math.min(state.index, count - 1), active: state.active } } : {}),
   };
-}
-
-const STYLE = ['place', 'textY', 'font', 'textSize', 'mainSize', 'color', 'textColor', 'gaugeColor', 'fill', 'fill2', 'frame', 'filled', 'round'] as const satisfies (keyof KeyLook)[];
-
-/** Colors, font and sizes of one look on the contents of another. */
-export function withStyle(look: KeyLook | undefined, style: KeyLook): KeyLook {
-  return changeLook(look, Object.fromEntries(STYLE.map((name) => [name, style[name]])));
-}
-
-const KEYS = Array.from({ length: 15 }, (_, index) => `button-${index + 1}`);
-type Looks = Record<string, KeyLook>;
-/** All keys of a page. A free key keeps the style for later. */
-export function styleKeys(looks: Looks, style: KeyLook): Looks {
-  const styled = Object.fromEntries(KEYS.map((id) => [id, withStyle(looks[id], { ...style, ...placeOf(looks[id]) })]).filter(([, look]) => Object.keys(look).length));
-  return { ...Object.fromEntries(Object.entries(looks).filter(([id]) => !KEYS.includes(id))), ...styled };
-}
-/** A hidden or moved text stays so. */
-const placeOf = (look?: KeyLook): KeyLook => ({ place: look?.place, textY: look?.textY });
-
-/** All pages, and every function of the dial. */
-export function styleProfile(profile: Profile, style: KeyLook): Profile {
-  const dials = ['dial', ...Object.keys(profile.bindings.dial ?? {}).filter(isMenuSlot).map((slot) => lookKey('dial', slot as Gesture))];
-  const looks = styleKeys(profile.looks, style);
-  for (const id of dials) looks[id] = withStyle(looks[id], { ...style, ...placeOf(looks[id]) });
-  return { ...profile, looks, pages: profile.pages.map((page) => ({ ...page, looks: styleKeys(page.looks, style) })) };
 }
 
 /** An undefined value removes the setting. */

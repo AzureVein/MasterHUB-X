@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { defaultCaption, gestureFor, programOf } from '../src/model.ts';
 import { backupText, exportProfile, exportProfiles, importProfiles, loadMacros, loadProfiles, loadSettings, migrateOldProfiles, newProfile, readBackup, saveMacros, saveProfiles, saveSettings } from '../src/storage.ts';
+import { READY_THEMES, themeBy } from '../src/themes.ts';
 
 const store = new Map();
 globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
@@ -65,21 +66,23 @@ test('saving and loading loses nothing', () => {
   const profile = { ...loadProfiles().profiles[0], rows: 1, orientation: 'portrait', bindings: { dial: { press: { type: 'play' }, turn: { type: 'volume', param: 'Cały system' }, 'menu-2': { type: 'zoom' }, 'menu-10': { type: 'app', param: 'x' } }, 'button-2': { press: { type: 'record' }, double: { type: 'next' }, hold: { type: 'scene', param: 'Kamera' } } }, looks: { 'button-2': { color: '#a98bff', label: 'Start', image: 'data:image/jpeg;base64,AA' } },
     pages: [{ id: 'p', name: 'Montaż', bindings: { 'button-1': { press: { type: 'page', param: 'root' } } }, looks: {} }, { id: 'f', name: 'Efekty', parent: 'p', bindings: {}, looks: {} }],
     dialMenu: true,
-    lights: { base: { effect: 2, color: '#ff0000', color2: '#00ff00', reverse: true, brightness: 40, speed: 60 } }, screens: { keys: 70 } };
+    screens: { keys: 70 } };
   saveProfiles([profile], profile.id);
   assert.deepEqual(loadProfiles().profiles, [profile]);
 });
 
 test('lights of whole modules from 0.9 are given to their elements', () => {
   store.set('masterhubx.profiles.v2', JSON.stringify([{ id: 'a', name: 'A', lights: { knobs: { effect: 7, color: '#112233', brightness: 40, speed: 60 }, base: { effect: 77 } } }]));
-  const { lights } = loadProfiles().profiles[0];
+  const { profiles, themes } = loadProfiles();
+  const { lights } = themeBy(themes, profiles[0].theme);
   assert.deepEqual(Object.keys(lights), ['knob-1', 'knob-2', 'knob-3']);
   assert.deepEqual(lights['knob-2'], { effect: 9, color: '#112233', color2: '#ff40a0', reverse: false, brightness: 40, speed: 60 });
 });
 
 test('an effect stays only on controls that have it', () => {
   store.set('masterhubx.profiles.v2', JSON.stringify([{ id: 'a', name: 'A', lights: { 'knob-1': { effect: 12 }, 'fader-1': { effect: 12 }, 'fader-2': { effect: 11 }, base: { effect: 11 } } }]));
-  assert.deepEqual(Object.keys(loadProfiles().profiles[0].lights), ['knob-1', 'fader-2']);
+  const { profiles, themes } = loadProfiles();
+  assert.deepEqual(Object.keys(themeBy(themes, profiles[0].theme).lights), ['knob-1', 'fader-2']);
 });
 
 test('full storage is reported', () => {
@@ -147,14 +150,14 @@ test('a backup brings back everything as it was', () => {
   const profiles = [{ ...newProfile('a', 'A'), group: 'Work', programs: ['code.exe'] }, { ...newProfile('b', 'B'), isDefault: true, bindings: { 'button-1': { press: { type: 'macro', param: 'm' } } } }, { ...newProfile('c', 'C'), isDefault: true }];
   const macros = [{ id: 'm', name: 'M', steps: [{ wait: 500 }], onError: 'stop', repeat: 'ignore', times: 1 }, { id: 'n', name: 'N', steps: [], onError: 'stop', repeat: 'ignore', times: 1 }];
   const rules = [{ id: 'r', enabled: true, when: { type: 'time', minute: 60, days: [1] }, action: { type: 'play' } }];
-  const back = readBackup(backupText({ profiles, activeId: 'c', macros, rules }));
+  const back = readBackup(backupText({ profiles, activeId: 'c', macros, rules, themes: READY_THEMES }));
   assert.deepEqual(back.profiles.slice(0, 2), profiles.slice(0, 2));
   assert.equal(back.profiles[2].isDefault, undefined);
-  assert.deepEqual([back.activeId, back.macros, back.rules], ['c', macros, rules]);
+  assert.deepEqual([back.activeId, back.macros, back.rules, back.themes], ['c', macros, rules, READY_THEMES]);
   for (const text of ['', '{}', '{"format":"masterhub-x-profiles","version":1,"profiles":[]}']) assert.throws(() => readBackup(text));
-  const [one] = importProfiles(exportProfile(profiles[1], macros), profiles, []).profiles;
+  const [one] = importProfiles(exportProfile(profiles[1], macros, []), profiles, [], []).profiles;
   assert.equal(one.isDefault, undefined);
-  assert.deepEqual(JSON.parse(exportProfile(profiles[1], macros)).macros.map(({ id }) => id), ['m']);
+  assert.deepEqual(JSON.parse(exportProfile(profiles[1], macros, [])).macros.map(({ id }) => id), ['m']);
 });
 
 test('the name of a program from the list stays with the action', () => {

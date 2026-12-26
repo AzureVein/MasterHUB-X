@@ -151,14 +151,16 @@ export interface KeyLook {
   placing?: Placing;
   /** Id of the file with the moving version of `image`. */
   animation?: string;
-  /** Background, and the other end of its gradient. */
+  /** Background, and the other end of its gradient. `none` hides the one of the theme. */
   fill?: string;
   fill2?: string;
+  /** Direction of the gradient in degrees, clockwise from the bottom to the top. */
+  angle?: number;
   /** The background and the picture of a key have round corners, like the frame. */
   round?: boolean;
   /** Frames that the animation lacks are mixed from its neighboring ones. */
   smooth?: boolean;
-  /** Color of the frame. */
+  /** Color of the frame. `none` hides the one of the theme. */
   frame?: string;
   /** Icons with filled shapes and colors of their kind. */
   filled?: boolean;
@@ -176,8 +178,44 @@ export interface KeyLook {
   image?: string;
 }
 
-/** Another set of the 15 keys. */
-/** One picture over all keys. */
+/** The background of all keys or of the dial. */
+export interface Backdrop {
+  kind: 'none' | 'color' | 'gradient' | 'image';
+  color: string;
+  /** The other end of the gradient, and its direction in degrees. */
+  color2: string;
+  angle: number;
+  /** Percent of black over the picture, so that icons stay readable. */
+  shade: number;
+  image?: string;
+  placing?: Placing;
+  /** Id of the file with the moving version of `image`. */
+  animation?: string;
+  smooth?: boolean;
+}
+
+export type ThemePart = 'background' | 'keys' | 'dial' | 'lights';
+/** What every key has while it does not have anything of its own. */
+export type KeyStyle = Pick<KeyLook, 'color' | 'textColor' | 'filled' | 'font' | 'textSize' | 'mainSize' | 'frame' | 'round'>;
+
+/** The look of all screens and lights. Shared by all profiles. */
+export interface Theme {
+  id: string;
+  name: string;
+  /** A part that is off comes from the general theme of the profile. */
+  parts: Record<ThemePart, boolean>;
+  background: Backdrop;
+  keys: KeyStyle;
+  /** With `same` the dial looks like the keys. */
+  dial: { same: boolean; color?: string; background: Backdrop };
+  /** Keyed by `base` or control id. A missing element keeps the light it has. */
+  lights: Record<string, Light>;
+}
+
+/** The parts of the themes that lie under the looks of the open page. */
+export type Skin = Pick<Theme, 'background' | 'keys' | 'dial'>;
+
+/** One picture over all keys, in data from before 0.30. */
 export interface Wallpaper {
   image: string;
   /** Percent of black over it, so that icons stay readable. */
@@ -189,6 +227,7 @@ export interface Wallpaper {
   everywhere?: boolean;
 }
 
+/** Another set of the 15 keys. */
 export interface KeyPage {
   id: string;
   name: string;
@@ -196,6 +235,9 @@ export interface KeyPage {
   parent?: string;
   bindings: Record<string, Bindings>;
   looks: Record<string, KeyLook>;
+  /** Without it a folder looks like the page above, and a page like the whole profile. */
+  theme?: string;
+  /** Only in data from before 0.30. */
   wallpaper?: Wallpaper;
 }
 
@@ -227,7 +269,13 @@ export interface Profile {
   /** Keyed by control id: `dial`, `knob-1`, `button-1`, `fader-1`. */
   bindings: Record<string, Bindings>;
   looks: Record<string, KeyLook>;
-  /** Behind the keys of the first page. */
+  /** The theme of all pages without one of their own. */
+  theme: string;
+  /** The theme of the first page. */
+  homeTheme?: string;
+  /** Worked out from the themes for the open page and never stored. */
+  skin?: Skin;
+  /** Only in data from before 0.30. */
   wallpaper?: Wallpaper;
   pages: KeyPage[];
   /** What activates the profile: file names of programs in lower case, or `title:` with a part of the title of a window. Each belongs to one profile. */
@@ -236,7 +284,7 @@ export interface Profile {
   programPages: Record<string, string>;
   /** The dial has a list of functions instead of one for turning and one for pressing. */
   dialMenu: boolean;
-  /** Keyed by `base` or control id. A missing element keeps the light it has. */
+  /** The lights of the theme, worked out for the open page. Stored only by versions before 0.30. */
   lights: Record<string, Light>;
   /** Screen brightness in percent. */
   screens: Partial<Record<ScreenDevice, number>>;
@@ -254,3 +302,6 @@ export interface LiveControlState {
   /** Net rotation in steps, clockwise positive. */
   turn?: number;
 }
+
+/** Changes the active profile. `message` offers undo; changes with the same `group` are undone together. */
+export type EditProfile = (change: (profile: Profile) => Profile, options: { message?: string; group?: string; /** Waits until the user keeps it or takes it back. */ trial?: boolean; /** All macros, when they change as well. */ macros?: Macro[] }) => void;

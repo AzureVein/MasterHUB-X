@@ -63,16 +63,16 @@ test('rules from a file are turned off and lead to the loaded profile and macro'
   const profile = newProfile('a', 'Praca');
   const macro = { ...newMacro('m', 'Start'), steps: [{ wait: 1000 }] };
   const rules = [rule(newWhen('time'), { type: 'profile', param: 'a' }), rule(newWhen('obs'), { type: 'macro', param: 'm' })];
-  const text = exportProfiles([profile], [macro], rules);
-  const added = importProfiles(text, [], []);
+  const text = exportProfiles([profile], [macro], [], rules);
+  const added = importProfiles(text, [], [], []);
   assert.deepEqual(added.rules.map(({ enabled }) => enabled), [false, false]);
   assert.equal(added.rules[0].action.param, added.profiles[0].id);
   assert.equal(added.rules[1].action.param, added.macros[0].id);
   assert.equal(new Set(added.rules.map(({ id }) => id)).size, 2);
   // The macro is the same one, so its rule is as well.
-  const again = importProfiles(text, [profile], [macro], rules);
+  const again = importProfiles(text, [profile], [macro], [], rules);
   assert.deepEqual(again.rules.map(({ action }) => action.type), ['profile']);
-  assert.deepEqual(importProfiles(exportProfiles([profile], []), [], []).rules, []);
+  assert.deepEqual(importProfiles(exportProfiles([profile], [], []), [], [], []).rules, []);
   assert.ok(sameRule(rules[0], { ...rules[0], id: 'other', enabled: false }));
 });
 

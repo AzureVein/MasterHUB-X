@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { t } from './i18n';
 
 /** Closes a menu on Escape or on a click outside of it. */
@@ -59,12 +60,18 @@ export function Switch({ label, checked, onChange }: { label: string; checked: b
   return <button className="switch" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />;
 }
 
+/** Settings that are needed less often. */
+export function Fold({ title, open: initial = false, children }: { title: string; open?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(initial);
+  return <div className="fold"><button className="button quiet small" data-field="fold" aria-expanded={open} onClick={() => setOpen(!open)}><ChevronDown size={16} />{open ? t('Mniej') : title}</button>{open && <div className="fold-content">{children}</div>}</div>;
+}
+
 /** Ready colors and a field with the full palette. */
 export function ColorSwatches({ label, colors, value, onChange }: { label: string; colors: [string, string][]; value?: string; onChange: (color: string, custom?: boolean) => void }) {
   return (
     <div className="swatches" role="group" aria-label={label}>
       {colors.map(([hex, name]) => <button key={hex} style={{ background: hex }} title={t(name)} aria-label={t(name)} aria-pressed={value === hex} onClick={() => onChange(hex)} />)}
-      <input type="color" title={t('Dowolny kolor')} aria-label={t('{0}: dowolny', label)} value={value ?? '#ffffff'} onChange={(event) => onChange(event.target.value, true)} />
+      <input type="color" data-chosen={(value !== undefined && !colors.some(([hex]) => hex === value)) || undefined} title={t('Dowolny kolor')} aria-label={t('{0}: dowolny', label)} value={value ?? '#ffffff'} onChange={(event) => onChange(event.target.value, true)} />
     </div>
   );
 }
@@ -72,7 +79,7 @@ export function ColorSwatches({ label, colors, value, onChange }: { label: strin
 export function Slider({ label, name, value, min = 0, max = 100, step, disabled, unit = '%', onChange }: { label: string; /** For screen readers when the label is empty. */ name?: string; value: number; min?: number; max?: number; step?: number; disabled?: boolean; unit?: string; onChange: (value: number) => void }) {
   return (
     <label className={`setting ${disabled ? 'disabled' : ''}`}><span>{label}</span>
-      <input type="range" aria-label={name} min={min} max={max} step={step} value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} />
+      <input type="range" style={{ '--v': `${(value - min) / (max - min) * 100}%` } as CSSProperties} aria-label={name} min={min} max={max} step={step} value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} />
       <NumberField name={name ?? label} {...{ value, min, max, step, disabled, unit, onChange }} />
     </label>
   );

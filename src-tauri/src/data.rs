@@ -24,7 +24,7 @@ pub struct Data {
 
 /// Accepts only names that the UI makes, so a name never leads out of the folder.
 fn is_name(name: &str) -> bool {
-    [ORDER, "macros", "rules", "settings"].contains(&name)
+    [ORDER, "macros", "rules", "settings", "themes"].contains(&name)
         || name.strip_prefix("profiles/").is_some_and(|id| (1..=80).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'))
 }
 

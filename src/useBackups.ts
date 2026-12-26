@@ -3,7 +3,7 @@ import { errorText } from './i18n';
 import { createBackup, inDesktopApp, listBackups, type Backup, type BackupReason } from './lib';
 import { backupText, type Stored } from './storage';
 
-export const BACKUP_REASONS: Record<BackupReason, string> = { daily: 'Codzienna', manual: 'Zrobiona ręcznie', import: 'Przed wczytaniem pliku', delete: 'Przed usunięciem profilu', restore: 'Przed przywróceniem kopii' };
+export const BACKUP_REASONS: Record<BackupReason, string> = { daily: 'Codzienna', manual: 'Zrobiona ręcznie', import: 'Przed wczytaniem pliku', delete: 'Przed usunięciem profilu', restore: 'Przed przywróceniem kopii', upgrade: 'Przed przejściem na motywy' };
 /** The application may work for many days. */
 const CHECK_PAUSE = 60 * 60 * 1000;
 

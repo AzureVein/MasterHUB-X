@@ -24,7 +24,9 @@ function disk(files = {}, broken = []) {
 const three = () => ['a', 'b', 'c'].map((id) => newProfile(id, id.toUpperCase()));
 const ids = () => loadProfiles().profiles.map(({ id }) => id);
 
-beforeEach(() => old.clear());
+let kept = [];
+const keep = async (backup) => { kept.push(JSON.parse(backup)); };
+beforeEach(() => { old.clear(); kept = []; });
 
 test('the first start moves the data and leaves the old copy', async () => {
   old.set('masterhubx.profiles.v2', JSON.stringify(three()));
@@ -33,8 +35,8 @@ test('the first start moves the data and leaves the old copy', async () => {
   old.set('masterhubx.settings.v1', JSON.stringify({ language: 'en', holdTime: 700 }));
   const before = new Map(old);
   const it = disk();
-  await openData(it.bridge);
-  assert.deepEqual(Object.keys(it.files).sort(), ['macros', 'order', 'profiles/a', 'profiles/b', 'profiles/c', 'rules', 'settings']);
+  await openData(it.bridge, keep);
+  assert.deepEqual(Object.keys(it.files).sort(), ['macros', 'order', 'profiles/a', 'profiles/b', 'profiles/c', 'rules', 'settings', 'themes']);
   assert.deepEqual(ids(), ['a', 'b', 'c']);
   assert.equal(loadProfiles().activeId, 'b');
   assert.equal(loadMacros()[0].name, 'M');
@@ -43,7 +45,7 @@ test('the first start moves the data and leaves the old copy', async () => {
 
   // The old copy is not read again, even when it is newer.
   old.set('masterhubx.profiles.v2', '[]');
-  await openData(it.bridge);
+  await openData(it.bridge, keep);
   assert.deepEqual(ids(), ['a', 'b', 'c']);
 });
 
@@ -53,26 +55,26 @@ test('data that could not be moved stays where it was', async () => {
     old.set('masterhubx.profiles.v2', JSON.stringify(three()));
     const it = disk();
     it[problem] = true;
-    await openData(it.bridge);
+    await openData(it.bridge, keep);
     assert.deepEqual(ids(), ['a', 'b', 'c']);
     saveProfiles([newProfile('d', 'D')], 'd');
     assert.equal(JSON.parse(old.get('masterhubx.profiles.v2'))[0].id, 'd');
     it[problem] = false;
-    await openData(it.bridge);
+    await openData(it.bridge, keep);
     assert.ok(it.files['profiles/d'], problem);
   }
 });
 
 test('files that cannot be read stop the start', async () => {
   const it = disk();
-  await openData(it.bridge);
+  await openData(it.bridge, keep);
   it.locked = true;
-  await assert.rejects(openData(it.bridge), /locked/);
+  await assert.rejects(openData(it.bridge, keep), /locked/);
 });
 
 test('only what changed is written, and a deleted profile loses its file', async () => {
   const it = disk();
-  await openData(it.bridge);
+  await openData(it.bridge, keep);
   const profiles = three();
   loadProfiles();
   saveProfiles(profiles, 'a');
@@ -89,11 +91,11 @@ test('only what changed is written, and a deleted profile loses its file', async
 
 test('a profile put there by hand is taken, and other files are left alone', async () => {
   const it = disk();
-  await openData(it.bridge);
+  await openData(it.bridge, keep);
   saveProfiles([newProfile('a', 'A')], 'a');
   await settle();
   Object.assign(it.files, { 'profiles/From a friend': JSON.stringify(newProfile('b', 'B')), 'profiles/copy': it.files['profiles/a'], 'profiles/other': '[1]' });
-  await openData(it.bridge);
+  await openData(it.bridge, keep);
   const { profiles, activeId } = loadProfiles();
   assert.deepEqual(profiles.map(({ id }) => id), ['a', 'b']);
   saveProfiles(profiles, activeId);
@@ -103,7 +105,7 @@ test('a profile put there by hand is taken, and other files are left alone', asy
 
 test('a file that differs only in capital letters is not removed', async () => {
   const it = disk({ order: '{}', 'profiles/A': JSON.stringify(newProfile('a', 'A')) });
-  await openData(it.bridge);
+  await openData(it.bridge, keep);
   const { profiles } = loadProfiles();
   saveProfiles(profiles, 'a');
   await settle();
@@ -143,7 +145,7 @@ test('every id has its own allowed file name', () => {
 
 test('settings are kept too', async () => {
   const it = disk();
-  await openData(it.bridge);
+  await openData(it.bridge, keep);
   saveSettings({ ...loadSettings(), holdTime: 900 });
   await settle();
   assert.equal(JSON.parse(it.files.settings).holdTime, 900);

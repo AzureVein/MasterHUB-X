@@ -148,6 +148,12 @@ What a control does (`bindings`) and what its screen shows (`looks`) are stored 
 
 `src/ScreenFace.tsx` draws the face for the preview and for the real screen. The icon library (`src/iconSet.ts`) is loaded only when it is opened. The shape of a chosen icon is stored in the profile.
 
+A theme (`src/themes.ts`) lies under these looks. Its four parts are the background, the style of the keys, the dial and the lights. A profile has a general theme, and each page can have its own. A folder without one takes the theme of the page that it is on. A part that is turned off comes from the general theme. `withTheme` works the result out every time a page is shown and adds it to the profile as `skin` and `lights`; it is never stored there. Themes are common to all profiles and are kept in `themes.json`.
+
+What the user has changed on a single screen covers the theme, and so do the colors of a function that is on. `adoptLooks` turns the looks of profiles from before 0.30 into themes. It runs once, after a backup.
+
+The preview of a theme changes only what is sent to the modules. The lights that a new page does not set go back to their usual state (`lightsAfter` in `src/moduleLights.ts`).
+
 A caption is divided into lines in `src/caption.ts`, for the preview and for the modules alike. `src/wallpaper.ts` cuts one picture into 15 parts by the real places of the keys, also when the module is turned.
 
 The profile keeps only the name of an animated picture. The file is in the folder of the application data. The UI decodes it once and sends its frames to `src-tauri/src/animations.rs`, which plays them, because Windows slows down the timers of a minimized window. The UI also sends what is drawn over the frames.

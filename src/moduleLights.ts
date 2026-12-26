@@ -63,3 +63,7 @@ export function lightsNow(lights: Profile['lights'], levels: ModuleLevels, warni
     : Object.fromEntries(Object.entries(lights).map(([id, light]) => [id, off ? { ...light, effect: EFFECT.off } : { ...light, brightness: Math.round(light.brightness * levels.lights / 100) }]));
   return warning && !dark ? { ...own, base: WARNINGS[warning].light } : own;
 }
+
+/** A light that was on before and that the open page does not set gets the usual one, as dark as all the others. */
+export const lightsAfter = (before: Iterable<string>, now: Profile['lights'], { levels, dark }: { levels: ModuleLevels; dark: boolean }): Profile['lights'] =>
+  ({ ...lightsNow(Object.fromEntries([...before].map((id) => [id, DEFAULT_LIGHT])), levels, undefined, dark), ...now });

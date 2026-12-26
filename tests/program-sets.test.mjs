@@ -37,10 +37,10 @@ test('a function is found by its name and by the program', () => {
 
 test('a ready profile keeps everything but the keys', () => {
   const word = PROGRAM_SETS.find(({ id }) => id === 'word');
-  const current = { ...newProfile('a', 'A'), bindings: { 'fader-1': { turn: { type: 'volume' } }, 'button-1': { press: { type: 'mute' } } }, lights: { base: { effect: 0 } } };
+  const current = { ...newProfile('a', 'A'), bindings: { 'fader-1': { turn: { type: 'volume' } }, 'button-1': { press: { type: 'mute' } } }, theme: 'neon', homeTheme: 'gold' };
   const made = programProfile(word, 'b', current, [current]);
   assert.deepEqual([made.programs, made.bindings['fader-1'], made.bindings['button-1'].press.param, Object.keys(made.bindings).length], [['winword.exe'], { turn: { type: 'volume' } }, 'Ctrl + S', 16]);
-  assert.deepEqual(made.lights, current.lights);
+  assert.deepEqual([made.theme, made.homeTheme], ['neon', 'gold']);
   assert.deepEqual(programProfile(word, 'c', current, [current, made]).programs, []);
 });
 

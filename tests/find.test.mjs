@@ -19,7 +19,7 @@ test('things are found without accents and with other endings', () => {
   assert.deepEqual(first('lagodny').place, { page: 'automation', automation: 'macros', macroId: 'm' });
   assert.equal(first('montaz').kind, 'page');
   assert.deepEqual(first('gry').place, { page: 'studio', profileId: 'b' });
-  assert.equal(first('kopia zapasowa').title, 'Profile');
+  assert.equal(first('kopia zapasowa').title, 'Profile i kopie');
   assert.deepEqual([search(items, ' '), search(items, 'xyzxyz')], [[], []]);
 });
 
@@ -38,9 +38,13 @@ test('actions and functions of programs lead to the library', () => {
   assert.deepEqual(first('excel wykres').place, { page: 'studio', action: 'keys', search: 'Wstaw wykres Microsoft Excel' });
 });
 
+test('no effect returns what scrolling returns', () => {
+  for (const name of readdirSync('src')) if (name.endsWith('.tsx')) assert.doesNotMatch(readFileSync(`src/${name}`, 'utf8'), /useEffect\(\(\) => [^{\n]*scroll/, name);
+});
+
 test('every setting on the list exists in the window', () => {
   const code = readdirSync('src').filter((name) => name.endsWith('.tsx')).map((name) => readFileSync(`src/${name}`, 'utf8')).join('');
-  for (const [text] of SETTINGS) assert.ok(code.includes(`t('${text}')`), text);
+  for (const [text] of SETTINGS) assert.ok(code.includes(`t('${text}')`) || code.includes(`name: '${text}'`), text);
 });
 
 test('the search works in English', () => {

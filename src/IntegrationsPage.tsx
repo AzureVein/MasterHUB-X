@@ -82,23 +82,25 @@ export function IntegrationsPage({ start, settings, onSettings, notify, api, mac
     api: [api.phase, api.phase === 'ok' ? t('Działa') : api.phase === 'problem' ? t('Wymaga uwagi') : t('Wyłączone')],
   };
   if (opened) return (
+    <div className="with-strip">
+    <div className="strip"><button className="button quiet small back" onClick={() => setOpened(null)}><ArrowLeft size={18} />{t('Integracje')}</button></div>
     <section className="page"><div className="page-content">
-      <button className="button quiet back" onClick={() => setOpened(null)}><ArrowLeft size={18} />{t('Integracje')}</button>
-      <h1>{t(INTEGRATIONS[opened].name)}</h1>
+      <header className="page-head"><i className="plate big"><IntegrationIcon id={opened} size={28} /></i><div><h1>{t(INTEGRATIONS[opened].name)}</h1><small>{t(INTEGRATIONS[opened].description)}</small></div></header>
       {opened === 'obs' ? <ObsSettings settings={settings} onSettings={onSettings} notify={notify} />
         : <ApiSettings settings={settings} onSettings={onSettings} state={api} macros={macros} profiles={profiles} notify={notify} />}
-    </div></section>
+    </div></section></div>
   );
   return (
-    <section className="page"><div className="page-content">
-      <header className="integrations-head"><h1>{t('Integracje')}</h1>
-        <div className="segmented" role="group" aria-label={t('Widok')}>{VIEWS.map(([id, Icon, name]) => <button key={id} title={t(name)} aria-label={t(name)} aria-pressed={view === id} onClick={() => onSettings({ ...settings, integrationsView: id })}><Icon size={18} /></button>)}</div></header>
+    <div className="with-strip">
+      <div className="strip"><span className="hint">{t('Programy i usługi, którymi sterujesz z modułów.')}</span><span className="spacer" />
+        <div className="segmented" role="group" aria-label={t('Widok')}>{VIEWS.map(([id, Icon, name]) => <button key={id} title={t(name)} aria-label={t(name)} aria-pressed={view === id} onClick={() => onSettings({ ...settings, integrationsView: id })}><Icon size={18} /></button>)}</div></div>
+    <section className="page"><div className="page-content wide">
       <div className={`integrations ${view}`}>
         {orderByUse(INTEGRATION_IDS.map((id) => ({ id, name: t(INTEGRATIONS[id].name) })), []).map((id) => {
           const [state, text] = states[id];
           return (
             <button key={id} data-integration={id} onClick={() => setOpened(id)}>
-              <i className="integration-icon"><IntegrationIcon id={id} size={24} /></i>
+              <i className="plate"><IntegrationIcon id={id} size={22} /></i>
               <span>{t(INTEGRATIONS[id].name)}{view === 'list' && <small>{t(INTEGRATIONS[id].description)}</small>}</span>
               <em data-state={state}>{text}</em>
               {view === 'list' && <ChevronRight size={18} />}
@@ -106,7 +108,7 @@ export function IntegrationsPage({ start, settings, onSettings, notify, api, mac
           );
         })}
       </div>
-    </div></section>
+    </div></section></div>
   );
 }
 
@@ -119,11 +121,11 @@ function ObsSettings({ settings, onSettings, notify }: SettingsProps) {
   const detail = phase === 'connected' ? t('Sceny: {0}, źródła dźwięku: {1}', state.scenes.filter(({ group }) => !group).length, state.inputs.length)
     : phase === 'waiting' ? t('Połączy się sam, gdy uruchomisz OBS z włączonym serwerem WebSocket.')
       : phase === 'unsupported' ? t('Zaktualizuj OBS do wersji 28 lub nowszej.')
-        : t(INTEGRATIONS.obs.description);
+        : undefined;
   return (
     <>
       <div className="group">
-        <div className="row" data-field="obs"><span>{t('Połączenie z OBS')}<small>{detail}</small></span>
+        <div className="row" data-field="obs"><span>{t('Połączenie z OBS')}{detail && <small>{detail}</small>}</span>
           <em data-phase={phase}>{phaseText(phase)}</em>
           <Switch label={t('Połączenie z OBS')} checked={obs.enabled} onChange={(enabled) => change({ ...obs, enabled })} /></div>
         {obs.enabled && inDesktopApp() && <>

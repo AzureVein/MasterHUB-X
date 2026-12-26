@@ -38,7 +38,7 @@ export function pagePath(profile: Profile, pageId: string): string[] {
 export function viewPage(profile: Profile, pageId: string): Profile {
   const page = profile.pages.find((item) => item.id === pageId);
   if (!page) return profile;
-  const view = { ...profile, bindings: { ...pick(profile.bindings, others), ...page.bindings }, looks: { ...pick(profile.looks, others), ...page.looks }, wallpaper: page.wallpaper ?? (profile.wallpaper?.everywhere ? profile.wallpaper : undefined) };
+  const view = { ...profile, bindings: { ...pick(profile.bindings, others), ...page.bindings }, looks: { ...pick(profile.looks, others), ...page.looks } };
   // Added here and not stored, so that the way back cannot be lost.
   const back = backKey(profile, pageId);
   if (back) {
@@ -65,7 +65,6 @@ export function storePage(profile: Profile, pageId: string, view: Profile): Prof
     ...view,
     bindings: merge<Bindings>(profile.bindings, view.bindings),
     looks: merge<KeyLook>(profile.looks, view.looks),
-    wallpaper: profile.wallpaper,
     pages: view.pages.map((page) => page.id === pageId ? { ...page, bindings: keys(view.bindings, page.bindings), looks: keys(view.looks, page.looks) } : page),
   };
 }

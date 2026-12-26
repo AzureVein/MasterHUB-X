@@ -65,7 +65,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 ### Ekrany i światła
 
 - **Wygląd** każdego ekranu niezależny od akcji: obrazki, także animowane, około 2000 ikon, kolory, tła, ramki i napisy w wielu liniach. Włączona funkcja może mieć własny wygląd.
-- **Gotowe style** i **jeden obraz na wszystkich 15 przyciskach**, najpierw do wypróbowania na modułach.
+- **Motywy**: tło, styl przycisków, Dial i światło w jednym. Dziewięć jest gotowych, a własne można tworzyć i przekazywać w plikach. Każda strona i każdy folder może mieć swój, a moduły pokazują motyw, zanim go użyjesz.
 - **Wskaźniki, zegar, minutnik i stoper**: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera, z podglądem na żywo. Baza może ostrzegać o nagrywaniu, rozmowie lub wyciszonym mikrofonie.
 - **Wygaszanie**: moduły gasną, gdy nikt nie używa komputera.
@@ -89,9 +89,9 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 - **Aktualizacje** instalowane dopiero po potwierdzeniu, z listą zmian. Można wrócić do poprzedniej wersji.
 - **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
 
-| Gotowe style | Oświetlenie |
+| Motywy | Oświetlenie |
 |---|---|
-| ![Gotowe style](docs/images/look.png) | ![Oświetlenie](docs/images/lighting.png) |
+| ![Motywy](docs/images/look.png) | ![Oświetlenie](docs/images/lighting.png) |
 | **Makra** | **OBS Studio** |
 | ![Makra](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) |
 

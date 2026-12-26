@@ -7,7 +7,7 @@ import type { Action, IconShape, TextPlace, Placing } from './types';
 import { SCREEN_SIZE } from './screenSize';
 import { useAnimation } from './animations';
 import { DIAL_IDLE_IMAGE } from './model';
-import { aspectOf, placePicture } from './placing';
+import { aspectOf, gradientLine, placePicture } from './placing';
 import { wallPicture, type Wall } from './wallpaper';
 import type { Widget } from './widgets';
 
@@ -37,6 +37,7 @@ export interface Face {
   wall?: Wall;
   fill?: string;
   fill2?: string;
+  angle?: number;
   frame?: string;
   filled?: true;
   /** The user has chosen how the screen looks while the function is on. */
@@ -124,10 +125,10 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" className="screen-face" width={size} height={size} x={x} y={y} viewBox={`0 0 ${side} ${side}`}>
       {withImage && <clipPath id={`shape-${screen}-${corner}`}>{screen === 'dial' ? <circle cx="120" cy="120" r="120" /> : <rect width={side} height={side} rx={corner} />}</clipPath>}
-      {face.fill && !blank && (withImage || !image) && <Fill screen={screen} from={face.fill} to={face.fill2} corner={withImage ? corner : 0} />}
+      {face.fill && !blank && (withImage || !image) && <Fill screen={screen} from={face.fill} to={face.fill2} angle={face.angle} corner={withImage ? corner : 0} />}
       {withImage && image && <g clipPath={`url(#shape-${screen}-${corner})`}><image href={moving ?? image} {...placePicture(face.placing ?? {}, side, side)} preserveAspectRatio={aspectOf(face.placing)} /></g>}
       {withImage && face.wall && <g clipPath={`url(#shape-${screen}-${corner})`}><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={movingWall ?? wallPicture(face.wall.id)} {...placePicture(face.wall.placing ?? {}, face.wall.width, face.wall.height)} preserveAspectRatio={aspectOf(face.wall.placing)} /></svg></g>}
-      {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={withImage ? corner : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
+      {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={screen === 'dial' ? side / 2 : withImage ? corner : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
       {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx={withImage ? corner : 0} fill={SHADE} />)}
       {face.round && !withImage && (!blank || face.wall) && screen === 'key' && <path d={CORNERS} fill="#07060b" />}
       <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.song ? <SongBody face={face} song={face.song} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
@@ -351,12 +352,12 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
 const Frame = ({ screen, color = STATE_ON }: Pick<Face, 'screen'> & { color?: string }) => screen === 'dial' ? <circle className="state-frame" cx="120" cy="120" r="116" fill="none" stroke={color} strokeWidth="5" />
   : <rect className="state-frame" x="1.5" y="1.5" width="69" height="69" rx="9" fill="none" stroke={color} strokeWidth="3" />;
 
-/** One color, or a gradient from the upper left to the lower right. */
-function Fill({ screen, from, to, corner }: { screen: Face['screen']; from: string; to?: string; corner: number }) {
-  const id = `fill-${from.slice(1)}-${to?.slice(1)}`;
+/** One color or a gradient. */
+function Fill({ screen, from, to, angle, corner }: { screen: Face['screen']; from: string; to?: string; angle?: number; corner: number }) {
+  const id = `fill-${from.slice(1)}-${to?.slice(1)}-${angle ?? ''}`;
   const paint = to ? `url(#${id})` : from;
   return <>
-    {to && <linearGradient id={id} x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient>}
+    {to && <linearGradient id={id} {...gradientLine(angle)}><stop offset="0" stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient>}
     {screen === 'dial' ? <circle cx="120" cy="120" r="120" fill={paint} /> : <rect width="72" height="72" rx={corner} fill={paint} />}
   </>;
 }

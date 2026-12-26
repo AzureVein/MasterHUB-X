@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { blockTop, captionBlock, freePlace, wrapText } from '../src/caption.ts';
 import { moveSlot, setDialMenu } from '../src/dialMenu.ts';
 import { iconFilter } from '../src/iconSearch.ts';
-import { changeLook, faceOf, hiddenTimers, screenContent, withStyle } from '../src/looks.ts';
+import { changeLook, faceOf, hiddenTimers, screenContent } from '../src/looks.ts';
 import { loadProfiles, newProfile } from '../src/storage.ts';
 
 const STATE = { index: 0, active: false };
@@ -46,8 +46,7 @@ test('every function of the dial keeps its look when it moves', () => {
   assert.deepEqual([slot, moved.bindings.dial['menu-1'].type, moved.looks['dial:menu-1'].show.metric, moved.looks['dial:menu-2']], ['menu-1', 'screen', 'cpu', undefined]);
 });
 
-test('style is copied without the contents', () => {
-  assert.deepEqual(withStyle({ label: 'A', show: icon, color: '#000000' }, { label: 'B', font: 'Arial', textSize: 120 }), { label: 'A', show: icon, font: 'Arial', textSize: 120 });
+test('a cleared setting leaves the look', () => {
   assert.deepEqual(changeLook({ label: 'A', font: 'Arial' }, { font: undefined }), { label: 'A' });
 });
 

@@ -176,8 +176,8 @@ function KnobsArt(art: ArtProps) {
             <circle cx={x} cy={y} r="21.3" fill="none" stroke="#fff" strokeOpacity=".16" />
             <circle cx={x} cy={y} r="16.5" fill={live?.pressed ? 'url(#art-key-pressed)' : 'url(#art-knob-top)'} />
             <path className="turning" d={`M${x} ${y - 14.5}v7`} stroke="#fff" strokeWidth="2.2" strokeLinecap="round" style={{ transform: `rotate(${(live?.turn ?? 0) * DEGREES_PER_STEP}deg)`, transformOrigin: `${x}px ${y}px` }} />
-            <Name art={art} id={id} module="knobs" x={x} y={y} half={turnOf(art.profile, 'knobs') ? [31, 30] : [27, 25]} room={[66, 60]} />
             <circle className="outline" cx={x} cy={y} r="33" />
+            <Name art={art} id={id} module="knobs" x={x} y={y} half={turnOf(art.profile, 'knobs') ? [31, 30] : [27, 25]} room={[66, 60]} />
           </Control>
         );
       })}
@@ -231,8 +231,8 @@ function FadersArt(art: ArtProps) {
               <path d="M-12 -8.5h24M-13 -5.5h26M-13 6h26M-13 9h26" stroke="#000" opacity=".35" />
               <path d="M-14 0h28" stroke="#fff" strokeWidth="1.8" />
             </g>
-            <Name art={art} id={id} module="faders" x={x} y={82} half={[16, 61]} room={[54, 120]} />
             <rect className="outline" x={x - 26} y="14" width="52" height="136" rx="8" />
+            <Name art={art} id={id} module="faders" x={x} y={82} half={[16, 61]} room={[54, 120]} />
           </Control>
         );
       })}
@@ -255,8 +255,8 @@ function RollerArt(art: ArtProps) {
             <rect x={x} y={top} width="104" height="30" rx="5" fill="url(#art-roll)" stroke="#050408" />
             <path d={[0, 1, 2, 3].map((row) => row * 9 + shift).filter((y) => y > 1 && y < 29).map((y) => `M${x + 1} ${top + y}h102`).join('')} stroke="#000" strokeWidth="1.6" opacity=".45" />
             {!art.profile.bindings[id]?.turn && <path d={`M${x + 39} ${top === 12 ? 48.5 : 13.5}h26`} stroke={UNASSIGNED} strokeWidth="2.5" strokeLinecap="round" />}
-            <Name art={art} id={id} module="roller" x={x + 52} y={top + 15} half={[45, 17]} room={[100, 48]} />
             <rect className="outline" x={x - 3} y="8" width="110" height="46" rx="7" />
+            <Name art={art} id={id} module="roller" x={x + 52} y={top + 15} half={[45, 17]} room={[100, 48]} />
           </Control>
         );
       })}

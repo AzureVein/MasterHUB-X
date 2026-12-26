@@ -1,4 +1,4 @@
-import type { Placing, Wallpaper } from './types.ts';
+import type { Backdrop, Placing } from './types.ts';
 
 /** The panel under the keys and where each key lies on it, in pixels. Measured with a camera by the HubDeck project. */
 export const PANEL = { width: 480, height: 272 };
@@ -7,7 +7,7 @@ const ROWS = [1, 101, 199];
 export const KEY_SIDE = 72;
 
 /** The part of the picture behind one key, as the user sees it. */
-export interface Wall { id: string; x: number; y: number; width: number; height: number; /** Percent of black over the picture. */ shade: number; placing?: Placing; animation?: string }
+export interface Wall { id: string; x: number; y: number; width: number; height: number; /** Percent of black over the picture. */ shade: number; placing?: Placing; animation?: string; smooth?: true }
 
 // The picture is large, so the description of a screen has only its number.
 const numbers = new Map<string, string>();
@@ -30,10 +30,14 @@ export function placeOf(index: number, turn: number): { x: number; y: number } {
   return { x, y };
 }
 
-/** `turn` is the clockwise turn of the module, so the picture stays upright and whole. */
-export function wallOf({ image, shade, placing, animation }: Wallpaper, control: string, turn: number): Wall | undefined {
+const DIAL_SIDE = 240;
+type Picture = Pick<Backdrop, 'shade' | 'placing' | 'animation' | 'smooth'> & { image: string };
+/** `turn` is the clockwise turn of the module, so the picture stays upright and whole. The dial has a whole one of its own. */
+export function wallOf({ image, shade, placing, animation, smooth }: Picture, control: string, turn: number): Wall | undefined {
+  const moving = animation ? { animation, ...(smooth ? { smooth } : {}) } : {};
+  if (control === 'dial') return { id: idOf(image), x: 0, y: 0, width: DIAL_SIDE, height: DIAL_SIDE, shade, ...(placing ? { placing } : {}), ...moving };
   const index = Number(/^button-(\d+)$/.exec(control)?.[1]) - 1;
   if (!(index >= 0 && index < 15)) return undefined;
   const upright = turn % 180 === 0;
-  return { id: idOf(image), ...placeOf(index, turn), width: upright ? PANEL.width : PANEL.height, height: upright ? PANEL.height : PANEL.width, shade, ...(placing ? { placing } : {}), ...(animation ? { animation } : {}) };
+  return { id: idOf(image), ...placeOf(index, turn), width: upright ? PANEL.width : PANEL.height, height: upright ? PANEL.height : PANEL.width, shade, ...(placing ? { placing } : {}), ...moving };
 }

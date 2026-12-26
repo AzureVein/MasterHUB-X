@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Blocks, Check, Move, Search, Power, Settings as SettingsIcon, SlidersVertical, Palette, Workflow, type LucideIcon } from 'lucide-react';
+import { Blocks, Check, Move, Palette, Power, Search, Settings as SettingsIcon, SlidersVertical, Workflow, type LucideIcon } from 'lucide-react';
 import { AutomationPage } from './AutomationPage';
 import type { DialState } from './dialMenu';
 import { BrandMark } from './icons';
@@ -9,17 +9,20 @@ import { deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
 import { programProfile } from './programSets';
-import { ProfileTabs } from './ProfileTabs';
+import { PageTabs } from './PageTabs';
+import { ProfileMenu } from './ProfileMenu';
 import { useUpdates } from './useUpdates';
 import { UsesContext, countUses } from './actionOrder';
 import { ObsContext, useObs } from './useObs';
 import { withAnimations } from './animations';
-import { animationsOf, brokenFiles, exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, onDataError, saveMacros, saveProfiles, saveRules, saveSettings, type Settings } from './storage';
-import { Studio, controlFor, type EditProfile, type StudioPanel } from './Studio';
+import { animationsOf, brokenFiles, exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, onDataError, saveMacros, saveProfiles, saveRules, saveSettings, saveThemes, usedThemes, type Settings } from './storage';
+import { Studio, controlFor } from './Studio';
+import { newTheme, partOwner, themeBy, themeFrom, themeId, themeName, withTheme, withoutTheme } from './themes';
 import { FindDialog, showText } from './FindDialog';
-import type { Place } from './find';
-import { LookPage, type LookTab } from './LookPage';
-import type { Macro, PageId, Profile, Rule } from './types';
+import type { LookPlace, Place } from './find';
+import { freeName } from './names';
+import { LookPage } from './LookPage';
+import type { EditProfile, Macro, PageId, Profile, Rule, Theme } from './types';
 import { useMenu } from './ui';
 import { lightsNow } from './moduleLights';
 import { hideWindow, inDesktopApp, saveProfilesFile, tidyAnimations } from './lib';
@@ -49,6 +52,8 @@ interface Workspace {
   activeId: string;
   macros: Macro[];
   rules: Rule[];
+  /** The looks that all profiles can use. */
+  themes: Theme[];
 }
 
 interface Toast {
@@ -63,12 +68,12 @@ const TRIAL = 'trial';
 /** Profiles, macros and rules with undo. Every change is saved at once. */
 function useWorkspace(showToast: (toast: Toast | null) => void) {
   const [initial] = useState(loadProfiles);
-  const [workspace, setWorkspace] = useState<Workspace>({ profiles: initial.profiles, activeId: initial.activeId, macros: loadMacros(), rules: loadRules() });
+  const [workspace, setWorkspace] = useState<Workspace>({ profiles: initial.profiles, activeId: initial.activeId, macros: loadMacros(), rules: loadRules(), themes: initial.themes });
   const history = useRef<Workspace[]>([]);
   const lastGroup = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    const saved = [saveMacros(workspace.macros), saveRules(workspace.rules), saveProfiles(workspace.profiles, workspace.activeId)];
+    const saved = [saveMacros(workspace.macros), saveRules(workspace.rules), saveThemes(workspace.themes), saveProfiles(workspace.profiles, workspace.activeId)];
     if (saved.includes(false)) showToast({ text: t('Nie udało się zapisać profili: brakuje miejsca. Usuń część obrazków.') });
   }, [workspace, showToast]);
   useEffect(() => { onDataError((error) => showToast({ text: errorText(error) })); }, [showToast]);
@@ -76,7 +81,7 @@ function useWorkspace(showToast: (toast: Toast | null) => void) {
     const broken = brokenFiles();
     if (broken.length) showToast({ text: t('Nie da się odczytać: {0}. Plik odłożono w folderze z danymi. Wcześniejszy stan przywrócisz w Ustawieniach z kopii zapasowej.', broken.join(', ')) });
   }, [showToast]);
-  useEffect(() => { if (inDesktopApp()) void tidyAnimations(animationsOf(initial.profiles)); }, [initial]);
+  useEffect(() => { if (inDesktopApp()) void tidyAnimations(animationsOf(initial.profiles, initial.themes)); }, [initial]);
   useEffect(() => {
     if (initial.skipped) showToast({ text: t('Profile przeniesiono z wersji 0.6. Pominięto przypisania, które nie pasują do elementu: {0}.', initial.skipped) });
   }, [initial, showToast]);
@@ -105,8 +110,9 @@ export default function App() {
   const [settings, setSettings] = useState(loadSettings);
   setLanguage(settings.language);
   const [page, setPage] = useState<PageId>('studio');
-  const [panel, setPanel] = useState<StudioPanel | null>(null);
-  const [lookTab, setLookTab] = useState<LookTab>('screens');
+  const [arranging, setArranging] = useState(false);
+  /** A theme that is only looked at. The modules show it as well. */
+  const [tried, setTried] = useState<string>();
   const [finding, setFinding] = useState(false);
   /** Where the search has led. Every use of it opens the page anew. */
   const [start, setStart] = useState<{ count: number; place?: Place }>({ count: 0 });
@@ -117,7 +123,7 @@ export default function App() {
   const [dialState, setDialState] = useState<DialState>({ index: 0, active: false });
   const notify = useCallback((text: string) => setToast({ text }), []);
   const hardware = useHardware(notify, settings.autoConnect);
-  const { profiles, activeId, macros, rules, commit, undo, keep, activate } = useWorkspace(setToast);
+  const { profiles, activeId, macros, rules, themes, commit, undo, keep, activate } = useWorkspace(setToast);
   const profile = profiles.find((item) => item.id === activeId) ?? profiles[0];
 
   // Every profile starts on its first page.
@@ -125,7 +131,10 @@ export default function App() {
   const openPage = (id: string) => setOpened({ profileId: profile.id, pageId: id });
   /** The screens may match the real position of the base and of each module. The profile keeps its own setting. */
   const shown = useMemo(() => alignToBase(profile, settings.followBase ? hardware.devices : [], hardware.upright), [profile, settings.followBase, hardware.devices, hardware.upright]);
-  const view = useMemo(() => viewPage(shown, pageId), [shown, pageId]);
+  const view = useMemo(() => withTheme(viewPage(shown, pageId), pageId, themes, tried), [shown, pageId, themes, tried]);
+  const theme = themeBy(themes, themeId(profile, pageId));
+  /** The theme that the lights of the open page come from. */
+  const lighting = partOwner(theme, themeBy(themes, profile.theme), 'lights');
   const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : (type === 'macro' ? macros : profiles).find((item) => item.id === id)?.name;
 
   const uses = useMemo(() => countUses(profiles, macros, rules), [profiles, macros, rules]);
@@ -150,14 +159,14 @@ export default function App() {
   const notice = lentFace ?? moved ?? moment;
   /** The preview has the same lights as the modules. */
   const preview = useMemo(() => ({ ...screens, lights: lightsNow(screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning]);
-  useOutputs(screens, names, dialState, displays, settings.modules, notice, Object.keys(screens.lights).filter((id) => !own.lights[id]).join(), settings.pageMotion, `${profile.id}/${pageId}`, notify);
+  useOutputs(screens, names, dialState, displays, settings.modules, notice, settings.pageMotion, `${profile.id}/${pageId}`, notify);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
   useProgramProfiles(profiles, { activeId: profile.id, page: pageId }, (place) => {
     if (place.activeId !== profile.id) activate(place.activeId);
     setOpened({ profileId: place.activeId, pageId: place.page });
   }, notify);
-  const backups = useBackups({ profiles, activeId: profile.id, macros, rules }, notify);
+  const backups = useBackups({ profiles, activeId: profile.id, macros, rules, themes }, notify);
   const updates = useUpdates(settings.checkUpdates, backups, notify);
   const ruleLive = useRules(rules, names, notify);
 
@@ -171,7 +180,7 @@ export default function App() {
   undoRef.current = undo;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPanel(null);
+      if (event.key === 'Escape') setArranging(false);
       if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') { event.preventDefault(); if (!document.querySelector('dialog[open]')) setFinding(true); return; }
       const typing = event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLInputElement && event.target.type !== 'range');
       if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'z' && !typing) { event.preventDefault(); undoRef.current(); }
@@ -182,70 +191,82 @@ export default function App() {
 
   const editProfile: EditProfile = (change, options) => commit({ profiles: profiles.map((item) => item.id === profile.id ? change(item) : item), activeId: profile.id, ...(options.macros ? { macros: options.macros } : {}) }, options);
   const editView: EditProfile = (change, options) => {
-    const changed = { ...storePage(shown, pageId, change(view)), orientation: profile.orientation, turns: undefined };
+    const changed = { ...withoutTheme(storePage(shown, pageId, change(view))), orientation: profile.orientation, turns: undefined };
     const kept = pruneFolders(changed);
     const removed = changed.pages.find((item) => !kept.pages.includes(item) && !kept.pages.some((other) => other.id === item.id));
     editProfile(() => kept, removed ? { ...options, message: t('Usunięto folder z zawartością: {0}', removed.name || 'Folder') } : options);
   };
-  useModuleActions(profile.lights, (change) => setSettings((old) => { const next = change(old); saveSettings(next); return next; }), editProfile, notify);
+  useModuleActions(view.lights, (change) => setSettings((old) => { const next = change(old); saveSettings(next); return next; }),
+    (change) => commit({ themes: themes.map((item) => item.id === lighting.id ? { ...item, lights: change(item.lights) } : item) }, { group: `lights:${lighting.id}` }), notify);
   /** The profile does not have to be the active one. */
   const changeProfile = (id: string, change: Partial<Profile>, message: string) => commit({ profiles: profiles.map((item) => item.id === id ? { ...item, ...change } : item) }, { message });
   const addProfile = (added: Profile, message: string) => commit({ profiles: [...profiles, added], activeId: added.id }, { message });
 
   const go = (place: Place) => {
     setFinding(false);
-    setPanel(null);
+    setArranging(false);
     setPage(place.page);
     if (place.profileId) {
       if (place.profileId !== profile.id) activate(place.profileId);
       setOpened({ profileId: place.profileId, pageId: place.pageId ?? ROOT_PAGE });
     }
-    if (place.look) setLookTab(place.look);
     if (place.macroId) setMacroId(place.macroId);
     setStart(({ count }) => ({ count: count + 1, place: place.action ? { ...place, ...controlFor(place.action) } : place }));
     const { text } = place;
     if (text) window.setTimeout(() => showText(text), 80);
   };
-  const studio = (shownPanel: StudioPanel | null) => <Studio key={start.count} start={start.place} profile={view} screens={preview} profiles={profiles} names={names} pageId={pageId} onPage={openPage} hardware={hardware} dialState={dialState} displays={displays} notice={notice} panel={shownPanel} edit={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} notify={notify} />;
+  const stage = { profile: view, screens: preview, names, hardware, dialState, displays, notice };
+  const openLook = (look: LookPlace) => go({ page: 'look', look });
+  const nav = NAV.find(([id]) => id === page)!;
+  const withPages = page === 'studio' || page === 'look';
 
   return (
     <ObsContext.Provider value={obs}><UsesContext.Provider value={uses}><div className="app">
       <nav className="rail" aria-label={t('Menu główne')}>
         <BrandMark />
-        {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setPanel(null); setStart(({ count }) => ({ count })); }}><Icon size={22} strokeWidth={1.7} />{t(name)}{id === 'settings' && updates.found && <i className="news" title={t('Wersja {0} jest gotowa', updates.found.version)} />}</button>)}
+        {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setArranging(false); setStart(({ count }) => ({ count: count + 1 })); }}><Icon size={22} strokeWidth={1.7} />{t(name)}{id === 'settings' && updates.found && <i className="news" title={t('Wersja {0} jest gotowa', updates.found.version)} />}</button>)}
       </nav>
       <header className="topbar">
-        {(page === 'studio' || page === 'look') && <ProfileTabs profiles={profiles} active={profile} onActivate={activate}
-          onAdd={(name) => addProfile({ ...newProfile(`profile-${Date.now()}`, name), lights: profile.lights, screens: profile.screens, group: profile.group }, t('Dodano profil: {0}', name))}
-          onReady={(set, name) => {
-            const added = { ...programProfile(set, `profile-${Date.now()}`, profile, profiles), name };
-            addProfile(added, added.programs.length ? t('Dodano profil: {0}. Włączy się razem z programem.', name) : t('Dodano profil: {0}. Ten program ma już swój profil, więc nowy włączysz ręcznie.', name));
-          }}
-          onDuplicate={(source, name) => addProfile({ ...structuredClone(source), id: `profile-${Date.now()}`, name, programs: [], programPages: {}, isDefault: undefined, createdAt: Date.now() }, t('Utworzono kopię: {0}', name))}
-          onRename={({ id }, name) => changeProfile(id, { name }, t('Zmieniono nazwę na: {0}', name))}
-          onGroup={({ id, name }, group) => changeProfile(id, { group }, group ? t('Przeniesiono do grupy {0}: {1}', group, name) : t('Usunięto z grupy: {0}', name))}
-          onDefault={({ id, name }, on) => commit({ profiles: profiles.map((item) => ({ ...item, isDefault: on && item.id === id ? true : undefined })) }, { message: on ? t('Profil domyślny: {0}', name) : t('Nie ma już profilu domyślnego.') })}
-          onExport={inDesktopApp() ? (source) => { withAnimations(exportProfile(source, macros), animationsOf([source])).then((text) => saveProfilesFile(text, source.name)).then((path) => { if (path) notify(t('Zapisano profil: {0}', path)); }, (error) => notify(errorText(error))); } : undefined}
+        {withPages ? <><ProfileMenu profiles={profiles} active={profile} onActivate={activate}
+          onAdd={(name) => addProfile({ ...newProfile(`profile-${Date.now()}`, name), theme: profile.theme, homeTheme: profile.homeTheme, screens: profile.screens, group: profile.group }, t('Dodano profil: {0}', name))}
+            onReady={(set, name) => {
+          const added = { ...programProfile(set, `profile-${Date.now()}`, profile, profiles), name };
+          addProfile(added, added.programs.length ? t('Dodano profil: {0}. Włączy się razem z programem.', name) : t('Dodano profil: {0}. Ten program ma już swój profil, więc nowy włączysz ręcznie.', name));
+        }}
+        onDuplicate={(source, name) => addProfile({ ...structuredClone(source), id: `profile-${Date.now()}`, name, programs: [], programPages: {}, isDefault: undefined, createdAt: Date.now() }, t('Utworzono kopię: {0}', name))}
+        onRename={({ id }, name) => changeProfile(id, { name }, t('Zmieniono nazwę na: {0}', name))}
+        onGroup={({ id, name }, group) => changeProfile(id, { group }, group ? t('Przeniesiono do grupy {0}: {1}', group, name) : t('Usunięto z grupy: {0}', name))}
+        onDefault={({ id, name }, on) => commit({ profiles: profiles.map((item) => ({ ...item, isDefault: on && item.id === id ? true : undefined })) }, { message: on ? t('Profil domyślny: {0}', name) : t('Nie ma już profilu domyślnego.') })}
+          onExport={inDesktopApp() ? (source) => { withAnimations(exportProfile(source, macros, themes), animationsOf([source], usedThemes([source], themes))).then((text) => saveProfilesFile(text, source.name)).then((path) => { if (path) notify(t('Zapisano profil: {0}', path)); }, (error) => notify(errorText(error))); } : undefined}
           onDelete={(removed) => {
-            void backups.make('delete');
-            const rest = profiles.filter((item) => item.id !== removed.id);
-            commit({ profiles: rest, activeId: removed.id === profile.id ? rest[0].id : profile.id }, { message: t('Usunięto profil: {0}', removed.name) });
-          }} />}
+          void backups.make('delete');
+          const rest = profiles.filter((item) => item.id !== removed.id);
+          commit({ profiles: rest, activeId: removed.id === profile.id ? rest[0].id : profile.id }, { message: t('Usunięto profil: {0}', removed.name) });
+        }} />
+          <PageTabs profile={profile} profiles={profiles} pageId={pageId} onPage={openPage} edit={editProfile} editable={page === 'studio' && !arranging} /></>
+          : <h1>{t(nav[1])}</h1>}
         <span className="spacer" />
-        {page === 'studio' && (panel
-          ? <button className="button primary" onClick={() => setPanel(null)}><Check size={18} />{t('Gotowe')}</button>
-          : <button className="button quiet" onClick={() => setPanel('layout')}><Move size={18} />{t('Zmień układ')}</button>)}
-        <button className="icon-button" data-field="find" title={t('Szukaj (Ctrl+F)')} aria-label={t('Szukaj (Ctrl+F)')} onClick={() => setFinding(true)}><Search size={20} /></button>
+        {page === 'studio' && (arranging
+          ? <button className="button primary" data-field="arranged" onClick={() => setArranging(false)}><Check size={18} />{t('Gotowe')}</button>
+          : <button className="button quiet narrow" data-field="arrange" title={t('Zmień układ')} aria-label={t('Zmień układ')} onClick={() => setArranging(true)}><Move size={18} /><span>{t('Zmień układ')}</span></button>)}
+        <button className="find-button narrow" data-field="find" title={t('Szukaj (Ctrl+F)')} aria-label={t('Szukaj (Ctrl+F)')} onClick={() => setFinding(true)}><Search size={18} /><span>{t('Szukaj')}</span><kbd>Ctrl F</kbd></button>
         <HardwareButton hardware={hardware} />
       </header>
       <main>
-        {page === 'studio' && studio(panel)}
-        {page === 'look' && <LookPage pageMotion={settings.pageMotion} onPageMotion={(pageMotion) => changeSettings({ ...settings, pageMotion })} tab={lookTab} onTab={setLookTab} lighting={studio('light')} screens={screens} profile={profile} pageId={pageId} names={names} dialState={dialState} displays={displays} editView={editView} editProfile={editProfile} notify={notify} />}
+        {page === 'studio' && <Studio key={start.count} {...stage} start={start.place} profiles={profiles} pageId={pageId} onPage={openPage} arranging={arranging} edit={editView} editProfile={editProfile} theme={theme}
+          onTheme={(light) => openLook(light ? { edit: 'lights', theme: lighting.id, light } : { edit: 'background', theme: theme.id })}
+          onNewTheme={(look) => {
+            const added = themeFrom(`theme-${Date.now()}`, freeName(t('Nowy motyw'), themes.map((item) => themeName(item))), look, newTheme('', '', { lights: view.lights }));
+            commit({ themes: [...themes, added] }, { message: t('Dodano motyw: {0}', added.name) });
+            openLook({ edit: 'keys', theme: added.id });
+          }}
+          macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} settings={settings} onSettings={changeSettings} notify={notify} />}
+        {page === 'look' && <LookPage key={start.count} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'automation' && <AutomationPage key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
-        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} backups={backups} updates={updates}
+        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} themes={themes} backups={backups} updates={updates}
           onRestore={(stored, message) => { void backups.make('restore'); commit(stored, { message }); }}
-          onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules] },
+          onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules], themes: [...themes, ...added.themes] },
             { message: `${t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', '))}${added.rules.length ? ` ${t('Wczytane reguły są wyłączone. Włączysz je w zakładce Automatyzacje.')}` : ''}` }); }} />}
       </main>
       {finding && <FindDialog profiles={[profile, ...profiles.filter((item) => item !== profile)]} macros={macros} rules={rules} names={names} onPick={go} onClose={() => setFinding(false)} />}

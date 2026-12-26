@@ -1,23 +1,24 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Copy, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Copy, Ellipsis, Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PARENT_PAGE, ROOT_PAGE, newPage, pageName, pagePath, removePage, targetPage, topPages } from './keyPages';
 import { copyPage } from './controls';
-import type { EditProfile } from './Studio';
-import type { KeyPage, Profile } from './types';
+import type { EditProfile, KeyPage, Profile } from './types';
 import { freeName } from './names';
 import { NameField, useMenu } from './ui';
 import { t } from './i18n';
 
-interface PageStripProps {
+interface PageTabsProps {
   profile: Profile;
   profiles: Profile[];
   pageId: string;
   onPage: (id: string) => void;
   edit: EditProfile;
+  /** Pages can be added, renamed and removed. */
+  editable: boolean;
 }
 
-/** Pages of the keys. Opening one here also opens it on the hardware. */
-export function PageStrip({ profile, profiles, pageId, onPage, edit }: PageStripProps) {
+/** Pages of the keys. Opening one here also opens it on the hardware. A folder has a tab only while it is open. */
+export function PageTabs({ profile, profiles, pageId, onPage, edit, editable }: PageTabsProps) {
   const menu = useMenu();
   const adding = useMenu();
   const [copying, setCopying] = useState(false);
@@ -26,9 +27,11 @@ export function PageStrip({ profile, profiles, pageId, onPage, edit }: PageStrip
   const pages = topPages(profile);
   const names = pages.map((item) => item.name);
   const [top, ...folders] = pagePath(profile, page?.id ?? ROOT_PAGE);
-  const chip = (id: string, name: string, pressed: boolean) => naming && id === pageId
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { void list.current?.querySelector('[aria-current]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [pageId]);
+  const tab = (id: string, name: string, folder = false) => naming && id === pageId
     ? <NameField key={id} label={t('Nazwa')} initial={name} onFinish={rename} onCancel={() => setNaming(false)} />
-    : <button key={id} className="chip" aria-pressed={pressed} onClick={() => onPage(id)}>{name}</button>;
+    : <button key={id} className="tab" data-page={id} title={folder ? pagePath(profile, id).map((item) => pageName(profile, item) || t('Folder')).join(' › ') : undefined} aria-current={id === pageId ? 'true' : undefined} onClick={() => onPage(id)}>{folder && <Folder size={16} />}{name}</button>;
   const add = (create: (id: string, name: string) => KeyPage[], wanted = t('Strona {0}', pages.length + 2)) => {
     adding.setOpen(false);
     const [added, ...folders] = create(`page-${Date.now()}`, freeName(wanted, names));
@@ -46,26 +49,27 @@ export function PageStrip({ profile, profiles, pageId, onPage, edit }: PageStrip
     edit((current) => removePage(current, pageId), { message: t(page!.parent ? 'Usunięto folder: {0}' : 'Usunięto stronę: {0}', page!.name) });
   };
   return (
-    <div className="page-strip" role="group" aria-label={t('Strony przycisków')}>
-      <span>{t('Strona przycisków')}</span>
-      {[ROOT_PAGE, ...pages.map((item) => item.id)].map((id) => <Fragment key={id}>
-        {chip(id, pageName(profile, id)!, id === top && !folders.length)}
-        {id === top && folders.map((folder, index) => <Fragment key={folder}><ChevronRight size={16} aria-hidden />{chip(folder, pageName(profile, folder) || 'Folder', index === folders.length - 1)}</Fragment>)}
-      </Fragment>)}
-      {page && <div className="menu-anchor" ref={menu.ref}>
+    <div className="page-tabs" role="group" aria-label={t('Strony przycisków')}>
+      <div className="tabs" ref={list}>
+        {[ROOT_PAGE, ...pages.map((item) => item.id)].map((id) => <Fragment key={id}>
+          {tab(id, pageName(profile, id)!)}
+          {id === top && folders.slice(-2).map((folder) => tab(folder, pageName(profile, folder) || t('Folder'), true))}
+        </Fragment>)}
+      </div>
+      {editable && page && <div className="menu-anchor" ref={menu.ref}>
         <button className="icon-button" title={t('Opcje otwartej strony')} aria-label={t('Opcje otwartej strony')} aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><Ellipsis size={18} /></button>
         {menu.open && <div className="menu">
-          <button onClick={() => { menu.setOpen(false); setNaming(true); }}><Pencil size={18} />{t('Zmień nazwę')}</button>
-          <button onClick={remove}><Trash2 size={18} />{t(page.parent ? 'Usuń folder' : 'Usuń stronę')}</button>
+          <button onClick={() => { menu.setOpen(false); setNaming(true); }}><Pencil size={18} /><span>{t('Zmień nazwę')}</span></button>
+          <button className="danger" onClick={remove}><Trash2 size={18} /><span>{t(page.parent ? 'Usuń folder' : 'Usuń stronę')}</span></button>
         </div>}
       </div>}
-      <div className="menu-anchor" ref={adding.ref}>
+      {editable && <div className="menu-anchor" ref={adding.ref}>
         <button className="icon-button" title={t('Nowa strona przycisków')} aria-label={t('Nowa strona przycisków')} aria-expanded={adding.open} onClick={() => adding.setOpen(!adding.open)}><Plus size={18} /></button>
         {adding.open && <div className="menu">
-          <button onClick={() => add((id, name) => [newPage(id, name)])}><Plus size={18} />{t('Pusta strona')}</button>
-          <button onClick={() => { adding.setOpen(false); setCopying(true); }}><Copy size={18} />{t('Kopia innej strony')}</button>
+          <button onClick={() => add((id, name) => [newPage(id, name)])}><Plus size={18} /><span>{t('Pusta strona')}</span></button>
+          <button onClick={() => { adding.setOpen(false); setCopying(true); }}><Copy size={18} /><span>{t('Kopia innej strony')}</span></button>
         </div>}
-      </div>
+      </div>}
       {copying && <CopyPageDialog profile={profile} profiles={profiles} pageId={pageId} onClose={() => setCopying(false)} onCopy={(source, from) => {
         let folder = 0;
         add((id, name) => copyPage(source, from, profile, name, () => folder++ ? `${id}-${folder}` : id), pageName(source, from) || 'Folder');

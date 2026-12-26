@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { EN } from '../src/en.ts';
+import { SETTINGS } from '../src/find.ts';
+import { READY_THEMES } from '../src/themes.ts';
 import { localize, setLanguage, t } from '../src/i18n.ts';
 import { ACTIONS, CATEGORIES, KEY_COLORS, controlName, defaultCaption, paramText } from '../src/model.ts';
 import { loadSettings } from '../src/storage.ts';
@@ -12,7 +14,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 /** The same in both languages, and names of fonts. */
-const SAME = ['System', 'Program', 'Folder', 'Play', 'REC', 'LIVE', 'CPU', 'GPU', 'VRAM', 'RAM', 'Gradient', 'Studio', 'Calibri', 'Consolas', 'Georgia', 'Impact', 'Verdana'];
+const SAME = ['System', 'Program', 'Folder', 'Play', 'Neon', 'REC', 'LIVE', 'CPU', 'GPU', 'VRAM', 'RAM', 'Gradient', 'Studio', 'Calibri', 'Consolas', 'Georgia', 'Impact', 'Verdana'];
 const missing = (texts) => [...new Set(texts)].filter((text) => !Object.hasOwn(EN, text) && !SAME.includes(text));
 
 const literals = (code) => [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map(([, text]) => text.replaceAll('\\\\', '\\'));
@@ -24,10 +26,12 @@ test('every text of the window has an English version', () => {
   const inCode = sources.flatMap(([, code]) => [...code.matchAll(/\bt\('((?:[^'\\\n]|\\.)*)'/g)].map(([, text]) => text.replaceAll('\\\\', '\\')));
   assert.ok(inCode.length > 150);
   const polish = sources.flatMap(([, code]) => literals(code).filter((text) => POLISH.test(text)));
-  const tables = ['LightPanel.tsx', 'Appearance.tsx', 'App.tsx'].flatMap((name) => [...sources.find(([file]) => file === name)[1].matchAll(/, '([A-Z][a-ząćęłńóśźż ]+)'/g)].map(([, text]) => text));
+  const tables = ['LightFields.tsx', 'ThemeEditor.tsx', 'LookPage.tsx', 'Appearance.tsx', 'App.tsx', 'pages.tsx'].flatMap((name) => [...sources.find(([file]) => file === name)[1].matchAll(/, '([A-Z][a-ząćęłńóśźż ]+)'/g)].map(([, text]) => text));
   const actions = Object.values(ACTIONS).flatMap(({ name, short, category, param }) => [name, short, category, param?.label, param?.placeholder, ...param?.options ?? []]).filter(Boolean);
-  const data = [...actions, ...CATEGORIES, ...KEY_COLORS.map(([, name]) => name), ...Object.values(METRICS).flat(), ...CLOCK_STYLES];
-  assert.deepEqual(missing([...inCode, ...polish, ...tables, ...data]), []);
+  const data = [...actions, ...CATEGORIES, ...KEY_COLORS.map(([, name]) => name), ...Object.values(METRICS).flat(), ...CLOCK_STYLES, ...READY_THEMES.map(({ name }) => name), ...SETTINGS.map(([name]) => name)];
+  // Names of the settings that lie over a theme.
+  const changes = literals(sources.find(([file]) => file === 'Appearance.tsx')[1].match(/^ +color: 'kolor ikony'.*$/m)[0]).filter(Boolean);
+  assert.deepEqual(missing([...inCode, ...polish, ...tables, ...data, ...changes]), []);
 });
 
 test('no Polish text goes around the translation', () => {

@@ -4,6 +4,28 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-26
+
+### Added
+
+- **Themes.** A theme holds the background, the style of the keys, the look of the dial and the light of the modules. There are nine ready ones, and new ones can be made, copied, renamed, saved to a file and loaded.
+- A theme can belong to the whole profile or only to chosen pages and folders. A part of a theme can be turned off, and then it comes from the general theme.
+- The light of the modules can be different on every page.
+- A theme is shown on the modules as soon as it is clicked, before it is used.
+- A key shows what has been changed on it by hand, with a way back to the theme for one key or for all of them. The look of a key can become a new theme.
+
+### Changed
+
+- A new layout of the window: modules in the middle and one panel on the right with everything about the chosen control. The profile, the pages and the search are in the bar at the top. The arrangement of the modules has a mode of its own.
+- Macros, rules and settings use the same layout, with a list on the left and details next to it.
+- Profiles from earlier versions get themes that look the same as before. A backup is made first.
+- Files with profiles also contain their themes. Earlier versions read such files without the themes.
+- Animated pictures on all 15 keys and the dial keep 20 pictures a second. Before, 16 moving screens got about 13 to 16, because the dial and the keys waited for each other.
+
+### Fixed
+
+- With the newest version of Microsoft Edge WebView2 the window went blank after moving through the results of the search.
+
 ## [0.29.3] - 2026-12-25
 
 ### Added

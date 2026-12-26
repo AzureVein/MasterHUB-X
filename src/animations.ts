@@ -39,16 +39,16 @@ export async function keepAnimation(file: Blob): Promise<string | undefined> {
 
 const sending = new Map<string, Promise<void>>();
 
-const wallFilm = ({ animation, placing }: Wall, turn: number) => `${animation}/wall/${turn}/${JSON.stringify(placing ?? {})}`;
+const wallFilm = ({ animation, placing, width, smooth }: Wall, turn: number) => `${animation}/wall-${width}/${turn}${smooth ? '/smooth' : ''}/${JSON.stringify(placing ?? {})}`;
 
 /** The frames are the same for every screen of one size and turn. */
-export const filmOf = ({ animation, screen, turn, smooth, placing, fill, fill2, wall }: Face) => wall?.animation && !animation ? `${wallFilm(wall, turn)}/${wall.x},${wall.y}` : `${animation}/${screen}/${turn}${smooth ? '/smooth' : ''}${placing || fill ? `/${JSON.stringify([placing, fill, fill2])}` : ''}`;
+export const filmOf = ({ animation, screen, turn, smooth, placing, fill, fill2, angle, wall }: Face) => wall?.animation && !animation ? `${wallFilm(wall, turn)}/${wall.x},${wall.y}` : `${animation}/${screen}/${turn}${smooth ? '/smooth' : ''}${placing || fill ? `/${JSON.stringify([placing, fill, fill2, angle])}` : ''}`;
 
 /** Gives the native part all frames of the animation in the size of the screen. A picture that lies on all keys is read once and sent in 15 parts. */
 export function sendFilm(face: Face): Promise<void> {
   const wall = face.animation ? undefined : face.wall;
   const film = wall ? wallFilm(wall, face.turn) : filmOf(face);
-  const parts = wall ? Array.from({ length: 15 }, (_, index) => placeOf(index, face.turn)).map(({ x, y }) => ({ film: `${film}/${x},${y}`, x, y })) : [{ film, x: 0, y: 0 }];
+  const parts = wall && face.screen === 'dial' ? [{ film: `${film}/${wall.x},${wall.y}`, x: 0, y: 0 }] : wall ? Array.from({ length: 15 }, (_, index) => placeOf(index, face.turn)).map(({ x, y }) => ({ film: `${film}/${x},${y}`, x, y })) : [{ film, x: 0, y: 0 }];
   const known = sending.get(film);
   if (known) return known;
   const work = (async () => {
@@ -61,7 +61,7 @@ export function sendFilm(face: Face): Promise<void> {
         image.close();
       }
       const chosen = chooseFrames(lengths);
-      const frames = face.smooth ? mixFrames(chosen) : chosen.map(({ index, length }) => ({ from: index, to: index, mix: 0, length }));
+      const frames = (wall ? wall.smooth : face.smooth) ? mixFrames(chosen) : chosen.map(({ index, length }) => ({ from: index, to: index, mix: 0, length }));
       const size = SCREEN_SIZE[face.screen];
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = size;
@@ -121,7 +121,7 @@ export async function withAnimations(text: string, ids: string[]): Promise<strin
   return found.length ? JSON.stringify({ ...JSON.parse(text), animations: Object.fromEntries(found) }, null, 2) : text;
 }
 
-/** Stores the animations from a file, before its profiles are read. */
+/** Stores the animations from a file, before its profiles and themes are read. */
 export async function takeAnimations(text: string): Promise<string> {
   let files: unknown;
   try { files = JSON.parse(text.replace(/^\uFEFF/, '')).animations; } catch { return text; }

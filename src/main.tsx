@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { errorText, localize, setLanguage, systemLanguage, t } from './i18n';
-import { dataBridge, inDesktopApp } from './lib';
+import { createBackup, dataBridge, inDesktopApp } from './lib';
 import { openData } from './storage';
 import './styles.css';
 
@@ -21,7 +21,7 @@ function StartProblem({ error }: { error: unknown }) {
 
 async function start() {
   try {
-    if (inDesktopApp()) await openData(dataBridge);
+    if (inDesktopApp()) await openData(dataBridge, (before) => createBackup('upgrade', before));
     root.render(<App />);
   } catch (error) {
     setLanguage(systemLanguage());

@@ -1,6 +1,6 @@
 [package]
 name = "system-readings-windows"
-version = "0.29.3"
+version = "0.30.0"
 edition = "2021"
 license = "MIT"
 description = "Reads the use and temperatures of the computer in Windows"

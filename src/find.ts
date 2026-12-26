@@ -6,10 +6,21 @@ import { ACTIONS, ACTION_TYPES, actionName, actionTitle, controlName, gesturesOf
 import { MOMENTS } from './moments.ts';
 import { PROGRAM_SETS, functionAction, nameOf } from './programSets.ts';
 import { thenText, whenText } from './rules.ts';
-import type { Action, ActionType, Gesture, Macro, PageId, Profile, Rule } from './types.ts';
+import type { Action, ActionType, Gesture, Macro, PageId, Profile, Rule, ThemePart } from './types.ts';
 import { WARNINGS } from './moduleLights.ts';
 
 /** Where a found item leads. */
+/** A part of the page with themes. */
+export interface LookPlace {
+  tab?: 'themes' | 'pages' | 'more';
+  /** A part of the theme to edit. */
+  edit?: ThemePart;
+  /** Id of the theme, unless it is the one of the open page. */
+  theme?: string;
+  /** The light to edit. */
+  light?: string;
+}
+
 export interface Place {
   page: PageId;
   profileId?: string;
@@ -24,7 +35,7 @@ export interface Place {
   ruleId?: string;
   automation?: 'macros' | 'programs' | 'rules';
   integration?: IntegrationId;
-  look?: 'screens' | 'light';
+  look?: LookPlace;
   /** A heading or a setting to scroll to, as it is written in the window. */
   text?: string;
 }
@@ -60,7 +71,7 @@ export function search(items: Found[], text: string, most = 12): Found[] {
 export const SETTINGS: [text: string, words?: string][] = [
   ['Język programu', 'angielski polski english language'], ['Zaznaczaj element, którego używasz'], ['Łącz ze sprzętem po uruchomieniu', 'automatyczne polaczenie connect'],
   ['Wygaś moduły, gdy nikogo nie ma', 'uspienie wygaszacz sleep dark'], ['Wygaś moduły po zablokowaniu komputera', 'blokada lock'],
-  ['Światła, które ostrzegają', 'nagrywanie rozmowa mikrofon kolor bazy warning'], ['Praca w tle', 'autostart uruchamianie z windows zamkniecie okna background'], ['Profile', 'kopia zapasowa przywroc wczytaj import eksport backup'],
+  ['Światła, które ostrzegają', 'nagrywanie rozmowa mikrofon kolor bazy warning'], ['Język i praca w tle', 'autostart uruchamianie z windows zamkniecie okna background'], ['Profile i kopie', 'kopia zapasowa przywroc wczytaj import eksport backup'],
   ['Pokazuj okienko głośności Windows'], ['Wolne pokrętło przejmuje grający program'], ['Pobieraj ikony stron internetowych', 'favicon www'],
   ['Czas przytrzymania', 'hold'], ['Czas dwukliku', 'double'], ['Diagnostyka', 'moduly stan sprzetu'], ['Ostatnie zdarzenia ze sprzętu', 'log'],
   ['Aktualizacje', 'nowa wersja update'], ['O programie', 'autorzy licencja about'],
@@ -107,8 +118,13 @@ export function findable({ profiles, macros, rules, names }: Contents): Found[] 
   for (const [text, words] of SETTINGS) add('setting', t(text), t('Ustawienia'), { page: 'settings', text: t(text) }, { words: currentLanguage() === 'en' ? `${words ?? ''} ${text}` : words });
   for (const { name } of Object.values(WARNINGS)) add('setting', t(name), t('Ustawienia'), { page: 'settings', text: t(name) }, { words: t('Światła, które ostrzegają') });
   for (const text of dialSettings()) add('setting', t(text), 'IPS Dial', { page: 'studio', control: 'dial', dialSettings: true, text: t(text) });
-  add('setting', t('Ekrany'), t('Wygląd i oświetlenie'), { page: 'look', look: 'screens' }, { words: 'animacja ruch styl motyw obraz tapeta ramka jasnosc przyciskow dialu style wallpaper brightness' });
-  add('setting', t('Podświetlenie'), t('Wygląd i oświetlenie'), { page: 'look', look: 'light' }, { words: 'rgb led kolor efekt gradient tecza baza pokretla fadery lights' });
+  const look = t('Wygląd i oświetlenie');
+  add('setting', t('Motywy'), look, { page: 'look', look: { tab: 'themes' } }, { words: 'styl kolory themes style' });
+  add('setting', t('Motywy stron'), look, { page: 'look', look: { tab: 'pages' } }, { words: 'folder strona pages' });
+  add('setting', t('Tło przycisków'), look, { page: 'look', look: { edit: 'background' } }, { words: 'obraz tapeta gradient wallpaper background' });
+  add('setting', t('Światło modułów'), look, { page: 'look', look: { edit: 'lights' } }, { words: 'podswietlenie oswietlenie rgb led kolor efekt tecza baza pokretla fadery lights' });
+  add('setting', t('Zmiana strony'), look, { page: 'look', look: { tab: 'more' } }, { words: 'animacja ruch motion' });
+  add('setting', t('Jasność ekranów'), look, { page: 'look', look: { tab: 'more' } }, { words: 'przyciski dial brightness' });
   add('setting', t('Profile i strony'), t('Automatyzacje'), { page: 'automation', automation: 'programs' }, { words: 'program wlacza profil' });
   for (const id of INTEGRATION_IDS) add('setting', t(INTEGRATIONS[id].name), t('Integracje'), { page: 'integrations', integration: id });
   return found;

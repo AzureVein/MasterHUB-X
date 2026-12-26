@@ -3,7 +3,6 @@ import { ChevronDown } from 'lucide-react';
 import { API_PORTS, apiCommand, validPort, type ApiTarget } from './api';
 import { REPOSITORY } from './pages';
 import { errorText, t } from './i18n';
-import { INTEGRATIONS } from './integrations';
 import { getApiToken, inDesktopApp, renewApiToken, tryAction } from './lib';
 import { DEFAULT_API, type Settings } from './storage';
 import type { Macro, Profile } from './types';
@@ -55,7 +54,7 @@ export function ApiSettings({ settings, onSettings, state, macros, profiles, not
   return (
     <>
       <div className="group">
-        <div className="row" data-field="api"><span>{t('Lokalne API')}<small className={state.problem ? 'problem' : undefined}>{state.problem ?? t(INTEGRATIONS.api.description)}</small></span>
+        <div className="row" data-field="api"><span>{t('Lokalne API')}{state.problem && <small className="problem">{state.problem}</small>}</span>
           <em data-phase={works ? 'connected' : 'off'}>{works ? t('Działa') : state.problem ? t('Wymaga uwagi') : t('Wyłączone')}</em>
           <Switch label={t('Lokalne API')} checked={api.enabled} onChange={(enabled) => change({ ...api, enabled })} /></div>
         {api.enabled && inDesktopApp() && <>

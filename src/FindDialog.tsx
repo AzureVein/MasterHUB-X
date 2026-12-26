@@ -16,7 +16,8 @@ export function FindDialog({ onPick, onClose, ...contents }: Parameters<typeof f
   const items = useMemo(() => findable(contents), []);
   const found = useMemo(() => search(items, text), [items, text]);
   useEffect(() => ref.current?.showModal(), []);
-  useEffect(() => list.current?.children[marked]?.scrollIntoView({ block: 'nearest' }), [marked]);
+  // Newer browsers return a promise here, and React takes any returned value for a cleanup.
+  useEffect(() => { void list.current?.children[marked]?.scrollIntoView({ block: 'nearest' }); }, [marked]);
   const pick = (item?: Found) => { if (item) onPick(item.place); };
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;

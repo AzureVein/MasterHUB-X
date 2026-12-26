@@ -16,12 +16,14 @@ import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { FACTS, aboutProgram, macroUses, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
 import { RULE_LIMIT, readRules, sameRule } from './rules.ts';
 import { readProgramPages, readPrograms } from './programProfiles.ts';
-import type { Action, ActionType, Bindings, Fact, Gesture, KeyLook, KeyPage, Placing, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show } from './types.ts';
+import { ALL_PARTS, BASIC, NO_BACKDROP, READY_THEMES, THEME_PARTS, adoptLooks, mergeThemes, themesOf } from './themes.ts';
+import type { Action, ActionType, Bindings, Fact, Backdrop, Gesture, KeyLook, KeyPage, KeyStyle, Placing, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show, Theme } from './types.ts';
 import { setLanguage, systemLanguage, t, type Language } from './i18n.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
 const MACROS_KEY = 'masterhubx.macros.v1';
 const RULES_KEY = 'masterhubx.rules.v1';
+const THEMES_KEY = 'masterhubx.themes.v1';
 const ACTIVE_KEY = 'masterhubx.activeProfile.v1';
 const SETTINGS_KEY = 'masterhubx.settings.v1';
 // Written by 0.6 and older. Only read here, never changed, so going back to 0.6 stays possible.
@@ -83,7 +85,7 @@ export const DEFAULT_TIMES = { holdTime: 500, doubleTime: 300 };
 export function newProfile(id: string, name: string): Profile {
   return {
     id, name, orientation: 'landscape', rows: 2, moduleOrder: [...DEFAULT_ORDER], moduleGap: DEFAULT_GAP,
-    bindings: {}, looks: {}, pages: [], programs: [], programPages: {}, dialMenu: false, lights: {}, screens: {}, createdAt: Date.now(),
+    bindings: {}, looks: {}, pages: [], programs: [], programPages: {}, dialMenu: false, theme: BASIC, lights: {}, screens: {}, createdAt: Date.now(),
   };
 }
 
@@ -144,11 +146,14 @@ function readLook(stored: Record<string, unknown>): KeyLook {
   if (place) look.place = place;
   if (typeof stored.textY === 'number' && stored.textY >= 0 && stored.textY <= 240) look.textY = Math.round(stored.textY);
   for (const color of ['color', 'textColor', 'gaugeColor', 'fill', 'fill2', 'frame'] as const) { const value = stored[color]; if (isColor(value)) look[color] = value; }
+  for (const hidden of ['fill', 'frame'] as const) if (stored[hidden] === 'none') look[hidden] = 'none';
+  if (isAngle(stored.angle)) look.angle = stored.angle;
   for (const size of ['textSize', 'mainSize'] as const) { const value = stored[size]; if (typeof value === 'number' && value >= SIZE_RANGE.min && value <= SIZE_RANGE.max) look[size] = value; }
   if (typeof stored.image === 'string' && stored.image.startsWith('data:image/')) look.image = stored.image;
   if (look.image && isAnimationId(stored.animation)) look.animation = stored.animation;
   if (look.image) Object.assign(look, readPlacing(stored.placing));
-  for (const flag of ['filled', 'round', 'smooth'] as const) if (stored[flag] === true) look[flag] = true;
+  for (const flag of ['filled', 'round'] as const) { const value = stored[flag]; if (typeof value === 'boolean') look[flag] = value; }
+  if (stored.smooth === true) look.smooth = true;
   if (isRecord(stored.on)) {
     const { on: _, ...on } = readLook(stored.on);
     if (Object.keys(on).length) look.on = on;
@@ -160,6 +165,31 @@ function readWallpaper(raw: unknown): Pick<KeyPage, 'wallpaper'> {
   if (!isRecord(raw) || typeof raw.image !== 'string' || !raw.image.startsWith('data:image/')) return {};
   return { wallpaper: { image: raw.image, shade: percent(raw.shade, 35), ...readPlacing(raw.placing), ...(isAnimationId(raw.animation) ? { animation: raw.animation } : {}), ...(raw.everywhere === true ? { everywhere: true } : {}) } };
 }
+
+const THEME_KEYS = ['color', 'textColor', 'filled', 'font', 'textSize', 'mainSize', 'frame', 'round'] as const satisfies (keyof KeyStyle)[];
+function readBackdrop(raw: unknown): Backdrop {
+  if (!isRecord(raw)) return NO_BACKDROP;
+  const kind = (['none', 'color', 'gradient', 'image'] as const).find((item) => item === raw.kind) ?? 'none';
+  return {
+    kind, color: isColor(raw.color) ? raw.color : NO_BACKDROP.color, color2: isColor(raw.color2) ? raw.color2 : NO_BACKDROP.color2,
+    angle: isAngle(raw.angle) ? raw.angle : NO_BACKDROP.angle, shade: percent(raw.shade, NO_BACKDROP.shade),
+    ...(typeof raw.image === 'string' && raw.image.startsWith('data:image/') ? { image: raw.image, ...readPlacing(raw.placing), ...(isAnimationId(raw.animation) ? { animation: raw.animation } : {}), ...(raw.smooth === true ? { smooth: true } : {}) } : {}),
+  };
+}
+function readTheme(raw: unknown): Theme | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id || typeof raw.name !== 'string') return null;
+  const style = readLook(isRecord(raw.keys) ? raw.keys : {});
+  const dial = isRecord(raw.dial) ? raw.dial : {};
+  const parts = isRecord(raw.parts) ? raw.parts : ALL_PARTS;
+  return {
+    id: raw.id, name: raw.name.slice(0, 60), parts: Object.fromEntries(THEME_PARTS.map((part) => [part, (parts as Record<string, unknown>)[part] !== false])) as Theme['parts'],
+    background: readBackdrop(raw.background), keys: Object.fromEntries(THEME_KEYS.flatMap((name) => style[name] === undefined ? [] : [[name, style[name]]])),
+    dial: { same: dial.same !== false, ...(isColor(dial.color) ? { color: dial.color } : {}), background: readBackdrop(dial.background) }, lights: readLights(raw.lights),
+  };
+}
+const readThemes = (raw: unknown): Theme[] => (Array.isArray(raw) ? raw : []).map(readTheme).filter((theme, index, all): theme is Theme => theme !== null && all.findIndex((item) => item?.id === theme.id) === index);
+/** The basic theme is always there, because everything falls back to it. */
+const withBasic = (themes: Theme[]) => !themes.length ? READY_THEMES : themes.some(({ id }) => id === BASIC) ? themes : [READY_THEMES[0], ...themes];
 
 /** In 0.15 a gauge and a clock were actions. The gauge also opened Task Manager. */
 function readOldDisplay(action: Record<string, unknown>): { show: Show; action?: Action } | null {
@@ -206,6 +236,7 @@ function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 
 
 const percent = (value: unknown, fallback: number) => typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : fallback;
 
+const isAngle = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value < 360;
 /** Name of the file with an animation. */
 const isAnimationId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{16}$/.test(value);
 
@@ -222,24 +253,34 @@ function readLight(raw: unknown): Light | null {
   };
 }
 
+function readLights(raw: unknown): Profile['lights'] {
+  const lights = isRecord(raw) ? raw : {};
+  const result: Profile['lights'] = {};
+  for (const id of LIGHT_IDS) {
+    // 0.9 had one light for a whole module: `knobs`, `faders`.
+    const light = readLight(lights[id] ?? lights[`${id.split('-')[0]}s`]);
+    if (light && fits(light.effect, id)) result[id] = light;
+  }
+  return result;
+}
+
+/** A profile without a theme comes from before 0.30. `adoptLooks` turns its lights and pictures into themes. */
 function readProfile(raw: unknown): Profile | null {
   if (!isRecord(raw)) return null;
   const profile = readCommon(raw);
   if (!profile) return null;
-  Object.assign(profile, readControls(raw), readWallpaper(raw.wallpaper), { dialMenu: raw.dialMenu === true, programs: readPrograms(raw.programs) });
+  profile.theme = typeof raw.theme === 'string' ? raw.theme : '';
+  const old = !profile.theme;
+  if (!old && typeof raw.homeTheme === 'string' && raw.homeTheme) profile.homeTheme = raw.homeTheme;
+  Object.assign(profile, readControls(raw), old ? readWallpaper(raw.wallpaper) : {}, { dialMenu: raw.dialMenu === true, programs: readPrograms(raw.programs) });
   for (const page of Array.isArray(raw.pages) ? raw.pages : []) {
-    if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page), ...readWallpaper(page.wallpaper) });
+    if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page), ...(old ? readWallpaper(page.wallpaper) : typeof page.theme === 'string' && page.theme ? { theme: page.theme } : {}) });
   }
   for (const page of profile.pages) if (page.parent && !profile.pages.some((item) => item.id === page.parent)) page.parent = ROOT_PAGE;
   profile.programPages = readProgramPages(raw.programPages, profile);
   if (typeof raw.group === 'string' && raw.group.trim()) profile.group = raw.group.trim();
   if (raw.isDefault === true) profile.isDefault = true;
-  const lights = isRecord(raw.lights) ? raw.lights : {};
-  for (const id of LIGHT_IDS) {
-    // 0.9 had one light for a whole module: `knobs`, `faders`.
-    const light = readLight(lights[id] ?? lights[`${id.split('-')[0]}s`]);
-    if (light && fits(light.effect, id)) profile.lights[id] = light;
-  }
+  if (old) profile.lights = readLights(raw.lights);
   for (const device of ['keys', 'dial'] as const) {
     if (isRecord(raw.screens) && typeof raw.screens[device] === 'number') profile.screens[device] = percent(raw.screens[device], 80);
   }
@@ -288,10 +329,10 @@ function oneDefault(profiles: Profile[]): Profile[] {
   return profiles.map((profile) => profile.isDefault && profile !== first ? { ...profile, isDefault: undefined } : profile);
 }
 
-export interface Stored { profiles: Profile[]; activeId: string; macros: Macro[]; rules: Rule[] }
+export interface Stored { profiles: Profile[]; activeId: string; macros: Macro[]; rules: Rule[]; themes: Theme[] }
 
 /** Everything as it is, unlike a file to share. */
-export const backupText = ({ profiles, activeId, macros, rules }: Stored) => JSON.stringify({ format: FILE_FORMAT, version: 1, activeId, profiles, macros, rules });
+export const backupText = ({ profiles, activeId, macros, rules, themes }: Stored) => JSON.stringify({ format: FILE_FORMAT, version: 1, activeId, profiles, macros, rules, themes });
 
 export function readBackup(text: string): Stored {
   let raw: unknown;
@@ -299,23 +340,43 @@ export function readBackup(text: string): Stored {
   const profiles = isRecord(raw) && raw.format === FILE_FORMAT && raw.version === 1 && Array.isArray(raw.profiles) ? oneDefault(raw.profiles.map(readProfile).filter((profile): profile is Profile => profile !== null)) : [];
   if (!isRecord(raw) || !profiles.length) throw new Error(t('Ta kopia zapasowa jest uszkodzona.'));
   const { activeId } = raw;
-  return { profiles, activeId: profiles.find(({ id }) => id === activeId)?.id ?? profiles[0].id, macros: readMacros(raw.macros), rules: readRules(raw.rules) };
+  return { ...adoptLooks(profiles, withBasic(readThemes(raw.themes))), activeId: profiles.find(({ id }) => id === activeId)?.id ?? profiles[0].id, macros: readMacros(raw.macros), rules: readRules(raw.rules) };
 }
 
-/** Ids of all animations in the profiles. */
-export const animationsOf = (profiles: Profile[]) => [...new Set(profiles.flatMap((profile) => [profile, ...profile.pages]).flatMap(({ looks, wallpaper }) => [wallpaper?.animation, ...Object.values(looks).flatMap(({ animation, on }) => [animation, on?.animation])]).filter((id) => id !== undefined))];
+/** Ids of all animations in the profiles and in the themes. */
+export const animationsOf = (profiles: Profile[], themes: Theme[]) => [...new Set([
+  ...profiles.flatMap((profile) => [profile, ...profile.pages]).flatMap(({ looks }) => Object.values(looks).flatMap(({ animation, on }) => [animation, on?.animation])),
+  ...themes.flatMap(({ background, dial }) => [background.animation, dial.background.animation]),
+].filter((id) => id !== undefined))];
+export const usedThemes = (profiles: Profile[], themes: Theme[]) => { const ids = profiles.flatMap(themesOf); return themes.filter(({ id }) => ids.includes(id)); };
 
-/** One profile with the macros that it starts. */
-export function exportProfile(profile: Profile, macros: Macro[]): string {
+/** One profile with its themes and the macros that it starts. */
+export function exportProfile(profile: Profile, macros: Macro[], themes: Theme[]): string {
   const { isDefault: _, ...shared } = profile;
-  return exportProfiles([shared], macros.filter(({ id }) => macroUses([profile], id).length));
+  return exportProfiles([shared], macros.filter(({ id }) => macroUses([profile], id).length), usedThemes([profile], themes));
 }
 
-export const exportProfiles = (profiles: Profile[], macros: Macro[], rules: Rule[] = []) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles, macros, rules }, null, 2);
+export const exportProfiles = (profiles: Profile[], macros: Macro[], themes: Theme[], rules: Rule[] = []) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles, macros, themes, rules }, null, 2);
+
+const THEME_FORMAT = 'masterhub-x-theme';
+export const exportTheme = (theme: Theme) => JSON.stringify({ format: THEME_FORMAT, version: 1, theme }, null, 2);
+/** The theme from a file, and its id. The same one is not added again. */
+export function importTheme(text: string, existing: Theme[]): { id: string; themes: Theme[] } {
+  let raw: unknown;
+  try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { raw = null; }
+  if (!isRecord(raw) || raw.format !== THEME_FORMAT) throw new Error(t('To nie jest plik z motywem MasterHUB X.'));
+  if (raw.version !== 1) throw new Error(t('Ten plik pochodzi z nowszej wersji MasterHUB X. Zaktualizuj aplikację.'));
+  const theme = readTheme(raw.theme);
+  if (!theme) throw new Error(t('Ten plik z motywem jest uszkodzony.'));
+  const { ids, themes } = mergeThemes([theme], existing, Date.now());
+  return { id: ids.get(theme.id)!, themes };
+}
 
 export interface Imported {
   profiles: Profile[];
   macros: Macro[];
+  /** Only those that are not here yet. */
+  themes: Theme[];
   /** Turned off, because a file from someone else must not start anything by itself. */
   rules: Rule[];
   /** The file comes from the original program. What did not fit is listed for each profile. */
@@ -339,15 +400,17 @@ function convertOriginal(raw: Record<string, unknown>): { file: Record<string, u
 }
 
 /** Profiles and macros from a file, ready to be added to the existing ones. Actions still lead to the right profile and macro. */
-export function importProfiles(text: string, existing: Profile[], existingMacros: Macro[], existingRules: Rule[] = []): Imported {
+export function importProfiles(text: string, existing: Profile[], existingMacros: Macro[], existingThemes: Theme[], existingRules: Rule[] = []): Imported {
   let raw: unknown;
   try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(t('To nie jest plik profili MasterHUB X.')); }
   const original = isRecord(raw) && raw.format === MASTERHUB_FORMAT ? convertOriginal(raw) : undefined;
   if (original) raw = original.file;
   if (!isRecord(raw) || raw.format !== FILE_FORMAT || !Array.isArray(raw.profiles)) throw new Error(t('To nie jest plik profili MasterHUB X.'));
   if (raw.version !== 1) throw new Error(t('Ten plik pochodzi z nowszej wersji MasterHUB X. Zaktualizuj aplikację.'));
-  const profiles = raw.profiles.map(readProfile).filter((profile): profile is Profile => profile !== null);
-  if (!profiles.length) throw new Error(t('W tym pliku nie ma żadnego profilu.'));
+  const read = raw.profiles.map(readProfile).filter((profile): profile is Profile => profile !== null);
+  if (!read.length) throw new Error(t('W tym pliku nie ma żadnego profilu.'));
+  const { profiles, themes: inFile } = adoptLooks(read, readThemes(raw.themes));
+  const { ids: themeIds, themes } = mergeThemes(usedThemes(profiles, inFile), existingThemes, Date.now());
   const ids = new Map(profiles.map(({ id }, index) => [id, `profile-${Date.now()}-${index}`]));
   const names = existing.map(({ name }) => name);
   const macroNames = existingMacros.map(({ name }) => name);
@@ -375,9 +438,10 @@ export function importProfiles(text: string, existing: Profile[], existingMacros
     programs.forEach((program) => taken.add(program.toLowerCase()));
     const name = freeName(profile.name, names);
     names.push(name);
-    return { ...profile, id: ids.get(profile.id)!, name, programs, programPages: Object.fromEntries(Object.entries(profile.programPages).filter(([program]) => programs.includes(program))), bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, bindings: redirect(page.bindings) })) };
+    const { homeTheme } = profile;
+    return { ...profile, theme: themeIds.get(profile.theme) ?? BASIC, ...(homeTheme ? { homeTheme: themeIds.get(homeTheme) } : {}), id: ids.get(profile.id)!, name, programs, programPages: Object.fromEntries(Object.entries(profile.programPages).filter(([program]) => programs.includes(program))), bindings: redirect(profile.bindings), pages: profile.pages.map((page) => ({ ...page, ...(page.theme ? { theme: themeIds.get(page.theme) } : {}), bindings: redirect(page.bindings) })) };
   });
-  return { profiles: added, macros, rules, ...(original ? { original: added.map(({ name }, index) => ({ profile: name, leftovers: original.leftovers[index] })) } : {}) };
+  return { profiles: added, macros, themes, rules, ...(original ? { original: added.map(({ name }, index) => ({ profile: name, leftovers: original.leftovers[index] })) } : {}) };
 }
 
 const OLD_ACTIONS: [string, ActionType][] = [
@@ -419,7 +483,7 @@ export function migrateOldProfiles(rawProfiles: unknown, rawLabels: unknown): { 
 /** Null in a browser, where the storage of the window is used. */
 let data: DataFiles | null = null;
 const ORDER = 'order';
-const FILES: Record<string, string> = { [MACROS_KEY]: 'macros', [RULES_KEY]: 'rules', [SETTINGS_KEY]: 'settings' };
+const FILES: Record<string, string> = { [MACROS_KEY]: 'macros', [RULES_KEY]: 'rules', [THEMES_KEY]: 'themes', [SETTINGS_KEY]: 'settings' };
 
 const parse = (text: string | null): unknown => { try { return JSON.parse(text ?? 'null'); } catch { return null; } };
 /** A person may want to read the file. */
@@ -439,23 +503,27 @@ function write(key: string, value: unknown): boolean {
  * From now on everything is kept in files. The first time, the data of the older version moves there.
  * Fails when the files cannot be read, because a start without them would write over them.
  */
-export async function openData(bridge: DataBridge) {
+export async function openData(bridge: DataBridge, keep: (backup: string) => Promise<unknown>) {
   data = null;
+  /** The old state is copied before anything is written in the new way. */
+  const protect = async () => { const { before } = loadProfiles(); if (before) await keep(before); };
   const moved = localStorage.getItem(MOVED_KEY) !== null;
   let files: DataFiles;
   try { files = new DataFiles(bridge, await bridge.load()); } catch (error) {
     // Nothing has moved yet, so the older place still has everything.
     if (moved) throw error;
-    return;
+    return protect();
   }
-  if (moved || files.get(ORDER) !== null || files.broken.length) { data = files; return; }
+  if (moved || files.get(ORDER) !== null || files.broken.length) { data = files; return protect(); }
   const settings = loadSettings();
   setLanguage(settings.language);
-  const [{ profiles, activeId, skipped }, macros, rules] = [loadProfiles(), loadMacros(), loadRules()];
+  await protect();
+  const [{ profiles, activeId, skipped, themes }, macros, rules] = [loadProfiles(), loadMacros(), loadRules()];
   data = files;
   saveSettings(settings);
   saveMacros(macros);
   saveRules(rules);
+  saveThemes(themes);
   saveProfiles(profiles, activeId);
   try {
     await files.saved();
@@ -506,7 +574,16 @@ function writeProfileFiles(files: DataFiles, profiles: Profile[], activeId: stri
   profileFiles = names;
 }
 
-export function loadProfiles(): { profiles: Profile[]; activeId: string; skipped: number } {
+export interface Loaded {
+  profiles: Profile[];
+  activeId: string;
+  skipped: number;
+  themes: Theme[];
+  /** Everything as it was, when the profiles come from before 0.30 and have just been given themes. */
+  before?: string;
+}
+
+export function loadProfiles(): Loaded {
   let profiles: Profile[];
   let activeId: string | null = null;
   let skipped = 0;
@@ -521,13 +598,24 @@ export function loadProfiles(): { profiles: Profile[]; activeId: string; skipped
   if (!profiles.length && !data) ({ profiles, skipped } = migrateOldProfiles(read(OLD_PROFILES_KEY), read(OLD_LABELS_KEY)));
   if (!profiles.length) profiles = [{ ...newProfile('production', t('Produkcja')), bindings: { 'button-2': { press: { type: 'play' } } } }];
   profiles = oneDefault(profiles);
-  return { profiles, activeId: (profiles.find((profile) => profile.isDefault) ?? profiles.find((profile) => profile.id === activeId) ?? profiles[0]).id, skipped };
+  const id = (profiles.find((profile) => profile.isDefault) ?? profiles.find((profile) => profile.id === activeId) ?? profiles[0]).id;
+  const themes = withBasic(readThemes(read(THEMES_KEY)));
+  const old = profiles.some(({ theme }) => !theme);
+  return { ...adoptLooks(profiles, themes), activeId: id, skipped, ...(old ? { before: backupText({ profiles, activeId: id, macros: loadMacros(), rules: loadRules(), themes }) } : {}) };
 }
 
 export function saveProfiles(profiles: Profile[], activeId: string): boolean {
   if (data) { writeProfileFiles(data, profiles, activeId); return true; }
   const saved = write(PROFILES_KEY, profiles);
   return write(ACTIVE_KEY, activeId) && saved;
+}
+
+let savedThemes: Theme[] | null = null;
+/** Themes have pictures, so they are written only when they change. */
+export function saveThemes(themes: Theme[]): boolean {
+  if (themes === savedThemes) return true;
+  savedThemes = themes;
+  return write(THEMES_KEY, themes);
 }
 
 export const loadMacros = () => readMacros(read(MACROS_KEY));

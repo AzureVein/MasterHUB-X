@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 const KEPT: usize = 30;
-const REASONS: [&str; 5] = ["daily", "manual", "import", "delete", "restore"];
+const REASONS: [&str; 6] = ["daily", "manual", "import", "delete", "restore", "upgrade"];
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Backup {

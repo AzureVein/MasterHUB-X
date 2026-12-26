@@ -1,23 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, CircleSlash, Clock, Disc3, Gauge, ImagePlus, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
-import { menuSlots, lookKey, type DialState } from './dialMenu';
+import { ChevronDown, CircleSlash, Clock, Disc3, Gauge, ImagePlus, Palette, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
+import { keepAnimation } from './animations';
 import { MOST_LINES } from './caption';
+import { lookKey, type DialState } from './dialMenu';
 import { readPicture } from './faces';
+import { errorText, t } from './i18n';
 import { iconFilter } from './iconSearch';
+import { ActionIcon } from './icons';
 import type { IconEntry } from './iconSet';
 import { inDesktopApp, listFonts } from './lib';
-import { SIZE_RANGE, changeLook, faceOf, withStyle } from './looks';
-import { KEY_COLORS, actionTitle, controlName, defaultCaption, gesturesOf, hasState, isTimer, keyColor, type NameLookup } from './model';
+import { SIZE_RANGE, changeLook, faceOf, themeStyle } from './looks';
+import { ACTIONS, KEY_COLORS, actionTitle, controlName, defaultCaption, gesturesOf, hasState, isTimer, keyColor, type NameLookup } from './model';
+import { PlacingField } from './PlacingField';
 import { DEFAULT_FONT, ScreenFace, captionMiddle } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
-import { keepAnimation } from './animations';
-import type { EditProfile } from './Studio';
-import type { Gesture, KeyLook, Profile, Show, Placing } from './types';
-import { ColorSwatches, Segmented, Slider, Switch } from './ui';
+import { NO_BACKDROP, backToTheme, changedStyle, themeName, type StyleName } from './themes';
+import type { EditProfile, Gesture, KeyLook, Placing, Profile, Show, Theme } from './types';
+import { ColorSwatches, Fold, Segmented, Slider, Switch, useMenu } from './ui';
 import type { Displays } from './useDisplays';
 import { CLOCK_STYLES, GAUGE_FORMATS, METRICS, type GaugeFormat, type Metric } from './widgets';
-import { PlacingField } from './PlacingField';
-import { errorText, t } from './i18n';
 
 /** Used until the list of installed fonts arrives. */
 const COMMON_FONTS = ['Arial', 'Calibri', 'Consolas', 'Georgia', 'Impact', 'Segoe UI', 'Verdana'];
@@ -36,10 +37,10 @@ const CONTENTS: { show?: Show; name: string; Icon: typeof Gauge }[] = [
 ];
 
 type Section = 'contents' | 'icons' | 'brands';
-const SECTIONS: [Section, string][] = [['contents', 'Wskaźniki i zegar'], ['icons', 'Ikony'], ['brands', 'Logo programów']];
+const SECTIONS: [Section, string][] = [['contents', 'Wskaźniki'], ['icons', 'Ikony'], ['brands', 'Logo programów']];
 
-/** What the chosen screen can show. Takes the place of the action library. */
-export function ContentLibrary({ current, onPick }: { current?: Show; onPick: (show: Show | undefined, name: string) => void }) {
+/** What the chosen screen can show. */
+function ContentList({ current, onPick }: { current?: Show; onPick: (show: Show | undefined, name: string) => void }) {
   const [section, setSection] = useState<Section>(current?.type === 'icon' ? 'icons' : 'contents');
   const [search, setSearch] = useState('');
   const [sets, setSets] = useState<Record<'icons' | 'brands', IconEntry[]> | null>(null);
@@ -53,13 +54,12 @@ export function ContentLibrary({ current, onPick }: { current?: Show; onPick: (s
   const empty = section === 'contents' ? !contents.length : sets && !icons.length;
   const start = () => setLimit(ICONS_AT_ONCE);
   return (
-    <section className="drawer" aria-label={t('Zawartość ekranu')}>
-      <div className="drawer-head">
-        <h2>{t('Co pokazać')}</h2>
+    <div className="content-list" role="dialog" aria-label={t('Zawartość ekranu')}>
+      <label className="search"><Search size={18} /><input className="input" autoFocus value={search} onChange={(event) => { setSearch(event.target.value); start(); }} placeholder={section === 'contents' ? t('Szukaj') : t('np. muzyka')} aria-label={t('Szukaj')} /></label>
+      <div className="list-tools chips">
         {SECTIONS.map(([id, name]) => <button key={id} className="chip" data-section={id} aria-pressed={section === id} onClick={() => { setSection(id); start(); }}>{t(name)}</button>)}
-        <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => { setSearch(event.target.value); start(); }} placeholder={section === 'contents' ? t('Szukaj') : t('np. muzyka')} aria-label={t('Szukaj')} /></label>
       </div>
-      <div key={section} className={section === 'contents' ? 'tiles' : 'tiles icon-tiles'} onScroll={({ currentTarget: list }) => { if (list.scrollHeight - list.scrollTop - list.clientHeight < 300 && limit < icons.length) setLimit(limit + ICONS_AT_ONCE); }}>
+      <div key={section} className={section === 'contents' ? 'actions' : 'icon-tiles'} onScroll={({ currentTarget: list }) => { if (list.scrollHeight - list.scrollTop - list.clientHeight < 300 && limit < icons.length) setLimit(limit + ICONS_AT_ONCE); }}>
         {section === 'contents' && contents.map(({ show, name, Icon }) => (
           <button key={name} data-show={show?.type === 'gauge' ? show.metric : show?.type ?? 'auto'} aria-pressed={sameShow(show, current)} onClick={() => onPick(show, t(name))}><Icon size={20} /><span>{t(name)}</span></button>
         ))}
@@ -70,11 +70,11 @@ export function ContentLibrary({ current, onPick }: { current?: Show; onPick: (s
         ))}
         {empty && <p className="hint">{t('Nic nie znaleziono. Spróbuj innego słowa, także po angielsku.')}</p>}
       </div>
-    </section>
+    </div>
   );
 }
 
-function PictureField({ screen, image, placing = {}, onChange, onPlace, notify }: { screen: 'key' | 'dial'; image?: string; placing?: Placing; onChange: (picture: Pick<KeyLook, 'image' | 'animation' | 'placing'>) => void; onPlace: (placing: Placing, group: string) => void; notify: (message: string) => void }) {
+export function PictureField({ label, screen, image, placing = {}, onChange, onPlace, notify }: { label?: string; screen: 'key' | 'dial'; image?: string; placing?: Placing; onChange: (picture: Pick<KeyLook, 'image' | 'animation' | 'placing'>) => void; onPlace: (placing: Placing, group: string) => void; notify: (message: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const load = async (file?: File) => {
     if (!file) return;
@@ -85,7 +85,7 @@ function PictureField({ screen, image, placing = {}, onChange, onPlace, notify }
     } catch (error) { notify(errorText(error)); }
   };
   return (
-    <><div className="field"><span>{t('Obrazek w tle')}</span><div className="field-row">
+    <><div className="field"><span>{label ?? t('Obrazek')}</span><div className="field-row">
       {image && <img className={`picture ${screen}`} src={image} alt="" />}
       <button className="button field-button" onClick={() => input.current?.click()}><ImagePlus size={18} />{image ? t('Zmień') : t('Wybierz obrazek')}</button>
       {image && <button className="button field-button" onClick={() => onChange({ image: undefined, placing: undefined, animation: undefined })} aria-label={t('Usuń obrazek')} title={t('Usuń obrazek')}><Trash2 size={18} /></button>}
@@ -95,7 +95,7 @@ function PictureField({ screen, image, placing = {}, onChange, onPlace, notify }
   );
 }
 
-function FontField({ value, onChange }: { value?: string; onChange: (font?: string) => void }) {
+export function FontField({ value, onChange }: { value?: string; onChange: (font?: string) => void }) {
   const [installed, setInstalled] = useState(COMMON_FONTS);
   useEffect(() => { if (inDesktopApp()) listFonts().then(setInstalled, () => {}); }, []);
   const fonts = value && !installed.includes(value) ? [value, ...installed] : installed;
@@ -110,50 +110,67 @@ function FontField({ value, onChange }: { value?: string; onChange: (font?: stri
 }
 
 /** Dark enough for white icons. */
-const FILL_COLORS: [string, string][] = [['#6a3fd8', 'Fioletowy'], ['#2456c4', 'Niebieski'], ['#0f766e', 'Zielony'], ['#b45309', 'Żółty'], ['#b3202c', 'Czerwony'], ['#262230', 'Szary']];
-type FillKind = 'none' | 'color' | 'gradient';
+export const FILL_COLORS: [string, string][] = [['#2a2150', 'Fioletowy'], ['#22408f', 'Niebieski'], ['#0c1330', 'Granatowy'], ['#1c7a63', 'Zielony'], ['#6a3fd8', 'Jasnofioletowy'], ['#e0457b', 'Różowy'], ['#a83206', 'Pomarańczowy'], ['#0d0b18', 'Czarny']];
 
-/** Background and frame, of the usual look or of the active function. */
-function BackgroundFields({ look, frame = { round: true }, onChange }: { look: KeyLook; /** What comes with a new frame. */ frame?: Partial<KeyLook>; onChange: (part: Partial<KeyLook>, group: string) => void }) {
-  const kind: FillKind = !look.fill ? 'none' : look.fill2 ? 'gradient' : 'color';
-  const choose = (next: FillKind) => onChange({ fill: next === 'none' ? undefined : look.fill ?? FILL_COLORS[0][0], fill2: next === 'gradient' ? '#e0457b' : undefined }, 'fill');
+/** Degrees, clockwise from the bottom to the top. */
+export function AngleField({ value, colors: [from, to], onChange }: { value: number; colors: [string, string]; onChange: (angle: number) => void }) {
+  return <div className="field"><span>{t('Kąt')}</span><div className="angle"><i style={{ background: `linear-gradient(${value}deg, ${from}, ${to})` }}><b style={{ transform: `rotate(${value}deg)` }} /></i><Slider label="" name={t('Kąt')} unit="°" max={359} value={value} onChange={onChange} /></div></div>;
+}
+
+type Own = 'theme' | 'none' | 'color' | 'gradient';
+type Change = (part: Partial<KeyLook>, group: string) => void;
+/** The background of one screen, instead of the one from the theme. */
+function BackgroundFields({ look, base, onChange }: { look: KeyLook; /** What stays when nothing is chosen here. */ base: string; onChange: Change }) {
+  const kind: Own = !look.fill ? 'theme' : look.fill === 'none' ? 'none' : look.fill2 ? 'gradient' : 'color';
+  const color = look.fill && look.fill !== 'none' ? look.fill : FILL_COLORS[0][0];
+  const choose = (next: Own) => onChange({ fill: next === 'theme' ? undefined : next === 'none' ? 'none' : color, fill2: next === 'gradient' ? '#e0457b' : undefined, angle: undefined }, 'fill');
   return <>
-    <div className="field"><span>{t('Rodzaj tła')}</span><Segmented label="" value={kind} options={[['none', t('Brak')], ['color', t('Kolor')], ['gradient', t('Przejście')]]} onChange={choose} /></div>
-    {look.fill && <div className="field"><span>{look.fill2 ? t('Kolor początkowy') : t('Kolor tła')}</span><ColorSwatches label={t('Kolor tła')} colors={FILL_COLORS} value={look.fill} onChange={(fill) => onChange({ fill }, 'fill')} /></div>}
+    <div className="field"><span>{t('Tło')}</span><Segmented label="" value={kind} options={[['theme', base], ['none', t('Brak')], ['color', t('Kolor')], ['gradient', t('Gradient')]]} onChange={choose} /></div>
+    {(kind === 'color' || kind === 'gradient') && <div className="field"><span>{look.fill2 ? t('Kolor początkowy') : t('Kolor tła')}</span><ColorSwatches label={t('Kolor tła')} colors={FILL_COLORS} value={color} onChange={(fill) => onChange({ fill }, 'fill')} /></div>}
     {look.fill2 && <div className="field"><span>{t('Kolor końcowy')}</span><ColorSwatches label={t('Kolor końcowy')} colors={FILL_COLORS} value={look.fill2} onChange={(fill2) => onChange({ fill2 }, 'fill')} /></div>}
-    <div className="row-switch"><span>{t('Ramka')}</span><Switch label={t('Ramka')} checked={Boolean(look.frame)} onChange={(on) => onChange({ ...(on ? frame : {}), frame: on ? '#a98bff' : undefined }, 'frame')} /></div>
-    {look.frame && <div className="field"><span>{t('Kolor ramki')}</span><ColorSwatches label={t('Kolor ramki')} colors={KEY_COLORS} value={look.frame} onChange={(frame) => onChange({ frame }, 'frame')} /></div>}
+    {look.fill2 && <AngleField value={look.angle ?? NO_BACKDROP.angle} colors={[color, look.fill2]} onChange={(angle) => onChange({ angle }, 'angle')} />}
   </>;
 }
 
+const DEFAULT_FRAME = '#a98bff';
 const FORMAT_NAMES: [GaugeFormat, string][] = [['percent', 'Procent'], ['value', 'Liczba'], ['both', 'Oba']];
+/** Names of what lies over the theme, in the order of the form. */
+const CHANGED: Record<StyleName | 'image', string> = {
+  color: 'kolor ikony', gaugeColor: 'kolor wskaźnika', textColor: 'kolor tekstu', filled: 'wypełniona ikona', mainSize: 'rozmiar ikony', font: 'czcionka', textSize: 'rozmiar tekstu', fill: 'tło', fill2: '', angle: '', frame: 'ramka', image: 'obrazek', round: 'zaokrąglone rogi',
+};
 
 interface AppearanceProps {
   control: string;
   /** Matters only for the dial with several functions, where each has a look of its own. */
   gesture: Gesture;
-  onGesture: (gesture: Gesture) => void;
   profile: Profile;
   names: NameLookup;
   displays: Displays;
   state: DialState;
+  /** One look for all actions of the control. */
+  shared: boolean;
   edit: EditProfile;
+  theme: Theme;
+  onTheme: () => void;
+  onNewTheme: (look: KeyLook) => void;
   notify: (message: string) => void;
 }
 
-/** Everything about the screen of one key or of the dial. The action stays as it is. */
-export function Appearance({ control, gesture, onGesture, profile, names, displays, state, edit, notify }: AppearanceProps) {
+/** Everything about the screen of one key or of the dial. What is not changed here comes from the theme. */
+export function Appearance({ control, gesture, profile, names, displays, state, shared, edit, theme, onTheme, onNewTheme, notify }: AppearanceProps) {
   const key = lookKey(control, gesture);
   const look = profile.looks[key] ?? {};
+  const style = themeStyle(profile, control);
   const bindings = profile.bindings[control] ?? {};
   const dial = control === 'dial';
   const isMenu = dial && profile.dialMenu;
-  const functions = isMenu ? menuSlots(bindings) : [];
   const action = isMenu ? bindings[gesture] : bindings.press ?? (dial ? bindings.turn : undefined);
   const hasTimer = isMenu ? isTimer(action) : gesturesOf(control).some(([id]) => isTimer(bindings[id]));
   const { show } = look;
-  const [editing, setEditing] = useState<'usual' | 'on'>('usual');
+  const [wantedFace, setEditing] = useState<'usual' | 'on'>('usual');
+  const menu = useMenu();
   const withOn = hasState(action) && (!show || show.type === 'icon' || show.type === 'none');
+  const editing = withOn ? wantedFace : 'usual';
   const live = displays.live(control, state);
   const face = faceOf(profile, control, state, names, live);
   const isGauge = show?.type === 'gauge';
@@ -168,42 +185,59 @@ export function Appearance({ control, gesture, onGesture, profile, names, displa
     const { on: _, ...next } = changeLook(on, part);
     change({ on: Object.keys(next).length ? next : undefined }, `on-${group}`, message);
   };
-  const setImage = ({ image, ...rest }: Pick<KeyLook, 'image' | 'animation' | 'placing'>) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], { image, ...rest }) } }), { message: image ? t('Ustawiono obrazek: {0}', controlName(control)) : t('Usunięto obrazek: {0}', controlName(control)) });
-  const reset = () => edit((current) => {
-    const { [key]: _, ...looks } = current.looks;
-    return { ...current, looks };
-  }, { message: t('Przywrócono domyślny wygląd: {0}', controlName(control)) });
-  const styleAll = () => edit((current) => ({
-    ...current, looks: { ...current.looks, ...Object.fromEntries(Array.from({ length: 15 }, (_, index) => `button-${index + 1}`).map((id) => [id, withStyle(current.looks[id], look)])) },
-  }), { message: t('Ustawiono styl wszystkich przycisków na tej stronie') });
+  const pictureMessage = ({ image }: Pick<KeyLook, 'image'>) => image ? t('Ustawiono obrazek: {0}', controlName(control)) : t('Usunięto obrazek: {0}', controlName(control));
+  const setImage = ({ image, ...rest }: Pick<KeyLook, 'image' | 'animation' | 'placing'>) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], { image, ...rest, smooth: undefined }) } }), { message: pictureMessage({ image }) });
+  const pickContent = (next: Show | undefined, name: string) => {
+    menu.setOpen(false);
+    edit((current) => {
+      const looks = { ...current.looks, [key]: changeLook(current.looks[key], { show: next }) };
+      const own = current.bindings[control] ?? {};
+      // A timer needs something that starts it.
+      const adds = next?.type === 'timer' && !isMenu && !own.press && !Object.values(own).some(isTimer);
+      return { ...current, looks, ...(adds ? { bindings: { ...current.bindings, [control]: { ...own, press: { type: 'timer', param: ACTIONS.timer.param!.initial } } } } : {}) };
+    }, { message: `${name}: ${controlName(control)}` });
+  };
 
-  if (isMenu && !action) return <p className="hint">{t('Najpierw dodaj funkcję w zakładce Akcje.')}</p>;
   const caption = isWidget ? t('Domyślny') : !action || look.image || show?.type === 'none' ? t('Bez tekstu') : dial ? actionTitle(action) : defaultCaption(action, names);
   const hasText = look.place !== 'none';
   const side = SCREEN_SIZE[dial ? 'dial' : 'key'];
-  const states = withOn && <Segmented label="" value={editing} options={[['usual', t('Zwykły wygląd')], ['on', t('Gdy włączone')]]} onChange={setEditing} />;
-  if (withOn && editing === 'on') return (
-    <>
-      {states}
-      <div className="on-preview"><ScreenFace face={faceOf(profile, control, state, names, { ...live, widget: undefined, status: 'on' })} size={74} withImage /><p className="hint">{t('Tak wygląda ekran, gdy funkcja jest włączona. Czego tu nie zmienisz, zostaje ze zwykłego wyglądu.')}</p></div>
+  const changed = changedStyle(look).map((name) => CHANGED[name]).filter(Boolean).map((name) => t(name));
+  const onSwitch = (name: 'filled' | 'round', value: boolean) => change({ [name]: value === Boolean(style[name]) ? undefined : value }, name);
+  const { Icon: ContentIcon, name: contentName } = CONTENTS.find((item) => sameShow(item.show, show)) ?? CONTENTS[0];
+  const frame = look.frame ?? style.frame;
+  const hasFrame = frame !== undefined && frame !== 'none';
+  const faces = withOn && <div className="faces" role="group" aria-label={t('Stan funkcji')}>
+    {([['usual', t('Zwykły'), 'off'], ['on', t('Włączone'), 'on']] as const).map(([id, name, status]) => <button key={id} data-face={id} aria-pressed={editing === id} onClick={() => setEditing(id)}><ScreenFace face={faceOf(profile, control, state, names, { ...live, widget: undefined, status })} size={48} withImage />{name}</button>)}
+  </div>;
+  if (editing === 'on') return (
+    <section className="part"><h2>{t('Wygląd')}</h2>
+      {faces}
+      <p className="hint">{t('Czego tu nie zmienisz, zostaje ze zwykłego wyglądu.')}</p>
       <label className="field"><span>{t('Tekst')}</span><textarea className="input caption-input" data-field="on-label" rows={2} maxLength={160} value={on.label ?? ''} placeholder={look.label ?? caption} onChange={(event) => changeOn({ label: event.target.value || undefined }, 'label')} /></label>
-      <BackgroundFields look={on} frame={{}} onChange={changeOn} />
-      <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={on.color ?? keyColor(action, look)} onChange={(color) => changeOn({ color }, 'color')} /></div>
-      <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={on.textColor ?? look.textColor} onChange={(textColor) => changeOn({ textColor }, 'textColor')} /></div>
-      <PictureField screen={dial ? 'dial' : 'key'} image={on.image} placing={on.placing} onPlace={(placing, group) => changeOn({ placing }, `placing-${group}`)} onChange={(picture) => changeOn(picture, 'image', picture.image ? t('Ustawiono obrazek: {0}', controlName(control)) : t('Usunięto obrazek: {0}', controlName(control)))} notify={notify} />
-      {look.on && <div className="look-buttons"><button className="button field-button" data-field="reset-on" onClick={() => change({ on: undefined }, 'on-reset', t('Usunięto wygląd włączonej funkcji: {0}', controlName(control)))}><RotateCcw size={18} />{t('Jak zwykły wygląd')}</button></div>}
-    </>
+      <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={on.color ?? keyColor(action, { ...style, ...look })} onChange={(color) => changeOn({ color }, 'color')} /></div>
+      <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={on.textColor ?? look.textColor ?? style.textColor} onChange={(textColor) => changeOn({ textColor }, 'textColor')} /></div>
+      <BackgroundFields look={on} base={t('Zwykłe')} onChange={changeOn} />
+      <div className="line"><span>{t('Ramka')}</span><Switch label={t('Ramka')} checked={Boolean(on.frame)} onChange={(wanted) => changeOn({ frame: wanted ? DEFAULT_FRAME : undefined }, 'frame')} /></div>
+      {on.frame && <div className="field"><span>{t('Kolor ramki')}</span><ColorSwatches label={t('Kolor ramki')} colors={KEY_COLORS} value={on.frame} onChange={(frame) => changeOn({ frame }, 'frame')} /></div>}
+      <PictureField screen={dial ? 'dial' : 'key'} image={on.image} placing={on.placing} onPlace={(placing, group) => changeOn({ placing }, `placing-${group}`)} onChange={(picture) => changeOn(picture, 'image', pictureMessage(picture))} notify={notify} />
+      {look.on && <button className="button" data-field="reset-on" onClick={() => change({ on: undefined }, 'on-reset', t('Usunięto wygląd włączonej funkcji: {0}', controlName(control)))}><RotateCcw size={18} />{t('Jak zwykły wygląd')}</button>}
+    </section>
   );
   return (
-    <>
-      {states}
-      {isMenu && <label className="field"><span>{t('Wygląd funkcji')}</span><div className="select"><select className="input" value={gesture} onChange={(event) => onGesture(event.target.value as Gesture)}>
-        {functions.map((slot, index) => <option key={slot} value={slot}>{index + 1}. {actionTitle(bindings[slot]!)}</option>)}
-      </select><ChevronDown size={18} /></div></label>}
+    <section className="part">
+      <div className="part-head"><h2>{t('Wygląd')}</h2>{shared && Object.keys(bindings).length > 1 && <small>{t('wspólny dla wszystkich akcji')}</small>}</div>
+      {faces}
+      <div className="from-theme"><span>{t('Motyw')}: <b>{themeName(theme)}</b><small>{changed.length ? t('Zmienione tutaj: {0}', changed.join(', ')) : t('Bez zmian na tym ekranie')}</small></span>
+        {changed.length > 0 ? <button className="button small" data-field="back-to-theme" onClick={() => edit((current) => ({ ...current, looks: { ...current.looks, [key]: backToTheme(current.looks[key] ?? {}) } }), { message: t('Przywrócono wygląd z motywu: {0}', controlName(control)) })}><RotateCcw size={16} />{t('Wróć do motywu')}</button>
+          : <button className="button small" data-field="theme" onClick={onTheme}>{t('Otwórz')}</button>}</div>
 
-      {isGauge && <label className="field"><span>{t('Wskaźnik')}</span><div className="select"><select className="input" data-field="metric" value={show.metric} onChange={(event) => change({ show: { type: 'gauge', metric: event.target.value as Metric } }, 'show')}>
-        {Object.entries(METRICS).map(([id, [name]]) => <option key={id} value={id}>{t(name)}</option>)}
-      </select><ChevronDown size={18} /></div></label>}
+      {!isSong && <label className="field"><span>{isWidget ? t('Nazwa') : t('Tekst')}</span><textarea className="input caption-input" data-field="label" rows={2} maxLength={160} value={look.label ?? ''} placeholder={caption} disabled={!hasText} title={isWidget ? undefined : t('Enter zaczyna nową linię. Na ekranie mieści się {0} linii razem z zawijaniem.', MOST_LINES)} onChange={(event) => change({ label: event.target.value || undefined }, 'label')} /></label>}
+      <div className="field"><span>{t('Ikona lub wskaźnik')}</span><div className="menu-anchor content-picker" ref={menu.ref}>
+        <button className="input content-button" data-field="content" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}>
+          {show?.type === 'icon' ? <svg viewBox={`0 0 ${show.width} ${show.height}`} width="20" height="20" aria-hidden><path d={show.path} fill="currentColor" /></svg> : !show && action ? <ActionIcon action={action} /> : <ContentIcon size={20} />}
+          <span>{show?.type === 'icon' ? t('Ikona {0}', show.name) : t(contentName)}</span><ChevronDown size={18} /></button>
+        {menu.open && <div className="menu"><ContentList current={show} onPick={pickContent} /></div>}
+      </div></div>
       {isGauge && GAUGE_FORMATS[show.metric] && <div className="field"><span>{t('Wartość')}</span><Segmented label="" value={show.format ?? GAUGE_FORMATS[show.metric]!} options={FORMAT_NAMES.map(([id, name]) => [id, t(name)])} onChange={(format) => change({ show: { ...show, format } }, 'show')} /></div>}
       {isGauge && displays.isMissing(show.metric) && <p className="problem" role="status">{show.metric === 'cpuTemp'
         ? t('Windows nie udostępnia tej temperatury. Zainstaluj bezpłatny LibreHardwareMonitor i włącz w nim Options > Remote Web Server > Run.')
@@ -211,31 +245,28 @@ export function Appearance({ control, gesture, onGesture, profile, names, displa
       {show?.type === 'clock' && <label className="field"><span>{t('Zegar')}</span><div className="select"><select className="input" data-field="clock" value={show.style ?? CLOCK_STYLES[0]} onChange={(event) => change({ show: { type: 'clock', style: event.target.value } }, 'show')}>
         {CLOCK_STYLES.map((name) => <option key={name} value={name}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>}
-      {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik albo Stoper w zakładce Akcje, na przykład do dwukliku.')}</p>}
-
-      <h2>{t('Tekst i ikona')}</h2>
+      {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik albo Stoper, na przykład do dwukliku.')}</p>}
       {isSong && <p className="hint">{t('Okładka, tytuł i wykonawca z programu, który teraz odtwarza. Gdy nic nie gra, wraca zwykły wygląd.')}</p>}
-      {!isSong && <label className="field"><span>{isWidget ? t('Nazwa') : t('Tekst')}</span><textarea className="input caption-input" data-field="label" rows={2} maxLength={160} value={look.label ?? ''} placeholder={caption} disabled={!hasText} onChange={(event) => change({ label: event.target.value || undefined }, 'label')} />
-        {!isWidget && <small className="hint">{t('Enter zaczyna nową linię. Na ekranie mieści się {0} linii razem z zawijaniem.', MOST_LINES)}</small>}</label>}
-      <div className="row-switch"><span>{isWidget && !isSong ? t('Pokazuj nazwę') : t('Pokazuj tekst')}</span><Switch label={t('Pokazuj tekst')} checked={hasText} onChange={(on) => change({ place: on ? undefined : 'none' }, 'place')} /></div>
-      {hasText && <div className="field"><span>{t('Wysokość tekstu na ekranie')}</span><Slider label="" name={t('Wysokość tekstu na ekranie')} unit=" px" min={0} max={side} step={1} value={Math.min(side, look.textY ?? captionMiddle(face))} onChange={(textY) => change({ textY }, 'textY')} /></div>}
-      <FontField value={look.font} onChange={(font) => change({ font }, 'font')} />
-      {hasText && <div className="field"><span>{t('Rozmiar tekstu')}</span><Slider label="" name={t('Rozmiar tekstu')} {...SIZE_RANGE} step={5} value={look.textSize ?? 100} onChange={(textSize) => change({ textSize }, 'textSize')} /></div>}
-      {(hasIcon || (isWidget && !isSong)) && <div className="field"><span>{isWidget ? t('Rozmiar wartości') : t('Rozmiar ikony')}</span><Slider label="" name={t('Rozmiar ikony lub wartości')} {...SIZE_RANGE} step={5} value={look.mainSize ?? 100} onChange={(mainSize) => change({ mainSize }, 'mainSize')} /></div>}
-      {action && !show && !isWidget && !hasOwnIcon && action.type !== 'record' && !look.image && <div className="row-switch"><span>{t('Wypełniona ikona')}</span><Switch label={t('Wypełniona ikona')} checked={Boolean(look.filled)} onChange={(filled) => change({ filled: filled || undefined }, 'filled')} /></div>}
-      {hasIcon && (show || !hasOwnIcon) && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, look)} onChange={(color) => change({ color }, 'color')} /></div>}
-      {isWidget && (!isSong || dial) && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
-      {(hasText || isWidget) && <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={look.textColor} onChange={(textColor) => change({ textColor }, 'textColor')} /></div>}
-      <h2>{t('Tło')}</h2>
-      <BackgroundFields look={look} onChange={change} />
-      <PictureField screen={dial ? 'dial' : 'key'} image={look.image} placing={look.placing} onPlace={(placing, group) => change({ placing }, `placing-${group}`)} onChange={setImage} notify={notify} />
-      {!dial && <div className="row-switch"><span>{t('Zaokrąglone rogi tła')}</span><Switch label={t('Zaokrąglone rogi tła')} checked={Boolean(look.round)} onChange={(round) => change({ round: round || undefined }, 'round')} /></div>}
-      {look.animation && <><div className="row-switch"><span>{t('Płynniejszy ruch')}</span><Switch label={t('Płynniejszy ruch')} checked={Boolean(look.smooth)} onChange={(smooth) => change({ smooth: smooth || undefined }, 'smooth')} /></div>
-        <p className="hint">{t('Dodaje brakujące klatki, zmieszane z sąsiednich. Widać to na module, nie w podglądzie. Szybki ruch może się lekko rozmywać.')}</p></>}
-      <div className="look-buttons">
-        {!dial && <button className="button field-button" data-field="style-all" onClick={styleAll}>{t('Ten styl na wszystkie przyciski')}</button>}
-        {Object.keys(look).length > 0 && <button className="button field-button" data-field="reset" onClick={reset}><RotateCcw size={18} />{t('Domyślny wygląd')}</button>}
-      </div>
-    </>
+      {hasIcon && (show || !hasOwnIcon) && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, { ...style, ...look })} onChange={(color) => change({ color }, 'color')} /></div>}
+      {isWidget && (!isSong || dial) && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor ?? style.color} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
+
+      <Fold title={t('Tło, ramka, czcionka i rozmiary')}>
+        <BackgroundFields look={look} base={t('Z motywu')} onChange={change} />
+        <PictureField screen={dial ? 'dial' : 'key'} image={look.image} placing={look.placing} onPlace={(placing, group) => change({ placing }, `placing-${group}`)} onChange={setImage} notify={notify} />
+        {look.animation && <div className="line" title={t('Dodaje brakujące klatki, zmieszane z sąsiednich. Widać to na module, nie w podglądzie. Szybki ruch może się lekko rozmywać.')}><span>{t('Płynniejszy ruch')}</span><Switch label={t('Płynniejszy ruch')} checked={Boolean(look.smooth)} onChange={(smooth) => change({ smooth: smooth || undefined }, 'smooth')} /></div>}
+        <div className="line"><span>{t('Ramka')}</span><Switch label={t('Ramka')} checked={hasFrame} onChange={(wanted) => change({ frame: wanted ? (style.frame ? undefined : DEFAULT_FRAME) : style.frame ? 'none' : undefined }, 'frame')} /></div>
+        {hasFrame && <div className="field"><span>{t('Kolor ramki')}</span><ColorSwatches label={t('Kolor ramki')} colors={KEY_COLORS} value={frame} onChange={(frame) => change({ frame }, 'frame')} /></div>}
+        {!dial && <div className="line"><span>{t('Zaokrąglone rogi tła')}</span><Switch label={t('Zaokrąglone rogi tła')} checked={Boolean(look.round ?? style.round)} onChange={(round) => onSwitch('round', round)} /></div>}
+        <hr />
+        <div className="line"><span>{isWidget && !isSong ? t('Pokazuj nazwę') : t('Pokazuj tekst')}</span><Switch label={t('Pokazuj tekst')} checked={hasText} onChange={(wanted) => change({ place: wanted ? undefined : 'none' }, 'place')} /></div>
+        {(hasText || isWidget) && <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={look.textColor ?? style.textColor} onChange={(textColor) => change({ textColor }, 'textColor')} /></div>}
+        {hasText && <div className="field"><span>{t('Wysokość tekstu na ekranie')}</span><Slider label="" name={t('Wysokość tekstu na ekranie')} unit=" px" min={0} max={side} step={1} value={Math.min(side, look.textY ?? captionMiddle(face))} onChange={(textY) => change({ textY }, 'textY')} /></div>}
+        {hasText && <div className="field"><span>{t('Rozmiar tekstu')}</span><Slider label="" name={t('Rozmiar tekstu')} {...SIZE_RANGE} step={5} value={look.textSize ?? style.textSize ?? 100} onChange={(textSize) => change({ textSize }, 'textSize')} /></div>}
+        <FontField value={look.font ?? style.font} onChange={(font) => change({ font }, 'font')} />
+        {(hasIcon || (isWidget && !isSong)) && <div className="field"><span>{isWidget ? t('Rozmiar wartości') : t('Rozmiar ikony')}</span><Slider label="" name={t('Rozmiar ikony lub wartości')} {...SIZE_RANGE} step={5} value={look.mainSize ?? style.mainSize ?? 100} onChange={(mainSize) => change({ mainSize }, 'mainSize')} /></div>}
+        {action && !show && !isWidget && !hasOwnIcon && action.type !== 'record' && !look.image && <div className="line"><span>{t('Wypełniona ikona')}</span><Switch label={t('Wypełniona ikona')} checked={Boolean(look.filled ?? style.filled)} onChange={(filled) => onSwitch('filled', filled)} /></div>}
+        {!dial && changed.length > 0 && <button className="button" data-field="new-theme" onClick={() => onNewTheme(look)}><Palette size={18} />{t('Zrób z tego motyw')}</button>}
+      </Fold>
+    </section>
   );
 }

@@ -35,7 +35,7 @@
 
 ## What it does
 
-![Studio with the module layout, the action library and the settings of a control](docs/images/studio.png)
+![Studio with the module layout, and the panel of the chosen control](docs/images/studio.png)
 
 ### Controls
 
@@ -65,9 +65,9 @@ All of it is optional and off until it is turned on.
 ### Screens and lights
 
 - **Appearance** of every screen, independent of the action: still and animated pictures, about 2000 icons, colors, backgrounds, frames and captions with several lines. An active function can have a look of its own.
-- **Ready styles** and **one picture on all 15 keys**, tried on the modules before they are kept.
+- **Themes**: the background, the style of the keys, the dial and the light in one. Nine are ready, and others can be made and shared as files. Every page and folder can have its own, and the modules show a theme before it is used.
 - **Gauges, clock, timer and stopwatch**: processor, graphics card, memory, disks, network and battery.
-- **Lighting** of the base and of each knob and fader, with a live preview. The base can warn about a recording, a call or a muted microphone.
+- **Lighting** of the base and of each knob and fader, different on every page, with a live preview. The base can warn about a recording, a call or a muted microphone.
 - **Resting**: the modules go dark when nobody uses the computer.
 
 ### Automation
@@ -89,9 +89,9 @@ All of it is optional and off until it is turned on.
 - **Updates** that are installed only after a confirmation, with the changes shown first. It is possible to go back to the previous version.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
 
-| Ready styles | Lighting |
+| Themes | Lighting |
 |---|---|
-| ![Ready styles](docs/images/look.png) | ![Lighting](docs/images/lighting.png) |
+| ![Themes](docs/images/look.png) | ![Lighting](docs/images/lighting.png) |
 | **Macros** | **OBS Studio** |
 | ![Macros](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) |
 

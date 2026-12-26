@@ -10,7 +10,7 @@ import { turnOf } from './orientation';
 import type { NameLookup } from './model';
 import type { Face } from './ScreenFace';
 import { LIGHT_IDS, toRgb } from './light';
-import { DEFAULT_LIGHT, DEFAULT_SCREEN, lightsNow, screenLevel, type ModuleLevels } from './moduleLights';
+import { DEFAULT_SCREEN, lightsAfter, lightsNow, screenLevel, type ModuleLevels } from './moduleLights';
 import type { Profile, ScreenDevice } from './types';
 import { errorText, t } from './i18n';
 
@@ -29,8 +29,8 @@ function otherSong(before: string | undefined, { song }: Face): boolean {
   return Boolean(old && song && (old.title !== song.title || old.artist !== song.artist));
 }
 
-/** `place` is the profile and the page. `onlyShown` are knobs whose light is only for a while. Keeps the real screens and lights the same as the active profile. The app sends them again after a reconnection. */
-export function useOutputs(view: Profile, names: NameLookup, dialState: DialState, { live, warning, dark }: Displays, levels: ModuleLevels, notice: Face | undefined, onlyShown: string, motion: PageMotion, place: string, notify: (message: string) => void) {
+/** `place` is the profile and the page. Keeps the real screens and lights the same as the active profile. The app sends them again after a reconnection. */
+export function useOutputs(view: Profile, names: NameLookup, dialState: DialState, { live, warning, dark }: Displays, levels: ModuleLevels, notice: Face | undefined, motion: PageMotion, place: string, notify: (message: string) => void) {
   const desktop = inDesktopApp();
   const shown = useRef(new Map<string, string>());
   const lookup = useRef(names);
@@ -121,15 +121,14 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
     return () => window.clearTimeout(timeout);
   }, [signature, view, place, notify]);
 
-  /** Lights that the profile does not have: a warning, or the level of a program on a free knob. */
-  const lent = useRef(new Set<string>());
+  /** Everything that has got a light so far: from a theme, from a warning, or from the level of a program on a free knob. */
+  const lit = useRef(new Set<string>());
   useEffect(() => {
     if (!desktop) return;
     const now = lightsNow(view.lights, levels, warning, dark);
     // The modules do not go back to their own light, so the usual one comes after these.
-    const lights = { ...Object.fromEntries([...lent.current].map((id) => [id, DEFAULT_LIGHT])), ...now };
-    if (warning) lent.current.add('base');
-    for (const id of onlyShown ? onlyShown.split(',') : []) lent.current.add(id);
+    const lights = lightsAfter(lit.current, now, { levels, dark });
+    for (const id of Object.keys(now)) lit.current.add(id);
     for (const [device, prefix] of LIGHT_DEVICES) {
       const elements = LIGHT_IDS.filter((id) => id.startsWith(prefix) && lights[id]).map((id) => {
         const light = lights[id];
@@ -137,7 +136,7 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
       });
       if (elements.length) setLight(device, elements).catch((error) => notify(t('Nie udało się ustawić oświetlenia: {0}', errorText(error))));
     }
-  }, [desktop, view.lights, levels, warning, dark, onlyShown, notify]);
+  }, [desktop, view.lights, levels, warning, dark, notify]);
 
   const dimmed = useRef(false);
   useEffect(() => {

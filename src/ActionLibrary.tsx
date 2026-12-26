@@ -16,7 +16,6 @@ const ALL = CATEGORIES[0];
 const FOUND_LIMIT = 30;
 
 interface ActionLibraryProps {
-  title: string;
   types: ActionType[];
   current?: ActionType;
   /** A text to search for at the start. */
@@ -24,14 +23,14 @@ interface ActionLibraryProps {
   onStarted?: () => void;
   /** `ready` is a function of a program, which needs no settings. */
   onPick: (type: ActionType, ready?: Action) => void;
-  /** Adds a tile for waiting, which is a step and not an action. */
+  /** Adds waiting to the list, which is a step and not an action. */
   onWait?: () => void;
   onDragStart?: (type: ActionType, ready?: Action) => void;
   onDragEnd?: () => void;
 }
 
-/** Tiles with actions. Those of an integration are shown after choosing it or by the search, so that the list stays short. */
-export function ActionLibrary({ title, types, current, startSearch, onStarted, onPick, onWait, onDragStart, onDragEnd }: ActionLibraryProps) {
+/** A list of actions. Those of an integration are shown after choosing it or by the search, so that the list stays short. */
+export function ActionLibrary({ types, current, startSearch, onStarted, onPick, onWait, onDragStart, onDragEnd }: ActionLibraryProps) {
   const [picked, setPicked] = useState<string>(ALL);
   /** The integration of the selected action. It gives way to a choice of the user. */
   const [own, setOwn] = useState<IntegrationId>();
@@ -75,14 +74,16 @@ export function ActionLibrary({ title, types, current, startSearch, onStarted, o
   };
   return (
     <>
-      <div className="drawer-head">
-        <h2>{title}</h2>
-        {chips.map((name) => <button key={name} className="chip" aria-pressed={!wanted && category === name} onClick={() => choose(name)}>{t(name)}</button>)}
+      <div className="list-tools">
+        <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Szukaj akcji')} aria-label={t('Szukaj akcji')} /></label>
         {integrations.length + sets.length > 0 && <IntegrationPicker ids={integrations} sets={sets} chosen={wanted ? '' : category} onChoose={choose} />}
-        <OrderPicker order={order} onChange={(next) => { saveOrder(next); setOrder(next); }} />
-        <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Szukaj')} aria-label={t('Szukaj akcji')} /></label>
       </div>
-      <div className="tiles">
+      <div className="list-tools chips">
+        {chips.length > 1 && chips.map((name) => <button key={name} className="chip" aria-pressed={!wanted && category === name} onClick={() => choose(name)}>{t(name)}</button>)}
+        <span className="spacer" />
+        <OrderPicker order={order} onChange={(next) => { saveOrder(next); setOrder(next); }} />
+      </div>
+      <div className="actions">
         {waits && <button data-action="wait" onClick={onWait}><Hourglass size={20} /><span>{t('Czekaj')}</span></button>}
         {shown.map((type) => (
           <button key={type} data-action={type} draggable={Boolean(onDragStart)} aria-pressed={current === undefined ? undefined : current === type} onClick={() => pick(type)} onDragStart={(event) => startDrag(event, type)} onDragEnd={onDragEnd}>
@@ -129,15 +130,13 @@ function IntegrationPicker({ ids, sets, chosen, onChoose }: { ids: IntegrationId
   const own = inOrder(ids.map((id) => ({ id, name: INTEGRATIONS[id].name, note: state[id], icon: <IntegrationIcon id={id} size={18} /> })));
   const programs = inOrder(sets.map((set) => ({ id: set.id, name: nameOf(set), icon: <ActionIcon action={{ type: 'keys', icon: set.icon }} size={18} /> })));
   const all = [...own, ...programs];
-  const last = recent.find((id) => all.some((item) => item.id === id));
-  const shown = all.find(({ id }) => id === chosen) ?? all.find(({ id }) => id === last) ?? all[0];
+  const shown = all.find(({ id }) => id === chosen);
   const wanted = search.trim().toLowerCase();
   const sections = [{ title: t('Integracje'), items: own }, { title: t('Funkcje programów'), items: programs }].map(({ title, items }) => ({ title, items: items.filter(({ name }) => name.toLowerCase().includes(wanted)) })).filter(({ items }) => items.length);
   const choose = (id: string) => { menu.setOpen(false); setRecent(rememberIntegration(id)); onChoose(id); };
   return (
-    <div className="menu-anchor integration-picker" ref={menu.ref} data-chosen={chosen === shown.id || undefined}>
-      <button className="chip" aria-pressed={chosen === shown.id} onClick={() => choose(shown.id)}>{shown.icon}{shown.name}</button>
-      <button className="chip" title={t('Wybierz program lub integrację')} aria-label={t('Wybierz program lub integrację')} aria-expanded={menu.open} onClick={() => { setSearch(''); menu.setOpen(!menu.open); }}><ChevronDown size={16} /></button>
+    <div className="menu-anchor right integration-picker" ref={menu.ref} data-chosen={shown !== undefined || undefined}>
+      <button className="button" title={t('Wybierz program lub integrację')} aria-expanded={menu.open} onClick={() => { setSearch(''); menu.setOpen(!menu.open); }}>{shown?.icon}<span>{shown?.name ?? t('Integracje')}</span><ChevronDown size={16} /></button>
       {menu.open && <div className="menu profile-list">
         <label className="search"><Search size={18} /><input className="input" autoFocus value={search} placeholder={t('Szukaj programu')} aria-label={t('Szukaj programu')} onChange={(event) => setSearch(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter' && sections.length) choose(sections[0].items[0].id); }} /></label>

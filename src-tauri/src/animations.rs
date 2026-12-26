@@ -15,12 +15,14 @@ const FILE_LIMIT: usize = 24 * 1024 * 1024;
 /// Of all frames that are kept ready.
 const MEMORY_LIMIT: usize = 160 * 1024 * 1024;
 const FRAME_LIMIT: usize = 300;
+/// Name of its screen in the UI.
+const DIAL: &str = "dial";
 /// The screens do not show more than about 24 pictures a second.
 const SHORTEST_FRAME: Duration = Duration::from_millis(40);
 /// An animation that starts meanwhile waits no longer than this.
 const LONGEST_SLEEP: Duration = Duration::from_millis(30);
-/// Sending a picture takes about 3 ms for a key, so many moving keys share the time.
-const TIME_OF_SCREEN: Duration = Duration::from_millis(4);
+/// Sending a picture to a key takes about 2 ms, so many moving keys share the time. With 15 keys this leaves room for 20 pictures a second.
+const TIME_OF_KEY: Duration = Duration::from_millis(3);
 /// A backup can still need the file.
 const UNUSED_FOR: Duration = Duration::from_secs(60 * 24 * 60 * 60);
 
@@ -158,7 +160,7 @@ impl Player {
     /// Pictures that are due now, and the time until the next one.
     fn due(&self, stage: &mut Stage, now: Instant) -> (Vec<(String, Arc<str>)>, Duration) {
         let Stage { films, screens } = stage;
-        let pause = SHORTEST_FRAME.max(TIME_OF_SCREEN * screens.len() as u32);
+        let moving_keys = screens.keys().filter(|screen| *screen != DIAL).count() as u32;
         let mut next = Duration::MAX;
         let mut pictures = Vec::new();
         for (screen, playing) in screens.iter_mut() {
@@ -168,7 +170,7 @@ impl Player {
             let (index, left) = film.at(now.duration_since(self.started));
             next = next.min(left);
             if playing.shown == Some(index) { continue; }
-            if let Some(wait) = playing.last.and_then(|last| pause.checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) {
+            if let Some(wait) = playing.last.and_then(|last| pause(screen, moving_keys).checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) {
                 next = next.min(wait);
                 continue;
             }
@@ -204,6 +206,11 @@ impl Player {
             }
         });
     }
+}
+
+/// The shortest time between two pictures on one screen. The dial has a connection of its own, so it does not wait for the keys.
+fn pause(screen: &str, moving_keys: u32) -> Duration {
+    if screen == DIAL { SHORTEST_FRAME } else { SHORTEST_FRAME.max(TIME_OF_KEY * moving_keys) }
 }
 
 /// Forgets the frames that have not been shown for the longest time.
@@ -283,6 +290,26 @@ mod tests {
         assert_eq!(at(&player, 0).0, 15);
         assert_eq!(at(&player, 40).0, 0);
         assert_eq!(at(&player, 125).0, 15);
+    }
+
+    /// The aim for a scene behind all keys and the dial.
+    #[test]
+    fn all_screens_keep_twenty_pictures_a_second() {
+        let player = player(&[50, 50]);
+        let screens: Vec<String> = (1..=15).map(|key| format!("button-{key}")).chain(["dial".into()]).collect();
+        for screen in &screens { assert!(player.play(screen, "film", &[])); }
+        let mut stage = player.stage();
+        // Only the times matter here, not the pictures.
+        for playing in stage.screens.values_mut() { playing.encoded = [(0, "".into()), (1, "".into())].into(); }
+        let mut counts = BTreeMap::<String, u32>::new();
+        let mut time = Duration::ZERO;
+        while time < Duration::from_secs(10) {
+            let (pictures, wait) = player.due(&mut stage, player.started + time);
+            for (screen, _) in pictures { *counts.entry(screen).or_default() += 1; }
+            // As in the thread, with a sleep that ends a little late.
+            time += wait.clamp(Duration::from_millis(2), LONGEST_SLEEP) + Duration::from_millis(1);
+        }
+        assert!(counts.len() == 16 && counts.values().all(|count| *count >= 199), "{counts:?}");
     }
 
     #[test]

@@ -46,16 +46,16 @@ export function RulesTab({ startId, rules, live, names, profiles, macros, onChan
       <button className="button primary" onClick={add}><Plus size={18} />{t('Nowa reguła')}</button></div>
   );
   return (
-    <div className="macros rules">
-      <div className="macro-list">
-        <nav aria-label={t('Reguły')}>
+    <div className="automation rules">
+      <div className="list-side">
+        <nav className="list" aria-label={t('Reguły')}>
           {rules.map((rule) => {
             const wrong = whenProblem(rule.when) ?? thenProblem(rule, names) ?? live.runs[rule.id]?.problem;
             return <button key={rule.id} data-rule={rule.id} data-off={!rule.enabled || undefined} aria-current={rule === chosen ? 'true' : undefined} onClick={() => setChosenId(rule.id)}>
-              <span>{whenText(rule.when)}<small>{thenText(rule, names)}</small></span>{wrong && <i className="dot warn" title={wrong} />}</button>;
+              <span><b>{whenText(rule.when)}</b><small>{thenText(rule, names)}</small></span>{wrong && <i className="dot warn" title={wrong} />}</button>;
           })}
         </nav>
-        <button className="button field-button" onClick={add}><Plus size={18} />{t('Nowa reguła')}</button>
+        <button className="button" data-field="add-rule" onClick={add}><Plus size={18} />{t('Nowa reguła')}</button>
       </div>
       <RuleEditor key={chosen.id} rule={chosen} live={live} names={names} profiles={profiles} macros={macros} notify={notify}
         onChange={(change, options) => onChange(rules.map((rule) => rule === chosen ? { ...rule, ...change } : rule), options ?? { group: `rule:${chosen.id}` })}
@@ -86,40 +86,42 @@ function RuleEditor({ rule, live, names, profiles, macros, onChange, onRemove, n
   };
   const setParam = (param: string, name?: string) => onChange({ action: withParam(action!, param, name) });
   return (
-    <div className="macro-editor rule-editor">
-      <div className="macro-head">
+    <div className="work"><div className="work-content rule-editor">
+      <div className="work-head">
         <Switch label={t('Reguła włączona')} checked={rule.enabled} onChange={(enabled) => onChange({ enabled }, {})} />
         <RunText run={live.runs[rule.id]} enabled={rule.enabled} complete={!whenProblem(when) && !thenProblem(rule, names)} />
-        {action && inDesktopApp() && <button className="button field-button" disabled={Boolean(problem)} onClick={(event) => {
+        {action && inDesktopApp() && <button className="button" data-field="try-rule" disabled={Boolean(problem)} onClick={(event) => {
           if (!typesKeys(action.type)) { start(); return; }
           // The keys must not press this button again.
           event.currentTarget.blur();
           if (countdown.toggle()) notify(t('Przejdź do programu, w którym chcesz wypróbować akcję.'));
         }}><Play size={18} />{countdown.left ? t('Za {0} s', countdown.left) : t('Wypróbuj')}</button>}
-        <button className="icon-button" title={t('Usuń regułę')} aria-label={t('Usuń regułę')} onClick={onRemove}><Trash2 size={18} /></button>
+        <button className="icon-button danger" title={t('Usuń regułę')} aria-label={t('Usuń regułę')} onClick={onRemove}><Trash2 size={18} /></button>
       </div>
 
-      <h2>{t('Gdy')}</h2>
-      <div className="group rule-part">
+      <section className="card" aria-label={t('Gdy')}><h2>{t('Gdy')}</h2>
         <Segmented label="" value={when.type} options={[['program', t('Program')], ['time', t('Godzina')], ['reading', t('Odczyt komputera')], ['obs', 'OBS Studio']]} onChange={(type) => { if (type !== when.type) onChange({ when: newWhen(type) }, {}); }} />
         <WhenFields when={when} live={live} enabled={rule.enabled} onChange={(next) => onChange({ when: next })} notify={notify} />
-      </div>
+      </section>
+      <i className="join" />
+      <section className="card" aria-label={t('To')}><div className="card-head"><h2>{t('To')}</h2>
+        {action && <button className="button small" data-field="change-action" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}><Pencil size={16} />{t('Zmień akcję')}</button>}</div>
 
-      {action && <h2>{t('To')}</h2>}
-      {action && <div className="group rule-part">
-        <div className="rule-action"><ActionIcon action={action} /><b>{actionTitle(action)}</b><button className="button field-button" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}><Pencil size={18} />{t('Zmień akcję')}</button></div>
+      {action && !choosing && <>
+        <div className="does"><i className="plate"><ActionIcon action={action} /></i><b>{actionTitle(action)}</b></div>
         {action.type === 'macro' ? <label className="field"><span>{t(ACTIONS.macro.param!.label)}</span><div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setParam(event.target.value)}>
           <option value="">{macros.length ? t('Wybierz makro') : t('Najpierw dodaj makro w zakładce Makra')}</option>
           {macros.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select><ChevronDown size={18} /></div></label>
           : action.type === 'page' ? <PageField target={action.param ?? ''} onChange={setParam} />
             : <ParamField inMacro action={action} profiles={profiles} onChange={setParam} notify={notify} />}
-        {hasLevel(action.type) && <div className="field"><Slider label={t('Poziom')} value={level ?? 50} onChange={(next) => onChange({ level: next })} /></div>}
+        {hasLevel(action.type) && <div className="field"><span>{t('Poziom')}</span><Slider label="" name={t('Poziom')} value={level ?? 50} onChange={(next) => onChange({ level: next })} /></div>}
         {typesKeys(action.type) && <p className="hint field-hint">{t('Skrót klawiszowy trafia do programu, który jest wtedy aktywny.')}</p>}
         {problem && <p className="problem" role="status">{localize(problem)}</p>}
-      </div>}
-      {(!action || choosing) && <div className="step-library"><ActionLibrary title={action ? t('Wybierz akcję') : t('To')} types={RULE_ACTIONS} current={action?.type} onPick={pick} /></div>}
-    </div>
+      </>}
+      {(!action || choosing) && <div className="pick-action"><ActionLibrary types={RULE_ACTIONS} current={action?.type} onPick={pick} /></div>}
+      </section>
+    </div></div>
   );
 }
 

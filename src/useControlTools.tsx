@@ -4,8 +4,7 @@ import { canSwap, clearControl, isEmptyControl, pasteControl, pasteLook, swapCon
 import { lookKey, menuSlots } from './dialMenu';
 import { t } from './i18n';
 import { controlName, hasScreen } from './model';
-import type { EditProfile } from './Studio';
-import type { Gesture, Profile } from './types';
+import type { EditProfile, Gesture, Profile } from './types';
 
 /** Shorter movements are clicks. */
 const DRAG_START = 6;

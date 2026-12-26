@@ -25,7 +25,6 @@ export function UpdatesGroup({ updates: { found, state, check, install }, automa
   };
   return (
     <>
-      <h2>{t('Aktualizacje')}</h2>
       <div className="group" data-field="updates">
         {found
           ? <div className="row"><span>{t('Wersja {0} jest gotowa', found.version)}<small>{t('Masz wersję {0}.', version)}</small></span>
