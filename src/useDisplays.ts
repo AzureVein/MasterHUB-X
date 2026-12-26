@@ -142,7 +142,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
       return look.place === 'none' ? { ...result, label: '' } : look.label ? { ...result, label: look.label } : result;
     };
     if (show?.type === 'gauge') return named(gauge(show.metric, readings[show.metric], show.format));
-    if (show?.type === 'clock') return named(clock(now, show.style));
+    if (show?.type === 'clock') return named(clock(now, show.style, settings.halfDayClock));
     if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
     if (show?.type === 'timer') return named({ label: t('Minutnik'), value: '–' });
     const started = hiddenTimers(view, control, state).find((gesture) => timers[idOf(control, gesture)]);

@@ -6,7 +6,7 @@ export const LANGUAGES: [Language, string][] = [['pl', 'Polski'], ['en', 'Englis
 
 let language: Language = 'pl';
 export const currentLanguage = () => language;
-/** For dates. British, because the clocks have 24 hours. */
+/** For dates and times of the window. British, because the day comes before the month. */
 export const locale = () => language === 'pl' ? 'pl-PL' : 'en-GB';
 export const systemLanguage = (): Language => globalThis.navigator?.language?.toLowerCase().startsWith('pl') ? 'pl' : 'en';
 

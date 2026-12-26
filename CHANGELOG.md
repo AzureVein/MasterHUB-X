@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-26
+
+### Added
+
+- The screens and the lights of the modules go dark before the computer goes to sleep, shuts down or restarts, and before the user signs out. After waking up everything comes back.
+- The clocks on the screens can have 12 or 24 hours (**Settings > General**).
+- A small log file about the modules: disconnections, sending errors and the number of pictures sent just before them. **Settings > Diagnostics** opens its folder. It holds no names of programs and no contents of the profiles.
+
+### Changed
+
+- When the module with 15 keys disconnects on its own, moving pictures on the keys slow down from 20 to about 12 a second until the application is started again.
+- Clear messages when checking for updates or downloading one fails. The technical details go to the log.
+
+### Fixed
+
+- Sound devices with the same name could not be told apart, and the first one was always chosen. They now have numbers on the list, and the one in use is marked. A key set up earlier keeps working; for such devices choose the right one again.
+- Darkening the modules when nobody is there did not work with a base that stands or leans, because Windows can take its reports for use of the computer.
+
 ## [0.30.0] - 2026-12-26
 
 ### Added

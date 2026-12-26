@@ -197,6 +197,7 @@ export const openProfilesFile = () => invoke<string | null>('open_profiles_file'
 /** Files with the profiles, macros, rules and settings. */
 export const dataBridge: DataBridge = { load: () => invoke('load_data'), save: (files, removed) => invoke('save_data', { files, removed }) };
 export const dataFolder = () => invoke<string>('data_folder');
+export const logFolder = () => invoke<string>('log_folder');
 
 export type BackupReason = 'daily' | 'manual' | 'import' | 'delete' | 'restore' | 'upgrade';
 /** `time` is in milliseconds since 1970. */

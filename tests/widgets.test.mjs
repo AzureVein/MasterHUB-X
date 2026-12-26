@@ -31,6 +31,9 @@ test('the clock has three looks', () => {
   assert.equal(clock(time, CLOCK_STYLES[1]).value, '09:05:07');
   assert.equal(clock(time, CLOCK_STYLES[2]).value, '09:05');
   assert.match(clock(time, CLOCK_STYLES[0]).detail, /^22 gru/);
+  const half = (hour, style) => { const { value, detail } = clock(new Date(2026, 11, 22, hour, 5, 7).getTime(), CLOCK_STYLES[style], true); return `${value} ${detail}`; };
+  assert.deepEqual([half(0, 2), half(9, 1), half(12, 2), half(23, 2)], ['12:05 AM', '9:05:07 AM', '12:05 PM', '11:05 PM']);
+  assert.match(half(15, 0), /^3:05 22 gru.*, PM$/);
 });
 
 test('a timer counts down, pauses and comes back after the end', () => {

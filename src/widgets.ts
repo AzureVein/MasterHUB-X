@@ -83,12 +83,16 @@ export function gauge(metric: Metric, reading?: Reading | null, format = GAUGE_F
 }
 
 export const CLOCK_STYLES = ['Godzina i data', 'Godzina z sekundami', 'Sama godzina'];
-export function clock(now: number, style?: string): Widget {
+/** With `half` the clock has 12 hours, and AM or PM goes to the small text, where every screen has room for it. */
+export function clock(now: number, style?: string, half = false): Widget {
   const date = new Date(now);
-  const time = `${two(date.getHours())}:${two(date.getMinutes())}`;
-  if (style === CLOCK_STYLES[1]) return { label: '', value: `${time}:${two(date.getSeconds())}` };
-  if (style === CLOCK_STYLES[2]) return { label: '', value: time };
-  return { label: date.toLocaleDateString(locale(), { weekday: 'short' }), value: time, detail: date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) };
+  const hours = date.getHours();
+  const time = `${half ? hours % 12 || 12 : two(hours)}:${two(date.getMinutes())}`;
+  const part = half ? { detail: hours < 12 ? 'AM' : 'PM' } : {};
+  if (style === CLOCK_STYLES[1]) return { label: '', value: `${time}:${two(date.getSeconds())}`, ...part };
+  if (style === CLOCK_STYLES[2]) return { label: '', value: time, ...part };
+  const day = date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+  return { label: date.toLocaleDateString(locale(), { weekday: 'short' }), value: time, detail: half ? `${day}, ${part.detail}` : day };
 }
 
 /** A running or paused timer, or a stopwatch. A missing one has not started. */

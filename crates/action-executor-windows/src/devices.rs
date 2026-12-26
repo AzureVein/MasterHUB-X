@@ -32,13 +32,15 @@ unsafe trait IPolicyConfig: IUnknown {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SoundDevice { id: String, pub name: String, pub is_default: bool }
+pub struct SoundDevice { pub id: String, pub name: String, pub is_default: bool }
 
 /// Reading the names takes long, so between full readings only the default device is asked for.
 #[derive(Default)]
 pub struct DeviceList { read: Option<Instant>, devices: Vec<SoundDevice> }
 
 const FULL_READING: Duration = Duration::from_secs(10);
+/// Between the name and the id. The same is in src/soundDevice.ts.
+const ID_MARK: char = '\t';
 
 impl DeviceList {
     pub fn current(&mut self, input: bool) -> &[SoundDevice] {
@@ -113,7 +115,7 @@ pub fn choose(input: bool, first: &str, second: &str) -> Result<(), String> {
 
 /// The first one, or the second while the first is in use. Without any name it is the next one on the list.
 fn pick<'a>(devices: &'a [SoundDevice], first: &str, second: &str) -> Result<&'a SoundDevice, String> {
-    let known = |name: &str| find(devices, name).ok_or_else(|| format!("To urządzenie nie jest teraz podłączone: {name}"));
+    let known = |wanted: &str| find(devices, wanted).ok_or_else(|| format!("To urządzenie nie jest teraz podłączone: {}", wanted.split(ID_MARK).next().unwrap_or(wanted)));
     match (first.is_empty(), second.is_empty()) {
         (true, true) => {
             let now = devices.iter().position(|device| device.is_default).map_or(0, |index| index + 1);
@@ -125,7 +127,10 @@ fn pick<'a>(devices: &'a [SoundDevice], first: &str, second: &str) -> Result<&'a
     }
 }
 
-fn find<'a>(devices: &'a [SoundDevice], name: &str) -> Option<&'a SoundDevice> {
+/// `wanted` is a name. Of several devices with the same name it is followed by the id that Windows gave to one of them.
+fn find<'a>(devices: &'a [SoundDevice], wanted: &str) -> Option<&'a SoundDevice> {
+    if let Some((_, id)) = wanted.split_once(ID_MARK) { return devices.iter().find(|device| device.id == id); }
+    let name = wanted;
     devices.iter().find(|device| device.name == name).or_else(|| devices.iter().find(|device| plain(&device.name) == plain(name)))
 }
 
@@ -158,6 +163,15 @@ mod tests {
         assert_eq!(name(0, "", "").as_deref(), Ok("B"));
         assert!(name(0, "D", "").is_err());
         assert!(pick(&[], "", "").is_err());
+    }
+
+    #[test]
+    fn devices_with_the_same_name_are_told_apart() {
+        let all = devices(&["Głośniki (USB Audio)", "Głośniki (USB Audio)", "Głośniki (2- USB Audio)"], 0);
+        let id = |wanted| find(&all, wanted).map(|device| device.id.as_str());
+        assert_eq!([id("Głośniki (USB Audio)\t1"), id("Głośniki (USB Audio)"), id("Głośniki (2- USB Audio)"), id("Głośniki (USB Audio)\t7")], [Some("1"), Some("0"), Some("2"), None]);
+        assert_eq!(pick(&all, "Głośniki (USB Audio)\t0", "Głośniki (USB Audio)\t1").map(|device| device.id.as_str()), Ok("1"));
+        assert_eq!(pick(&all, "Głośniki (USB Audio)\t7", "").unwrap_err(), "To urządzenie nie jest teraz podłączone: Głośniki (USB Audio)");
     }
 
     #[test]

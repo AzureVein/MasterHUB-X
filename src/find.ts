@@ -73,7 +73,7 @@ export const SETTINGS: [text: string, words?: string][] = [
   ['Wygaś moduły, gdy nikogo nie ma', 'uspienie wygaszacz sleep dark'], ['Wygaś moduły po zablokowaniu komputera', 'blokada lock'],
   ['Światła, które ostrzegają', 'nagrywanie rozmowa mikrofon kolor bazy warning'], ['Język i praca w tle', 'autostart uruchamianie z windows zamkniecie okna background'], ['Profile i kopie', 'kopia zapasowa przywroc wczytaj import eksport backup'],
   ['Pokazuj okienko głośności Windows'], ['Wolne pokrętło przejmuje grający program'], ['Pobieraj ikony stron internetowych', 'favicon www'],
-  ['Czas przytrzymania', 'hold'], ['Czas dwukliku', 'double'], ['Diagnostyka', 'moduly stan sprzetu'], ['Ostatnie zdarzenia ze sprzętu', 'log'],
+  ['Czas przytrzymania', 'hold'], ['Czas dwukliku', 'double'], ['Zegar na ekranach', '12 24 godziny am pm clock hours'], ['Diagnostyka', 'moduly stan sprzetu'], ['Dziennik modułów', 'log plik rozlaczenia bledy'], ['Ostatnie zdarzenia ze sprzętu', 'log'],
   ['Aktualizacje', 'nowa wersja update'], ['O programie', 'autorzy licencja about'],
 ];
 /** Settings of the dial, in its own tab in the Studio. */

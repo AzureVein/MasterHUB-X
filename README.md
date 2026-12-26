@@ -145,6 +145,7 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - Typing a text sends it to the program in front, and the text is stored in the profile without encryption. Do not use it for passwords.
 - Windows does not deliver simulated keys to programs running as administrator.
 - Rules work only while the application is running, also in the background. A time that passed while the computer was asleep is skipped.
+- Windows may take the reports of a base that stands or leans for use of the computer and keep the monitor on. The modules themselves still go dark when nobody is there.
 - A fader applies its physical position, so the volume may jump on the first movement.
 
 </details>

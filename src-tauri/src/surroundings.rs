@@ -4,7 +4,7 @@
 use crate::HardwareEventPayload;
 use action_executor_windows as executor;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, MutexGuard};
@@ -18,6 +18,32 @@ const FOLDER_PAUSE: Duration = Duration::from_secs(2);
 const SHORT_PAUSE: Duration = Duration::from_millis(250);
 /// A fader that rests between two steps reports both of them by turns.
 const FADER_NOISE: u8 = 1;
+
+/// The base tells its position twice a second, and Windows can take that for use of the computer.
+const BASE_REPORTS: usize = 8;
+const BASE_SILENCE: Duration = Duration::from_secs(3);
+/// Input this close to a report of the base is taken for the report.
+const BASE_TIME: Duration = Duration::from_millis(120);
+
+/// The last real use of the keyboard or the mouse.
+struct LastInput {
+    at: Instant,
+    /// Checked with the next look, because the report of the base may still be on its way.
+    waiting: Option<Instant>,
+}
+
+impl LastInput {
+    fn update(&mut self, input: Instant, base: &VecDeque<Instant>, now: Instant) -> Duration {
+        let near = |one: Instant, other: Instant| one.max(other).duration_since(one.min(other)) < BASE_TIME;
+        if base.back().is_none_or(|last| now.duration_since(*last) > BASE_SILENCE) {
+            self.waiting = None;
+            self.at = self.at.max(input);
+        } else if let Some(before) = self.waiting.replace(input) {
+            if !base.iter().any(|report| near(*report, before)) { self.at = self.at.max(before); }
+        }
+        now.saturating_duration_since(self.at)
+    }
+}
 
 /// When the modules should go dark. No minutes means never.
 #[derive(Clone, Copy, Default, Deserialize)]
@@ -47,7 +73,11 @@ struct Computer {
 }
 
 /// The last use of the modules. Windows does not count them as input.
-struct Touch { at: Instant, dark: bool, faders: HashMap<u8, u8> }
+struct Touch { at: Instant, dark: bool, faders: HashMap<u8, u8>, base: VecDeque<Instant> }
+
+impl Default for Touch {
+    fn default() -> Self { Self { at: Instant::now(), dark: false, faders: HashMap::new(), base: VecDeque::new() } }
+}
 
 impl Touch {
     /// Whether somebody really used a control.
@@ -86,13 +116,13 @@ struct SongState {
 
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Device { name: String, is_default: bool }
+pub struct Device { id: String, name: String, is_default: bool }
 
 #[derive(Clone, PartialEq, Serialize)]
 pub struct Devices { output: Vec<Device>, input: Vec<Device> }
 
 fn devices(list: &[executor::SoundDevice]) -> Vec<Device> {
-    list.iter().map(|device| Device { name: device.name.clone(), is_default: device.is_default }).collect()
+    list.iter().map(|device| Device { id: device.id.clone(), name: device.name.clone(), is_default: device.is_default }).collect()
 }
 
 pub struct Surroundings {
@@ -109,10 +139,16 @@ impl Surroundings {
     pub fn start(app: AppHandle) -> Self {
         let (sender, receiver) = mpsc::channel();
         thread::spawn(move || run(&app, &receiver));
-        Self { sender, touch: Mutex::new(Touch { at: Instant::now(), dark: false, faders: HashMap::new() }), cover: Mutex::default(), screenshot: Mutex::default(), downloads: Mutex::default() }
+        Self { sender, touch: Mutex::default(), cover: Mutex::default(), screenshot: Mutex::default(), downloads: Mutex::default() }
     }
 
     fn touch(&self) -> MutexGuard<'_, Touch> { self.touch.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
+
+    pub fn base_report(&self) {
+        let base = &mut self.touch().base;
+        if base.len() == BASE_REPORTS { base.pop_front(); }
+        base.push_back(Instant::now());
+    }
 
     pub fn hardware_event(&self, event: &HardwareEventPayload) {
         let mut touch = self.touch();
@@ -134,6 +170,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     let mut computer: Option<Computer> = None;
     let (mut clipboard, mut downloads) = (None, None);
     let mut calls = executor::CallWatcher::default();
+    let mut last_input = LastInput { at: Instant::now(), waiting: None };
     let mut next_look = Instant::now();
     let mut next_folder_look = Instant::now();
     loop {
@@ -142,7 +179,10 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         let message_was_silence = matches!(message, Err(RecvTimeoutError::Timeout));
         match message {
             // A new window does not know anything yet.
-            Ok(Message::Watch(new)) => { watched = new; song = None; known = None; computer = None; }
+            Ok(Message::Watch(new)) => {
+                if !watched.blank.wanted() { last_input = LastInput { at: Instant::now(), waiting: None }; }
+                watched = new; song = None; known = None; computer = None;
+            }
             Ok(Message::Touched) => {}
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
@@ -188,8 +228,13 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             call_name: call.as_ref().map(|call| call.name),
             call: call.map(|call| call.program),
             dark: watched.blank.wanted() && {
-                let touched = app.state::<Surroundings>().touch().at.elapsed();
-                watched.blank.is_due(executor::idle_time().unwrap_or_default().min(touched), watched.blank.locked && executor::is_locked() == Some(true))
+                let now = Instant::now();
+                let surroundings = app.state::<Surroundings>();
+                let touch = surroundings.touch();
+                let input = executor::idle_time().and_then(|idle| now.checked_sub(idle)).unwrap_or(now);
+                let idle = last_input.update(input, &touch.base, now).min(touch.at.elapsed());
+                drop(touch);
+                watched.blank.is_due(idle, watched.blank.locked && executor::is_locked() == Some(true))
             },
         };
         if computer.as_ref() != Some(&now) {
@@ -245,8 +290,26 @@ mod tests {
     }
 
     #[test]
+    fn reports_of_a_leaning_base_are_not_a_use() {
+        let start = Instant::now();
+        let at = |milliseconds| start + Duration::from_millis(milliseconds);
+        let mut last = LastInput { at: start, waiting: None };
+        let mut base = VecDeque::new();
+        // Looks every second for a minute. The base reports every half a second, and Windows counts it.
+        let mut look = |last: &mut LastInput, from: u64, input: &dyn Fn(u64) -> u64| (from..from + 60).map(|second| {
+            for report in [second * 1000, second * 1000 + 500] { if base.len() == BASE_REPORTS { base.pop_front(); } base.push_back(at(report)); }
+            last.update(at(input(second * 1000 + 700)), &base, at(second * 1000 + 700))
+        }).last().unwrap().as_millis();
+        assert_eq!(look(&mut last, 1, &|now| now - 185), 60_700);
+        // One key pressed in the 80th second.
+        assert_eq!(look(&mut last, 61, &|now| if now == 80_700 { 80_300 } else { now - 185 }), 120_700 - 80_300);
+        // Without the base every input counts at once.
+        assert_eq!(last.update(at(130_000), &VecDeque::new(), at(130_100)).as_millis(), 100);
+    }
+
+    #[test]
     fn a_resting_fader_is_not_a_use() {
-        let mut touch = Touch { at: Instant::now(), dark: true, faders: HashMap::new() };
+        let mut touch = Touch::default();
         let mut fader = |value| touch.is_use(&HardwareEventPayload {
             device_id: "f".into(), control_type: "fader".into(), control_index: Some(1), event_type: "faderValueChanged".into(), value: Some(value), previous: None, direction: None, raw_direction: None, timestamp_ms: 0,
         });

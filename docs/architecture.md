@@ -43,6 +43,10 @@ Light effects are calculated twice from the same formulas: in the transport for 
 
 A separate thread (`src-tauri/src/levels.rs`) reads the volume controlled by each knob about eight times a second. Changes go to the transport for the lights and to the UI for the preview. The thread sleeps when no knob controls a volume.
 
+Windows announces sleep and the end of the session to `crates/action-executor-windows/src/power_events.rs`. `Outputs::sleep` then sends black pictures and the effect "off" and keeps every later change to itself until `Outputs::wake`. The end of the session is acted on at `WM_QUERYENDSESSION`, because the window library ends the process at `WM_ENDSESSION`; when another program stops the shutdown, the modules light up again. The application asks Windows to be told before its transport, which would otherwise be closed too early.
+
+The keys may disconnect under a heavy load, although no cause has been proved. After a disconnection that has nothing to do with sleep, `Player::be_careful` lowers the pace of moving pictures on the keys until the application is started again.
+
 ## Background work
 
 `src-tauri/src/background.rs` owns the icon next to the clock. Closing the window only hides it, so the WebView stays loaded and keeps drawing the screens. The UI sends the list of profiles for the menu, and a choice in the menu returns as the `action-switch-profile` event, the same one that a key uses.
@@ -138,7 +142,7 @@ Modules help on their own only after the user has turned it on:
 - What has just happened: `src/moments.ts` keeps the list, `src/useMoments.ts` fills it. While it is shown, the engine passes the movements of the dial to the UI (`dial-guest`) instead of running the actions of the profile. This starts 600 ms after the moment has appeared, so a movement that had begun earlier still means the usual action.
 - Somebody comes in: `src-tauri/src/away.rs` keeps the list of hidden windows, stopped players and muted programs in a file, so they can be brought back also after a restart.
 
-Windows does not count the modules as input, so the same thread also remembers when a control was last used. Dark modules show black pictures, because the screens cannot be turned off, and their lights get the effect "off". `src/moduleLights.ts` decides what the lights show: the profile, then the level set by actions, then a warning on the base.
+Windows does not count the modules as input, so the same thread also remembers when a control was last used. The base tells its position about twice a second, and Windows can take that for input, so input that comes together with such a report is left out (`LastInput`). Dark modules show black pictures, because the screens cannot be turned off, and their lights get the effect "off". `src/moduleLights.ts` decides what the lights show: the profile, then the level set by actions, then a warning on the base.
 
 Readings use performance counters and other documented Windows interfaces, without administrator rights and without a driver. The processor temperature is requested only from this computer (127.0.0.1:8085).
 
@@ -205,6 +209,8 @@ A profile file is JSON with a `format` and a `version`. It also contains the mac
 A `.mhz` file of the original MasterHUB is a ZIP archive with one JSON file per profile. `src-tauri/src/masterhub_file.rs` unpacks it with a size limit, `src/masterhub.ts` converts it and lists every assignment that has no counterpart. From then on it is loaded like our own file.
 
 ## Diagnostics
+
+`src-tauri/src/journal.rs` writes `logs/masterhub-x.log` in the data folder of the application. At 256 KB the file becomes `masterhub-x.old.log` and a new one starts. The transport sends the lines worth keeping as `log` messages. Paths of devices, names of programs and contents of profiles never go there.
 
 Set `MASTERHUBX_CAPTURE` to write raw input reports to `captures/`:
 

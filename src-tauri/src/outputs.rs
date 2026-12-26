@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::State;
 
@@ -17,11 +18,17 @@ const DIAL_SIZE: u16 = 240;
 /// The transport refuses pictures over 64 KiB.
 const MAX_JPEG_LENGTH: usize = 60 * 1024;
 
+/// Windows connects the modules again after waking up.
+const AFTER_WAKING: Duration = Duration::from_secs(60);
+
 #[derive(Default)]
 struct Current {
     lines: BTreeMap<String, String>,
     /// Set while a transport is ready to accept commands.
     transport: Option<Arc<SessionControl>>,
+    /// The computer sleeps or shuts down. New pictures wait until it wakes up.
+    asleep: bool,
+    woke: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -32,8 +39,8 @@ impl Outputs {
 
     pub(crate) fn attach(&self, transport: Arc<SessionControl>) {
         let mut current = self.current();
-        for line in current.lines.values() { send(&transport, line); }
         current.transport = Some(transport);
+        current.send_all();
     }
 
     pub(crate) fn detach(&self) { self.current().transport = None; }
@@ -43,19 +50,60 @@ impl Outputs {
         self.set("levels-knobs".into(), &json!({ "kind": "levels", "data": { "device": "knobs", "levels": levels } }));
     }
 
+    /// Black screens and no lights, also when the pictures move. The modules keep the last thing they got for as long as they have power.
+    pub(crate) fn sleep(&self) {
+        let mut current = self.current();
+        current.asleep = true;
+        current.send_all();
+    }
+
+    /// Everything as it was before.
+    pub(crate) fn wake(&self) {
+        let mut current = self.current();
+        if !std::mem::take(&mut current.asleep) { return; }
+        current.woke = Some(Instant::now());
+        current.send_all();
+    }
+
+    /// Whether a module that disconnects now does it because of the sleep.
+    pub(crate) fn slept_lately(&self) -> bool {
+        let current = self.current();
+        current.asleep || current.woke.is_some_and(|woke| woke.elapsed() < AFTER_WAKING)
+    }
+
     fn set(&self, key: String, command: &Value) { self.set_line(key, &command.to_string()); }
 
     /// Only for a moment, so it is not kept for a transport that starts later.
     pub(crate) fn send_once(&self, line: &str) {
-        if let Some(transport) = &self.current().transport { send(transport, line); }
+        let current = self.current();
+        if let (Some(transport), false) = (&current.transport, current.asleep) { send(transport, line); }
     }
 
     pub(crate) fn set_line(&self, key: String, line: &str) {
         let mut current = self.current();
         if current.lines.get(&key).is_some_and(|known| known == line) { return; }
-        if let Some(transport) = &current.transport { send(transport, line); }
+        if let (Some(transport), false) = (&current.transport, current.asleep) { send(transport, line); }
         current.lines.insert(key, line.into());
     }
+}
+
+impl Current {
+    fn send_all(&self) {
+        let Some(transport) = &self.transport else { return };
+        for (key, line) in &self.lines {
+            if !self.asleep { send(transport, line); }
+            else if let Some(line) = dark(key, line) { send(transport, &line); }
+        }
+    }
+}
+
+/// What makes one target dark. `None` for a setting that shows nothing by itself.
+fn dark(key: &str, line: &str) -> Option<String> {
+    if let Some((_, _, size)) = screen(key) { return encode_frame(key, &[0, 0, 0, 255].repeat(usize::from(size) * usize::from(size))).ok(); }
+    if !key.starts_with("light-") { return None; }
+    let mut command: Value = serde_json::from_str(line).ok()?;
+    for element in command.pointer_mut("/data/elements")?.as_array_mut()? { element["effect"] = 0.into(); }
+    Some(command.to_string())
 }
 
 fn send(transport: &SessionControl, line: &str) {
@@ -130,6 +178,29 @@ pub fn set_screen_brightness(outputs: State<'_, Outputs>, device: String, percen
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn everything_that_shines_goes_dark() {
+        let light = json!({ "kind": "light", "data": { "device": "knobs", "elements": [{ "element": 1, "effect": 10, "brightness": 80 }, { "element": 2, "effect": 1, "brightness": 40 }] } }).to_string();
+        let off: Value = serde_json::from_str(&dark("light-knobs", &light).unwrap()).unwrap();
+        assert_eq!(off["data"]["elements"], json!([{ "element": 1, "effect": 0, "brightness": 80 }, { "element": 2, "effect": 0, "brightness": 40 }]));
+        assert_eq!(dark("button-3", ""), encode_frame("button-3", &[0, 0, 0, 255].repeat(72 * 72)).ok());
+        assert!(dark("dial", "").is_some_and(|line| line.contains("\"dial\"")));
+        assert_eq!((dark("levels-knobs", "{}"), dark("brightness-keys", "{}")), (None, None));
+    }
+
+    #[test]
+    fn a_change_during_sleep_is_kept_for_later() {
+        let outputs = Outputs::default();
+        outputs.wake();
+        assert!(!outputs.slept_lately());
+        outputs.sleep();
+        outputs.set_line("dial".into(), "new");
+        assert!(outputs.slept_lately() && outputs.current().lines["dial"] == "new");
+        outputs.wake();
+        assert!(outputs.slept_lately() && !outputs.current().asleep);
+    }
+
 
     #[test]
     fn screens_of_the_ui_match_the_hardware_slots() {

@@ -6,6 +6,7 @@ use crate::turns::Turner;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hasher};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -23,6 +24,8 @@ const SHORTEST_FRAME: Duration = Duration::from_millis(40);
 const LONGEST_SLEEP: Duration = Duration::from_millis(30);
 /// Sending a picture to a key takes about 2 ms, so many moving keys share the time. With 15 keys this leaves room for 20 pictures a second.
 const TIME_OF_KEY: Duration = Duration::from_millis(3);
+/// About 12 pictures a second, for a module of keys that has disconnected on its own. The load may have been the cause.
+const CAREFUL_FRAME: Duration = Duration::from_millis(83);
 /// A backup can still need the file.
 const UNUSED_FOR: Duration = Duration::from_secs(60 * 24 * 60 * 60);
 
@@ -118,14 +121,17 @@ struct Stage {
     screens: BTreeMap<String, Playing>,
 }
 
-pub struct Player { stage: Mutex<Stage>, changed: Condvar, started: Instant }
+pub struct Player { stage: Mutex<Stage>, changed: Condvar, started: Instant, careful: AtomicBool }
 
 impl Default for Player {
-    fn default() -> Self { Self { stage: Mutex::default(), changed: Condvar::new(), started: Instant::now() } }
+    fn default() -> Self { Self { stage: Mutex::default(), changed: Condvar::new(), started: Instant::now(), careful: AtomicBool::new(false) } }
 }
 
 impl Player {
     fn stage(&self) -> MutexGuard<'_, Stage> { self.stage.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
+
+    /// Slows down the pictures on the keys until the application is started again. False when they are slow already.
+    pub fn be_careful(&self) -> bool { !self.careful.swap(true, Ordering::Relaxed) }
 
     pub fn stop(&self, screen: &str) { self.stage().screens.remove(screen); }
 
@@ -161,6 +167,7 @@ impl Player {
     fn due(&self, stage: &mut Stage, now: Instant) -> (Vec<(String, Arc<str>)>, Duration) {
         let Stage { films, screens } = stage;
         let moving_keys = screens.keys().filter(|screen| *screen != DIAL).count() as u32;
+        let careful = self.careful.load(Ordering::Relaxed);
         let mut next = Duration::MAX;
         let mut pictures = Vec::new();
         for (screen, playing) in screens.iter_mut() {
@@ -170,7 +177,7 @@ impl Player {
             let (index, left) = film.at(now.duration_since(self.started));
             next = next.min(left);
             if playing.shown == Some(index) { continue; }
-            if let Some(wait) = playing.last.and_then(|last| pause(screen, moving_keys).checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) {
+            if let Some(wait) = playing.last.and_then(|last| pause(screen, moving_keys, careful).checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) {
                 next = next.min(wait);
                 continue;
             }
@@ -209,8 +216,9 @@ impl Player {
 }
 
 /// The shortest time between two pictures on one screen. The dial has a connection of its own, so it does not wait for the keys.
-fn pause(screen: &str, moving_keys: u32) -> Duration {
-    if screen == DIAL { SHORTEST_FRAME } else { SHORTEST_FRAME.max(TIME_OF_KEY * moving_keys) }
+fn pause(screen: &str, moving_keys: u32, careful: bool) -> Duration {
+    if screen == DIAL { return SHORTEST_FRAME; }
+    if careful { CAREFUL_FRAME } else { SHORTEST_FRAME.max(TIME_OF_KEY * moving_keys) }
 }
 
 /// Forgets the frames that have not been shown for the longest time.
@@ -292,10 +300,8 @@ mod tests {
         assert_eq!(at(&player, 125).0, 15);
     }
 
-    /// The aim for a scene behind all keys and the dial.
-    #[test]
-    fn all_screens_keep_twenty_pictures_a_second() {
-        let player = player(&[50, 50]);
+    /// Pictures that every screen gets in 10 seconds of a scene behind all keys and the dial.
+    fn scene(player: &Player) -> BTreeMap<String, u32> {
         let screens: Vec<String> = (1..=15).map(|key| format!("button-{key}")).chain(["dial".into()]).collect();
         for screen in &screens { assert!(player.play(screen, "film", &[])); }
         let mut stage = player.stage();
@@ -309,7 +315,22 @@ mod tests {
             // As in the thread, with a sleep that ends a little late.
             time += wait.clamp(Duration::from_millis(2), LONGEST_SLEEP) + Duration::from_millis(1);
         }
-        assert!(counts.len() == 16 && counts.values().all(|count| *count >= 199), "{counts:?}");
+        assert_eq!(counts.len(), 16);
+        counts
+    }
+
+    #[test]
+    fn all_screens_keep_twenty_pictures_a_second() {
+        let counts = scene(&player(&[50, 50]));
+        assert!(counts.values().all(|count| *count >= 199), "{counts:?}");
+    }
+
+    #[test]
+    fn the_keys_slow_down_after_a_disconnection() {
+        let player = player(&[50, 50]);
+        assert!(player.be_careful() && !player.be_careful());
+        let counts = scene(&player);
+        assert!(counts.iter().all(|(screen, count)| if screen == DIAL { *count >= 199 } else { (95..=121).contains(count) }), "{counts:?}");
     }
 
     #[test]

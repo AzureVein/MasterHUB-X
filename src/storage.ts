@@ -69,6 +69,8 @@ export interface Settings {
   darkAfter: number;
   /** The modules go dark while the computer is locked. */
   darkLocked: boolean;
+  /** Clocks on the screens have 12 hours. */
+  halfDayClock: boolean;
   integrationsView: 'tiles' | 'list';
   /** The password is kept by Windows. */
   obs: { enabled: boolean; host: string; port: number };
@@ -642,7 +644,7 @@ export function loadSettings(): Settings {
     modules: { screens: time(modules.screens, { min: 5, max: 100 }, 100), lights: time(modules.lights, { min: 0, max: 100 }, 100), lightsOn: modules.lightsOn !== false },
     warnings: Object.fromEntries(WARNING_IDS.map((id) => [id, warnings[id] === true])) as Settings['warnings'],
     help: Object.fromEntries(HELP_IDS.map((id) => [id, help[id] === true])) as Help,
-    darkAfter: DARK_AFTER.find((minutes) => minutes === settings.darkAfter) ?? 0, darkLocked: settings.darkLocked === true,
+    darkAfter: DARK_AFTER.find((minutes) => minutes === settings.darkAfter) ?? 0, darkLocked: settings.darkLocked === true, halfDayClock: settings.halfDayClock === true,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
     obs: {
       enabled: obs.enabled === true, host: typeof obs.host === 'string' && obs.host.trim() ? obs.host : DEFAULT_OBS.host,

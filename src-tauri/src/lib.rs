@@ -11,6 +11,7 @@ mod catch;
 mod data;
 mod displays;
 mod foreground;
+mod journal;
 mod levels;
 mod masterhub_file;
 mod obs;
@@ -19,6 +20,7 @@ mod rules;
 mod surroundings;
 mod update;
 
+use action_executor_windows as executor;
 use actions::ActionRunner;
 use displays::DisplayClock;
 use foreground::ProgramWatcher;
@@ -73,8 +75,12 @@ enum BridgeMessage {
     Event(HardwareEventPayload),
     Error(String),
     Log(String),
+    BaseReport,
     Stopped,
 }
+
+/// Enough for the slowest module: the faders take one light every 50 ms.
+const DARKENING: Duration = Duration::from_millis(600);
 
 /// Shared by the commands and the manager thread that owns the transport process.
 #[derive(Default)]
@@ -165,6 +171,26 @@ fn publish_statuses(app: &AppHandle, statuses: Vec<DeviceStatus>) {
     app.state::<ActionRunner>().cancel_presses();
 }
 
+/// Keys that worked before and do not any more.
+fn keys_lost(before: &[DeviceStatus], now: &[DeviceStatus]) -> bool {
+    let work = |list: &[DeviceStatus]| list.iter().any(|device| device.id == "keys" && device.state == "ready");
+    work(before) && !work(now)
+}
+
+/// Before the computer sleeps or shuts down. Windows waits for the end of this.
+fn on_power_event(app: &AppHandle, event: executor::PowerEvent) {
+    use executor::PowerEvent;
+    journal::write(app, &format!("[POWER] {event:?}"));
+    let outputs = app.state::<Outputs>();
+    match event {
+        PowerEvent::Sleep | PowerEvent::SessionEnds => {
+            outputs.sleep();
+            thread::sleep(DARKENING);
+        }
+        PowerEvent::Wake | PowerEvent::SessionStays => outputs.wake(),
+    }
+}
+
 fn offline_statuses(detail: &str) -> Vec<DeviceStatus> {
     let mut statuses = initial_device_statuses();
     for status in statuses.iter_mut().filter(|status| status.supported) {
@@ -180,7 +206,13 @@ fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> 
             publish_statuses(app, statuses.clone());
             return Some(statuses);
         }
-        Ok(BridgeMessage::Status(statuses)) => publish_statuses(app, statuses),
+        Ok(BridgeMessage::Status(statuses)) => {
+            let lost = keys_lost(&app.state::<AppState>().devices.lock().unwrap_or_else(|poisoned| poisoned.into_inner()), &statuses);
+            if lost && !app.state::<Outputs>().slept_lately() && app.state::<animations::Player>().be_careful() {
+                journal::write(app, "[CAREFUL] The keys were disconnected, so their pictures move slower until the application is started again.");
+            }
+            publish_statuses(app, statuses);
+        }
         Ok(BridgeMessage::Event(payload)) => {
             println!("[HID-TRANSPORT-EVENT-FORWARDED] {payload:?}");
             app.state::<Surroundings>().hardware_event(&payload);
@@ -190,10 +222,11 @@ fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> 
             }
         }
         Ok(BridgeMessage::Error(message)) => {
-            eprintln!("[HARDWARE-TRANSPORT-ERROR] {message}");
+            journal::write(app, &format!("[HARDWARE-TRANSPORT-ERROR] {message}"));
             let _ = app.emit("hardware-error", message);
         }
-        Ok(BridgeMessage::Log(message)) => println!("{message}"),
+        Ok(BridgeMessage::Log(message)) => journal::write(app, &message),
+        Ok(BridgeMessage::BaseReport) => app.state::<Surroundings>().base_report(),
         Ok(BridgeMessage::Stopped) => println!("[HID-TRANSPORT-STOPPED]"),
         Err(error) => eprintln!("[HID-TRANSPORT-PROTOCOL-ERROR] {error}; line={line}"),
     }
@@ -273,7 +306,7 @@ fn run_transport(
     // Closing stdin also ends a transport that is alive but no longer readable.
     *control.stdin() = None;
     match child.wait() {
-        Ok(status) => println!("[HID-TRANSPORT-PROCESS-EXIT] {status}"),
+        Ok(status) => journal::write(app, &format!("[HID-TRANSPORT-PROCESS-EXIT] {status}")),
         Err(error) => eprintln!("[HID-TRANSPORT-WAIT-ERROR] {error}"),
     }
     ready
@@ -295,13 +328,13 @@ fn manage_transport(
         if control.stopping() || !was_ready { break; }
 
         let Some(delay) = policy.after_crash(started.elapsed()) else {
-            eprintln!("[HID-TRANSPORT-GAVE-UP] attempts={}", RestartPolicy::MAX_ATTEMPTS);
+            journal::write(app, &format!("[HID-TRANSPORT-GAVE-UP] attempts={}", RestartPolicy::MAX_ATTEMPTS));
             publish_statuses(app, offline_statuses("Transport HID nie działa. Połącz ponownie."));
             control.finished.store(true, Ordering::SeqCst);
             let _ = app.emit("hardware-transport-exited", ());
             return;
         };
-        eprintln!("[HID-TRANSPORT-RESTART] attempt={} delay={delay:?}", policy.attempts);
+        journal::write(app, &format!("[HID-TRANSPORT-RESTART] attempt={} delay={delay:?}", policy.attempts));
         publish_statuses(app, offline_statuses("Wznawianie połączenia…"));
         let _ = app.emit("hardware-error", "Transport HID przestał działać. Wznawiam połączenie.");
         let resume_at = Instant::now() + delay;
@@ -392,6 +425,11 @@ pub fn run() {
         .manage(background::Labels::default())
         .on_window_event(|window, event| if let WindowEvent::CloseRequested { api, .. } = event { background::on_close(window, api); })
         .setup(|app| {
+            // First, because all the others may write to it.
+            app.manage(journal::Journal::new(app.handle()));
+            journal::write(app.handle(), &format!("[START] MasterHUB X {}", app.package_info().version));
+            let handle = app.handle().clone();
+            if let Err(error) = executor::watch_power(move |event| on_power_event(&handle, event)) { journal::write(app.handle(), &format!("[POWER-ERROR] {error}")); }
             // Until the window turns it on, it does not connect.
             app.manage(Obs::start(app.handle().clone()));
             animations::Player::start(app.handle().clone());
@@ -442,6 +480,7 @@ pub fn run() {
             data::load_data,
             data::save_data,
             data::data_folder,
+            journal::log_folder,
             backup::list_backups,
             backup::create_backup,
             backup::read_backup,
@@ -501,6 +540,13 @@ mod tests {
     fn healthy_run_resets_the_restart_limit() {
         let mut policy = RestartPolicy { attempts: RestartPolicy::MAX_ATTEMPTS };
         assert_eq!(policy.after_crash(RestartPolicy::HEALTHY_UPTIME), Some(Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn only_working_keys_can_be_lost() {
+        let devices = |state: &str| { let mut all = initial_device_statuses(); all[1].state = state.into(); all };
+        assert!(keys_lost(&devices("ready"), &devices("offline")) && keys_lost(&devices("ready"), &devices("error")));
+        assert!(!keys_lost(&devices("offline"), &devices("ready")) && !keys_lost(&devices("initializing"), &devices("offline")) && !keys_lost(&devices("ready"), &devices("ready")));
     }
 
     #[test]

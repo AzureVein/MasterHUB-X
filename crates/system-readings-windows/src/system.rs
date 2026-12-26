@@ -34,6 +34,13 @@ pub fn uptime() -> Reading {
     Reading::plain((unsafe { GetTickCount64() } / 1000) as f64)
 }
 
+/// Date and time for a log.
+pub fn local_stamp() -> String {
+    // SAFETY: no arguments and no failure.
+    let time = unsafe { GetLocalTime() };
+    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds)
+}
+
 /// Day of the week from Monday as 1, and minutes from midnight.
 pub fn local_time() -> (u8, u16) {
     // SAFETY: no arguments and no failure.

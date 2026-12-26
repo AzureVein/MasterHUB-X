@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceCaption, deviceParam, deviceParts, deviceStatus, shortName } from '../src/soundDevice.ts';
+import { deviceCaption, deviceChoices, deviceOf, deviceParam, deviceParts, deviceStatus, shortName } from '../src/soundDevice.ts';
 import { defaultCaption, isHeld, paramText, withoutHeld, ACTIONS } from '../src/model.ts';
 import { faceOf } from '../src/looks.ts';
 import { newProfile } from '../src/storage.ts';
@@ -16,6 +16,20 @@ test('the number added by Windows does not matter', () => {
   assert.equal(deviceStatus(action('Głośniki\nSłuchawki (Headset)'), devices), 'off');
   assert.equal(deviceStatus(action('Głośniki\nMonitor (HDMI)'), devices), 'missing');
   assert.equal(deviceStatus(action('Mikrofon\nMikrofon (Kamera)'), devices), 'on');
+});
+
+test('devices with the same name are told apart', () => {
+  const output = [{ id: 'a', name: 'Głośniki (USB)', isDefault: false }, { id: 'b', name: 'Głośniki (USB)', isDefault: true }, { id: 'c', name: 'Głośniki (2- USB)', isDefault: false }, { id: 'd', name: 'Monitor (HDMI)', isDefault: false }];
+  const choices = deviceChoices(output);
+  assert.deepEqual(choices.map(({ label }) => label), ['Głośniki (USB) · 1', 'Głośniki (USB) · 2 (teraz używane)', 'Głośniki (USB) · 3', 'Monitor (HDMI)']);
+  assert.equal(choices[3].value, 'Monitor (HDMI)');
+  for (const { device, value } of choices) assert.equal(deviceOf(output, value), device);
+  assert.equal(deviceOf(output, 'Głośniki (2- USB)').id, 'c');
+  assert.equal(deviceOf(output, 'Głośniki (USB)\tx'), undefined);
+  const state = (param) => deviceStatus(action(`Głośniki\n${param}`), { output, input: [] });
+  assert.deepEqual([state(choices[0].value), state(choices[1].value), state('Głośniki (USB)\tx')], ['off', 'on', 'missing']);
+  assert.equal(deviceCaption(action(`Głośniki\n${choices[0].value}\n${choices[3].value}`), { output, input: [] }), 'USB');
+  assert.equal(paramText(action(`Głośniki\n${choices[0].value}`), names), 'Głośniki (USB)');
 });
 
 test('a key with two devices names the one in use', () => {

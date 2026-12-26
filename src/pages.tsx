@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
-import { dataFolder, getStartup, openProfilesFile, readBackupFile, saveProfilesFile, setAutostart, tryAction, windowsVersion, type Backup } from './lib';
+import { dataFolder, getStartup, logFolder, openProfilesFile, readBackupFile, saveProfilesFile, setAutostart, tryAction, windowsVersion, type Backup } from './lib';
 import { takeAnimations, withAnimations } from './animations';
 import { shrinkPictures } from './faces';
 import { controlName, describeEvent, deviceStateLabel } from './model';
@@ -168,6 +168,8 @@ export function SettingsPage({ settings, onSettings, hardware, profiles, macros,
           <div className="group">
         <div className="row" data-field="language"><span>{t('Język programu')}<small>{t('Nazwy nadane przez Ciebie nie zmieniają się.')}</small></span>
           <Segmented label="" value={settings.language} options={LANGUAGES} onChange={(language) => onSettings({ ...settings, language })} /></div>
+        <div className="row" data-field="half-day-clock"><span>{t('Zegar na ekranach')}<small>{t('Dotyczy zegarów na przyciskach i na Dialu.')}</small></span>
+          <Segmented label="" value={settings.halfDayClock ? 'half' : 'full'} options={[['full', t('24 godziny')], ['half', t('12 godzin')]]} onChange={(value) => onSettings({ ...settings, halfDayClock: value === 'half' })} /></div>
             {hardware.desktop && <>
           <div className="row"><span>{t('Działaj dalej po zamknięciu okna')}<small>{t('Aplikacja zostaje przy zegarze. Zakończysz ją z menu ikony.')}</small></span>
             <Switch label={t('Działaj dalej po zamknięciu okna')} checked={settings.background} onChange={(background) => onSettings({ ...settings, background })} /></div>
@@ -220,6 +222,8 @@ export function SettingsPage({ settings, onSettings, hardware, profiles, macros,
         <Section id="diagnostics">
           <div className="group">
         {hardware.devices.map((device) => <div className="row" key={device.id}><span>{device.label}<small>{localize(device.detail)}</small></span><em>{deviceStateLabel(device)}</em></div>)}
+        {hardware.desktop && <div className="row"><span>{t('Dziennik modułów')}<small>{t('Mały plik z rozłączeniami i błędami wysyłania. Nie ma w nim nazw programów ani treści profili.')}</small></span>
+          <button className="button field-button" data-field="log-folder" onClick={() => { logFolder().then((param) => tryAction({ type: 'folder', param })).catch((error) => notify(errorText(error))); }}>{t('Otwórz')}</button></div>}
           </div>
           <h3>{t('Ostatnie zdarzenia ze sprzętu')}</h3>
           <div className="group events">

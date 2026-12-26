@@ -14,7 +14,7 @@ use outputs::{Outputs, Part, SentOutputs};
 use serde::{Deserialize, Serialize};
 use supervisor::{Backend, DeviceState, FoundDevice, Supervisor, Worker, WorkerUpdate};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     fmt,
     fs::{self, File},
     io::{self, BufRead, BufWriter, Write},
@@ -60,6 +60,8 @@ const READ_TIMEOUT_WHILE_SENDING_MS: i32 = 0;
 const MOVING_PAUSE: Duration = Duration::from_millis(3);
 const MOVING_FOR: Duration = Duration::from_millis(500);
 const MAX_CONSECUTIVE_READ_ERRORS: u32 = 3;
+/// Pictures sent in this time before a module is lost are counted in the log.
+const RECENT: Duration = Duration::from_secs(10);
 // Same delay as in the hardware probe that worked after a replug (examples/dial_probe.rs).
 const HOTPLUG_SETTLE_MS: u64 = 3000;
 const SCAN_INTERVAL: Duration = Duration::from_millis(1000);
@@ -150,7 +152,10 @@ enum BridgeMessage {
     Status(Vec<DeviceStatus>),
     Event(HardwareEventPayload),
     Error(String),
+    /// For the log file of the application. It never holds a device path.
     Log(String),
+    /// The base has told its position. Windows may take that for use of the computer.
+    BaseReport,
     Stopped,
 }
 
@@ -194,6 +199,29 @@ fn send_bridge_message(
 
 fn bridge_error(output: &Arc<Mutex<BufWriter<io::Stdout>>>, message: impl Into<String>) {
     let _ = send_bridge_message(output, &BridgeMessage::Error(message.into()));
+}
+
+/// For lines that also belong in the log file of the application.
+fn note(context: &WorkerContext, line: &str) {
+    log_line(&context.log, context.mode, line);
+    if let Some(sender) = &context.bridge { let _ = send_bridge_message(sender, &BridgeMessage::Log(line.into())); }
+}
+
+/// Times of the pictures sent lately, to tell what a module was doing when it was lost.
+#[derive(Default)]
+struct RecentPictures(VecDeque<Instant>);
+
+impl RecentPictures {
+    fn add(&mut self, now: Instant) {
+        self.0.push_back(now);
+        while self.0.front().is_some_and(|first| now.duration_since(*first) > RECENT) { self.0.pop_front(); }
+    }
+
+    fn summary(&self, now: Instant) -> String {
+        let count = self.0.iter().filter(|time| now.duration_since(**time) <= RECENT).count();
+        let last = self.0.back().map_or("none yet".into(), |last| format!("{} ms ago", now.duration_since(*last).as_millis()));
+        format!("pictures in the last {} s: {count}, last picture: {last}", RECENT.as_secs())
+    }
 }
 
 fn device_id(kind: DeviceKind) -> &'static str {
@@ -471,7 +499,7 @@ fn run_device_worker(
             Err(error) => {
                 let retry = matches!(error, DialInitError::Io(_));
                 let message = error.to_string();
-                log_line(log, mode, &format!("[DIAL-INIT-ERROR] {message}"));
+                note(context, &format!("[DIAL-INIT-ERROR] {message}"));
                 if retry {
                     report_state(DeviceState::Error, &message);
                     return;
@@ -516,6 +544,8 @@ fn run_device_worker(
     let mut send_failed = false;
     let mut lights_failed = false;
     let mut last_picture: Option<Instant> = None;
+    let mut pictures = RecentPictures::default();
+    let started = Instant::now();
 
     // The faders tell where they stand only when asked, so without this the first movement would act for all five.
     if product_id == FADERS_PRODUCT_ID {
@@ -541,11 +571,13 @@ fn run_device_worker(
             match reports.iter().try_for_each(|report| send_report(&device.handle, report)) {
                 Ok(()) => {
                     send_failed = false;
-                    if matches!(part, Part::Image(_) | Part::Panel) { last_picture = Some(Instant::now()); }
+                    if matches!(part, Part::Image(_) | Part::Panel) { last_picture = Some(Instant::now()); pictures.add(Instant::now()); }
                     if sent.worth_logging(*part, Instant::now()) { log_line(log, mode, &format!("[SEND-OK] {} {part:?} reports={}", device.label, reports.len())); }
                 }
                 Err(error) => {
-                    log_line(log, mode, &format!("[SEND-ERROR] {} {part:?}: {error}", device.label));
+                    let line = format!("[SEND-ERROR] {} {part:?}: {error}; {}", device.label, pictures.summary(Instant::now()));
+                    // One failure is usually followed by many more.
+                    if send_failed { log_line(log, mode, &line); } else { note(context, &line); }
                     if let (Some(sender), false) = (bridge, send_failed) { bridge_error(sender, format!("{}: nie udało się wysłać wyglądu do modułu.", device.label)); }
                     send_failed = true;
                 }
@@ -559,7 +591,7 @@ fn run_device_worker(
                 let result = send_report(&device.handle, &report);
                 // An effect sends many reports, so only a change of the result is logged.
                 match &result {
-                    Err(error) if !lights_failed => log_line(log, mode, &format!("[LIGHT-ERROR] {}: {error}", device.label)),
+                    Err(error) if !lights_failed => note(context, &format!("[LIGHT-ERROR] {}: {error}", device.label)),
                     Ok(()) if lights_failed => log_line(log, mode, &format!("[LIGHT-OK] {}", device.label)),
                     _ => {}
                 }
@@ -572,7 +604,7 @@ fn run_device_worker(
             Err(error) => {
                 consecutive_errors += 1;
                 if consecutive_errors >= MAX_CONSECUTIVE_READ_ERRORS {
-                    log_line(log, mode, &format!("[READ-ERROR] {} PID={product_id:04X}: {error}; closing the device.", device.label));
+                    note(context, &format!("[READ-ERROR] {} PID={product_id:04X}: {error}; closing the device.", device.label));
                     break;
                 }
                 thread::sleep(Duration::from_millis(20));
@@ -586,6 +618,7 @@ fn run_device_worker(
         }
         let report = &buffer[..length];
         report_count += 1;
+        if let (BASE_PRODUCT_ID, [0x01, 0x2B, ..], Some(sender)) = (product_id, report, bridge) { let _ = send_bridge_message(sender, &BridgeMessage::BaseReport); }
 
         if let Some(writer) = capture.as_mut() {
             let written = writeln!(writer, "{}\t{length}\t{}", timestamp_ms().unwrap_or_default(), hex(report))
@@ -614,7 +647,7 @@ fn run_device_worker(
         }
     }
 
-    log_line(log, mode, &format!("[WORKER-STOP] {} PID={product_id:04X} generation={generation} reports={report_count}", device.label));
+    note(context, &format!("[WORKER-STOP] {} PID={product_id:04X} generation={generation} reports={report_count} worked for {} s; {}", device.label, started.elapsed().as_secs(), pictures.summary(Instant::now())));
 }
 
 struct HidWorker {
@@ -629,7 +662,7 @@ impl Worker for HidWorker {
     fn is_finished(&self) -> bool { self.thread.is_finished() }
     fn join(self: Box<Self>) {
         if self.thread.join().is_err() {
-            log_line(&self.context.log, self.context.mode, &format!("[WORKER-PANIC] {} reader terminated unexpectedly.", self.label));
+            note(&self.context, &format!("[WORKER-PANIC] {} reader terminated unexpectedly.", self.label));
         }
     }
 }
@@ -668,7 +701,7 @@ impl Backend for HidBackend {
             .find(|info| info.path().to_string_lossy() == device.path)
             .ok_or("Urządzenie zniknęło przed otwarciem")?;
         let handle = info.open_device(&self.api).map_err(|error| {
-            log_line(&context.log, context.mode, &format!("[OPEN-ERROR] {label} PID={:04X}: {error}", device.product_id));
+            note(&context, &format!("[OPEN-ERROR] {label} PID={:04X}: {error}", device.product_id));
             format!("Nie można otworzyć HID: {error}")
         })?;
         log_line(&context.log, context.mode, &format!("[OPEN] {label} PID={:04X} hotplugged={hotplugged} | {}", device.product_id, device.path));
@@ -716,6 +749,7 @@ fn supervise(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (updates, incoming) = mpsc::channel();
     let context = WorkerContext { log: Arc::clone(&log), mode, bridge: bridge.clone(), updates, outputs };
+    let notes = context.clone();
     let mut backend = HidBackend { api: HidApi::new()?, ports: HashMap::new(), context };
     let mut supervisor = Supervisor::default();
     let mut published: Vec<DeviceStatus> = Vec::new();
@@ -729,7 +763,7 @@ fn supervise(
         if now >= next_scan {
             let scan_error = supervisor.scan(&mut backend, now).err();
             if let Some(error) = scan_error.as_ref().filter(|_| scan_error != last_scan_error) {
-                log_line(&log, mode, &format!("[SCAN-ERROR] {error}"));
+                note(&notes, &format!("[SCAN-ERROR] {error}"));
             }
             last_scan_error = scan_error;
             next_scan = Instant::now() + SCAN_INTERVAL;
@@ -738,7 +772,7 @@ fn supervise(
         let statuses = device_statuses(&supervisor, &backend.ports);
         if statuses != published {
             for status in statuses.iter().filter(|status| status.supported && !published.contains(status)) {
-                log_line(&log, mode, &format!("[STATUS] {} connected={} state={:?} | {}", status.label, status.connected, status.state, status.detail));
+                note(&notes, &format!("[STATUS] {} connected={} state={:?} | {}", status.label, status.connected, status.state, status.detail));
             }
             if let Some(sender) = bridge.as_ref() {
                 let message = if published.is_empty() { BridgeMessage::Ready(statuses.clone()) } else { BridgeMessage::Status(statuses.clone()) };
@@ -814,6 +848,15 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_recent_pictures_are_counted() {
+        let (mut pictures, start) = (RecentPictures::default(), Instant::now());
+        assert_eq!(pictures.summary(start), "pictures in the last 10 s: 0, last picture: none yet");
+        for second in 0..30 { pictures.add(start + Duration::from_secs(second)); }
+        assert_eq!(pictures.summary(start + Duration::from_millis(29_250)), "pictures in the last 10 s: 10, last picture: 250 ms ago");
+    }
+
     use std::cell::{Cell, RefCell};
 
     /// The UI finds a module by its id, so a second entry would look like a disconnected module.
