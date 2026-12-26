@@ -30,6 +30,15 @@ export function placeOf(index: number, turn: number): { x: number; y: number } {
   return { x, y };
 }
 
+/** One picture over some of the keys, given by their numbers. */
+export function spreadOver(image: string, keys: number[], index: number, turn: number, shade: number): Wall {
+  const places = keys.map((key) => placeOf(key, turn));
+  const [left, top] = [Math.min(...places.map(({ x }) => x)), Math.min(...places.map(({ y }) => y))];
+  const [right, bottom] = [Math.max(...places.map(({ x }) => x)), Math.max(...places.map(({ y }) => y))];
+  const { x, y } = placeOf(index, turn);
+  return { id: idOf(image), x: x - left, y: y - top, width: right - left + KEY_SIDE, height: bottom - top + KEY_SIDE, shade };
+}
+
 const DIAL_SIDE = 240;
 type Picture = Pick<Backdrop, 'shade' | 'placing' | 'animation' | 'smooth'> & { image: string };
 /** `turn` is the clockwise turn of the module, so the picture stays upright and whole. The dial has a whole one of its own. */

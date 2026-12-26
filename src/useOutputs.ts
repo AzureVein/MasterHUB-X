@@ -3,8 +3,9 @@ import type { Displays } from './useDisplays';
 import type { DialState } from './dialMenu';
 import { renderFace } from './faces';
 import { filmOf, sendFilm } from './animations';
-import { inDesktopApp, playAnimation, turnPage, setLight, setScreen, setScreenBrightness } from './lib';
+import { inDesktopApp, playAnimation, playCountdown, turnPage, setLight, setScreen, setScreenBrightness } from './lib';
 import { faceOf } from './looks';
+import { SWEEPS } from './momentStyles';
 import { MOTION_TIME, goesBack, onShowMotion, originKey, type PageMotion } from './pageMotion';
 import { turnOf } from './orientation';
 import type { NameLookup } from './model';
@@ -23,10 +24,23 @@ const faces = (view: Profile, names: NameLookup, state: DialState, live: Display
 
 const LIGHT_DEVICES: [device: string, prefix: string][] = [['base', 'base'], ['knobs', 'knob-'], ['faders', 'fader-']];
 
+/** The native part moves what is left of the time, so the picture is sent only twice: full and empty. */
+async function startCountdown(screen: string, face: Face): Promise<boolean> {
+  const { countdown, ...moment } = face.moment ?? {};
+  if (!countdown || !face.moment) return false;
+  const [full, empty] = await Promise.all([1, 0].map((ring) => renderFace({ ...face, moment: { ...moment, ring } as Face['moment'] })));
+  const pictures = new Uint8Array(full.length * 2);
+  pictures.set(full);
+  pictures.set(empty, full.length);
+  await playCountdown(screen, pictures, { sweep: SWEEPS[face.moment.style], turn: face.turn, left: Math.max(0, countdown.came + countdown.stays - Date.now()), stays: countdown.stays });
+  return true;
+}
+
 /** Another track than before on the same screen. */
-function otherSong(before: string | undefined, { song }: Face): boolean {
-  const old = before && song && (JSON.parse(before) as Face).song;
-  return Boolean(old && song && (old.title !== song.title || old.artist !== song.artist));
+function otherSong(before: string | undefined, face: Face): boolean {
+  const trackOf = ({ song, part }: Face) => part?.track ?? (song && `${song.title}\n${song.artist}`);
+  const [old, track] = [before && trackOf(JSON.parse(before) as Face), trackOf(face)];
+  return Boolean(old && track && old !== track);
 }
 
 /** `place` is the profile and the page. Keeps the real screens and lights the same as the active profile. The app sends them again after a reconnection. */
@@ -103,7 +117,7 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
           if (shown.current.get(screen) === key) continue;
           try {
             const film = isFilm(face);
-            const moves = film && await playAnimation(screen, filmOf(face), await renderFace(face, true));
+            const moves = await startCountdown(screen, face) || film && await playAnimation(screen, filmOf(face), await renderFace(face, true));
             if (!moves) await setScreen(screen, await renderFace(face), turning || (animated && otherSong(shown.current.get(screen), face)));
             if (film && !moves) void startFilm(screen, face, key, 400);
           } catch (error) { notify(t('Nie udało się przygotować ekranu: {0}', errorText(error))); }

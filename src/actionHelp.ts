@@ -15,6 +15,7 @@ export const ABOUT: Record<ActionType, string> = {
   http: 'Wysyła żądanie pod podany adres, na przykład do webhooka lub urządzenia w domu. Dla osób, które znają taki adres i wiedzą, co robi.',
   script: 'Uruchamia Twój skrypt: PowerShell (.ps1) albo plik wsadowy (.bat, .cmd).',
   play: 'Wstrzymuje muzykę lub film, a następne naciśnięcie je wznawia. Działa w programie, który ostatnio coś odtwarzał.',
+  song: 'Pokazuje okładkę, tytuł, wykonawcę i pasek postępu z programu, który teraz gra. Naciśnięcie wstrzymuje i wznawia. Może zająć kilka przycisków.',
   stop: 'Kończy odtwarzanie muzyki lub filmu. Nie każdy program to obsługuje, wtedy użyj „Odtwarzaj / pauza”.',
   previous: 'Wraca do poprzedniego utworu w programie, który właśnie gra.',
   next: 'Przechodzi do następnego utworu w programie, który właśnie gra.',

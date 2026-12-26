@@ -4,6 +4,7 @@ import { FaderLight, LightPath } from './LightGlow';
 import { faceOf } from './looks';
 import { controlName, defaultCaption, gestureFor, type NameLookup } from './model';
 import { turnOf } from './orientation';
+import { tileOf } from './songTile';
 import { ScreenFace, clip, type Face } from './ScreenFace';
 import type { ActionType, ModuleId, Profile } from './types';
 import type { Displays } from './useDisplays';
@@ -95,7 +96,7 @@ function ring(x: number, y: number, radius: number) {
 function Control({ id, art, children }: { id: string; art: ArtProps; children: ReactNode }) {
   const fits = art.dragged ? (id === 'dial' && art.profile.dialMenu) || gestureFor(id, art.dragged) !== undefined : false;
   const className = [
-    'control', art.selected === id ? 'selected' : '', art.dragged ? (fits ? 'fits' : 'unfit') : '', art.dropTarget === id ? 'drop' : '', art.moved === id ? 'moved' : '',
+    'control', art.selected === id ? 'selected' : '', art.dragged ? (fits ? 'fits' : 'unfit') : '', art.dropTarget === id ? 'drop' : '', art.moved === id ? 'moved' : '', art.selected !== id && art.selected?.startsWith('button-') && tileOf(art.profile, id)?.anchor === art.selected ? 'same-tile' : '',
   ].filter(Boolean).join(' ');
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -150,7 +151,7 @@ function DialArt(art: ArtProps) {
         <path className="turning" d="M82 13V19" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" style={{ transform: `rotate(${(live?.turn ?? 0) * DEGREES_PER_STEP}deg)`, transformOrigin: '82px 82px' }} />
         <circle cx="82" cy="82" r="62.5" fill="#050409" />
         <circle cx="82" cy="82" r="60" fill={live?.pressed ? 'url(#art-key-pressed)' : 'url(#art-screen)'} />
-        {!widget && !face.menu && <path d={ring(82, 82, 50)} fill="none" stroke={turns ? ACCENT : UNASSIGNED} strokeWidth="4" strokeLinecap="round" />}
+        {!widget && !face.menu && !face.moment && !face.song && <path d={ring(82, 82, 50)} fill="none" stroke={turns ? ACCENT : UNASSIGNED} strokeWidth="4" strokeLinecap="round" />}
         <Upright art={art} id="dial" x={82} y={82}><ScreenFace face={face} size={120} x={22} y={22} withImage /></Upright>
         <circle className="outline" cx="82" cy="82" r="72" />
       </Control>

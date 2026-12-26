@@ -15,6 +15,7 @@ test('actions of an integration are only on its own list', () => {
   const others = [TURN_CATEGORY, ...CATEGORIES.slice(1)].flatMap(list);
   assert.deepEqual(others.sort(), list(CATEGORIES[0]).sort());
   assert.deepEqual(list('home'), ['haSwitch', 'haRun', 'haShow', 'haService', 'haLevel']);
-  assert.deepEqual(list('spotify'), ['spotifyLike', 'spotifyAdd', 'spotifyRemove', 'spotifyPlay']);
-  assert.equal(others.length + ['obs', 'home', 'spotify'].flatMap(list).length, ACTION_TYPES.length);
+  // Those that also work without the connection are on both lists.
+  assert.deepEqual(list('spotify').sort(), ['next', 'play', 'previous', 'song', 'spotifyAdd', 'spotifyLike', 'spotifyPlay', 'spotifyRemove']);
+  assert.equal(new Set([...others, ...['obs', 'home', 'spotify'].flatMap(list)]).size, ACTION_TYPES.length);
 });

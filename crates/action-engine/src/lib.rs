@@ -46,7 +46,7 @@ impl Timing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
-    App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Stop, Previous, Next, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
+    App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay,
     /// Only shows something on the screen.

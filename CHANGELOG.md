@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-26
+
+### Added
+
+- **The current track on keys and on the dial.** A new action shows the cover, the title, the artist and a progress bar of whatever plays, and a press pauses and resumes. On the module with 15 keys it takes any area from one key to all of them, for example 1 x 3, 2 x 4 or 3 x 5, chosen on a small grid with a preview. The covered keys keep their own actions and get their usual look back when nothing plays. It works with every player that reports its track to Windows and needs no connection to Spotify.
+- **A list of functions on the page of every integration**, with descriptions and the kind of control that each of them fits. Choosing one opens it in the Studio.
+- **Six looks of the notifications on the dial**: Ring, Cover, Neon, Minimal, Ticks and Fill. They are in the **Behavior** tab of the dial, and choosing one shows an example on the module.
+
+### Changed
+
+- The time that is left of a notification on the dial goes down smoothly, with 25 pictures a second instead of one.
+- The progress of the current track is also drawn on a single key.
+
 ## [0.31.0] - 2026-12-26
 
 ### Added

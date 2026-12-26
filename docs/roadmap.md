@@ -28,7 +28,8 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.30 | Themes: the background, the style of the keys, the look of the dial and the light in one, for a whole profile or for chosen pages and folders. A new layout of the window with one panel for the chosen control |
 | 0.30.1 | Fixes: sound devices with the same name, modules dark while the computer sleeps or is off, darkening with a leaning base, a 12-hour clock, clear update messages, a log file and a slower pace of the keys after a disconnection |
 | 0.31 | A short description of every action, shown when the pointer rests on it or it is reached with the keyboard. The same text stays in the panel of a control that uses the action, and the search looks through it. Home Assistant, with keys that follow the state of a device by their icon, text and color, and Spotify (liking a track and playlists). All of it is optional |
-| 0.31.1 | Claude: the state of Claude Code sessions, answering a question with a key, creating profiles and an assistant in the window. All of it is optional |
+| 0.31.1 | The current track on one or many keys and on the dial, a list of functions on the page of every integration, looks of the notifications on the dial with a smooth countdown |
+| 0.31.2 | Claude: the state of Claude Code sessions, answering a question with a key, creating profiles and an assistant in the window. All of it is optional |
 | 0.32 | Windows: open windows on the keys with live pictures, placing a window by pressing a key, sets of windows, a live part of the screen on a key, the last copied things, a look at another window while a key is held. Repeating with the dial: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it |
 
 Version 1.0 follows after tests by other users on their own hardware.

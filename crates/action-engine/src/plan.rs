@@ -164,7 +164,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         }
         ActionType::Text => { required("Wpisz tekst.")?; action.param.clone().map(Task::Text) }
         ActionType::Keys => Some(Task::Shortcut(parse_shortcut(param)?)),
-        ActionType::Play => Some(Task::PlayPause),
+        ActionType::Play | ActionType::Song => Some(Task::PlayPause),
         ActionType::Stop => Some(Task::StopMedia),
         ActionType::Previous => Some(Task::PreviousTrack),
         ActionType::Next => Some(Task::NextTrack),

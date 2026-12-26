@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withCaught } from '../src/freeKnobs.ts';
 import { EFFECT } from '../src/light.ts';
-import { NO_MOMENTS, expire, happen, keep, momentFace, nextMoment, shownMoment, takesDial, timeLeft } from '../src/moments.ts';
+import { NO_MOMENTS, countdownOf, expire, happen, keep, momentFace, nextEnd, nextMoment, shownMoment, takesDial, timeLeft } from '../src/moments.ts';
 import { loadSettings, newProfile } from '../src/storage.ts';
 
 const moment = (kind, id, came = 0) => ({ kind, id, title: id, detail: '', came });
@@ -24,8 +24,9 @@ test('only the newest screenshot matters and moments pass on their own', () => {
   assert.deepEqual(ids(expire(list, 11_000)), ['b', 't']);
   assert.deepEqual(ids(expire(list, 25_000)), ['t']);
   assert.equal(expire(list, 6000), list, 'nothing changes without a reason');
-  assert.equal(timeLeft(list.list[1], 15_000), 0.5);
-  assert.equal(timeLeft(list.list[2], 15_000), undefined);
+  assert.deepEqual([5000, 15_000, 30_000].map((now) => timeLeft(countdownOf(list.list[1]), now)), [1, 0.5, 0]);
+  assert.equal(countdownOf(list.list[2]), undefined);
+  assert.deepEqual([nextEnd(list), nextEnd(expire(list, 25_000))], [11_000, Infinity]);
 });
 
 test('taking a moment away keeps the shown one', () => {
@@ -39,8 +40,11 @@ test('taking a moment away keeps the shown one', () => {
 test('a song leaves the dial to its own actions', () => {
   assert.equal(takesDial(all(moment('song', 'x'))), false);
   assert.equal(takesDial(all(moment('song', 'x'), moment('call', 'c'))), true);
-  const face = momentFace(all(moment('call', 'c')), 0, true, 90, 'press');
-  assert.deepEqual([face.turn, face.moment.muted, face.moment.press, face.moment.count], [90, true, 'press', 1]);
+  const face = momentFace(all(moment('call', 'c')), 'neon', true, 90, 'press');
+  assert.deepEqual([face.turn, face.moment.muted, face.moment.press, face.moment.count, face.moment.style], [90, true, 'press', 1, 'neon']);
+  // The same face for the whole time, so the picture is sent once and the native part moves it.
+  const song = momentFace(all(moment('song', 'x', 700)), 'ring', false, 0);
+  assert.deepEqual([song.moment.countdown, song.moment.ring], [{ came: 700, stays: 6000 }, undefined]);
 });
 
 test('a program on a free knob has its volume in the light', () => {

@@ -2,6 +2,7 @@
 
 mod actions;
 mod animations;
+mod countdown;
 mod turns;
 mod api;
 mod background;
@@ -537,6 +538,7 @@ pub fn run() {
             animations::tidy_animations,
             animations::add_frame,
             animations::play_animation,
+            animations::play_countdown,
             turns::turn_page,
             outputs::set_light,
             outputs::set_screen_brightness

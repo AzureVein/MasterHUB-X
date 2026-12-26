@@ -5,13 +5,14 @@ import { homePhaseText, type HomePhase } from './home';
 import { HomeSettings } from './HomeSettings';
 import { errorText, t } from './i18n';
 import { IntegrationIcon } from './icons';
+import { IntegrationFunctions } from './IntegrationFunctions';
 import { INTEGRATIONS, INTEGRATION_IDS, orderByUse, type IntegrationId, type IntegrationState } from './integrations';
 import { hasObsPassword, inDesktopApp, setObsPassword } from './lib';
 import { phaseText, type ObsPhase } from './obs';
 import { spotifyPhaseText, type SpotifyPhase } from './spotify';
 import { SpotifySettings } from './SpotifySettings';
 import { DEFAULT_OBS, type Settings } from './storage';
-import type { Macro, Profile } from './types';
+import type { ActionType, Macro, Profile } from './types';
 import type { ApiState } from './useApi';
 import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
@@ -70,6 +71,8 @@ interface SettingsProps {
 interface IntegrationsPageProps extends SettingsProps {
   /** The integration that the search has led to. */
   start?: IntegrationId;
+  /** Shows a function of an integration in the Studio. */
+  onFunction: (type: ActionType) => void;
   api: ApiState;
   macros: Macro[];
   profiles: Profile[];
@@ -81,7 +84,7 @@ const SPOTIFY_STATES: Record<SpotifyPhase, IntegrationState> = { off: 'off', con
 
 const VIEWS = [['tiles', LayoutGrid, 'Kafelki'], ['list', List, 'Lista']] as const;
 
-export function IntegrationsPage({ start, settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
+export function IntegrationsPage({ start, onFunction, settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
   const [opened, setOpened] = useState<IntegrationId | null>(start ?? null);
   const { phase } = useContext(ObsContext);
   const home = useContext(HomeContext).phase;
@@ -102,6 +105,7 @@ export function IntegrationsPage({ start, settings, onSettings, notify, api, mac
         : opened === 'home' ? <HomeSettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'spotify' ? <SpotifySettings settings={settings} onSettings={onSettings} notify={notify} />
         : <ApiSettings settings={settings} onSettings={onSettings} state={api} macros={macros} profiles={profiles} notify={notify} />}
+      <IntegrationFunctions id={opened} onOpen={onFunction} />
     </div></section></div>
   );
   return (

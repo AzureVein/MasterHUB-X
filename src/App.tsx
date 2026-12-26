@@ -5,7 +5,7 @@ import type { DialState } from './dialMenu';
 import { BrandMark } from './icons';
 import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { alignToBase, turnOf } from './orientation';
-import { deviceStateLabel, type NameLookup } from './model';
+import { actionName, deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
 import { programProfile } from './programSets';
@@ -159,7 +159,7 @@ export default function App() {
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
   const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify }, failed, settings, away, notify);
   const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, notify);
-  const moment = useMoments(settings.help, displays, turnOf(screens, 'dial'), notify);
+  const moment = useMoments(settings.help, settings.momentStyle, displays, turnOf(screens, 'dial'), notify);
   /** Shown on the dial instead of its own screen. */
   const notice = lentFace ?? moved ?? moment;
   /** The preview has the same lights as the modules. */
@@ -268,7 +268,7 @@ export default function App() {
           macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'look' && <LookPage key={start.count} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'automation' && <AutomationPage key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
-        {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
+        {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} onFunction={(action) => go({ page: 'studio', action, search: actionName(action) })} api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} themes={themes} backups={backups} updates={updates}
           onRestore={(stored, message) => { void backups.make('restore'); commit(stored, { message }); }}
           onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules], themes: [...themes, ...added.themes] },

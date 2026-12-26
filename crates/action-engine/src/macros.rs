@@ -386,6 +386,7 @@ mod tests {
         assert_eq!(plan_step(&action(ActionType::Volume, "Cały system"), Some(30)), Ok(Some(Task::Volume(VolumeTarget::System, Adjust::To(30)))));
         assert!(plan_step(&action(ActionType::Volume, "Cały system"), None).is_err());
         assert_eq!(plan_step(&action(ActionType::Play, ""), None), Ok(Some(Task::PlayPause)));
+        assert_eq!(plan_step(&action(ActionType::Song, ""), None), Ok(Some(Task::PlayPause)));
         for kind in [ActionType::Macro, ActionType::Timer, ActionType::KeyFolder, ActionType::Scroll] { assert!(plan_step(&action(kind, "5"), Some(1)).is_err()); }
     }
 

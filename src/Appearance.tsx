@@ -17,6 +17,8 @@ import { SCREEN_SIZE } from './screenSize';
 import { NO_BACKDROP, backToTheme, changedStyle, themeName, type StyleName } from './themes';
 import type { EditProfile, Gesture, KeyLook, Placing, Profile, Show, Theme } from './types';
 import { ColorSwatches, Fold, Segmented, Slider, Switch, useMenu } from './ui';
+import { sizedShow, tileOf } from './songTile';
+import { SongTilePicker } from './SongTilePicker';
 import type { Displays } from './useDisplays';
 import { CLOCK_STYLES, GAUGE_FORMATS, METRICS, type GaugeFormat, type Metric } from './widgets';
 
@@ -166,7 +168,10 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   const isMenu = dial && profile.dialMenu;
   const action = isMenu ? bindings[gesture] : bindings.press ?? (dial ? bindings.turn : undefined);
   const hasTimer = isMenu ? isTimer(action) : gesturesOf(control).some(([id]) => isTimer(bindings[id]));
-  const { show } = look;
+  /** An action that shows the song needs no choice of its own. */
+  const show: Show | undefined = look.show ?? (action?.type === 'song' ? { type: 'song' } : undefined);
+  const tile = dial ? undefined : tileOf(profile, control);
+  const covering = tile && tile.anchor !== control ? tile.anchor : undefined;
   const [wantedFace, setEditing] = useState<'usual' | 'on'>('usual');
   const menu = useMenu();
   const withOn = hasState(action) && (!show || show.type === 'icon' || show.type === 'none');
@@ -175,6 +180,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   const face = faceOf(profile, control, state, names, live);
   const isGauge = show?.type === 'gauge';
   const isSong = show?.type === 'song';
+  const tiled = isSong && !dial && !covering && Boolean(tile);
   const isWidget = isSong || isGauge || show?.type === 'clock' || show?.type === 'timer' || action?.type === 'screen' || (!show && isTimer(action));
   const hasOwnIcon = Boolean(displays.pictureOf(action));
   const hasIcon = show?.type === 'icon' || (!show && !isWidget && action && !look.image);
@@ -246,11 +252,18 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         {CLOCK_STYLES.map((name) => <option key={name} value={name}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>}
       {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik albo Stoper, na przykład do dwukliku.')}</p>}
+      {covering && <p className="hint">{t('Gdy gra muzyka, ten ekran jest częścią utworu z elementu: {0}. Akcja przycisku działa dalej.', controlName(covering))}</p>}
+      {isSong && !dial && !covering && <SongTilePicker profile={profile} control={control} names={names} song={displays.song} onPick={(cols, rows) => change({ show: sizedShow(cols, rows) }, 'show')} />}
       {isSong && <p className="hint">{t('Okładka, tytuł i wykonawca z programu, który teraz odtwarza. Gdy nic nie gra, wraca zwykły wygląd.')}</p>}
       {hasIcon && (show || !hasOwnIcon) && <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={keyColor(action, { ...style, ...look })} onChange={(color) => change({ color }, 'color')} /></div>}
-      {isWidget && (!isSong || dial) && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor ?? style.color} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
+      {isWidget && <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={look.gaugeColor ?? style.color} onChange={(gaugeColor) => change({ gaugeColor }, 'gaugeColor')} /></div>}
 
-      <Fold title={t('Tło, ramka, czcionka i rozmiary')}>
+      {tiled ? <Fold title={t('Czcionka i rozmiary')}>
+        <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={look.textColor ?? style.textColor} onChange={(textColor) => change({ textColor }, 'textColor')} /></div>
+        <div className="field"><span>{t('Rozmiar tekstu')}</span><Slider label="" name={t('Rozmiar tekstu')} min={SIZE_RANGE.min} max={130} step={5} value={Math.min(130, look.textSize ?? 100)} onChange={(textSize) => change({ textSize }, 'textSize')} /></div>
+        <FontField value={look.font ?? style.font} onChange={(font) => change({ font }, 'font')} />
+        <div className="line"><span>{t('Zaokrąglone rogi tła')}</span><Switch label={t('Zaokrąglone rogi tła')} checked={Boolean(look.round ?? style.round)} onChange={(round) => onSwitch('round', round)} /></div>
+      </Fold> : <Fold title={t('Tło, ramka, czcionka i rozmiary')}>
         <BackgroundFields look={look} base={t('Z motywu')} onChange={change} />
         <PictureField screen={dial ? 'dial' : 'key'} image={look.image} placing={look.placing} onPlace={(placing, group) => change({ placing }, `placing-${group}`)} onChange={setImage} notify={notify} />
         {look.animation && <div className="line" title={t('Dodaje brakujące klatki, zmieszane z sąsiednich. Widać to na module, nie w podglądzie. Szybki ruch może się lekko rozmywać.')}><span>{t('Płynniejszy ruch')}</span><Switch label={t('Płynniejszy ruch')} checked={Boolean(look.smooth)} onChange={(smooth) => change({ smooth: smooth || undefined }, 'smooth')} /></div>}
@@ -266,7 +279,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         {(hasIcon || (isWidget && !isSong)) && <div className="field"><span>{isWidget ? t('Rozmiar wartości') : t('Rozmiar ikony')}</span><Slider label="" name={t('Rozmiar ikony lub wartości')} {...SIZE_RANGE} step={5} value={look.mainSize ?? style.mainSize ?? 100} onChange={(mainSize) => change({ mainSize }, 'mainSize')} /></div>}
         {action && !show && !isWidget && !hasOwnIcon && action.type !== 'record' && !look.image && <div className="line"><span>{t('Wypełniona ikona')}</span><Switch label={t('Wypełniona ikona')} checked={Boolean(look.filled ?? style.filled)} onChange={(filled) => onSwitch('filled', filled)} /></div>}
         {!dial && changed.length > 0 && <button className="button" data-field="new-theme" onClick={() => onNewTheme(look)}><Palette size={18} />{t('Zrób z tego motyw')}</button>}
-      </Fold>
+      </Fold>}
     </section>
   );
 }

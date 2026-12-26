@@ -1,11 +1,15 @@
+import type { ActionType } from './types.ts';
+
 /** Other programs that can be controlled. A new integration needs an entry here and its settings in `IntegrationsPage`. */
 export const INTEGRATIONS = {
   obs: { name: 'OBS Studio', description: 'Nagrywanie, stream, sceny, źródła i dźwięk na przyciskach, pokrętłach i faderach.' },
   home: { name: 'Home Assistant', description: 'Światła, gniazdka, rolety, sceny i czujniki z Twojego domu.' },
-  spotify: { name: 'Spotify', description: 'Polubienie utworu i playlisty na przyciskach.' },
+  spotify: { name: 'Spotify', description: 'Odtwarzany utwór z okładką, polubienia i playlisty.' },
   api: { name: 'Lokalne API', description: 'Inne programy na tym komputerze mogą uruchamiać Twoje makra i zmieniać profile.' },
 } as const;
 export type IntegrationId = keyof typeof INTEGRATIONS;
+/** Actions of Windows that people look for in the integration. They work with other programs as well, and without a connection. */
+export const WORKS_WITH: Partial<Record<IntegrationId, ActionType[]>> = { spotify: ['song', 'play', 'previous', 'next'] };
 export const INTEGRATION_IDS = Object.keys(INTEGRATIONS) as IntegrationId[];
 
 /** The recently used first, the newest at the top. The others by name. */

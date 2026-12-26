@@ -47,7 +47,7 @@ export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'stop' | 'previous' | 'next' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
+  | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away'
   | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay'
   | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
@@ -123,8 +123,8 @@ export type Show =
   | { type: 'clock'; style?: string }
   /** The timer or the stopwatch assigned to this control. */
   | { type: 'timer' }
-  /** The song that plays now, with its cover. */
-  | { type: 'song' };
+  /** The song that plays now, with its cover. It may take several keys: this one is the first, at the top on the left. */
+  | { type: 'song'; cols?: number; rows?: number };
 
 export type TextPlace = 'top' | 'middle' | 'bottom' | 'none';
 

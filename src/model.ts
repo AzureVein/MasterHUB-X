@@ -2,7 +2,7 @@ import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, K
 import { entityName, homeParts } from './home.ts';
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
-import type { IntegrationId } from './integrations.ts';
+import { WORKS_WITH, type IntegrationId } from './integrations.ts';
 import { MUTE_SWITCH, OUTPUT_SWITCH, obsParts } from './obs.ts';
 import { LIGHT_CHANGES } from './moduleLights.ts';
 import { inputNames, monitorParts, inputName } from './monitorInput.ts';
@@ -52,6 +52,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   http: { name: 'Żądanie HTTP', kind: 'press', category: 'System', short: 'HTTP', param: { label: 'Adres' } },
   script: { name: 'Uruchom skrypt', kind: 'press', category: 'System', short: 'Skrypt', param: { label: 'Plik', placeholder: 'np. C:\\Skrypty\\kopia.ps1' } },
   play: { name: 'Odtwarzaj / pauza', kind: 'press', category: 'Multimedia', short: 'Play' },
+  song: { name: 'Odtwarzany utwór', display: true, kind: 'press', category: 'Multimedia', short: 'Utwór' },
   stop: { name: 'Zatrzymaj odtwarzanie', kind: 'press', category: 'Multimedia', short: 'Stop' },
   previous: { name: 'Poprzedni utwór', kind: 'press', category: 'Multimedia', short: 'Wstecz' },
   next: { name: 'Następny utwór', kind: 'press', category: 'Multimedia', short: 'Dalej' },
@@ -122,6 +123,7 @@ export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];
 /** `name` is a category or an integration. The first category has everything but the integrations. */
 export function inLibrary(type: ActionType, name: string): boolean {
   const { integration, category = TURN_CATEGORY } = ACTIONS[type];
+  if ((WORKS_WITH[name as IntegrationId] ?? []).includes(type)) return true;
   return integration ? integration === name : name === CATEGORIES[0] || name === category;
 }
 

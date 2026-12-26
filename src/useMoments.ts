@@ -3,7 +3,9 @@ import { songCover } from './faces';
 import { errorText, t } from './i18n';
 import { inDesktopApp, openDownload, readProgramLevel, setDialGuest, subscribeMoments, takeScreenshot, tryAction, type GuestInput } from './lib';
 import { programName } from './model';
-import { MEANT_BEFORE, MOMENT_KINDS, NO_MOMENTS, PUT_AWAY, expire, happen, keep, momentFace, nextMoment, shownMoment, takesDial, type Help, type Moment, type MomentKind, type Moments } from './moments';
+import { MEANT_BEFORE, MOMENT_KINDS, NO_MOMENTS, PUT_AWAY, expire, happen, keep, momentFace, nextEnd, nextMoment, shownMoment, takesDial, type Help, type Moment, type MomentKind, type Moments } from './moments';
+import { onTryMoment } from './momentTrial';
+import type { MomentStyle } from './momentStyles';
 import type { Face } from './ScreenFace';
 import type { Displays } from './useDisplays';
 import { duration } from './widgets';
@@ -16,7 +18,7 @@ const LEVEL_DELAY = 80;
 const START = 3000;
 
 /** For a while replaces the screen of the dial with what has just happened. Returns that screen. */
-export function useMoments(help: Help, { song, computer, rung, stopTimer, addMinute, dialShowsSong }: Displays, turn: number, notify: (message: string) => void): Face | undefined {
+export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong }: Displays, turn: number, notify: (message: string) => void): Face | undefined {
   const desktop = inDesktopApp();
   const [moments, setMoments] = useState<Moments>(NO_MOMENTS);
   const [now, setNow] = useState(Date.now);
@@ -83,10 +85,20 @@ export function useMoments(help: Help, { song, computer, rung, stopTimer, addMin
     return () => { window.clearTimeout(timeout); void setDialGuest(false).catch(() => {}); };
   }, [desktop, guest]);
 
-  const some = moments.list.length > 0;
+  useEffect(() => onTryMoment(() => add({ kind: 'song', id: `try\n${Date.now()}`, title: song?.title || t('Tytuł utworu'), detail: song ? song.artist : t('Wykonawca'), ...(cover ? { picture: cover } : {}) })));
+
+  const ends = nextEnd(moments);
+  useEffect(() => {
+    if (ends === Infinity) return;
+    const timeout = window.setTimeout(() => setMoments((old) => expire(old, Date.now())), Math.max(0, ends - Date.now()) + 20);
+    return () => window.clearTimeout(timeout);
+  }, [ends]);
+
+  // Only a call shows its time in seconds. What is left of the others is drawn without this.
+  const some = moments.list.some(({ kind }) => kind === 'call');
   useEffect(() => {
     if (!some) return;
-    const interval = window.setInterval(() => { const time = Date.now(); setNow(time); setMoments((old) => expire(old, time)); }, 1000);
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(interval);
   }, [some]);
 
@@ -124,7 +136,7 @@ export function useMoments(help: Help, { song, computer, rung, stopTimer, addMin
   const level = callLevel && now - callLevel.at < LEVEL_TIME ? callLevel.level : undefined;
   const press = shown.kind === 'call' ? muted ? t('włącz') : t('wycisz')
     : shown.kind === 'screenshot' ? t('wklej') : shown.kind === 'timer' ? t('wyłącz') : shown.kind === 'download' ? shown.document ? t('otwórz') : t('pokaż folder') : undefined;
-  const face = momentFace(moments, now, muted, turn, press);
+  const face = momentFace(moments, style, muted, turn, press);
   if (!face?.moment || shown.kind !== 'call') return face;
   const time = duration(Math.max(0, Math.floor((now - callStart.current) / 1000)));
   return { ...face, moment: { ...face.moment, title: muted ? t('Wyciszony') : t('Mówisz'), detail: level === undefined ? [time, computer?.callName].filter(Boolean).join(' · ') : t('Głośność {0}%', level), ...(level === undefined ? {} : { ring: level / 100 }) } };

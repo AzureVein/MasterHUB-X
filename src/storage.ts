@@ -2,6 +2,7 @@ import { validPort } from './api.ts';
 import { DataFiles, profileFile, type DataBridge } from './dataFiles.ts';
 import { PAGE_MOTIONS, type PageMotion } from './pageMotion.ts';
 import { ZOOM } from './placing.ts';
+import { TILE_LIMIT, sizedShow } from './songTile.ts';
 import { isOrientation } from './orientation.ts';
 import { ACTIONS, DEFAULT_ORDER, canAlternate, gestureFor, gesturesOf, mapParts } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
@@ -11,6 +12,7 @@ import { ROOT_PAGE } from './keyPages.ts';
 import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.ts';
 import { WARNING_IDS, type ModuleLevels, type Warning } from './moduleLights.ts';
 import { HELP_IDS, type Help } from './moments.ts';
+import { MOMENT_STYLES, type MomentStyle } from './momentStyles.ts';
 import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { FACTS, aboutProgram, macroUses, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
@@ -65,6 +67,8 @@ export interface Settings {
   warnings: Record<Warning, boolean>;
   /** What the modules do on their own. */
   help: Help;
+  /** How the dial shows what has just happened. */
+  momentStyle: MomentStyle;
   /** The modules go dark after so many minutes without anybody. 0 means never. */
   darkAfter: number;
   /** The modules go dark while the computer is locked. */
@@ -121,7 +125,11 @@ function readCommon(raw: Record<string, unknown>): Profile | null {
 function readShow(raw: unknown): Show | null {
   if (!isRecord(raw)) return null;
   switch (raw.type) {
-    case 'none': case 'timer': case 'song': return { type: raw.type };
+    case 'none': case 'timer': return { type: raw.type };
+    case 'song': {
+      const size = (value: unknown) => Number.isInteger(value) ? Math.min(TILE_LIMIT, Math.max(1, Number(value))) : 1;
+      return sizedShow(size(raw.cols), size(raw.rows));
+    }
     case 'clock': return { type: 'clock', ...(typeof raw.style === 'string' ? { style: raw.style } : {}) };
     case 'gauge': {
       const metric = String(raw.metric);
@@ -650,6 +658,7 @@ export function loadSettings(): Settings {
     volumeNotice: settings.volumeNotice !== false, pageMotion: PAGE_MOTIONS.find(([id]) => id === settings.pageMotion)?.[0] ?? ((settings as { turnPages?: boolean }).turnPages === false ? 'none' : 'cards'), volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, checkUpdates: settings.checkUpdates !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
     modules: { screens: time(modules.screens, { min: 5, max: 100 }, 100), lights: time(modules.lights, { min: 0, max: 100 }, 100), lightsOn: modules.lightsOn !== false },
     warnings: Object.fromEntries(WARNING_IDS.map((id) => [id, warnings[id] === true])) as Settings['warnings'],
+    momentStyle: MOMENT_STYLES.find(([id]) => id === settings.momentStyle)?.[0] ?? 'ring',
     help: Object.fromEntries(HELP_IDS.map((id) => [id, help[id] === true])) as Help,
     darkAfter: DARK_AFTER.find((minutes) => minutes === settings.darkAfter) ?? 0, darkLocked: settings.darkLocked === true, halfDayClock: settings.halfDayClock === true,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),

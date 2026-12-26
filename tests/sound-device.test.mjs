@@ -58,7 +58,7 @@ test('a screen with the current song goes back to its usual look when nothing pl
   const state = { index: 0, active: false };
   const song = { title: 'Tytuł', artist: 'Wykonawca', playing: true, time: [30, 120], cover: 1, picture: 'data:image/jpeg;base64,x' };
   const key = faceOf(profile, 'button-1', state, names, { song });
-  assert.deepEqual([key.song, key.image, key.title], [{ title: 'Tytuł', artist: 'Wykonawca', playing: true }, song.picture, undefined]);
+  assert.deepEqual([key.song, key.image, key.title], [{ title: 'Tytuł', artist: 'Wykonawca', playing: true, fraction: 0.25 }, song.picture, undefined]);
   assert.equal(faceOf(profile, 'dial', state, names, { song }).song.fraction, 0.25);
   const silent = faceOf(profile, 'button-1', state, names, {});
   assert.deepEqual([silent.song, silent.title, silent.action.type], [undefined, 'Play', 'play']);

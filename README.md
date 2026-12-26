@@ -57,7 +57,8 @@
 
 All of it is optional and off until it is turned on.
 
-- A call starts, and the dial becomes its mute button. A screenshot is one press away from being pasted, and a downloaded file from being opened.
+- A call starts, and the dial becomes its mute button. A screenshot is one press away from being pasted, and a downloaded file from being opened. These notifications have six looks to choose from.
+- The current track, with its cover and progress bar, on the dial, on one key or across as many as all 15.
 - A free knob takes the volume of the program that plays.
 - A held key lends its value to the dial, for example the volume of its program.
 - One key for when somebody comes in: it mutes the sound and the microphone and hides the windows. Another press brings them back.

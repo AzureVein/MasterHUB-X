@@ -1,0 +1,46 @@
+import { ChevronRight, Info } from 'lucide-react';
+import { aboutAction } from './actionHelp';
+import { t } from './i18n';
+import { ActionIcon } from './icons';
+import { WORKS_WITH, type IntegrationId } from './integrations';
+import { ACTIONS, ACTION_TYPES, actionName } from './model';
+import type { ActionType } from './types';
+
+/** What other programs can do through the local API. They are not actions, so they cannot be put on a key. */
+const API_FUNCTIONS = [
+  ['Uruchamianie i zatrzymywanie makr', 'Inny program uruchamia albo zatrzymuje makro, które masz w zakładce Automatyzacje.'],
+  ['Zmiana profilu', 'Inny program włącza wybrany profil modułów.'],
+  ['Odczyt stanu', 'Inny program sprawdza, który profil jest włączony i które makra właśnie działają.'],
+];
+
+/** How the function is used: some need a screen, and some are turned or moved. */
+const usedBy = (type: ActionType) => ACTIONS[type].kind === 'turn' ? t('Pokrętło, rolka lub fader') : ACTIONS[type].display ? t('Przycisk lub Dial') : t('Naciśnięcie');
+
+/** Everything that the integration can do, before anything is connected. A click leads to the function in the Studio. */
+export function IntegrationFunctions({ id, onOpen }: { id: IntegrationId; onOpen: (type: ActionType) => void }) {
+  const own = ACTION_TYPES.filter((type) => ACTIONS[type].integration === id);
+  const also = WORKS_WITH[id] ?? [];
+  const list = (types: ActionType[]) => (
+    <div className="group functions">
+      {types.map((type) => (
+        <button key={type} className="row" data-function-of={type} onClick={() => onOpen(type)}>
+          <ActionIcon action={{ type }} size={20} /><span>{actionName(type)}<small>{aboutAction(type)}</small></span><em>{usedBy(type)}</em><ChevronRight size={18} />
+        </button>
+      ))}
+    </div>
+  );
+  if (id === 'api') return (
+    <><h2>{t('Co można zrobić')}</h2>
+      <div className="group functions">{API_FUNCTIONS.map(([name, about]) => <div key={name} className="row"><Info size={20} /><span>{t(name)}<small>{t(about)}</small></span></div>)}</div></>
+  );
+  return (
+    <>
+      {also.length > 0 && <>
+        <div className="functions-head"><h2>{t('Funkcje bez połączenia')}</h2><small>{t('Dotyczą programu, który właśnie gra.')}</small></div>
+        {list(also)}
+      </>}
+      <div className="functions-head"><h2>{also.length ? t('Funkcje po połączeniu') : t('Funkcje')}</h2><small>{t('Kliknij funkcję, żeby wybrać ją w Studio.')}</small></div>
+      {list(own)}
+    </>
+  );
+}

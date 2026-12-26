@@ -40,7 +40,7 @@ export function dialSlot(profile: Profile, state: DialState): Gesture {
     return slots[Math.min(state.index, slots.length - 1)] ?? nextSlot(dial);
   }
   // A timer on the screen does not stop the dial from changing the volume.
-  return dial.press && (isTimer(dial.press) || !dial.turn) ? 'press' : 'turn';
+  return dial.press && (dial.press.type === 'song' || isTimer(dial.press) || !dial.turn) ? 'press' : 'turn';
 }
 
 /** The first list starts with what the dial did before. Both sets are kept, so switching back loses nothing. */
@@ -50,8 +50,8 @@ export function setDialMenu(profile: Profile, on: boolean): Profile {
   const looks = { ...profile.looks };
   // A gauge on the screen becomes a function, so that it does not disappear.
   const show = looks.dial?.show?.type;
-  if (on && !menuSlots(dial).length && (show === 'gauge' || show === 'clock')) {
-    first.push({ type: 'screen' });
+  if (on && !menuSlots(dial).length && (show === 'gauge' || show === 'clock' || (show === 'song' && dial.press?.type !== 'song'))) {
+    first.push({ type: show === 'song' ? 'song' : 'screen' });
     looks[lookKey('dial', `menu-${first.length}`)] = looks.dial;
   }
   const added = Object.fromEntries(first.map((action, index) => [`menu-${index + 1}`, { ...action }]));

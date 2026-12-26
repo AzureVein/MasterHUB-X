@@ -9,11 +9,12 @@ import type { Place } from './find';
 import { errorText, localize, t } from './i18n';
 import { aboutAction } from './actionHelp';
 import { ActionIcon } from './icons';
+import { withoutSong } from './songTile';
 import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, newFolder, newPage, targetPage, topPages } from './keyPages';
 import { LayoutPanel } from './LayoutPanel';
 import { inDesktopApp, tryAction } from './lib';
 import { LIGHTS } from './light';
-import { faceOf } from './looks';
+import { changeLook, faceOf } from './looks';
 import { newMacro } from './macros';
 import {
   ACTIONS, ACTION_TYPES, MODULE_LABELS, actionName, actionTitle, canAlternate, canSpeedUp, controlName, gestureFor, gesturesOf, hasScreen,
@@ -138,7 +139,9 @@ export function Studio({ start, profiles, pageId, onPage, arranging, edit, editP
         const pages = param === page.id && !elsewhere ? [...current.pages, page] : current.pages;
         return { ...current, pages, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, param, ...kept } } } };
       }
-      const looks = type === 'screen' ? { ...current.looks, [lookKey(control, target)]: { show: { type: 'gauge', metric: 'cpu' } as const } } : current.looks;
+      const looks = type === 'screen' ? { ...current.looks, [lookKey(control, target)]: { show: { type: 'gauge', metric: 'cpu' } as const } }
+        // Something else chosen for the screen would hide the song.
+        : type === 'song' && target !== 'double' && target !== 'hold' ? { ...current.looks, [lookKey(control, target)]: changeLook(current.looks[lookKey(control, target)], { show: undefined }) } : current.looks;
       // The way of turning belongs to the knob, not to the action.
       const turning = ACTIONS[type].kind === 'turn' ? { ...(before?.reverse ? { reverse: true } as const : {}), ...(before?.fast && canSpeedUp(type) ? { fast: true } as const : {}) } : {};
       return { ...current, looks, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, ...kept, ...turning, ...(param?.options || param?.initial ? { param: param.initial ?? param.options![0] } : {}), ...ready } } } };
@@ -158,7 +161,7 @@ export function Studio({ start, profiles, pageId, onPage, arranging, edit, editP
   const kind = second ? 'press' : isMenuSlot(gesture) ? 'any' : kindOf(gesture);
   const types = ACTION_TYPES.filter((type) => {
     const action = ACTIONS[type];
-    return (!second || canAlternate(type)) && (hasScreen(selected) || !action.display) && (kind === 'any' || (!action.menuOnly && action.kind === kind));
+    return (!second || canAlternate(type)) && (hasScreen(selected) || !action.display) && (kind === 'any' || (!action.menuOnly && action.kind === kind) || (type === 'song' && selected === 'dial' && !second));
   });
   const library = <ActionLibrary key={`${kind}:${second}`} types={types} startSearch={startSearch} onStarted={() => setStartSearch('')} current={assigned?.type}
     onPick={(type, ready) => { setPart({ place, second }); if (second) assignSecond(type, ready); else assign(selected, type, gesture, ready); }}
@@ -266,6 +269,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
       delete next[target];
       const looks = { ...current.looks };
       if (isMenuSlot(target)) delete looks[lookKey(control, target)];
+      else if (current.bindings[control]?.[target]?.type === 'song' && looks[control]) looks[control] = withoutSong(looks[control])!;
       return { ...current, looks, bindings: { ...current.bindings, [control]: next } };
     }, { message: t('Usunięto akcję: {0}', controlName(control)) });
   };
@@ -321,7 +325,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
         <button className="tab" role="tab" data-tab="actions" aria-selected={!settingDial} aria-current={!settingDial || undefined} onClick={() => onSettingDial(false)}>{t('Ten element')}</button>
         <button className="tab" role="tab" data-tab="settings" aria-selected={settingDial} aria-current={settingDial || undefined} onClick={() => onSettingDial(true)}>{t('Zachowanie')}</button>
       </div>}
-      {isDial && settingDial ? <div className="side-scroll"><DialSettings settings={settings} onSettings={onSettings} /></div> : listing ? <>
+      {isDial && settingDial ? <div className="side-scroll"><DialSettings settings={settings} picture={displays.song?.picture} onSettings={onSettings} /></div> : listing ? <>
         <div className="side-fixed">{mode}{gestures}{parts}</div>
         <div className="side-list">
           <div className="choose">

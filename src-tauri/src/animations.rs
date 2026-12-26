@@ -1,6 +1,7 @@
 //! Animated pictures. Files are kept next to the other data, because the window has too little room for them.
 //! The frames are played here: Windows slows down the timers of a minimized window.
 
+use crate::countdown::{Countdown, Sweep, PICTURE};
 use crate::outputs::{encode_frame, Outputs};
 use crate::turns::Turner;
 use std::collections::{BTreeMap, HashMap};
@@ -119,6 +120,16 @@ struct Playing {
 struct Stage {
     films: HashMap<String, Film>,
     screens: BTreeMap<String, Playing>,
+    /// On the dial, instead of an animation.
+    countdown: Option<Countdown>,
+}
+
+impl Stage {
+    fn clear(&mut self, screen: &str) {
+        self.screens.remove(screen);
+        if screen == DIAL { self.countdown = None; }
+    }
+    fn is_still(&self) -> bool { self.screens.is_empty() && self.countdown.as_ref().is_none_or(Countdown::over) }
 }
 
 pub struct Player { stage: Mutex<Stage>, changed: Condvar, started: Instant, careful: AtomicBool }
@@ -133,11 +144,19 @@ impl Player {
     /// Slows down the pictures on the keys until the application is started again. False when they are slow already.
     pub fn be_careful(&self) -> bool { !self.careful.swap(true, Ordering::Relaxed) }
 
-    pub fn stop(&self, screen: &str) { self.stage().screens.remove(screen); }
+    pub fn stop(&self, screen: &str) { self.stage().clear(screen); }
+
+    fn count_down(&self, countdown: Countdown) {
+        let mut stage = self.stage();
+        stage.clear(DIAL);
+        stage.countdown = Some(countdown);
+        self.changed.notify_all();
+    }
 
     /// Stops the animation and gives the picture that is on the screen.
     pub fn take(&self, screen: &str) -> Option<Vec<u8>> {
         let mut stage = self.stage();
+        if screen == DIAL { if let Some(countdown) = stage.countdown.take() { return countdown.current(); } }
         let playing = stage.screens.remove(screen)?;
         let film = stage.films.get(&playing.film)?;
         Some(covered(&film.frames.get(playing.shown?)?.0, &playing.cover))
@@ -147,6 +166,7 @@ impl Player {
     fn play(&self, screen: &str, film: &str, cover: &[u8]) -> bool {
         let mut stage = self.stage();
         if !stage.films.get(film).is_some_and(Film::ready) { return false; }
+        stage.clear(screen);
         stage.screens.insert(screen.into(), Playing { film: film.into(), cover: cover.into(), encoded: HashMap::new(), shown: None, last: None });
         self.changed.notify_all();
         true
@@ -165,11 +185,18 @@ impl Player {
 
     /// Pictures that are due now, and the time until the next one.
     fn due(&self, stage: &mut Stage, now: Instant) -> (Vec<(String, Arc<str>)>, Duration) {
-        let Stage { films, screens } = stage;
+        let Stage { films, screens, countdown } = stage;
         let moving_keys = screens.keys().filter(|screen| *screen != DIAL).count() as u32;
         let careful = self.careful.load(Ordering::Relaxed);
         let mut next = Duration::MAX;
         let mut pictures = Vec::new();
+        if let Some(picture) = countdown.as_mut().and_then(|countdown| countdown.due(now)) {
+            match encode_frame(DIAL, &picture) {
+                Ok(line) => pictures.push((DIAL.into(), line.into())),
+                Err(error) => eprintln!("[ANIMATION-ERROR] {DIAL}: {error}"),
+            }
+        }
+        if let Some(wait) = countdown.as_ref().and_then(|countdown| countdown.wait(now)) { next = wait; }
         for (screen, playing) in screens.iter_mut() {
             let Some(film) = films.get_mut(&playing.film) else { continue };
             film.used = Some(now);
@@ -200,14 +227,15 @@ impl Player {
             let player = app.state::<Player>();
             let mut stage = player.stage();
             loop {
-                let (pictures, wait) = player.due(&mut stage, Instant::now());
+                let now = Instant::now();
+                let (pictures, wait) = player.due(&mut stage, now);
                 // Sent under the lock, so that nothing comes after the animation has been stopped.
                 for (screen, line) in pictures { app.state::<Outputs>().set_line(screen, &line); }
-                stage = if stage.screens.is_empty() { player.changed.wait(stage).unwrap_or_else(|poisoned| poisoned.into_inner()) }
+                stage = if stage.is_still() { player.changed.wait(stage).unwrap_or_else(|poisoned| poisoned.into_inner()) }
                 else {
                     // Waiting for a change could last up to 16 ms longer than asked, which the eye notices. A sleep is exact.
                     drop(stage);
-                    std::thread::sleep(wait.clamp(Duration::from_millis(2), LONGEST_SLEEP));
+                    std::thread::sleep(wait.saturating_sub(now.elapsed()).clamp(Duration::from_millis(2), LONGEST_SLEEP));
                     player.stage()
                 };
             }
@@ -259,6 +287,19 @@ pub fn play_animation(request: Request<'_>, player: State<'_, Player>, turner: S
     let plays = player.play(screen, header(&request, "film"), cover);
     if plays { turner.forget(screen); }
     Ok(plays)
+}
+
+/// The body holds the RGBA pixels of the dial with all of the time and then with none of it.
+#[tauri::command]
+pub fn play_countdown(request: Request<'_>, player: State<'_, Player>, turner: State<'_, Turner>) -> Result<(), String> {
+    let number = |name: &str| header(&request, name).parse::<f32>().ok();
+    let time = |name: &str| header(&request, name).parse().ok().map(Duration::from_millis);
+    let InvokeBody::Raw(pictures) = request.body() else { return Err("Obraz dotarł w złym formacie.".into()) };
+    if header(&request, "screen") != DIAL || pictures.len() != PICTURE * 2 { return Err("Obraz ma zły rozmiar.".into()); }
+    let countdown = (|| Countdown::new(pictures, Sweep::read(header(&request, "shape"), number("from")?, number("to")?)?, number("turn")?, time("left")?, time("stays")?, Instant::now()))();
+    player.count_down(countdown.ok_or("Obraz dotarł w złym formacie.")?);
+    turner.forget(DIAL);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -331,6 +372,20 @@ mod tests {
         assert!(player.be_careful() && !player.be_careful());
         let counts = scene(&player);
         assert!(counts.iter().all(|(screen, count)| if screen == DIAL { *count >= 199 } else { (95..=121).contains(count) }), "{counts:?}");
+    }
+
+    #[test]
+    fn a_countdown_moves_the_dial_until_it_ends_or_something_else_is_shown() {
+        let player = Player::default();
+        let start = || Countdown::new(&vec![200; PICTURE * 2], Sweep::Arc { from: 0.0, span: 360.0 }, 0.0, Duration::from_millis(100), Duration::from_millis(100), player.started).unwrap();
+        player.count_down(start());
+        assert_eq!([0, 40, 80, 120, 160].map(|time| at(&player, time).0), [1, 1, 1, 1, 0]);
+        assert!(player.stage().is_still() && player.take(DIAL).is_some());
+        player.count_down(start());
+        player.stop("button-1");
+        assert!(!player.stage().is_still());
+        player.stop(DIAL);
+        assert!(player.stage().is_still() && player.take(DIAL).is_none());
     }
 
     #[test]

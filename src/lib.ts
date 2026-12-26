@@ -248,6 +248,9 @@ export const turnPage = (pixels: Uint8Array, { motion, from, turned, back, fresh
   invoke<void>('turn_page', pixels, { headers: { motion, from: String(from), turned: String(turned), ...(back ? { back: '1' } : {}), ...(fresh ? { fresh: '1' } : {}) } });
 /** The frames are played by the native part. False when it does not have them yet. */
 export const playAnimation = (screen: string, film: string, cover: Uint8Array) => invoke<boolean>('play_animation', cover, { headers: { screen, film } });
+/** `pictures` holds the screen with all of the time and then with none of it. The native part moves between them. */
+export const playCountdown = (screen: string, pictures: Uint8Array, { sweep: [shape, from, to], turn, left, stays }: { sweep: readonly [string, number, number]; turn: number; left: number; stays: number }) =>
+  invoke<void>('play_countdown', pictures, { headers: { screen, shape, from: String(from), to: String(to), turn: String(turn), left: String(Math.round(left)), stays: String(stays) } });
 export const addFrame = ({ film, index, count, length }: { film: string; index: number; count: number; length: number }, pixels: Uint8Array) =>
   invoke<void>('add_frame', pixels, { headers: { film, index: String(index), count: String(count), length: String(length) } });
 export const saveAnimation = (bytes: Uint8Array) => invoke<string>('save_animation', bytes);

@@ -43,6 +43,7 @@ import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon';
 import { faMusic } from '@fortawesome/free-solid-svg-icons/faMusic';
 import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
 import { faPaste } from '@fortawesome/free-solid-svg-icons/faPaste';
+import { faCompactDisc } from '@fortawesome/free-solid-svg-icons/faCompactDisc';
 import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
 import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
 import { faPowerOff } from '@fortawesome/free-solid-svg-icons/faPowerOff';
@@ -84,6 +85,7 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   http: shape(faPaperPlane),
   script: shape(faTerminal),
   play: shape(faPlay),
+  song: shape(faCompactDisc),
   stop: shape(faStop),
   previous: shape(faBackwardStep),
   next: shape(faForwardStep),

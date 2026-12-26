@@ -1,7 +1,9 @@
+import { useEffect, useState, type ReactElement } from 'react';
 import { Bell, Camera, Download, Mic, MicOff, Music, type LucideIcon } from 'lucide-react';
 import { blockTop, captionBlock, freePlace, wrapText } from './caption';
 import { ActionIcon } from './icons';
-import type { MomentFace, MomentKind } from './moments';
+import { timeLeft, type Countdown, type MomentFace, type MomentKind } from './moments';
+import type { MomentStyle } from './momentStyles';
 import type { ObsStatus } from './obs';
 import type { Action, IconShape, TextPlace, Placing } from './types';
 import { SCREEN_SIZE } from './screenSize';
@@ -9,6 +11,7 @@ import { useAnimation } from './animations';
 import { DIAL_IDLE_IMAGE } from './model';
 import { aspectOf, gradientLine, placePicture } from './placing';
 import { wallPicture, type Wall } from './wallpaper';
+import { CELL, fitSize, flowText, type SongPart } from './songTile';
 import type { Widget } from './widgets';
 
 /** Everything that a screen shows, except the pixels of the picture. */
@@ -31,6 +34,8 @@ export interface Face {
   widget?: Widget;
   /** The song that plays. Its cover is in `image`. */
   song?: { title: string; artist: string; playing: boolean; fraction?: number };
+  /** One key of a song that takes several of them. */
+  part?: SongPart;
   /** Something that has just happened, with what a press of the dial does about it. A picture is in `image`. */
   moment?: MomentFace;
   /** Part of the picture that is spread over all keys. */
@@ -117,7 +122,7 @@ const CORNERS = 'M0 0H10A10 10 0 0 0 0 10ZM72 0V10A10 10 0 0 0 62 0ZM72 72H62A10
 export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
   const { screen, image, widget, icon, action, menu, moment } = face;
   const side = SCREEN_SIZE[screen];
-  const blank = !moment && !face.song && !widget && !icon && !action && !face.title && (!image || image === DIAL_IDLE_IMAGE);
+  const blank = !moment && !face.song && !face.part && !widget && !icon && !action && !face.title && (!image || image === DIAL_IDLE_IMAGE);
   const moving = useAnimation(withImage ? face.animation : undefined);
   const movingWall = useAnimation(withImage ? face.wall?.animation : undefined);
   const corner = face.round ? 10 : SQUARE;
@@ -131,7 +136,7 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
       {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={screen === 'dial' ? side / 2 : withImage ? corner : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
       {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} /> : <rect width={side} height={side} rx={withImage ? corner : 0} fill={SHADE} />)}
       {face.round && !withImage && (!blank || face.wall) && screen === 'key' && <path d={CORNERS} fill="#07060b" />}
-      <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.song ? <SongBody face={face} song={face.song} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
+      <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.part ? <SongPartBody face={face} part={face.part} /> : face.song ? <SongBody face={face} song={face.song} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
       {face.frame && !blank ? <Frame screen={screen} color={face.frame} /> : face.status === 'on' && !face.chosen && <Frame screen={screen} />}
       {menu && <Menu {...menu} />}
       {face.failed && <Failure screen={screen} />}
@@ -234,8 +239,9 @@ function SongBody({ face, song }: { face: Face; song: NonNullable<Face['song']> 
   const [large, small] = [scaled(dial ? 24 : 12, face.textSize), scaled(dial ? 18 : 10, face.textSize)];
   const title = song.title || song.artist;
   const artist = song.title ? song.artist : '';
+  const bar = !dial && song.fraction !== undefined;
   const height = large * 1.2 + (artist ? small * 1.25 : 0);
-  const top = face.textY !== undefined ? blockTop(face.textY, height, middle * 2) : dial ? (place === 'top' ? 54 : 186 - height) : place === 'top' ? 3 : 69 - height;
+  const top = face.textY !== undefined ? blockTop(face.textY, height, middle * 2) : dial ? (place === 'top' ? 54 : 186 - height) : place === 'top' ? 3 : (bar ? 64 : 69) - height;
   const [titleY, artistY] = [top + large * 0.6, top + height - small * 0.6];
   const room = (y: number, size: number) => dial ? Math.min(180, chord(y, size) - 16) : 66;
   const picture = named ? ((face.textY === undefined ? place === 'top' : top + height / 2 < middle) ? (top + height + (dial ? 200 : 69)) / 2 : (top + (dial ? 40 : 3)) / 2) : middle;
@@ -244,45 +250,223 @@ function SongBody({ face, song }: { face: Face; song: NonNullable<Face['song']> 
   return (
     <>
       {image && (dial ? <circle cx="120" cy="120" r="120" fill={named ? SHADE : '#07060b50'} /> : named && <rect y={top - 3} width="72" height={height + 6} fill="#000000b0" />)}
+      {bar && image && <rect y="63" width="72" height="9" fill="#000000b0" />}
       {!image && song.playing && <Music x={middle - note / 2} y={picture - note / 2} size={note} color={face.color} strokeWidth={1.8} aria-hidden />}
       {!song.playing && <Paused x={middle} y={picture} size={dial ? 50 : 26} />}
       {dial && song.fraction !== undefined && <>
         <path d={RING} fill="none" stroke="#2b2738" strokeWidth="8" strokeLinecap="round" />
         {filled > 0 && <path d={RING} pathLength="100" strokeDasharray={`${filled * 100} 200`} fill="none" stroke={face.gaugeColor ?? ACCENT} strokeWidth="8" strokeLinecap="round" />}
       </>}
+      {bar && <Bar x={4} y={66} width={64} height={4} filled={(song.fraction ?? 0) * 64} color={face.gaugeColor ?? ACCENT} />}
       {named && <Text x={middle} y={titleY} size={large} family={family} fill={face.textColor ?? '#ffffff'}>{clip(title, large, room(titleY, large), family, 600)}</Text>}
       {named && artist && <Text x={middle} y={artistY} size={small} weight={400} family={family} fill={face.textColor ?? '#d6d2e4'}>{clip(artist, small, room(artistY, small), family, 400)}</Text>}
     </>
   );
 }
 
-const MOMENT_ICONS: Record<MomentKind, LucideIcon> = { call: Mic, screenshot: Camera, download: Download, timer: Bell, song: Music };
+/** A progress bar. The ends are round only where the bar really begins and ends. */
+function Bar({ x, y, width, height, filled, color }: { x: number; y: number; width: number; height: number; filled: number; color: string }) {
+  return <><rect x={x} y={y} width={width} height={height} rx={height / 2} fill="#ffffff38" />{filled > 0 && <rect x={x} y={y} width={Math.max(height, filled)} height={height} rx={height / 2} fill={color} />}</>;
+}
 
-/** The icon, the title and a detail, with a ring for the time that is left. At the bottom is what a press does. */
-function MomentBody({ face, moment }: { face: Face; moment: MomentFace }) {
-  const { kind, muted, title, detail, press, ring, color, count, at } = moment;
+/** Sizes on one key of the text: with one row everything is on it, otherwise the title comes first and the bar last. */
+function rowLayout(rows: number, title: string, artist: string, fit: (text: string, size: number, weight: number) => number, flow: (text: string, size: number, lines: number, weight: number) => ReturnType<typeof flowText>) {
+  const block = (text: string, wanted: number, most: number, weight: number, middle: number) => {
+    const size = fit(text, wanted, weight);
+    const lines = flow(text, size, most, weight);
+    return lines.map((pieces, index) => ({ pieces, size, weight, y: middle + (index - (lines.length - 1) / 2) * size * 1.18 }));
+  };
+  if (rows === 1) return { texts: [[...block(title, 17, 1, 600, 15), ...block(artist, 13, 1, 400, 34)]], bar: { y: 48, height: 5, times: 63, size: 11 } };
+  if (rows === 2) {
+    const lines = flow(title, fit(title, 20, 600), 2, 600).length;
+    return { texts: [[...block(title, 20, 2, 600, artist ? (lines > 1 ? 25 : 24) : 36), ...block(artist, 14, 1, 400, lines > 1 ? 61 : 48)]], bar: { y: 26, height: 6, times: 46, size: 13 } };
+  }
+  return { texts: [block(title, 20, 3, 600, 36), block(artist, 16, 3, 400, 34)], bar: { y: 30, height: 6, times: 50, size: 13 } };
+}
+
+/** A part of the tile. Texts are laid out for all its keys, and the drawing is moved to this one. */
+function SongPartBody({ face, part }: { face: Face; part: SongPart }) {
   const family = familyOf(face);
-  const Icon = muted ? MicOff : MOMENT_ICONS[kind];
-  const size = 46;
-  // Titles of songs are longer than the other ones.
-  const large = kind === 'song' ? 23 : 27;
-  const middle = detail ? 104 : 116;
-  // A screenshot speaks for itself, so only the place for the text below it is dark.
-  const clear = kind === 'screenshot' && face.image;
+  const { text, mark, over, bar, start, end } = part;
+  // Larger letters would run over the edge of the row.
+  const scale = Math.min(130, face.textSize ?? 100) / 100;
+  const wide = (item: string, weight: number) => (item === ' ' ? 0.27 : widthOf(item, family, weight)) * scale;
+  const layout = text && rowLayout(text.rows, text.title, text.artist, (words, size, weight) => fitSize(words, size, (item) => wide(item, weight)), (words, size, lines, weight) => flowText(words, text.cols, lines, (item) => wide(item, weight) * size));
+  const light = face.textColor ?? '#ffffff';
+  const quiet = face.textColor ?? '#d6d2e4';
+  const [from, to] = text ? [text.col === 0 ? 4 : 0, text.col === text.cols - 1 ? CELL - 4 : CELL] : [0, 0];
   return (
     <>
-      {clear ? <><linearGradient id="moment-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.6" stopColor="#07060b" stopOpacity="0" /><stop offset="0.78" stopColor="#07060b" stopOpacity="0.88" /></linearGradient><circle cx="120" cy="120" r="120" fill="url(#moment-shade)" /></>
-        : face.image && <circle cx="120" cy="120" r="120" fill="#07060ba0" />}
-      <path d={RING} fill="none" stroke="#2b2738" strokeWidth="7" strokeLinecap="round" />
-      {(ring ?? 1) > 0 && <path d={RING} pathLength="100" strokeDasharray={`${(ring ?? 1) * 100} 200`} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />}
-      {!clear && <Icon x={120 - size / 2} y={middle - 62} size={size} color={color} strokeWidth={1.8} aria-hidden />}
-      {!clear && <Text x={120} y={middle + 14} size={large} family={family} fill="#ffffff">{clip(title, large, 184, family, 600)}</Text>}
-      {detail && <Text x={120} y={middle + 44} size={19} weight={400} family={family} fill="#d6d2e4">{clip(detail, 19, 168, family, 400)}</Text>}
-      {press && <Text x={120} y={194} size={18} family={family} fill={color}>{clip(press, 18, 120, family, 600)}</Text>}
-      {count > 1 && Array.from({ length: count }, (_, index) => <circle key={index} cx={120 + (index - (count - 1) / 2) * 13} cy="219" r="3.6" fill={index === at ? '#ffffff' : '#5b5670'} />)}
+      {over && <rect width={CELL} height={CELL} fill="#07060bb8" />}
+      {mark === 'note' && <Music x={22} y={22} size={28} color={face.color} strokeWidth={1.8} aria-hidden />}
+      {mark === 'paused' && <Paused x={36} y={36} size={34} />}
+      {text && layout!.texts[text.row]?.map(({ pieces, size, weight, y }, line) => pieces.map((piece, index) => <text key={`${line}-${index}`} x={piece.x - text.col * CELL} y={y + size * scale * 0.35} fontFamily={family} fontSize={size * scale} fontWeight={weight} fill={weight === 600 ? light : quiet}>{piece.text}</text>))}
+      {bar !== undefined && <>
+        <PartOfBar from={from} to={to} y={layout!.bar.y} height={layout!.bar.height} filled={bar} first={text!.col === 0} last={text!.col === text!.cols - 1} color={face.gaugeColor ?? ACCENT} />
+        {start && <text x={4} y={layout!.bar.times + layout!.bar.size * 0.35} fontFamily={family} fontSize={layout!.bar.size} fill={quiet}>{start}</text>}
+        {end && <text x={CELL - 4} y={layout!.bar.times + layout!.bar.size * 0.35} textAnchor="end" fontFamily={family} fontSize={layout!.bar.size} fill={quiet}>{end}</text>}
+      </>}
     </>
   );
 }
+
+/** The bar runs over the edge of the screen where it goes on to the next key, so that only its real ends are round. */
+function PartOfBar({ from, to, y, height, filled, first, last, color }: { from: number; to: number; y: number; height: number; filled: number; first: boolean; last: boolean; color: string }) {
+  const start = first ? from : from - height;
+  const full = filled >= to - from;
+  return (
+    <>
+      <rect x={start} y={y} width={(last ? to : to + height) - start} height={height} rx={height / 2} fill="#ffffff38" />
+      {filled > 0 && <rect x={start} y={y} width={Math.max(height, (full && !last ? to + height : from + filled) - start)} height={height} rx={height / 2} fill={color} />}
+    </>
+  );
+}
+
+const MOMENT_ICONS: Record<MomentKind, LucideIcon> = { call: Mic, screenshot: Camera, download: Download, timer: Bell, song: Music };
+
+/** What is left of the time, for the previews. On the module the native part draws it. */
+function useTimeLeft(countdown?: Countdown): number | undefined {
+  const [now, setNow] = useState(Date.now);
+  const [came, stays] = [countdown?.came, countdown?.stays];
+  useEffect(() => {
+    if (came === undefined || stays === undefined) return;
+    let frame = 0;
+    const next = () => { setNow(Date.now()); if (Date.now() < came + stays) frame = requestAnimationFrame(next); };
+    frame = requestAnimationFrame(next);
+    return () => cancelAnimationFrame(frame);
+  }, [came, stays]);
+  return countdown && timeLeft(countdown, now);
+}
+
+interface MomentParts { face: Face; moment: MomentFace; left: number; family: string; Icon: LucideIcon; /** Titles of songs are longer than the other ones. */ large: number; /** A screenshot speaks for itself, so it is not darkened. */ clear: boolean }
+
+function MomentBody({ face, moment }: { face: Face; moment: MomentFace }) {
+  const { kind, muted, style, ring, count, at } = moment;
+  const running = useTimeLeft(moment.countdown);
+  const Body = MOMENT_BODIES[style];
+  const dots = style === 'cover' ? 24 : style === 'minimal' ? 224 : 219;
+  return (
+    <>
+      <Body face={face} moment={moment} left={Math.min(1, Math.max(0, running ?? ring ?? 1))} family={familyOf(face)} Icon={muted ? MicOff : MOMENT_ICONS[kind]} large={kind === 'song' ? 23 : 27} clear={kind === 'screenshot' && Boolean(face.image)} />
+      {count > 1 && Array.from({ length: count }, (_, index) => <circle key={index} cx={120 + (index - (count - 1) / 2) * 13} cy={dots} r="3.6" fill={index === at ? '#ffffff' : '#8b86a0'} />)}
+    </>
+  );
+}
+
+const DARK = '#07060b';
+/** A part of a closed ring that starts at the top. */
+const closedRing = (radius: number, left: number) => ({ d: `M120 ${120 - radius}a${radius} ${radius} 0 1 1 -0.01 0`, pathLength: 100, strokeDasharray: `${left * 100} 200`, fill: 'none' });
+const Shade = ({ id, from, to }: { id: string; from: number; to: number }) => (
+  <><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset={from} stopColor={DARK} stopOpacity="0" /><stop offset={to} stopColor={DARK} stopOpacity="0.9" /></linearGradient><circle cx="120" cy="120" r="120" fill={`url(#${id})`} /></>
+);
+/** The title and the detail in the middle of the screen, cut to the room that the circle leaves. */
+const Words = ({ title, detail, y, size, family, color = '#ffffff', quiet = '#d6d2e4', gap = 29, room = 190 }: { title: string; detail: string; y: number; size: number; family: string; color?: string; quiet?: string; gap?: number; room?: number }) => (
+  <>
+    <Text x={120} y={y} size={size} family={family} fill={color}>{clip(title, size, Math.min(room, chord(y, size) - 12), family, 600)}</Text>
+    {detail && <Text x={120} y={y + gap} size={18} weight={400} family={family} fill={quiet}>{clip(detail, 18, Math.min(room, chord(y + gap, 18) - 12), family, 400)}</Text>}
+  </>
+);
+
+/** The icon, the title and a detail, with a ring around them. */
+function RingMoment({ face, moment: { title, detail, press, color }, left, family, Icon, large, clear }: MomentParts) {
+  const middle = detail ? 104 : 116;
+  return (
+    <>
+      {clear ? <Shade id="moment-shade" from={0.6} to={0.78} /> : face.image && <circle cx="120" cy="120" r="120" fill="#07060ba0" />}
+      <path d={RING} fill="none" stroke="#2b2738" strokeWidth="7" strokeLinecap="round" />
+      {left > 0 && <path d={RING} pathLength="100" strokeDasharray={`${left * 100} 200`} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />}
+      {!clear && <Icon x={97} y={middle - 62} size={46} color={color} strokeWidth={1.8} aria-hidden />}
+      {!clear && <Text x={120} y={middle + 14} size={large} family={family} fill="#ffffff">{clip(title, large, 184, family, 600)}</Text>}
+      {detail && <Text x={120} y={middle + 44} size={19} weight={400} family={family} fill="#d6d2e4">{clip(detail, 19, 168, family, 400)}</Text>}
+      {press && <Text x={120} y={194} size={18} family={family} fill={color}>{clip(press, 18, 120, family, 600)}</Text>}
+    </>
+  );
+}
+
+/** The whole picture with the words at the bottom and a ring on the edge. The arrangement comes from HubDeck (see THIRD_PARTY_NOTICES.md). */
+function CoverMoment({ face, moment: { title, detail, press, color }, left, family, Icon, large }: MomentParts) {
+  const pill = press && clip(press, 17, 112, family, 600);
+  const width = pill ? widthOf(pill, family, 600) * 17 + 26 : 0;
+  return (
+    <>
+      {face.image ? <Shade id="moment-cover" from={0.36} to={0.66} /> : <><circle cx="120" cy="120" r="120" fill={DARK} /><circle cx="120" cy="120" r="120" fill={color} opacity="0.16" /><circle cx="120" cy="84" r="40" fill={color} opacity="0.2" /><Icon x={94} y={58} size={52} color="#ffffff" strokeWidth={1.7} aria-hidden /></>}
+      <circle cx="120" cy="120" r="111" fill="none" stroke="#07060b" strokeOpacity="0.55" strokeWidth="8" />
+      {left > 0 && <path {...closedRing(111, left)} stroke={color} strokeWidth="8" />}
+      <Words title={title} detail={detail} y={detail ? press ? 143 : 154 : 158} size={large + 1} gap={26} family={family} />
+      {pill && <><rect x={120 - width / 2} y="184" width={width} height="27" rx="13.5" fill={color} /><Text x={120} y={197} size={17} family={family} fill="#0d0e12">{pill}</Text></>}
+    </>
+  );
+}
+
+/** Glowing lines on black. */
+function NeonMoment({ face, moment: { title, detail, press, color }, left, family, Icon, large }: MomentParts) {
+  const ring = closedRing(106, left);
+  return (
+    <>
+      <filter id="moment-glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5" result="far" /><feMerge><feMergeNode in="far" /><feMergeNode in="far" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+      <circle cx="120" cy="120" r="120" fill="#040309" opacity={face.image ? 0.8 : 1} />
+      <circle cx="120" cy="120" r="106" fill="none" stroke={color} strokeOpacity="0.16" strokeWidth="2" />
+      {left > 0 && <><path {...ring} stroke={color} strokeOpacity="0.14" strokeWidth="20" /><path {...ring} stroke={color} strokeOpacity="0.3" strokeWidth="10" /><path {...ring} stroke={color} strokeWidth="4" /><path {...ring} stroke="#ffffff" strokeOpacity="0.75" strokeWidth="1.4" /></>}
+      <g filter="url(#moment-glow)"><Icon x={97} y={42} size={46} color={color} strokeWidth={1.6} aria-hidden /></g>
+      <g filter="url(#moment-glow)"><Text x={120} y={detail ? 118 : 126} size={large} family={family} fill={color}>{clip(title, large, 176, family, 600)}</Text></g>
+      <Words title={title} detail={detail} y={detail ? 118 : 126} size={large} family={family} room={176} />
+      {press && <Text x={120} y={188} size={18} family={family} fill={color}>{clip(press, 18, 120, family, 600)}</Text>}
+    </>
+  );
+}
+
+/** Black, with a small picture, the words and a thin line. */
+function MinimalMoment({ face, moment: { title, detail, press, color }, left, family, Icon, large }: MomentParts) {
+  return (
+    <>
+      <circle cx="120" cy="120" r="121" fill="#000000" />
+      {face.image ? <><clipPath id="moment-small"><rect x="86" y="26" width="68" height="68" rx="10" /></clipPath><image href={face.image} x="86" y="26" width="68" height="68" preserveAspectRatio="xMidYMid slice" clipPath="url(#moment-small)" /></>
+        : <Icon x={98} y={42} size={44} color="#ffffff" strokeWidth={1.5} aria-hidden />}
+      <Words title={title} detail={detail} y={detail ? 119 : 128} size={large} family={family} quiet="#9a95ac" room={196} />
+      <rect x="60" y="172" width="120" height="4" fill="#26232f" />
+      {left > 0 && <rect x="60" y="172" width={120 * left} height="4" fill={color} />}
+      {press && <Text x={120} y={198} size={17} family={family} fill="#ffffff">{clip(press, 17, 120, family, 600)}</Text>}
+    </>
+  );
+}
+
+const TICKS = Array.from({ length: 60 }, (_, index) => {
+  // In the middle of its part, so that the ticks go out one after another.
+  const angle = (index + 0.5) * Math.PI / 30;
+  const [x, y] = [Math.sin(angle), -Math.cos(angle)];
+  return `M${(120 + x * 99).toFixed(2)} ${(120 + y * 99).toFixed(2)}L${(120 + x * 113).toFixed(2)} ${(120 + y * 113).toFixed(2)}`;
+});
+/** Ticks around the edge, as on a watch. */
+function TicksMoment({ face, moment: { title, detail, press, color }, left, family, Icon, large }: MomentParts) {
+  const lit = Math.round(left * 60);
+  return (
+    <>
+      <circle cx="120" cy="120" r="120" fill={DARK} opacity={face.image ? 0.72 : 1} />
+      <path d={TICKS.slice(lit).join('')} stroke="#ffffff" strokeOpacity="0.16" strokeWidth="4" />
+      {lit > 0 && <path d={TICKS.slice(0, lit).join('')} stroke={color} strokeWidth="4" />}
+      <Icon x={101} y={46} size={38} color={color} strokeWidth={1.8} aria-hidden />
+      <Words title={title} detail={detail} y={detail ? 114 : 122} size={large} family={family} room={172} />
+      {press && <Text x={120} y={180} size={18} family={family} fill={color}>{clip(press, 18, 120, family, 600)}</Text>}
+    </>
+  );
+}
+
+/** The color fills the screen and goes down with the time. */
+function FillMoment({ face, moment: { title, detail, press, color }, left, family, Icon, large }: MomentParts) {
+  const top = 240 * (1 - left);
+  return (
+    <>
+      <circle cx="120" cy="120" r="121" fill={DARK} opacity={face.image ? 0.66 : 1} />
+      <clipPath id="moment-round"><circle cx="120" cy="120" r="120" /></clipPath>
+      {left > 0 && <g clipPath="url(#moment-round)"><rect x="0" y={top} width="240" height={240 - top} fill={color} opacity="0.42" /></g>}
+      <Icon x={99} y={44} size={42} color="#ffffff" strokeWidth={1.8} aria-hidden />
+      <Words title={title} detail={detail} y={detail ? 116 : 124} size={large + 1} family={family} quiet="#ffffff" room={200} />
+      {press && <Text x={120} y={190} size={18} family={family} fill="#ffffff">{clip(press, 18, 130, family, 600)}</Text>}
+    </>
+  );
+}
+
+const MOMENT_BODIES = { ring: RingMoment, cover: CoverMoment, neon: NeonMoment, minimal: MinimalMoment, ticks: TicksMoment, fill: FillMoment } satisfies Record<MomentStyle, (parts: MomentParts) => ReactElement>;
 
 const Paused = ({ x, y, size }: { x: number; y: number; size: number }) => (
   <g><circle cx={x} cy={y} r={size / 2} fill="#07060bb8" /><path d={`M${x - size * 0.11} ${y - size * 0.18}v${size * 0.36}M${x + size * 0.11} ${y - size * 0.18}v${size * 0.36}`} stroke="#fff" strokeWidth={size * 0.11} strokeLinecap="round" /></g>
