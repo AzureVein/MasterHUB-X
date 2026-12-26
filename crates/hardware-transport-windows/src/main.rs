@@ -156,6 +156,8 @@ enum BridgeMessage {
     Log(String),
     /// The base has told its position. Windows may take that for use of the computer.
     BaseReport,
+    /// The keys did not take a picture in time. They are about to disconnect.
+    KeysStuck,
     Stopped,
 }
 
@@ -578,6 +580,7 @@ fn run_device_worker(
                     let line = format!("[SEND-ERROR] {} {part:?}: {error}; {}", device.label, pictures.summary(Instant::now()));
                     // One failure is usually followed by many more.
                     if send_failed { log_line(log, mode, &line); } else { note(context, &line); }
+                    if let (Some(sender), true, false) = (bridge, is_keys && error.to_string().contains("TimedOut"), send_failed) { let _ = send_bridge_message(sender, &BridgeMessage::KeysStuck); }
                     if let (Some(sender), false) = (bridge, send_failed) { bridge_error(sender, format!("{}: nie udało się wysłać wyglądu do modułu.", device.label)); }
                     send_failed = true;
                 }

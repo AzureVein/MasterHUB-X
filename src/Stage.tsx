@@ -50,13 +50,15 @@ interface OwnProps extends StageProps, Pick<ArtProps, 'selected' | 'onSelect'>, 
   /** Modules can be moved. */
   onReorder?: EditProfile;
   overlay?: ReactNode;
+  /** The base can be clicked. */
+  onBase?: () => void;
   onPointerDown?: (event: PointerEvent) => void;
   onContextMenu?: (event: MouseEvent) => void;
   onDoubleClick?: (event: MouseEvent) => void;
 }
 
 /** The modules as they stand on the desk, with everything that they show now. */
-export function Stage({ profile, screens, names, hardware, dialState, displays, notice, selected, onSelect, dragged = null, dropTarget = null, moved = null, onDragOver = () => {}, onDrop = () => {}, current, onReorder, overlay, onPointerDown, onContextMenu, onDoubleClick }: OwnProps) {
+export function Stage({ profile, screens, names, hardware, dialState, displays, notice, selected, onSelect, dragged = null, dropTarget = null, moved = null, onDragOver = () => {}, onDrop = () => {}, current, onReorder, overlay, onBase: onBaseClick, onPointerDown, onContextMenu, onDoubleClick }: OwnProps) {
   const arranging = onReorder !== undefined;
   const [draggedModule, setDraggedModule] = useState<ModuleId | null>(null);
   const [area, setArea] = useState({ width: 1000, height: 600 });
@@ -109,7 +111,7 @@ export function Stage({ profile, screens, names, hardware, dialState, displays, 
       <div className="stage-area" ref={areaRef} onPointerDown={onPointerDown} onContextMenu={onContextMenu}>{overlay}<div className={`rig ${beside ? 'beside' : ''}`} style={{ gap }}>
           {onBase ? (
             <div className="base-grid" style={{ width: baseWidth * scale, height: baseHeight * scale }}>
-              <div className="base-plate" style={cells(onBase.base)}>{screens.lights.base && <BaseLight light={screens.lights.base} />}</div>
+              <div className={`base-plate ${selected === 'base' ? 'selected' : ''}`} style={cells(onBase.base)} {...(onBaseClick ? { role: 'button', tabIndex: 0, 'aria-label': t('Baza'), onClick: onBaseClick, onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onBaseClick(); } } } : {})}>{screens.lights.base && <BaseLight light={screens.lights.base} />}</div>
               {onBase.modules.map(({ id, turn, ...box }) => {
                 // A narrow gap shows where one module ends.
                 const [width, height] = MODULE_CELLS[id].map((size) => size * CELL * scale * 0.98);

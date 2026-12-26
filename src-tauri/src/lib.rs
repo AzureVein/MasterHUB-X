@@ -84,6 +84,7 @@ enum BridgeMessage {
     Error(String),
     Log(String),
     BaseReport,
+    KeysStuck,
     Stopped,
 }
 
@@ -179,12 +180,6 @@ fn publish_statuses(app: &AppHandle, statuses: Vec<DeviceStatus>) {
     app.state::<ActionRunner>().cancel_presses();
 }
 
-/// Keys that worked before and do not any more.
-fn keys_lost(before: &[DeviceStatus], now: &[DeviceStatus]) -> bool {
-    let work = |list: &[DeviceStatus]| list.iter().any(|device| device.id == "keys" && device.state == "ready");
-    work(before) && !work(now)
-}
-
 /// Before the computer sleeps or shuts down. Windows waits for the end of this.
 fn on_power_event(app: &AppHandle, event: executor::PowerEvent) {
     use executor::PowerEvent;
@@ -215,10 +210,6 @@ fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> 
             return Some(statuses);
         }
         Ok(BridgeMessage::Status(statuses)) => {
-            let lost = keys_lost(&app.state::<AppState>().devices.lock().unwrap_or_else(|poisoned| poisoned.into_inner()), &statuses);
-            if lost && !app.state::<Outputs>().slept_lately() && app.state::<animations::Player>().be_careful() {
-                journal::write(app, "[CAREFUL] The keys were disconnected, so their pictures move slower until the application is started again.");
-            }
             publish_statuses(app, statuses);
         }
         Ok(BridgeMessage::Event(payload)) => {
@@ -235,6 +226,10 @@ fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> 
         }
         Ok(BridgeMessage::Log(message)) => journal::write(app, &message),
         Ok(BridgeMessage::BaseReport) => app.state::<Surroundings>().base_report(),
+        Ok(BridgeMessage::KeysStuck) => if !app.state::<Outputs>().slept_lately() && app.state::<animations::Player>().hold_keys() {
+            journal::write(app, "[HELD] The keys have stopped answering, so their pictures do not move until the application is started again.");
+            let _ = app.emit("hardware-error", "Klawisze przestały odpowiadać i zaraz wrócą. Ruchome obrazki na nich stoją do ponownego uruchomienia programu.");
+        },
         Ok(BridgeMessage::Stopped) => println!("[HID-TRANSPORT-STOPPED]"),
         Err(error) => eprintln!("[HID-TRANSPORT-PROTOCOL-ERROR] {error}; line={line}"),
     }
@@ -498,6 +493,7 @@ pub fn run() {
             claude::claude_result,
             claude::say_to_claude,
             claude::stop_claude,
+            claude::get_claude_account,
             claude::sign_in_claude,
             api::set_api,
             api::set_api_macros,
@@ -584,13 +580,6 @@ mod tests {
     fn healthy_run_resets_the_restart_limit() {
         let mut policy = RestartPolicy { attempts: RestartPolicy::MAX_ATTEMPTS };
         assert_eq!(policy.after_crash(RestartPolicy::HEALTHY_UPTIME), Some(Duration::from_secs(1)));
-    }
-
-    #[test]
-    fn only_working_keys_can_be_lost() {
-        let devices = |state: &str| { let mut all = initial_device_statuses(); all[1].state = state.into(); all };
-        assert!(keys_lost(&devices("ready"), &devices("offline")) && keys_lost(&devices("ready"), &devices("error")));
-        assert!(!keys_lost(&devices("offline"), &devices("ready")) && !keys_lost(&devices("initializing"), &devices("offline")) && !keys_lost(&devices("ready"), &devices("ready")));
     }
 
     #[test]

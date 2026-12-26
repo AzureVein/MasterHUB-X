@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.31.8] - 2026-12-26
+
+### Added
+
+- **Clicking a module opens its look or its light.** In `Look and lighting`, a click on a key, the dial, a knob, a fader or the base opens the part of the theme that belongs to it. From there, one button leads to the look of the clicked key alone.
+- **Signing in to Claude from its integration.** The Claude page shows whether Claude Code has an account and opens the window for signing in.
+
+### Changed
+
+- **Moving pictures on the keys are sent as one picture.** With more than two moving keys, the module gets at most 25 shared pictures a second instead of up to 300 separate ones. The 15-key module was disconnecting after some minutes of such a load. The cause has not been proved, so this may not remove every disconnection.
+- When the keys stop taking pictures, everything on them stands still until the application is started again. The dial keeps moving. Before, the keys only moved slower.
+
+### Fixed
+
+- The `Sign in` button in the assistant disappears after signing in, also when it was done in a terminal. The last message can then be sent again with one button.
+
 ## [0.31.7] - 2026-12-26
 
 ### Added

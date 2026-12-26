@@ -5,7 +5,7 @@ use crate::turns::Turner;
 use crate::SessionControl;
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -24,6 +24,8 @@ const AFTER_WAKING: Duration = Duration::from_secs(60);
 #[derive(Default)]
 struct Current {
     lines: BTreeMap<String, String>,
+    /// Keys that show a part of a shared picture instead of their own line.
+    covered: BTreeSet<String>,
     /// Set while a transport is ready to accept commands.
     transport: Option<Arc<SessionControl>>,
     /// The computer sleeps or shuts down. New pictures wait until it wakes up.
@@ -79,9 +81,15 @@ impl Outputs {
         if let (Some(transport), false) = (&current.transport, current.asleep) { send(transport, line); }
     }
 
+    /// One picture for all keys, which take their own ones back with the next `set_line`.
+    pub(crate) fn send_panel(&self, line: &str) {
+        self.send_once(line);
+        self.current().covered.extend((1..=15).map(|key| format!("button-{key}")));
+    }
+
     pub(crate) fn set_line(&self, key: String, line: &str) {
         let mut current = self.current();
-        if current.lines.get(&key).is_some_and(|known| known == line) { return; }
+        if !current.covered.remove(&key) && current.lines.get(&key).is_some_and(|known| known == line) { return; }
         if let (Some(transport), false) = (&current.transport, current.asleep) { send(transport, line); }
         current.lines.insert(key, line.into());
     }
@@ -201,6 +209,15 @@ mod tests {
         assert!(outputs.slept_lately() && !outputs.current().asleep);
     }
 
+    #[test]
+    fn a_key_takes_its_picture_back_from_the_shared_one() {
+        let outputs = Outputs::default();
+        outputs.set_line("button-2".into(), "own");
+        outputs.send_panel("all");
+        assert!(outputs.current().covered.contains("button-2"));
+        outputs.set_line("button-2".into(), "own");
+        assert!(!outputs.current().covered.contains("button-2") && outputs.current().covered.len() == 14);
+    }
 
     #[test]
     fn screens_of_the_ui_match_the_hardware_slots() {

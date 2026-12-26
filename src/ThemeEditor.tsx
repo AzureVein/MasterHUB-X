@@ -92,6 +92,8 @@ interface ThemeEditorProps {
   profile: Profile;
   part: ThemePart;
   onPart: (part: ThemePart) => void;
+  /** The clicked key, which may also get a look of its own. */
+  oneKey?: { name: string; open: () => void };
   light: string;
   onLight: (target: string) => void;
   onChange: (theme: Theme, options?: { message?: string; group?: string }) => void;
@@ -104,7 +106,7 @@ interface ThemeEditorProps {
 }
 
 /** Every change is saved at once and shown on the modules. */
-export function ThemeEditor({ theme, before, original, profile, part, onPart, light, onLight, onChange, onClose, screens, levels, onLevels, notify }: ThemeEditorProps) {
+export function ThemeEditor({ theme, before, original, profile, part, onPart, oneKey, light, onLight, onChange, onClose, screens, levels, onLevels, notify }: ThemeEditorProps) {
   const change = (value: Partial<Theme>, group?: string) => onChange({ ...theme, ...value }, group ? { group: `theme:${theme.id}:${group}` } : undefined);
   const isGeneral = profile.theme === theme.id;
   const [tab, changes] = PARTS[part];
@@ -119,6 +121,7 @@ export function ThemeEditor({ theme, before, original, profile, part, onPart, li
       <div className="tabs side-tabs" role="tablist">{THEME_PARTS.map((id) => <button key={id} className="tab" role="tab" data-part={id} aria-selected={part === id} aria-current={part === id || undefined} onClick={() => onPart(id)}>{t(PARTS[id][0])}</button>)}</div>
       <div className="side-scroll" key={part} aria-label={t(tab)}>
         {!isGeneral && <div className="line"><span>{t(changes)}{!on && <small className="hint">{t('Strona weźmie tę część z motywu ogólnego.')}</small>}</span><Switch label={t(changes)} checked={on} onChange={(checked) => change({ parts: { ...theme.parts, [part]: checked } })} /></div>}
+        {part === 'keys' && oneKey && <div className="from-theme"><span>{t('Zmieniasz wygląd wszystkich przycisków.')}</span><button className="button small" data-field="one-key" onClick={oneKey.open}>{t('Zmień tylko: {0}', oneKey.name)}</button></div>}
         {on && part === 'background' && <BackdropFields value={theme.background} size={size} onChange={(background, group) => change({ background }, group && `background-${group}`)} notify={notify} />}
         {on && part === 'keys' && <KeyFields value={theme.keys} onChange={(keys, group) => change({ keys }, group && `keys-${group}`)} />}
         {on && part === 'dial' && <>

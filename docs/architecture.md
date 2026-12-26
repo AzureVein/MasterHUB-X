@@ -51,7 +51,7 @@ A separate thread (`src-tauri/src/levels.rs`) reads the volume controlled by eac
 
 Windows announces sleep and the end of the session to `crates/action-executor-windows/src/power_events.rs`. `Outputs::sleep` then sends black pictures and the effect "off" and keeps every later change to itself until `Outputs::wake`. The end of the session is acted on at `WM_QUERYENDSESSION`, because the window library ends the process at `WM_ENDSESSION`; when another program stops the shutdown, the modules light up again. The application asks Windows to be told before its transport, which would otherwise be closed too early.
 
-The keys may disconnect under a heavy load, although no cause has been proved. After a disconnection that has nothing to do with sleep, `Player::be_careful` lowers the pace of moving pictures on the keys until the application is started again.
+The keys may disconnect under a heavy load, although no cause has been proved. When more than two keys move, `Player::due_panel` therefore draws all 15 keys on one picture, with the still ones taken from `Turner::stills`, and sends it at most every 40 ms. A key gets a picture of its own again with the next `Outputs::set_line`. When a picture for the keys times out, the transport sends `KeysStuck`, and `Player::hold_keys` stops the motion on the keys until the application is started again.
 
 ## Background work
 

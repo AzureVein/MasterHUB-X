@@ -202,6 +202,10 @@ export const subscribeTalk = (onEvent: (event: TalkEvent) => void) => listen<Tal
 export const sayToClaude = (text: string, language: string) => invoke<void>('say_to_claude', { text, language });
 export const stopClaude = (forget: boolean) => invoke<void>('stop_claude', { forget });
 export const signInClaude = () => invoke<void>('sign_in_claude');
+/** Null when Claude Code does not tell. */
+export const getClaudeAccount = () => invoke<boolean | null>('get_claude_account');
+/** The window for signing in has been closed. */
+export const subscribeClaudeAccount = (onClosed: (signedIn: boolean | null) => void) => listen<boolean | null>('claude-account', (event) => onClosed(event.payload));
 export const listSpotifyDevices = () => invoke<SpotifyDevice[]>('spotify_devices');
 export const spotifyTrackChanged = () => invoke<void>('spotify_track_changed');
 /** Empty when the playlist has no picture. */

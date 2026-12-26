@@ -35,6 +35,7 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.31.5 | Claude: a ready prompt and a new session on a key, the light of the base, the limit of the subscription, and commands allowed on the dial after reading all of them |
 | 0.31.6 | A key that opens a page or a folder and starts a program, going to a program that already runs, choosing a prompt for Claude on the dial, interrupting Claude |
 | 0.31.7 | Hiding a program with another press of its key, or going to its next window, a picture on the dial while nothing plays |
+| 0.31.8 | One shared picture for moving keys, a click on a module opens its look or its light, signing in to Claude from its integration |
 | 0.32 | Windows: open windows on the keys with live pictures, placing a window by pressing a key, sets of windows, a live part of the screen on a key, the last copied things, a look at another window while a key is held. Repeating with the dial: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it |
 
 Version 1.0 follows after tests by other users on their own hardware.

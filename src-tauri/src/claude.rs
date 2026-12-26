@@ -11,6 +11,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{fs, thread};
@@ -485,12 +486,38 @@ pub fn say_to_claude(claude: State<'_, Claude>, text: String, language: String) 
 #[tauri::command(async)]
 pub fn stop_claude(claude: State<'_, Claude>, forget: bool) { claude.end(forget); }
 
-/// Opens a terminal in which the user signs in to their own account. This application does not see any of it.
+/// Whether Claude Code has an account. The rest of its answer, such as the address of the user, is left out. `None` when it does not tell.
+fn has_account(program: &Path) -> Option<bool> {
+    let answer = Command::new(program).args(["auth", "status", "--json"]).stdin(Stdio::null()).creation_flags(NO_WINDOW).output().ok()?;
+    signed_in(&answer.stdout)
+}
+
+fn signed_in(answer: &[u8]) -> Option<bool> { serde_json::from_slice::<Value>(answer).ok()?["loggedIn"].as_bool() }
+
+/// For the window.
+#[tauri::command(async)]
+pub fn get_claude_account() -> Option<bool> { has_account(&find_claude()?) }
+
+/// The window for signing in is open.
+static SIGNING_IN: AtomicBool = AtomicBool::new(false);
+
+/// Opens a terminal in which the user signs in to their own account. This application sees only whether it has worked, and tells the window.
 #[tauri::command(async)]
 pub fn sign_in_claude(claude: State<'_, Claude>) -> Result<(), String> {
     claude.end(false);
     let program = find_claude().ok_or("Nie znaleziono Claude Code na tym komputerze.")?;
-    Command::new(program).args(["auth", "login"]).creation_flags(NEW_CONSOLE).spawn().map(|_| ()).map_err(|error| format!("Nie udało się uruchomić Claude Code: {error}"))
+    if SIGNING_IN.swap(true, Ordering::Relaxed) { return Err("Okno logowania jest już otwarte.".into()); }
+    let mut child = Command::new(&program).args(["auth", "login"]).creation_flags(NEW_CONSOLE).spawn().map_err(|error| {
+        SIGNING_IN.store(false, Ordering::Relaxed);
+        format!("Nie udało się uruchomić Claude Code: {error}")
+    })?;
+    let app = claude.app.clone();
+    thread::spawn(move || {
+        let _ = child.wait();
+        SIGNING_IN.store(false, Ordering::Relaxed);
+        let _ = app.emit("claude-account", has_account(&program));
+    });
+    Ok(())
 }
 
 fn ask(pipe: &str, request: &Request) -> Option<Value> { serde_json::from_str(&executor::ask_pipe(pipe, &serde_json::to_string(request).ok()?).ok()?).ok() }
@@ -556,4 +583,16 @@ pub fn serve_claude() -> bool {
         _ => return false,
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_clear_answer_tells_about_the_account() {
+        assert_eq!(signed_in(br#"{"loggedIn":true,"email":"someone@example.com"}"#), Some(true));
+        assert_eq!(signed_in(br#"{"loggedIn":false}"#), Some(false));
+        assert_eq!((signed_in(b""), signed_in(b"error: unknown command"), signed_in(b"{}")), (None, None, None));
+    }
 }

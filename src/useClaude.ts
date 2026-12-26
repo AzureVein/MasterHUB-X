@@ -1,15 +1,60 @@
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { CLAUDE_OFF, NO_CLAUDE, type ClaudeSetup, type ClaudeState } from './claude';
 import { runTool, type ToolContext, type ToolResult } from './claudeTools';
-import { errorText } from './i18n';
-import { checkAction, claudeResult, getClaudeSetup, inDesktopApp, listInstalledPrograms, setClaude, subscribeClaude, subscribeClaudeCalls } from './lib';
+import { errorText, t } from './i18n';
+import { checkAction, claudeResult, getClaudeAccount, getClaudeSetup, inDesktopApp, listInstalledPrograms, setClaude, signInClaude, subscribeClaude, subscribeClaudeAccount, subscribeClaudeCalls } from './lib';
 
-export interface Claude { state: ClaudeState; setup: ClaudeSetup; /** Reads the settings of Claude Code again. */ refresh: () => Promise<void> }
-export const ClaudeContext = createContext<Claude>({ state: NO_CLAUDE, setup: CLAUDE_OFF, refresh: async () => {} });
+export interface ClaudeAccount {
+  /** Undefined until Claude Code tells it. */
+  signedIn?: boolean;
+  /** The window for signing in is open. */
+  signing: boolean;
+  /** Grows with every new sign-in that was seen. */
+  signIns: number;
+  check: () => Promise<void>;
+  signIn: () => Promise<void>;
+}
+
+export interface Claude { account: ClaudeAccount; state: ClaudeState; setup: ClaudeSetup; /** Reads the settings of Claude Code again. */ refresh: () => Promise<void> }
+export const ClaudeContext = createContext<Claude>({ account: { signing: false, signIns: 0, check: async () => {}, signIn: async () => {} }, state: NO_CLAUDE, setup: CLAUDE_OFF, refresh: async () => {} });
+
+function useClaudeAccount(notify: (message: string) => void): ClaudeAccount {
+  const [{ signedIn, signIns }, setAccount] = useState<{ signedIn?: boolean; signIns: number }>({ signIns: 0 });
+  const [signing, setSigning] = useState(false);
+  /** An account that has expired still counts as signed in, so only a change or a finished sign-in tells that it works again. */
+  const learn = useCallback((now: boolean | null, finished = false) => setAccount((before) => ({ signedIn: now ?? undefined, signIns: before.signIns + (now && (finished || before.signedIn === false) ? 1 : 0) })), []);
+  const check = useCallback(() => inDesktopApp() ? getClaudeAccount().then((now) => learn(now), (error) => notify(errorText(error))) : Promise.resolve(), [learn, notify]);
+  const signIn = useCallback(async () => {
+    setSigning(true);
+    try {
+      await signInClaude();
+      notify(t('Dokończ logowanie w oknie, które się otworzyło.'));
+    } catch (error) { setSigning(false); notify(errorText(error)); }
+  }, [notify]);
+  useEffect(() => {
+    if (!inDesktopApp()) return;
+    const stop = subscribeClaudeAccount((now) => {
+      setSigning(false);
+      learn(now, true);
+      notify(now ? t('Claude Code jest zalogowany.') : t('Logowanie do Claude nie zostało dokończone.'));
+    });
+    stop.catch((error) => notify(errorText(error)));
+    return () => { void stop.then((unlisten) => unlisten(), () => {}); };
+  }, [learn, notify]);
+  // The user may have signed in elsewhere, for example in a terminal.
+  useEffect(() => {
+    if (signedIn !== false) return;
+    const look = () => void check();
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [signedIn, check]);
+  return { signedIn, signing, signIns, check, signIn };
+}
 
 export function useClaude(notify: (message: string) => void): Claude {
   const [state, setState] = useState(NO_CLAUDE);
   const [setup, setSetup] = useState(CLAUDE_OFF);
+  const account = useClaudeAccount(notify);
   const refresh = useCallback(() => inDesktopApp() ? getClaudeSetup().then(setSetup, (error) => notify(errorText(error))) : Promise.resolve(), [notify]);
   useEffect(() => {
     if (!inDesktopApp()) return;
@@ -18,7 +63,7 @@ export function useClaude(notify: (message: string) => void): Claude {
     stop.catch((error) => notify(errorText(error)));
     return () => { void stop.then((unlisten) => unlisten(), () => {}); };
   }, [notify, refresh]);
-  return { state, setup, refresh };
+  return { account, state, setup, refresh };
 }
 
 /** Does what Claude asks for with its tools, one call after another. */

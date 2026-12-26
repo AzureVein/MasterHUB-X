@@ -10,13 +10,13 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, State};
 
 /// The panel under all keys and the places of the keys on it, as in src/wallpaper.ts.
-const WIDTH: usize = 480;
-const HEIGHT: usize = 272;
+pub(crate) const WIDTH: usize = 480;
+pub(crate) const HEIGHT: usize = 272;
 const COLUMNS: [usize; 5] = [5, 104, 203, 303, 402];
 const ROWS: [usize; 3] = [1, 101, 199];
 const KEY: usize = 72;
 const KEY_BYTES: usize = KEY * KEY * 4;
-const PANEL_BYTES: usize = WIDTH * HEIGHT * 4;
+pub(crate) const PANEL_BYTES: usize = WIDTH * HEIGHT * 4;
 
 /// One screen turns on its own.
 const TURN: Duration = Duration::from_millis(280);
@@ -67,17 +67,19 @@ struct Stage {
     pictures: BTreeMap<String, Arc<[u8]>>,
     turns: BTreeMap<String, Turn>,
     page: Option<PageTurn>,
+    /// Grows with every change of the pictures.
+    version: u64,
 }
 
 #[derive(Default)]
 pub struct Turner { stage: Mutex<Stage>, changed: Condvar }
 
 /// The key of a screen, from 0.
-fn key_of(screen: &str) -> Option<usize> { screen.strip_prefix("button-")?.parse::<usize>().ok()?.checked_sub(1).filter(|key| *key < 15) }
+pub(crate) fn key_of(screen: &str) -> Option<usize> { screen.strip_prefix("button-")?.parse::<usize>().ok()?.checked_sub(1).filter(|key| *key < 15) }
 
 fn corner(key: usize) -> (usize, usize) { (COLUMNS[key % 5], ROWS[key / 5]) }
 
-fn paste(panel: &mut [u8], key: usize, picture: &[u8]) {
+pub(crate) fn paste(panel: &mut [u8], key: usize, picture: &[u8]) {
     let (x, y) = corner(key);
     for (row, line) in picture.chunks_exact(KEY * 4).take(KEY).enumerate() {
         let to = ((y + row) * WIDTH + x) * 4;
@@ -91,14 +93,28 @@ impl Turner {
     /// Something else is on the screen now.
     pub fn forget(&self, screen: &str) {
         let mut stage = self.stage();
+        stage.version += 1;
         stage.turns.remove(screen);
         stage.pictures.remove(screen);
         if let Some(page) = &mut stage.page { page.lines.remove(screen); }
     }
 
+    /// The still pictures of the keys as they are now, with a number that grows when they change. `None` while the page changes.
+    pub(crate) fn stills(&self, now: Instant) -> Option<(u64, Vec<(usize, Arc<[u8]>)>)> {
+        let mut stage = self.stage();
+        if stage.page.is_some() { return None; }
+        if stage.turns.keys().any(|screen| key_of(screen).is_some()) { stage.version += 1; }
+        let pictures = stage.pictures.iter().filter_map(|(screen, picture)| {
+            let turned = stage.turns.get(screen).map(|turn| between(&turn.old, &turn.new, now.saturating_duration_since(turn.start).as_secs_f32() / TURN.as_secs_f32()).into());
+            Some((key_of(screen)?, turned.unwrap_or_else(|| picture.clone())))
+        }).collect();
+        Some((stage.version, pictures))
+    }
+
     /// Shows a still picture, at once or by turning. `last` is its command for the transport.
     pub fn show(&self, screen: &str, pixels: &[u8], last: String, turning: bool, now: Instant, outputs: &Outputs) {
         let mut stage = self.stage();
+        stage.version += 1;
         let new: Arc<[u8]> = pixels.into();
         let old = stage.pictures.insert(screen.into(), new.clone()).filter(|old| turning && old.len() == new.len() && *old != new);
         if let (Some(page), Some(key)) = (&mut stage.page, key_of(screen)) {
@@ -120,6 +136,7 @@ impl Turner {
     /// Changes all keys together. `lines` are the commands with their pictures.
     fn show_page(&self, pictures: &[u8], lines: Vec<String>, change: impl FnOnce(Vec<u8>, Vec<u8>) -> PageTurn, now: Instant) {
         let mut stage = self.stage();
+        stage.version += 1;
         // A change that has not ended goes on from what is on the screens.
         let old = stage.page.take().map(|page| page.at(now).unwrap_or(page.new)).unwrap_or_else(|| {
             let mut panel = vec![0; PANEL_BYTES];

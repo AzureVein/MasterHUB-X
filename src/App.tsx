@@ -152,7 +152,7 @@ export default function App() {
   const home = useHome(settings.home, useMemo(() => usedEntities(profiles, macros, rules), [profiles, macros, rules]), notify);
   const spotify = useSpotify(settings.spotify.clientId, notify);
   const claude = useClaude(notify);
-  const assistant = useAssistant(notify);
+  const assistant = useAssistant(claude.account, notify);
   const api = useApi(settings.api, macros, notify);
   const { failed, switched } = useActions(view, macros, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
@@ -284,7 +284,7 @@ export default function App() {
             openLook({ edit: 'keys', theme: added.id });
           }}
           macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} settings={settings} onSettings={changeSettings} notify={notify} />}
-        {page === 'look' && <LookPage key={start.count} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
+        {page === 'look' && <LookPage key={start.count} onGo={go} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'automation' && <AutomationPage key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} onFunction={(action) => go({ page: 'studio', action, search: actionName(action) })} onPlaylists={(lists) => {
           const added = withPlaylists(profile, pageId, `page-${Date.now()}`, lists);
@@ -304,7 +304,7 @@ export default function App() {
           onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules], themes: [...themes, ...added.themes] },
             { message: `${t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', '))}${added.rules.length ? ` ${t('Wczytane reguły są wyłączone. Włączysz je w zakładce Automatyzacje.')}` : ''}` }); }} />}
       </main>
-      {settings.claude.assistant && talking && <Assistant talk={assistant} onClose={() => setTalking(false)} notify={notify} />}
+      {settings.claude.assistant && talking && <Assistant talk={assistant} account={claude.account} onClose={() => setTalking(false)} />}
       {finding && <FindDialog profiles={[profile, ...profiles.filter((item) => item !== profile)]} macros={macros} rules={rules} names={names} onPick={go} onClose={() => setFinding(false)} />}
       {explaining && <CloseDialog onCancel={closeExplanation} onAccept={() => {
         closeExplanation();

@@ -2,12 +2,11 @@
 //! The frames are played here: Windows slows down the timers of a minimized window.
 
 use crate::countdown::{Countdown, Sweep, PICTURE};
-use crate::outputs::{encode_frame, Outputs};
-use crate::turns::Turner;
+use crate::outputs::{encode_frame, encode_panel, Outputs};
+use crate::turns::{key_of, paste, Turner, HEIGHT, PANEL_BYTES, WIDTH};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hasher};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -23,10 +22,10 @@ const DIAL: &str = "dial";
 const SHORTEST_FRAME: Duration = Duration::from_millis(40);
 /// An animation that starts meanwhile waits no longer than this.
 const LONGEST_SLEEP: Duration = Duration::from_millis(30);
-/// Sending a picture to a key takes about 2 ms, so many moving keys share the time. With 15 keys this leaves room for 20 pictures a second.
-const TIME_OF_KEY: Duration = Duration::from_millis(3);
-/// About 12 pictures a second, for a module of keys that has disconnected on its own. The load may have been the cause.
-const CAREFUL_FRAME: Duration = Duration::from_millis(83);
+/// More moving keys than this share one picture of the whole panel. The module has stopped answering after minutes of 120 to 300 pictures a second.
+const MOST_ALONE: usize = 2;
+/// Ready pictures of the panel, as text for the transport.
+const PANEL_MEMORY: usize = 48 * 1024 * 1024;
 /// A backup can still need the file.
 const UNUSED_FOR: Duration = Duration::from_secs(60 * 24 * 60 * 60);
 
@@ -116,33 +115,68 @@ struct Playing {
     last: Option<Instant>,
 }
 
+/// All keys as one picture, while many of them move.
+struct Panel {
+    canvas: Vec<u8>,
+    /// By the frame of each moving key, until anything else changes.
+    encoded: HashMap<Vec<usize>, Arc<str>>,
+    shown: Option<Vec<usize>>,
+    last: Option<Instant>,
+    /// Of the still pictures that are on it.
+    version: u64,
+}
+
+impl Default for Panel {
+    fn default() -> Self { Self { canvas: vec![0; PANEL_BYTES], encoded: HashMap::new(), shown: None, last: None, version: 0 } }
+}
+
+impl Panel {
+    fn touch(&mut self) {
+        self.encoded.clear();
+        self.shown = None;
+    }
+}
+
 #[derive(Default)]
 struct Stage {
     films: HashMap<String, Film>,
     screens: BTreeMap<String, Playing>,
     /// On the dial, instead of an animation.
     countdown: Option<Countdown>,
+    panel: Panel,
+    /// The pictures on the keys stand still.
+    held: bool,
 }
 
 impl Stage {
     fn clear(&mut self, screen: &str) {
         self.screens.remove(screen);
+        if screen != DIAL { self.panel.touch(); }
         if screen == DIAL { self.countdown = None; }
     }
+    /// Whether the keys move as one picture.
+    fn together(&self) -> bool { !self.held && self.screens.keys().filter(|screen| *screen != DIAL).count() > MOST_ALONE }
     fn is_still(&self) -> bool { self.screens.is_empty() && self.countdown.as_ref().is_none_or(Countdown::over) }
 }
 
-pub struct Player { stage: Mutex<Stage>, changed: Condvar, started: Instant, careful: AtomicBool }
+pub struct Player { stage: Mutex<Stage>, changed: Condvar, started: Instant }
 
 impl Default for Player {
-    fn default() -> Self { Self { stage: Mutex::default(), changed: Condvar::new(), started: Instant::now(), careful: AtomicBool::new(false) } }
+    fn default() -> Self { Self { stage: Mutex::default(), changed: Condvar::new(), started: Instant::now() } }
 }
 
 impl Player {
     fn stage(&self) -> MutexGuard<'_, Stage> { self.stage.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
 
-    /// Slows down the pictures on the keys until the application is started again. False when they are slow already.
-    pub fn be_careful(&self) -> bool { !self.careful.swap(true, Ordering::Relaxed) }
+    /// Stops the pictures on the keys until the application is started again. False when nothing moved there.
+    pub fn hold_keys(&self) -> bool {
+        let mut stage = self.stage();
+        if stage.held || !stage.screens.keys().any(|screen| screen != DIAL) { return false; }
+        stage.held = true;
+        // Each key gets a picture of its own, which is sent again after the module has come back.
+        for (_, playing) in stage.screens.iter_mut().filter(|(screen, _)| *screen != DIAL) { playing.shown = None; playing.last = None; }
+        true
+    }
 
     pub fn stop(&self, screen: &str) { self.stage().clear(screen); }
 
@@ -158,6 +192,7 @@ impl Player {
         let mut stage = self.stage();
         if screen == DIAL { if let Some(countdown) = stage.countdown.take() { return countdown.current(); } }
         let playing = stage.screens.remove(screen)?;
+        stage.panel.touch();
         let film = stage.films.get(&playing.film)?;
         Some(covered(&film.frames.get(playing.shown?)?.0, &playing.cover))
     }
@@ -183,11 +218,53 @@ impl Player {
         Ok(())
     }
 
-    /// Pictures that are due now, and the time until the next one.
+    /// The picture of all keys when it is due, and the time until the next one. The keys that do not move come from `turner`.
+    fn due_panel(&self, stage: &mut Stage, now: Instant, turner: &Turner) -> (Option<Arc<str>>, Duration) {
+        if !stage.together() { return (None, Duration::MAX); }
+        let Stage { films, screens, panel, .. } = stage;
+        let mut next = Duration::MAX;
+        let mut frames = Vec::new();
+        let mut moving = Vec::new();
+        for playing in screens.values() { if let Some(film) = films.get_mut(&playing.film) { film.used = Some(now); } }
+        for (screen, playing) in screens.iter_mut() {
+            let (Some(key), Some(film)) = (key_of(screen), films.get(&playing.film)) else { continue };
+            // One clock for all, so the same animation moves together on several keys.
+            let (index, left) = film.at(now.duration_since(self.started));
+            next = next.min(left);
+            frames.push(index);
+            moving.push((key, playing, &film.frames[index].0));
+        }
+        if let Some(wait) = panel.last.and_then(|last| SHORTEST_FRAME.checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) { return (None, next.min(wait)); }
+        // While the page changes, its own pictures are shown.
+        let Some((version, stills)) = turner.stills(now) else { return (None, SHORTEST_FRAME) };
+        if version != panel.version { panel.touch(); }
+        if panel.shown.as_ref() == Some(&frames) { return (None, next); }
+        let picture = match panel.encoded.get(&frames) {
+            Some(picture) => picture.clone(),
+            None => {
+                for (key, picture) in stills { paste(&mut panel.canvas, key, &picture); }
+                for (key, playing, pixels) in &moving { paste(&mut panel.canvas, *key, &covered(pixels, &playing.cover)); }
+                match encode_panel(&panel.canvas, WIDTH as u16, HEIGHT as u16, 85) {
+                    Ok(line) => {
+                        let line: Arc<str> = line.into();
+                        if panel.encoded.values().map(|known| known.len()).sum::<usize>() + line.len() <= PANEL_MEMORY { panel.encoded.insert(frames.clone(), line.clone()); }
+                        line
+                    }
+                    Err(error) => { eprintln!("[ANIMATION-ERROR] keys: {error}"); panel.shown = Some(frames); return (None, next); }
+                }
+            }
+        };
+        for ((_, playing, _), index) in moving.into_iter().zip(&frames) { playing.shown = Some(*index); }
+        panel.version = version;
+        panel.shown = Some(frames);
+        panel.last = Some(now);
+        (Some(picture), next)
+    }
+
+    /// Pictures of single screens that are due now, and the time until the next one.
     fn due(&self, stage: &mut Stage, now: Instant) -> (Vec<(String, Arc<str>)>, Duration) {
-        let Stage { films, screens, countdown } = stage;
-        let moving_keys = screens.keys().filter(|screen| *screen != DIAL).count() as u32;
-        let careful = self.careful.load(Ordering::Relaxed);
+        let together = stage.together();
+        let Stage { films, screens, countdown, held, .. } = stage;
         let mut next = Duration::MAX;
         let mut pictures = Vec::new();
         if let Some(picture) = countdown.as_mut().and_then(|countdown| countdown.due(now)) {
@@ -198,13 +275,13 @@ impl Player {
         }
         if let Some(wait) = countdown.as_ref().and_then(|countdown| countdown.wait(now)) { next = wait; }
         for (screen, playing) in screens.iter_mut() {
+            if together && screen != DIAL { continue; }
             let Some(film) = films.get_mut(&playing.film) else { continue };
             film.used = Some(now);
-            // One clock for all, so the same animation moves together on several keys.
-            let (index, left) = film.at(now.duration_since(self.started));
+            let (index, left) = if *held && screen != DIAL { (0, Duration::MAX) } else { film.at(now.duration_since(self.started)) };
             next = next.min(left);
             if playing.shown == Some(index) { continue; }
-            if let Some(wait) = playing.last.and_then(|last| pause(screen, moving_keys, careful).checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) {
+            if let Some(wait) = playing.last.and_then(|last| SHORTEST_FRAME.checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) {
                 next = next.min(wait);
                 continue;
             }
@@ -228,8 +305,11 @@ impl Player {
             let mut stage = player.stage();
             loop {
                 let now = Instant::now();
+                let (panel, first) = player.due_panel(&mut stage, now, &app.state::<Turner>());
                 let (pictures, wait) = player.due(&mut stage, now);
+                let wait = wait.min(first);
                 // Sent under the lock, so that nothing comes after the animation has been stopped.
+                if let Some(line) = panel { app.state::<Outputs>().send_panel(&line); }
                 for (screen, line) in pictures { app.state::<Outputs>().set_line(screen, &line); }
                 stage = if stage.is_still() { player.changed.wait(stage).unwrap_or_else(|poisoned| poisoned.into_inner()) }
                 else {
@@ -241,12 +321,6 @@ impl Player {
             }
         });
     }
-}
-
-/// The shortest time between two pictures on one screen. The dial has a connection of its own, so it does not wait for the keys.
-fn pause(screen: &str, moving_keys: u32, careful: bool) -> Duration {
-    if screen == DIAL { return SHORTEST_FRAME; }
-    if careful { CAREFUL_FRAME } else { SHORTEST_FRAME.max(TIME_OF_KEY * moving_keys) }
 }
 
 /// Forgets the frames that have not been shown for the longest time.
@@ -332,46 +406,62 @@ mod tests {
         assert_eq!(at(&player, 400).0, 0);
     }
 
-    #[test]
-    fn many_moving_keys_slow_down_together() {
-        let player = player(&[40, 40]);
-        for key in 1..=15 { assert!(player.play(&format!("button-{key}"), "film", &vec![0; 72 * 72 * 4])); }
-        assert_eq!(at(&player, 0).0, 15);
-        assert_eq!(at(&player, 40).0, 0);
-        assert_eq!(at(&player, 125).0, 15);
-    }
+    fn key(number: usize) -> String { format!("button-{number}") }
 
-    /// Pictures that every screen gets in 10 seconds of a scene behind all keys and the dial.
-    fn scene(player: &Player) -> BTreeMap<String, u32> {
-        let screens: Vec<String> = (1..=15).map(|key| format!("button-{key}")).chain(["dial".into()]).collect();
-        for screen in &screens { assert!(player.play(screen, "film", &[])); }
+    /// Pictures of all keys together, and of single screens, in 10 seconds of a scene behind the keys and the dial.
+    fn scene(player: &Player, turner: &Turner, keys: usize) -> (u32, BTreeMap<String, u32>) {
+        for screen in (1..=keys).map(key).chain([DIAL.into()]) { assert!(player.play(&screen, "film", &[])); }
         let mut stage = player.stage();
         // Only the times matter here, not the pictures.
         for playing in stage.screens.values_mut() { playing.encoded = [(0, "".into()), (1, "".into())].into(); }
-        let mut counts = BTreeMap::<String, u32>::new();
-        let mut time = Duration::ZERO;
+        let (mut together, mut counts, mut time) = (0, BTreeMap::<String, u32>::new(), Duration::ZERO);
         while time < Duration::from_secs(10) {
-            let (pictures, wait) = player.due(&mut stage, player.started + time);
+            let now = player.started + time;
+            let (panel, first) = player.due_panel(&mut stage, now, turner);
+            let (pictures, wait) = player.due(&mut stage, now);
+            together += u32::from(panel.is_some());
             for (screen, _) in pictures { *counts.entry(screen).or_default() += 1; }
             // As in the thread, with a sleep that ends a little late.
-            time += wait.clamp(Duration::from_millis(2), LONGEST_SLEEP) + Duration::from_millis(1);
+            time += wait.min(first).clamp(Duration::from_millis(2), LONGEST_SLEEP) + Duration::from_millis(1);
         }
-        assert_eq!(counts.len(), 16);
-        counts
+        (together, counts)
     }
 
     #[test]
-    fn all_screens_keep_twenty_pictures_a_second() {
-        let counts = scene(&player(&[50, 50]));
-        assert!(counts.values().all(|count| *count >= 199), "{counts:?}");
+    fn many_moving_keys_share_one_picture() {
+        let (together, counts) = scene(&player(&[50, 50]), &Turner::default(), 15);
+        assert!((199..=201).contains(&together) && counts.len() == 1 && counts[DIAL] >= 199, "{together} {counts:?}");
+        let (together, counts) = scene(&player(&[50, 50]), &Turner::default(), 2);
+        assert!(together == 0 && counts.len() == 3 && counts.values().all(|count| *count >= 199), "{together} {counts:?}");
     }
 
     #[test]
-    fn the_keys_slow_down_after_a_disconnection() {
+    fn the_keys_stand_still_after_the_module_has_stopped_answering() {
         let player = player(&[50, 50]);
-        assert!(player.be_careful() && !player.be_careful());
-        let counts = scene(&player);
-        assert!(counts.iter().all(|(screen, count)| if screen == DIAL { *count >= 199 } else { (95..=121).contains(count) }), "{counts:?}");
+        assert!(!player.hold_keys());
+        for number in 1..=15 { player.play(&key(number), "film", &[]); }
+        assert!(player.hold_keys() && !player.hold_keys());
+        let (together, counts) = scene(&player, &Turner::default(), 15);
+        assert!(together == 0 && counts.iter().all(|(screen, count)| if screen == DIAL { *count >= 199 } else { *count == 1 }), "{together} {counts:?}");
+    }
+
+    #[test]
+    fn the_shared_picture_has_the_still_keys_too() {
+        let (player, turner, outputs) = (player(&[50, 50]), Turner::default(), Outputs::default());
+        for number in 1..=3 { player.play(&key(number), "film", &vec![0; 72 * 72 * 4]); }
+        let still = |light: u8| turner.show("button-15", &[light, light, light, 255].repeat(72 * 72), String::new(), false, Instant::now(), &outputs);
+        let due = |time: u64| player.due_panel(&mut player.stage(), player.started + Duration::from_millis(time), &turner).0.is_some();
+        // The last key, and the first one with the second frame.
+        let light = || { let stage = player.stage(); let at = |x: usize, y: usize| stage.panel.canvas[(y * WIDTH + x) * 4]; (at(5, 1), at(402, 199)) };
+        still(200);
+        assert!(due(0) && !due(45));
+        assert_eq!(light(), (0, 200));
+        assert!(due(50));
+        assert_eq!((light(), player.stage().panel.encoded.len()), ((90, 200), 2));
+        // A change of a still key is shown at once and makes the ready pictures useless.
+        still(100);
+        assert!(due(95));
+        assert_eq!((light(), player.stage().panel.encoded.len()), ((90, 100), 1));
     }
 
     #[test]

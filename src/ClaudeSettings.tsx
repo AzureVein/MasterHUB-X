@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
-import { Copy, ExternalLink } from 'lucide-react';
+import { Copy, ExternalLink, LogIn } from 'lucide-react';
 import { errorText, t } from './i18n';
 import { inDesktopApp, setClaudeHooks, setClaudeLimits, setClaudeTools, tryAction } from './lib';
 import type { Settings } from './storage';
@@ -9,12 +9,12 @@ import { ClaudeContext } from './useClaude';
 const PAGE = 'https://claude.com/claude-code';
 
 export function ClaudeSettings({ settings, onSettings, notify }: { settings: Settings; onSettings: (settings: Settings) => void; notify: (message: string) => void }) {
-  const { state, setup, refresh } = useContext(ClaudeContext);
+  const { account, state, setup, refresh } = useContext(ClaudeContext);
   const [busy, setBusy] = useState(false);
   const { claude } = settings;
   const change = (next: Partial<Settings['claude']>) => onSettings({ ...settings, claude: { ...claude, ...next } });
   // The user or another program may have changed the settings of Claude Code.
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(); void account.check(); }, [refresh, account.check]);
   const run = async (task: () => Promise<unknown>) => {
     setBusy(true);
     try { await task(); } catch (error) { notify(errorText(error)); }
@@ -29,6 +29,9 @@ export function ClaudeSettings({ settings, onSettings, notify }: { settings: Set
     <>
       {!setup.installed && <div className="group"><div className="row" data-field="claude-missing"><span>{t('Nie znaleziono Claude Code na tym komputerze.')}<small>{t('Zainstaluj go i otwórz tę stronę ponownie.')}</small></span>
         <button className="button field-button" onClick={() => { tryAction({ type: 'web', param: PAGE }).catch((error) => notify(errorText(error))); }}><ExternalLink size={18} />{t('Otwórz stronę')}</button></div></div>}
+      {setup.installed && <div className="group"><div className="row" data-field="claude-account"><span>{t('Konto Claude')}<small>{account.signedIn === false ? t('Bez logowania asystent i Claude Code nie odpowiedzą. Zalogujesz się w osobnym oknie, a program nie widzi Twojego hasła.') : t('Korzystają z niego asystent i Claude Code na tym komputerze.')}</small></span>
+        {account.signedIn && <em data-phase="connected">{t('Zalogowane')}</em>}
+        {account.signedIn === false && <button className="button field-button" data-field="claude-sign-in" disabled={off || account.signing} onClick={() => void account.signIn()}><LogIn size={18} />{account.signing ? t('Czekam na logowanie') : t('Zaloguj się')}</button>}</div></div>}
       <div className="group">
         <div className="row" data-field="claude-state"><span>{t('Stan sesji Claude Code')}<small>{t('Na ekranach widać, która sesja pracuje, pyta albo skończyła. Działa z sesjami w terminalu, w edytorze i w aplikacji Claude na tym komputerze.')}</small></span>
           {setup.on && <em data-phase="connected">{count ? t('Sesje: {0}', count) : t('Włączone')}</em>}
