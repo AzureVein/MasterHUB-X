@@ -49,7 +49,7 @@ pub enum ActionType {
     App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay, SpotifyQueue, SpotifyDevice, SpotifyVolume, SpotifyPick, SpotifyBrowse,
-    ClaudeSession, ClaudeAnswer, ClaudeBrowse, ClaudePrompt, ClaudeNew, ClaudeLimit,
+    ClaudeSession, ClaudeAnswer, ClaudeBrowse, ClaudePrompt, ClaudePick, ClaudeStop, ClaudeNew, ClaudeLimit,
     /// Only shows something on the screen.
     Screen, HaShow,
     Timer, Stopwatch,
@@ -86,6 +86,12 @@ pub struct Action {
     /// What every other press does instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub second: Option<Box<Action>>,
+    /// A program that starts together with opening a page or a folder of keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    /// Shows the window of the program when it already runs, instead of starting it again.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub running: bool,
 }
 
 fn is_off(value: &bool) -> bool { !value }
@@ -95,7 +101,7 @@ pub(crate) const TALK_WHILE_HELD: &str = "Mów, gdy trzymasz";
 pub(crate) const MUTE_WHILE_HELD: &str = "Wycisz, gdy trzymasz";
 
 impl Action {
-    pub fn new(kind: ActionType, param: &str) -> Self { Self { kind, param: Some(param.into()), fast: false, reverse: false, second: None } }
+    pub fn new(kind: ActionType, param: &str) -> Self { Self { kind, param: Some(param.into()), fast: false, reverse: false, second: None, start: None, running: false } }
 
     /// Works from the press to the release, instead of once.
     pub fn is_held(&self) -> bool { self.kind == ActionType::Mute && matches!(self.param.as_deref(), Some(TALK_WHILE_HELD | MUTE_WHILE_HELD)) }

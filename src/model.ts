@@ -3,7 +3,7 @@ import { entityName, homeParts } from './home.ts';
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
 import { WORKS_WITH, type IntegrationId } from './integrations.ts';
-import { ANSWER_PLACES, LIMITS, newSessionParts, promptParts, SESSION_PLACES } from './claude.ts';
+import { ANSWER_PLACES, LIMITS, newSessionParts, promptParts, SESSION_PLACES, STOP_PLACES } from './claude.ts';
 import { MUTE_SWITCH, OUTPUT_SWITCH, obsParts } from './obs.ts';
 import { LIGHT_CHANGES } from './moduleLights.ts';
 import { inputNames, monitorParts, inputName } from './monitorInput.ts';
@@ -86,6 +86,8 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   claudeSession: { name: 'Sesja Claude Code', display: true, kind: 'press', integration: 'claude', short: 'Claude', param: { label: 'Która sesja', options: SESSION_PLACES } },
   claudeAnswer: { name: 'Odpowiedz Claude', display: true, kind: 'press', integration: 'claude', short: 'Odpowiedź', param: { label: 'Która odpowiedź', options: ANSWER_PLACES } },
   claudePrompt: { name: 'Wyślij polecenie do Claude', kind: 'press', integration: 'claude', short: 'Polecenie', param: { label: 'Polecenie' } },
+  claudePick: { name: 'Wybierz polecenie na Dialu', kind: 'press', integration: 'claude', short: 'Polecenia', param: { label: 'Polecenia' } },
+  claudeStop: { name: 'Przerwij Claude', kind: 'press', integration: 'claude', short: 'Przerwij', param: { label: 'Która sesja', options: STOP_PLACES } },
   claudeNew: { name: 'Nowa sesja Claude', kind: 'press', integration: 'claude', short: 'Nowa sesja', param: { label: 'Folder projektu', placeholder: 'np. D:\\Projekty\\sklep' } },
   claudeLimit: { name: 'Limit Claude', display: true, kind: 'press', integration: 'claude', short: 'Limit', param: { label: 'Który limit', options: LIMITS } },
   undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
@@ -223,8 +225,16 @@ function homeName({ type, param }: Action): string | undefined {
 /** The program that a command starts. A path with arguments has quotes. */
 export const commandFile = (command: string) => /^"([^"]*)"/.exec(command)?.[1] ?? command.trim();
 
+/** Opening it can start a program as well. */
+export const canStart = (type: ActionType) => type === 'page' || type === 'keyFolder';
+
+/** The action starts a program, which may already run. */
+export const startsProgram = ({ type, start }: Action) => type === 'app' || (canStart(type) && Boolean(start));
+/** What a new action for starting a program has. Older ones start it again, as before. */
+export const goesToRunning = (type: ActionType): Pick<Action, 'running'> => type === 'app' ? { running: true } : {};
+
 /** The program whose icon belongs to the action. */
-export const programOf = (action?: Action): string | undefined => action && (action.type === 'app' || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
+export const programOf = (action?: Action): string | undefined => action && canStart(action.type) ? (action.start && commandFile(action.start)) || undefined : action && (action.type === 'app' || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
 
 /** The home page of the website that the action opens. While the address is being typed, there may be none yet. */
 export function siteOf(action?: Action): string | undefined {

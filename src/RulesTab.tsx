@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
-import { PageField, ParamField, useProblems } from './ActionFields';
+import { PageField, ParamField, RunningField, useProblems } from './ActionFields';
 import { ActionLibrary } from './ActionLibrary';
 import { errorText, locale, localize, t } from './i18n';
 import { aboutAction } from './actionHelp';
@@ -117,6 +117,7 @@ function RuleEditor({ rule, live, names, profiles, macros, onChange, onRemove, n
         </select><ChevronDown size={18} /></div></label>
           : action.type === 'page' ? <PageField target={action.param ?? ''} onChange={setParam} />
             : <ParamField inMacro action={action} profiles={profiles} onChange={setParam} notify={notify} />}
+        <RunningField action={action} onChange={(next) => onChange({ action: next })} />
         {hasLevel(action.type) && <div className="field"><span>{t('Poziom')}</span><Slider label="" name={t('Poziom')} value={level ?? 50} onChange={(next) => onChange({ level: next })} /></div>}
         {typesKeys(action.type) && <p className="hint field-hint">{t('Skrót klawiszowy trafia do programu, który jest wtedy aktywny.')}</p>}
         {problem && <p className="problem" role="status">{localize(problem)}</p>}

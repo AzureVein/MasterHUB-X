@@ -1,5 +1,5 @@
 import { aboutAction } from './actionHelp.ts';
-import { DEFAULT_ORDER, ACTIONS, ACTION_TYPES, MODULE_LABELS, actionName, controlName, gestureFor, hasScreen, moduleOf } from './model.ts';
+import { DEFAULT_ORDER, ACTIONS, ACTION_TYPES, MODULE_LABELS, actionName, controlName, gestureFor, goesToRunning, hasScreen, moduleOf } from './model.ts';
 import { PAGE_TARGETS, ROOT_PAGE, backKey, newPage, pageName, pruneFolders } from './keyPages.ts';
 import { isMenuSlot } from './dialMenu.ts';
 import { t } from './i18n.ts';
@@ -25,9 +25,9 @@ export interface ToolContext {
 export interface ToolResult { /** For Claude. */ text: string; change?: { profiles: Profile[]; activeId?: string; /** For the user. */ message: string } }
 
 /** They start code or send data, or their settings are too complex for a text, so only the user sets them. */
-const BY_HAND: ActionType[] = ['script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudeNew'];
+const BY_HAND: ActionType[] = ['script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudePick', 'claudeNew'];
 /** What may hold something private, or a password. */
-const PRIVATE: ActionType[] = ['text', 'http', 'haService', 'claudePrompt', 'claudeNew'];
+const PRIVATE: ActionType[] = ['text', 'http', 'haService', 'claudePrompt', 'claudePick', 'claudeNew'];
 /** They work without a setting. */
 const OPTIONAL: ActionType[] = ['timer', 'spotifyDevice'];
 const CONTROLS = [...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`), 'dial', 'knob-1', 'knob-2', 'knob-3', 'fader-1', 'fader-2', 'fader-3', 'fader-4', 'fader-5', 'roller-1', 'roller-2'];
@@ -122,7 +122,7 @@ async function readAction(raw: Record<string, unknown>, profile: Profile, contex
     return { type, param: known };
   }
   const named = ['app', 'appVolume', 'muteProgram', 'spotifyPlay', 'spotifyAdd', 'haSwitch', 'haRun', 'haShow', 'haLevel'].includes(type) && name;
-  const action: Action = { type, param, ...(named ? { name } : {}) };
+  const action: Action = { type, param, ...goesToRunning(type), ...(named ? { name } : {}) };
   const problem = await context.check(action);
   if (problem) throw new Error(problem);
   return action;

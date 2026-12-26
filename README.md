@@ -39,9 +39,9 @@
 
 ### Controls
 
-- **Actions** for every control: programs, folders, websites, scripts, keyboard shortcuts, media, screenshots, ready texts, virtual desktops, locking the computer and more.
+- **Actions** for every control: programs (also going to one that already runs), folders, websites, scripts, keyboard shortcuts, media, screenshots, ready texts, virtual desktops, locking the computer and more.
 - **Press, double click and hold** on the keys, the knobs and the dial. Two actions can take turns on one key.
-- **Key folders and pages.** A key opens another set of 15 keys, and folders can be nested.
+- **Key folders and pages.** A key opens another set of 15 keys, and folders can be nested. The same press can start a program.
 - **A dial with several functions**: turning chooses one and a press starts it.
 - **Easy arranging**: controls can be dragged, copied and pasted between pages and profiles.
 - **Functions of programs by name**: 379 functions of 21 programs, such as Excel, Teams, Photoshop and DaVinci Resolve, and ready profiles for them.
@@ -82,7 +82,7 @@ All of it is optional and off until it is turned on.
 - **OBS Studio**: recording, streaming, replay buffer, virtual camera, scenes, sources and their volume. The keys show the real state.
 - **Home Assistant**: devices, scenes, scripts and sensors on the keys, the knobs, the faders and the dial. The keys follow the state of the devices.
 - **Spotify**: liking the playing track, playlists with their covers on keys and chosen with the dial, the next track in the queue, and choosing the device that plays together with its volume.
-- **Claude**: the state of Claude Code sessions on the screens, answering questions from the keys and the dial, ready prompts and new sessions on keys, the limit of the subscription, building profiles with Claude, and an assistant in the window. Off by default, and it needs Claude Code on the same computer.
+- **Claude**: the state of Claude Code sessions on the screens, answering questions from the keys and the dial, ready prompts, new sessions and interrupting on keys, the limit of the subscription, building profiles with Claude, and an assistant in the window. Off by default, and it needs Claude Code on the same computer.
 - **HTTP requests** from a key, and a [local API](docs/api.md) for other programs. The API is off by default.
 - **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting.
 
@@ -174,7 +174,7 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - The heart on the current track appears only when Spotify itself plays on this computer, and not for example its page in a browser. The volume of phones usually cannot be changed through Spotify.
 - A like changed in Spotify itself appears on a key within about two minutes, because Spotify limits how often a program may ask. Tracks can be removed only from playlists that the user may edit.
 - Claude waits 30 seconds for an answer from the modules. In a terminal its own question appears only after that time or after a hold on the dial. Questions with several answers at once and permissions for changes in files stay in the window of Claude. Commands do too, until you turn on allowing them on the dial. Long commands always stay there.
-- A prompt from a key is sent only in a terminal. In the Claude app it is typed into the open conversation and waits for Enter. In the extensions for editors it does not work.
+- Claude can be interrupted from a key only in a terminal. A prompt is sent only there as well. In the Claude app it is typed into the open conversation and waits for Enter. In the extensions for editors it does not work.
 - Claude Code tells the limits of the subscription only in a terminal and to the assistant, so they are as fresh as the last answer there.
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.

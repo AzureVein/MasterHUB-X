@@ -6,6 +6,8 @@ import type { Widget } from './widgets.ts';
 /** The same as in crates/claude-link. */
 export type ClaudeSessionState = 'ready' | 'working' | 'asks' | 'done';
 export interface ClaudeSession {
+  /** A prompt can be sent to it, and its work can be interrupted. */
+  terminal: boolean;
   id: string;
   /** Place on the list, from 0. */
   slot: number;
@@ -52,6 +54,8 @@ export interface ClaudeSetup {
 
 /** The same texts are in crates/action-engine/src/plan.rs. */
 export const SESSION_PLACES = ['Najpilniejsza', 'Pierwsza', 'Druga', 'Trzecia', 'Czwarta', 'Piąta'];
+/** The same texts are in crates/action-engine/src/plan.rs. */
+export const STOP_PLACES = ['Pracująca', ...SESSION_PLACES.slice(1)];
 export const LIMITS = ['Pięć godzin', 'Tydzień'];
 export const TERMINAL = 'Terminal';
 /** A place on the list of sessions in the first line, and the prompt in the others. */
@@ -109,6 +113,15 @@ function sessionOf({ param }: Action, { sessions, front }: ClaudeState): ClaudeS
   return sessions.find((session) => place ? session.slot === place - 1 : session.id === front);
 }
 
+/** The session at this place, when a prompt can go to it. */
+export function waitingSession(place: string, state: ClaudeState): ClaudeSession | undefined {
+  const session = sessionOf({ type: 'claudeSession', param: place }, state);
+  return session?.state === 'ready' || session?.state === 'done' ? session : undefined;
+}
+
+/** Prompts to choose from, one in a line. */
+export const promptList = (param?: string): string[] => promptParts(param).text.split('\n').map((text) => text.trim()).filter(Boolean);
+
 /** What the screen of a function shows: a session as a value, and an answer as a text on its own. */
 export interface ClaudeLook { widget?: Widget; tint?: string; caption?: string; /** Nothing but the caption, in several lines. */ bare?: true; status?: ObsStatus }
 
@@ -125,9 +138,10 @@ function limitWidget(week: boolean, { limits }: ClaudeState): Widget {
 
 export function claudeLook(action: Action | undefined, state: ClaudeState): ClaudeLook {
   if (action?.type === 'claudeLimit') return { widget: limitWidget(action.param === LIMITS[1], state) };
-  if (action?.type === 'claudePrompt') {
-    const session = sessionOf({ type: 'claudeSession', param: promptParts(action.param).place }, state);
-    return session?.state === 'ready' || session?.state === 'done' ? {} : { status: 'missing' };
+  if (action?.type === 'claudePrompt' || action?.type === 'claudePick') return waitingSession(promptParts(action.param).place, state) ? {} : { status: 'missing' };
+  if (action?.type === 'claudeStop') {
+    const slot = STOP_PLACES.indexOf(action.param ?? '') - 1;
+    return state.sessions.some((session) => session.terminal && session.state === 'working' && (slot < 0 || session.slot === slot)) ? {} : { status: 'missing' };
   }
   if (action?.type === 'claudeAnswer') {
     const { question } = state;

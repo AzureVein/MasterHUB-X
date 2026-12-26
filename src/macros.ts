@@ -1,5 +1,5 @@
 import { lookKey, isMenuSlot } from './dialMenu.ts';
-import { ACTIONS, ACTION_TYPES, mapParts, partsOf } from './model.ts';
+import { ACTIONS, ACTION_TYPES, goesToRunning, mapParts, partsOf } from './model.ts';
 import type { Action, ActionType, Bindings, Fact, Gesture, InputEvent, KeyLook, Macro, MacroStep, Profile } from './types.ts';
 
 export const STEP_LIMIT = 50;
@@ -31,7 +31,7 @@ export function newStep(type: ActionType | 'wait', ready?: Action): MacroStep {
   if (ready) return { action: ready };
   if (type === 'wait') return { wait: 1000 };
   const param = type === 'page' ? 'next' : ACTIONS[type].param?.options?.[0];
-  return { action: { type, ...(param ? { param } : {}) }, ...(hasLevel(type) ? { level: 50 } : {}) };
+  return { action: { type, ...(param ? { param } : {}), ...goesToRunning(type) }, ...(hasLevel(type) ? { level: 50 } : {}) };
 }
 
 export function moveStep(steps: MacroStep[], index: number, by: 1 | -1): MacroStep[] {

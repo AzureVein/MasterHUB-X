@@ -33,7 +33,7 @@ pub use alarm::set_alarm;
 pub use away::{come_back, go_away, Away};
 pub use brightness::BrightnessControl;
 pub use claude::{claude_process, is_running, new_session, new_session_in_terminal, session_in_front, show_session, write_in_application};
-pub use console::type_into_console;
+pub use console::{interrupt_console, type_into_console};
 pub use pipe::{ask_pipe, serve_pipe, Answerer};
 pub use idle::{idle_time, is_locked};
 pub use input::play;
@@ -80,13 +80,14 @@ pub fn problem(task: &Task) -> Option<String> {
 
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
-    matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Http { .. } | Task::Text(_) | Task::Suspend { .. }
+    matches!(task, Task::Open { .. } | Task::Show { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Http { .. } | Task::Text(_) | Task::Suspend { .. }
         | Task::PlayPause | Task::PreviousTrack | Task::NextTrack | Task::Shuffle | Task::Repeat | Task::SoundDevice { .. } | Task::MonitorInput { .. })
 }
 
 pub fn perform(task: &Task) -> Result<(), String> {
     match task {
         Task::Open { target, arguments } => shell::open(target, arguments),
+        Task::Show { target, arguments } => shell::show_or_open(target, arguments),
         Task::OpenFolder(path) => shell::open_folder(path),
         Task::PowerShell(path) => shell::run_powershell(path),
         Task::Http { method, headers, address, body } => web::send(method, headers, address, body),
@@ -115,6 +116,6 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::OtherPrograms { except, adjust } => set_other_volume(except, *adjust),
         Task::Brightness(..) => Err("Jasność zmienia osobny wątek.".into()),
         Task::Obs(_) | Task::Home(_) | Task::Spotify(_) | Task::Claude(_) => Err("Polecenia dla innych programów idą przez połączenia z nimi.".into()),
-        Task::SwitchProfile(_) | Task::OpenPage(_) | Task::Playlists(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
+        Task::SwitchProfile(_) | Task::OpenPage { .. } | Task::Prompts(_) | Task::Playlists(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
     }
 }

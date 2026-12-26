@@ -19,6 +19,8 @@ pub struct Report {
     pub tool: Option<String>,
     /// It comes from an agent that the session has started.
     pub agent: bool,
+    /// The user has interrupted the tool.
+    pub interrupted: bool,
     /// The process of Claude Code and when it started.
     pub process: Option<(u32, u64)>,
     /// It runs in a terminal, so a text can be written into it.
@@ -52,7 +54,7 @@ pub struct Session {
     heard: u64,
     #[serde(skip)]
     pub process: Option<(u32, u64)>,
-    #[serde(skip)]
+    /// It runs in a terminal, so a prompt can be sent and the work can be interrupted.
     pub terminal: bool,
 }
 
@@ -102,6 +104,7 @@ impl Sessions {
             ("PermissionRequest" | "PreToolUse", _) | ("Notification", Some("permission_prompt" | "agent_needs_input" | "elicitation_dialog")) => State::Asks,
             // Agents may work on after the session has finished. They only show that the question has been answered.
             ("PostToolUse" | "PostToolUseFailure", _) if report.agent && known != Some(State::Asks) => return self.hear(report, now),
+            ("PostToolUseFailure", _) if report.interrupted => State::Ready,
             ("UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure", _) => State::Working,
             ("Stop", _) | ("Notification", Some("idle_prompt")) => State::Done,
             _ => return self.hear(report, now),
@@ -126,6 +129,14 @@ impl Sessions {
     pub fn answered(&mut self, id: &str, now: u64) {
         if let Some(session) = self.0.get_mut(id) { (session.state, session.tool, session.since, session.heard) = (State::Working, None, now, now); }
     }
+
+    /// Claude Code does not tell that the user has interrupted it.
+    pub fn interrupted(&mut self, id: &str, now: u64) {
+        if let Some(session) = self.0.get_mut(id).filter(|session| session.state == State::Working) { (session.state, session.since, session.heard) = (State::Ready, now, now); }
+    }
+
+    /// The session in a terminal that has started working last.
+    pub fn working(&self) -> Option<&Session> { self.0.values().filter(|session| session.terminal && session.state == State::Working).max_by_key(|session| session.since) }
 
     /// A closed terminal does not tell that the session has ended.
     pub fn tidy(&mut self, now: u64, runs: impl Fn(u32, u64) -> bool) -> bool {
@@ -156,6 +167,20 @@ impl Sessions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_working_terminal_is_interrupted() {
+        let mut sessions = Sessions::default();
+        for (id, terminal, now) in [("a", true, 1), ("b", true, 2), ("app", false, 3)] { sessions.report(&Report { process: Some((1, 1)), terminal, ..report(id, "UserPromptSubmit") }, now); }
+        assert_eq!(sessions.working().unwrap().id, "b");
+        sessions.interrupted("b", 4);
+        assert_eq!((sessions.working().unwrap().id.as_str(), sessions.0["b"].state), ("a", State::Ready));
+        // A tool that was running tells it as well, and later. Another failure means that Claude goes on.
+        sessions.report(&Report { interrupted: true, ..report("b", "PostToolUseFailure") }, 5);
+        assert_eq!(sessions.0["b"].state, State::Ready);
+        sessions.report(&report("b", "PostToolUseFailure"), 6);
+        assert_eq!(sessions.0["b"].state, State::Working);
+    }
 
     fn report(session: &str, event: &str) -> Report { Report { session: session.into(), event: event.into(), folder: format!(r"C:\work\{session}"), ..Report::default() } }
 

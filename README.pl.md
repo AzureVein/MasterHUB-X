@@ -81,7 +81,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 - **OBS Studio**: nagrywanie, stream, bufor powtórek, wirtualna kamera, sceny, źródła i ich głośność. Przyciski pokazują rzeczywisty stan.
 - **Home Assistant**: urządzenia, sceny, skrypty i czujniki na przyciskach, pokrętłach, suwakach i Dialu.
 - **Spotify**: polubienia, playlisty z okładkami, kolejka i urządzenia.
-- **Claude**: stan sesji Claude Code na ekranach, odpowiadanie z przycisków i Dialu, gotowe polecenia i nowe sesje na przyciskach, limit subskrypcji, układanie profili przez Claude i asystent w oknie. Domyślnie wyłączone, wymaga Claude Code na tym komputerze.
+- **Claude**: stan sesji Claude Code na ekranach, odpowiadanie z przycisków i Dialu, gotowe polecenia, nowe sesje i przerywanie na przyciskach, limit subskrypcji, układanie profili przez Claude i asystent w oknie. Domyślnie wyłączone, wymaga Claude Code na tym komputerze.
 - **Żądania HTTP** z przycisku oraz [lokalne API](docs/api.md) dla innych programów. API jest domyślnie wyłączone.
 - **Profile z oryginalnego MasterHUB** (pliki `.mhz`): akcje, foldery, obrazki i oświetlenie.
 

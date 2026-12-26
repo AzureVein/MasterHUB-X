@@ -91,6 +91,24 @@ pub(crate) fn windows_of_programs() -> Vec<HWND> {
     windows.into_iter().filter(|window| is_program_window(*window)).collect()
 }
 
+/// Whether a running file belongs to the wanted one, both in lower case. Two versions of a program have the same name in different folders,
+/// and some programs keep the real file deeper than the one that starts them. Files of Windows start programs that are kept elsewhere.
+fn is_same(running: &str, wanted: &str, system: &str) -> bool {
+    let (Some(end), name) = (wanted.rfind('\\'), file_name(wanted)) else { return file_name(running) == wanted };
+    file_name(running) == name && (running.starts_with(&wanted[..=end]) || wanted.starts_with(system))
+}
+
+/// The nearest window of a program, given as `installed::program_file` tells.
+pub(crate) fn window_of(wanted: &str) -> Option<HWND> {
+    let system = format!("{}\\", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).to_lowercase();
+    windows_of_programs().into_iter().filter(|window| !PASSING.contains(&class_of(*window).as_str())).find(|window| {
+        let Some(file) = process_file(process_of(*window)) else { return false };
+        let file = if file_name(&file) == STORE_FRAME { program_of(*window).unwrap_or_default() } else { file };
+        // Only the name of a program inside the frame is known.
+        if file.contains('\\') { is_same(&file, wanted, &system) } else { file == file_name(wanted) }
+    })
+}
+
 /// File names of everything that runs now, also without a window. `None` when Windows did not tell.
 pub fn running_programs() -> Option<BTreeSet<String>> {
     let mut names = BTreeSet::new();
@@ -258,6 +276,14 @@ pub(crate) fn titles_of(program: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_running_program_is_told_from_another_version() {
+        let same = |running, wanted| is_same(running, wanted, r"c:\windows\");
+        assert!(same(r"c:\apps\chat\app-1.0\chat.exe", r"c:\apps\chat\chat.exe") && same(r"d:\x\notepad.exe", "notepad.exe"));
+        assert!(same(r"c:\program files\windowsapps\notepad\notepad.exe", r"c:\windows\system32\notepad.exe"));
+        assert!(!same(r"c:\photo 2025\photo.exe", r"c:\photo 2024\photo.exe") && !same(r"c:\apps\chat\update.exe", r"c:\apps\chat\chat.exe"));
+    }
 
     #[test]
     #[ignore = "prints the programs that show pages on this computer"]

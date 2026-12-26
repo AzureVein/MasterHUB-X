@@ -27,7 +27,7 @@ pub fn report_of(input: &Value) -> Report {
     let text = |name: &str| input[name].as_str().map(String::from);
     Report {
         session: text("session_id").unwrap_or_default(), event: text("hook_event_name").unwrap_or_default(), folder: text("cwd").unwrap_or_default(),
-        notice: text("notification_type"), tool: text("tool_name"), agent: input["agent_id"].is_string(), process: None, terminal: false,
+        notice: text("notification_type"), tool: text("tool_name"), agent: input["agent_id"].is_string(), interrupted: input["is_interrupt"] == true, process: None, terminal: false,
     }
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "claude-link"
-version = "0.31.5"
+version = "0.31.6"
 edition = "2021"
 license = "MIT"
 description = "States of Claude Code sessions, answers to its questions, and tools with which Claude builds profiles"

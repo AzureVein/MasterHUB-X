@@ -77,12 +77,16 @@ pub enum ClaudeTask {
     Browse(Adjust),
     /// Writes a prompt to a session that waits for the user. The place is as in `Show`.
     Prompt { place: Option<usize>, text: String },
+    /// Interrupts a session in a terminal. Without a place it is the one that has started working last.
+    Stop(Option<usize>),
     /// Opens a new session in a folder, in the application of Claude or in a terminal.
     New { folder: String, terminal: bool, text: String },
 }
 
 /// Places of sessions and of answers. The same texts are in `src/claude.ts`.
 const SESSIONS: [&str; 6] = ["Najpilniejsza", "Pierwsza", "Druga", "Trzecia", "Czwarta", "Piąta"];
+/// In the place of `Najpilniejsza` for interrupting, because the most urgent session does not work.
+const WORKING: &str = "Pracująca";
 /// Where a new session opens. Without a choice it is the application.
 const TERMINAL: &str = "Terminal";
 /// The page of the user's account that shows the limits.
@@ -93,6 +97,8 @@ const ANSWERS: [&str; 5] = ["Pierwsza", "Druga", "Trzecia", "Czwarta", "W oknie 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
     Open { target: String, arguments: String },
+    /// Shows the window of the program, or starts it when it has none.
+    Show { target: String, arguments: String },
     OpenFolder(String),
     PowerShell(String),
     /// Headers as `Name: value`.
@@ -147,7 +153,10 @@ pub enum Task {
     Arrow(i32),
     SwitchProfile(String),
     /// Page id, or `root`, `next`, `previous`, `parent`.
-    OpenPage(String),
+    /// `start` is the task that starts a program.
+    OpenPage { page: String, start: Option<Box<Task>> },
+    /// The dial shows the prompts. The window reads them, as they are in the action.
+    Prompts(String),
     /// Id of the macro.
     RunMacro(String),
     /// Starts or pauses the timer or the stopwatch of the control, or starts it over.
@@ -192,7 +201,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
     let shortcut = |keys: &str| parse_shortcut(keys).map(|keys| Some(Task::Shortcut(keys)));
 
     Ok(match action.kind {
-        ActionType::App => { let (target, arguments) = split_command(&required("Wybierz program.")?)?; Some(Task::Open { target, arguments }) }
+        ActionType::App => Some(program(&required("Wybierz program.")?, action.running)?),
         ActionType::Folder => Some(Task::OpenFolder(unquote(&required("Wybierz folder.")?))),
         ActionType::Web => Some(Task::Open { target: web_address(&required("Wpisz adres strony.")?)?, arguments: String::new() }),
         ActionType::Http => Some(http_request(action.param.as_deref().unwrap_or_default())?),
@@ -234,7 +243,10 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         })),
         ActionType::SoundDevice => Some(Task::SoundDevice { input: line(0).as_deref() == Some("Mikrofon"), first: line(1).unwrap_or_default(), second: line(2).unwrap_or_default() }),
         ActionType::Profile => Some(Task::SwitchProfile(required("Wybierz profil.")?)),
-        ActionType::Page | ActionType::KeyFolder => Some(Task::OpenPage(required("Wybierz stronę.")?)),
+        ActionType::Page | ActionType::KeyFolder => {
+            let start = action.start.as_deref().map(str::trim).filter(|start| !start.is_empty()).map(|start| program(start, action.running).map(Box::new)).transpose()?;
+            Some(Task::OpenPage { page: required("Wybierz stronę.")?, start })
+        }
         ActionType::Screen | ActionType::HaShow => None,
         ActionType::Timer if timer_seconds(param).is_none() => return Err("Ustaw czas od 1 sekundy do 599 minut.".into()),
         ActionType::Timer | ActionType::Stopwatch => Some(Task::Timer { reset: motion == Motion::Reset }),
@@ -318,6 +330,14 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let (place, text) = param.split_once('\n').unwrap_or((param, ""));
             Some(Task::Claude(ClaudeTask::Prompt { place: session_place(place.trim())?, text: one_line(text).ok_or("Wpisz polecenie dla Claude.")? }))
         }
+        ActionType::ClaudePick => {
+            let param = action.param.as_deref().unwrap_or_default();
+            let (place, texts) = param.split_once('\n').unwrap_or((param, ""));
+            session_place(place.trim())?;
+            if one_line(texts).is_none() { return Err("Wpisz przynajmniej jedno polecenie.".into()); }
+            Some(Task::Prompts(param.into()))
+        }
+        ActionType::ClaudeStop => Some(Task::Claude(ClaudeTask::Stop(if param == WORKING { None } else { session_place(param)? }))),
         ActionType::ClaudeNew => {
             let mut parts = param.splitn(3, '\n');
             let folder = unquote(parts.next().unwrap_or_default().trim());
@@ -388,6 +408,11 @@ fn crossed_steps(value: u8, change: i32) -> i32 {
 
 fn unquote(text: &str) -> String {
     text.trim_matches('"').trim().to_string()
+}
+
+fn program(command: &str, running: bool) -> Result<Task, String> {
+    let (target, arguments) = split_command(command)?;
+    Ok(if running { Task::Show { target, arguments } } else { Task::Open { target, arguments } })
 }
 
 /// `"C:\a b\x.exe" --flag` has arguments; without quotes the whole text is the program.
@@ -535,6 +560,9 @@ mod tests {
         assert_eq!(claude(ActionType::ClaudePrompt, "\nrun\n  the tests "), Ok(ClaudeTask::Prompt { place: None, text: "run the tests".into() }));
         assert_eq!(claude(ActionType::ClaudePrompt, "Druga\n/compact"), Ok(ClaudeTask::Prompt { place: Some(1), text: "/compact".into() }));
         assert!(claude(ActionType::ClaudePrompt, "Druga\n ").is_err() && claude(ActionType::ClaudePrompt, "x\ny").is_err());
+        assert_eq!(["", "Pracująca", "Trzecia"].map(|place| claude(ActionType::ClaudeStop, place)), [None, None, Some(2)].map(|place| Ok(ClaudeTask::Stop(place))));
+        assert_eq!(task(ActionType::ClaudePick, "\nrun the tests\ncommit", Motion::Once), Ok(Some(Task::Prompts("\nrun the tests\ncommit".into()))));
+        assert!(task(ActionType::ClaudePick, "Druga\n \n", Motion::Once).is_err() && task(ActionType::ClaudePick, "x\ny", Motion::Once).is_err());
         assert_eq!(claude(ActionType::ClaudeNew, "\"C:\\work\\shop\""), Ok(ClaudeTask::New { folder: r"C:\work\shop".into(), terminal: false, text: String::new() }));
         assert_eq!(claude(ActionType::ClaudeNew, "C:/work\nTerminal\nfix\nit"), Ok(ClaudeTask::New { folder: "C:/work".into(), terminal: true, text: "fix it".into() }));
         for folder in ["", "work", r"\\server\work", r"C:work"] { assert!(claude(ActionType::ClaudeNew, folder).is_err(), "{folder}"); }
@@ -560,8 +588,12 @@ mod tests {
         assert!(task(ActionType::AppVolume, r"C:\x\Spotify.lnk", Motion::Steps(1)).is_err());
         assert_eq!(task(ActionType::MuteProgram, r"C:\x\Spotify.exe", Motion::Once), Ok(Some(Task::MuteProgram("Spotify.exe".into(), Switch::Toggle))));
         assert!(task(ActionType::MuteProgram, "", Motion::Once).is_err());
-        assert_eq!(task(ActionType::Page, "next", Motion::Once), Ok(Some(Task::OpenPage("next".into()))));
-        assert_eq!(task(ActionType::KeyFolder, "page-1", Motion::Once), Ok(Some(Task::OpenPage("page-1".into()))));
+        assert_eq!(task(ActionType::Page, "next", Motion::Once), Ok(Some(Task::OpenPage { page: "next".into(), start: None })));
+        assert_eq!(task(ActionType::KeyFolder, "page-1", Motion::Once), Ok(Some(Task::OpenPage { page: "page-1".into(), start: None })));
+        let with_program = Action { start: Some("\"C:\\Program Files\\Music\\music.exe\" --now".into()), ..Action::new(ActionType::KeyFolder, "page-1") };
+        assert_eq!(plan(&with_program, Motion::Once), Ok(Some(Task::OpenPage { page: "page-1".into(), start: Some(Box::new(Task::Open { target: r"C:\Program Files\Music\music.exe".into(), arguments: "--now".into() })) })));
+        let shown = Action { running: true, ..Action::new(ActionType::App, "music.exe") };
+        assert_eq!(plan(&shown, Motion::Once), Ok(Some(Task::Show { target: "music.exe".into(), arguments: String::new() })));
     }
 
     #[test]

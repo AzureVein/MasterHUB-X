@@ -3,6 +3,8 @@ import { faAnglesDown } from '@fortawesome/free-solid-svg-icons/faAnglesDown';
 import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
 import { faReply } from '@fortawesome/free-solid-svg-icons/faReply';
 import { faCommentDots as faPrompt } from '@fortawesome/free-solid-svg-icons/faCommentDots';
+import { faComments as faPrompts } from '@fortawesome/free-solid-svg-icons/faComments';
+import { faCircleStop as faInterrupt } from '@fortawesome/free-solid-svg-icons/faCircleStop';
 import { faTerminal as faSession } from '@fortawesome/free-solid-svg-icons/faTerminal';
 import { faChartPie as faLimit } from '@fortawesome/free-solid-svg-icons/faChartPie';
 import { faAnglesUp } from '@fortawesome/free-solid-svg-icons/faAnglesUp';
@@ -155,6 +157,8 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   claudeAnswer: shape(faReply),
   claudeBrowse: shape(faRobot),
   claudePrompt: shape(faPrompt),
+  claudePick: shape(faPrompts),
+  claudeStop: shape(faInterrupt),
   claudeNew: shape(faSession),
   claudeLimit: shape(faLimit),
   spotifyQueue: shape(faForwardStep),

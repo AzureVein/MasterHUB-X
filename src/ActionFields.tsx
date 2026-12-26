@@ -6,7 +6,8 @@ import { HomeFields } from './HomeFields';
 import { errorText, t } from './i18n';
 import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
 import { checkAction, checkSteps, inDesktopApp, listAudioPrograms, pickPath } from './lib';
-import { ACTIONS, turnShortcuts, withoutHeld } from './model';
+import { Switch } from './ui';
+import { ACTIONS, startsProgram, turnShortcuts, withoutHeld } from './model';
 import { MonitorInputFields } from './MonitorInputFields';
 import { ObsFields } from './ObsFields';
 import { ProgramDialog, ProgramSelect } from './ProgramPicker';
@@ -55,6 +56,29 @@ function PathField({ action, onChange, notify }: { action: Action; onChange: Par
       <input className="input" aria-label={t(label)} value={action.param ?? ''} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
       {inDesktopApp() && <button className="button field-button" onClick={() => { if (action.type === 'app') setChoosing(true); else void browse(); }}><FolderOpen size={18} />{t('Wybierz')}</button>}
     </div>{choosing && <ProgramDialog wanted="start" onPick={onChange} onClose={() => setChoosing(false)} notify={notify} />}{action.type === 'sound' && <p className="hint field-hint">{t('Kolejne naciśnięcie zatrzymuje dźwięk.')}</p>}</div>
+  );
+}
+
+/** A program that starts together with opening a page or a folder of keys. */
+export function StartField({ value, onChange, notify }: { value: string; onChange: (command: string) => void; notify: (message: string) => void }) {
+  const [choosing, setChoosing] = useState(false);
+  return (
+    <div className="field"><span>{t('Uruchom też program (niewymagane)')}</span><div className="field-row">
+      <input className="input" data-field="start" aria-label={t('Uruchom też program (niewymagane)')} value={value} placeholder={t('np. C:\\Program Files\\OBS\\obs64.exe')} onChange={(event) => onChange(event.target.value)} />
+      {inDesktopApp() && <button className="button field-button" onClick={() => setChoosing(true)}><FolderOpen size={18} />{t('Wybierz')}</button>}
+    </div>{choosing && <ProgramDialog wanted="start" onPick={onChange} onClose={() => setChoosing(false)} notify={notify} />}</div>
+  );
+}
+
+/** What happens to a program that already runs. */
+export function RunningField({ action, onChange }: { action: Action; onChange: (action: Action) => void }) {
+  if (!startsProgram(action)) return null;
+  const { running, ...rest } = action;
+  return (
+    <>
+      <div className="setting"><span>{t('Przejdź do uruchomionego programu')}</span><Switch label={t('Przejdź do uruchomionego programu')} checked={running === true} onChange={(on) => onChange(on ? { ...rest, running: true } : rest)} /></div>
+      <p className="hint field-hint">{t(running ? 'Gdy program już działa, pokaże się jego okno. Gdy nie działa, uruchomi się.' : 'Za każdym razem uruchomi się od nowa. Część programów i tak pozwala tylko na jedno okno.')}</p>
+    </>
   );
 }
 
@@ -173,7 +197,7 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
   if (type === 'app' || type === 'folder' || type === 'script' || type === 'sound') return <PathField action={action} onChange={onChange} notify={notify} />;
   if (ACTIONS[type].integration === 'home') return <HomeFields action={action} onChange={onChange} />;
-  if (type === 'claudePrompt' || type === 'claudeNew') return <ClaudeFields action={action} onChange={onChange} notify={notify} />;
+  if (type === 'claudePrompt' || type === 'claudePick' || type === 'claudeNew') return <ClaudeFields action={action} onChange={onChange} notify={notify} />;
   if (type === 'spotifyDevice') return <DeviceField action={action} onChange={onChange} notify={notify} />;
   if (type === 'spotifyAdd' || type === 'spotifyPlay') return <PlaylistField action={action} onChange={onChange} notify={notify} />;
   if (type === 'scene' || type === 'sourceVisibility' || type === 'obsMute' || type === 'obsVolume') return <ObsFields action={action} onChange={onChange} />;

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState, type MouseEvent } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, FolderOpen, Pencil, Play, Plus, Repeat2, RotateCcw, Trash2 } from 'lucide-react';
-import { ParamField, TimerFields, useProblem } from './ActionFields';
+import { ParamField, RunningField, StartField, TimerFields, useProblem } from './ActionFields';
 import { ActionLibrary } from './ActionLibrary';
 import { Appearance } from './Appearance';
 import { DialSettings } from './DialSettings';
@@ -17,7 +17,7 @@ import { LIGHTS } from './light';
 import { changeLook, faceOf } from './looks';
 import { newMacro } from './macros';
 import {
-  ACTIONS, ACTION_TYPES, MODULE_LABELS, actionName, actionTitle, canAlternate, canSpeedUp, controlName, gestureFor, gesturesOf, hasScreen,
+  ACTIONS, ACTION_TYPES, MODULE_LABELS, actionName, actionTitle, canAlternate, canStart, goesToRunning, canSpeedUp, controlName, gestureFor, gesturesOf, hasScreen,
   isHeld, isTimer, kindOf, moduleOf, withParam,
 } from './model';
 import { freeName } from './names';
@@ -146,14 +146,14 @@ export function Studio({ start, profiles, pageId, onPage, arranging, edit, editP
         : type === 'song' && target !== 'double' && target !== 'hold' ? { ...current.looks, [lookKey(control, target)]: changeLook(current.looks[lookKey(control, target)], { show: undefined }) } : current.looks;
       // The way of turning belongs to the knob, not to the action.
       const turning = ACTIONS[type].kind === 'turn' ? { ...(before?.reverse ? { reverse: true } as const : {}), ...(before?.fast && canSpeedUp(type) ? { fast: true } as const : {}) } : {};
-      return { ...current, looks, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, ...kept, ...turning, ...(param?.options || param?.initial ? { param: param.initial ?? param.options![0] } : {}), ...ready } } } };
+      return { ...current, looks, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, ...kept, ...turning, ...goesToRunning(type), ...(param?.options || param?.initial ? { param: param.initial ?? param.options![0] } : {}), ...ready } } } };
     }, { message: `${ready?.name ?? actionName(type)}: ${controlName(control)}` });
   };
 
   const assignSecond = (type: ActionType, ready?: Action) => {
     const { param } = ACTIONS[type];
     const initial = type === 'page' ? 'next' : param?.initial ?? param?.options?.[0];
-    edit((current) => ({ ...current, bindings: { ...current.bindings, [selected]: { ...current.bindings[selected], [gesture]: { ...current.bindings[selected]![gesture]!, second: { type, ...(initial ? { param: initial } : {}), ...ready } } } } }), { message: `${ready?.name ?? actionName(type)}: ${controlName(selected)}` });
+    edit((current) => ({ ...current, bindings: { ...current.bindings, [selected]: { ...current.bindings[selected], [gesture]: { ...current.bindings[selected]![gesture]!, second: { type, ...goesToRunning(type), ...(initial ? { param: initial } : {}), ...ready } } } } }), { message: `${ready?.name ?? actionName(type)}: ${controlName(selected)}` });
   };
 
   const assigned = second ? first?.second : first;
@@ -237,6 +237,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
     return { ...current, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [gesture]: next } } };
   };
   const setParam = (text: string, name?: string) => edit((current) => changeAction(current, (own) => withParam(own, text, name)), { group: `param:${control}:${gesture}:${second}` });
+  const setStart = (start: string) => edit((current) => changeAction(current, ({ start: before, running, ...own }) => ({ ...own, ...(start ? { start, ...(running || !before ? { running: true } : {}) } : {}) })), { group: `start:${control}:${gesture}` });
   const setTurning = (name: 'fast' | 'reverse', on: boolean) => edit((current) => {
     const { [name]: _, ...rest } = current.bindings[control]![gesture]!;
     return { ...current, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [gesture]: on ? { ...rest, [name]: true } : rest } } };
@@ -365,6 +366,8 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
         </div></div>
         : action.type === 'timer' ? <TimerFields param={action.param} onChange={setParam} />
         : <ParamField key={`${control}:${gesture}:${second}`} action={action} profiles={others} onChange={setParam} notify={notify} />)}
+      {action && !second && canStart(action.type) && <StartField key={`start:${control}:${gesture}`} value={action.start ?? ''} onChange={setStart} notify={notify} />}
+      {action && <RunningField action={action} onChange={(next) => edit((current) => changeAction(current, () => next), {})} />}
       {action && ACTIONS[action.type].kind === 'turn' && moduleOf(control) !== 'faders' && <div className="turn-options">
         {canSpeedUp(action.type) && <div className="setting"><span>{t('Szybki obrót działa mocniej')}</span><Switch label={t('Szybki obrót działa mocniej')} checked={action.fast === true} onChange={(on) => setTurning('fast', on)} /></div>}
         <div className="setting"><span>{t('Odwróć kierunek')}</span><Switch label={t('Odwróć kierunek')} checked={action.reverse === true} onChange={(on) => setTurning('reverse', on)} /></div>

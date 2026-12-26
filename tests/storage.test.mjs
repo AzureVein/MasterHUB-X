@@ -161,7 +161,7 @@ test('a backup brings back everything as it was', () => {
 });
 
 test('the name of a program from the list stays with the action', () => {
-  const binding = { type: 'app', param: 'C:\\Apps\\obs64.exe', name: 'OBS Studio' };
+  const binding = { type: 'app', running: true, param: 'C:\\Apps\\obs64.exe', name: 'OBS Studio' };
   const source = { ...newProfile('names', 'Nazwy'), bindings: { 'button-1': { press: binding } } };
   assert.deepEqual(readBackup(backupText({ profiles: [source], activeId: source.id, macros: [], rules: [] })).profiles[0].bindings['button-1'].press, binding);
   assert.equal(defaultCaption(binding, () => undefined), 'OBS Studio');

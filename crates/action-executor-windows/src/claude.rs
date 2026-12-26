@@ -92,7 +92,7 @@ fn session_window(process: Option<u32>, project: &str) -> Option<HWND> {
 }
 
 /// Brings the window of a session to the front.
-pub fn show_session(process: Option<u32>, project: &str) -> Result<(), String> { bring(session_window(process, project).ok_or("Nie znaleziono okna tej sesji.")?) }
+pub fn show_session(process: Option<u32>, project: &str) -> Result<(), String> { show(session_window(process, project).ok_or("Nie znaleziono okna tej sesji.")?) }
 
 /// The application of Claude, and also its copy of Claude Code, which has no window.
 const APPLICATION: &str = "claude.exe";
@@ -106,7 +106,7 @@ pub fn write_in_application(process: Option<u32>, project: &str, words: &str) ->
     // SAFETY: the number outlives the call.
     unsafe { GetWindowThreadProcessId(window, Some(&mut owner)) };
     if processes().get(&owner).is_none_or(|(_, name)| name != APPLICATION) { return Err("Do tej sesji nie da się wpisać polecenia. Działa to w terminalu i w aplikacji Claude.".into()); }
-    bring(window)?;
+    show(window)?;
     thread::sleep(SETTLE);
     // SAFETY: a plain call.
     if unsafe { GetForegroundWindow() } != window { return Err("Windows nie pozwolił pokazać okna tej sesji.".into()); }
@@ -154,18 +154,21 @@ pub fn session_in_front(process: Option<u32>, project: &str) -> bool {
     session_window(process, project).is_some_and(|window| window == unsafe { GetForegroundWindow() })
 }
 
-fn bring(window: HWND) -> Result<(), String> {
+fn show(window: HWND) -> Result<(), String> { if bring(window) { Ok(()) } else { Err("Windows nie pozwolił pokazać okna tej sesji.".into()) } }
+
+/// Puts a window in front of the others and tells whether it is there.
+pub(crate) fn bring(window: HWND) -> bool {
     // SAFETY: plain calls. Those on a window that is gone fail. Windows lets a program show a window only after some input of its own, and an empty one is enough.
     unsafe {
         if IsIconic(window).as_bool() { let _ = ShowWindowAsync(window, SW_RESTORE); }
         SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
         let _ = SetForegroundWindow(window);
         for _ in 0..15 {
-            if GetForegroundWindow() == window { return Ok(()); }
+            if GetForegroundWindow() == window { return true; }
             thread::sleep(Duration::from_millis(20));
         }
     }
-    Err("Windows nie pozwolił pokazać okna tej sesji.".into())
+    false
 }
 
 #[cfg(test)]

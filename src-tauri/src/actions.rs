@@ -306,7 +306,17 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
             thread::spawn(move || { let result = app.state::<Claude>().perform(task); later(&app, result); });
             return None;
         }
-        Task::OpenPage(page) => app.emit("action-open-page", page).map_err(|error| error.to_string()),
+        Task::Prompts(text) => app.emit("action-prompts", text).map_err(|error| error.to_string()),
+        Task::OpenPage { page, start } => {
+            let opened = app.emit("action-open-page", page).map_err(|error| error.to_string());
+            if let (Ok(()), Some(start)) = (&opened, start) {
+                // The page is there at once, and the program may take seconds.
+                let app = app.clone();
+                thread::spawn(move || later(&app, executor::perform(&start)));
+                return None;
+            }
+            opened
+        }
         Task::ProgramVolume(program, adjust) => session.set_program_volume(program, adjust),
         Task::OtherPrograms { adjust, .. } => executor::set_other_volume(&session.own_programs, adjust),
         Task::Volume(VolumeTarget::System, adjust) if session.volume_popup => session.popup.get_or_insert_with(executor::VolumePopup::start).set(adjust),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeLook, claudeProblem, CLAUDE_OFF, commandPages, newSessionParts, newSessionText, NO_CLAUDE, optionsOf, promptParts } from '../src/claude.ts';
+import { claudeLook, claudeProblem, CLAUDE_OFF, commandPages, newSessionParts, newSessionText, NO_CLAUDE, optionsOf, promptList, promptParts, STOP_PLACES } from '../src/claude.ts';
 import { runTool } from '../src/claudeTools.ts';
 import { setLanguage } from '../src/i18n.ts';
 import { faceOf } from '../src/looks.ts';
@@ -71,6 +71,12 @@ test('a prompt goes only to a session that waits', () => {
   const look = (state) => claudeLook({ type: 'claudePrompt', param: '\nx' }, session(state)).status;
   assert.deepEqual(['ready', 'done', 'working', 'asks'].map(look), [undefined, undefined, 'missing', 'missing']);
   assert.equal(claudeLook({ type: 'claudePrompt', param: '\nx' }, NO_CLAUDE).status, 'missing');
+});
+
+test('only a working session in a terminal can be interrupted', () => {
+  const state = { ...NO_CLAUDE, sessions: [{ id: 'a', slot: 0, project: 'p', state: 'working', tool: null, since: 1, terminal: false }, { id: 'b', slot: 1, project: 'q', state: 'working', tool: null, since: 1, terminal: true }] };
+  assert.deepEqual(STOP_PLACES.slice(0, 4).map((param) => claudeLook({ type: 'claudeStop', param }, state).status), [undefined, 'missing', undefined, 'missing']);
+  assert.deepEqual(promptList('Druga\n a \n\nb'), ['a', 'b']);
 });
 
 test('a limit tells how much is used and until when', () => {

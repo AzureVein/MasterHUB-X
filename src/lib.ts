@@ -209,6 +209,8 @@ export const getSpotifyCover = (id: string, address?: string) => invoke<ArrayBuf
 /** Without a movement the action opens the playlists on the dial, or plays the one that is shown. `to` is a percent. */
 export type PlaylistMove = { by: number | null; to: number | null };
 export const subscribePlaylists = (onMove: (move: PlaylistMove) => void): Promise<UnlistenFn> => listen<PlaylistMove>('action-playlists', (event) => onMove(event.payload));
+/** The action opens its prompts on the dial, or sends the one that is shown. */
+export const subscribePrompts = (onOpen: (param: string) => void): Promise<UnlistenFn> => listen<string>('action-prompts', (event) => onOpen(event.payload));
 export const listPlaylists = () => invoke<Playlist[]>('spotify_playlists');
 export async function subscribeSpotify(onState: (state: SpotifyState) => void): Promise<UnlistenFn> {
   const unlisten = await listen<SpotifyState>('spotify-state', (event) => onState(event.payload));

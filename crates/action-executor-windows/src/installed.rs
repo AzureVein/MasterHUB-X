@@ -62,6 +62,27 @@ pub fn program_icon(source: &str) -> Option<Icon> {
     }))).ok().flatten()
 }
 
+/// The file that runs after this command: a full path, or only a name when the place is not known. In lower case.
+pub(crate) fn program_file(target: &str, arguments: &str) -> Option<String> {
+    let file = if target.starts_with(STORE_PREFIX) {
+        installed_programs(false).ok()?.into_iter().find(|item| item.start.eq_ignore_ascii_case(target))?.program?
+    } else if target.to_lowercase().ends_with(".lnk") {
+        let link = target.to_string();
+        // SAFETY: valid COM objects used on this thread; the text is released by `take`.
+        on_shell_thread(move || unsafe {
+            let item: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(link), None).map_err(|error| error.to_string())?;
+            item.GetString(&LINK_TARGET).map(take).map_err(|error| error.to_string())
+        }).ok()?
+    } else { target.to_string() }.to_lowercase();
+    if !file.ends_with(".exe") { return None; }
+    // Some programs start through their updater, which names the real one.
+    let mut words = arguments.split_whitespace().skip_while(|word| !word.eq_ignore_ascii_case("--processStart")).skip(1);
+    Some(match (words.next(), file.rfind('\\')) {
+        (Some(name), Some(end)) => format!("{}\\{}", &file[..end], name.trim_matches('"').to_lowercase()),
+        _ => file,
+    })
+}
+
 /// The shell needs a single-threaded COM apartment, which a shared thread may not have.
 fn on_shell_thread<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     std::thread::spawn(move || {
@@ -189,6 +210,13 @@ fn to_rgba(pixels: &mut [u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_real_program_is_found_behind_a_command() {
+        assert_eq!(program_file(r"C:\Apps\Chat\Update.exe", "--processStart Chat.exe").as_deref(), Some(r"c:\apps\chat\chat.exe"));
+        assert_eq!(program_file("Notepad.exe", "a.txt").as_deref(), Some("notepad.exe"));
+        assert_eq!(program_file(r"C:\a.pdf", ""), None);
+    }
 
     #[test]
     fn the_program_of_a_store_application_comes_from_its_manifest() {

@@ -6,15 +6,16 @@ import type { Action } from './types';
 
 interface FieldsProps { action: Action; onChange: (text: string) => void; notify: (message: string) => void }
 
-const Prompt = ({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) => (
-  <label className="field"><span>{label}</span><textarea className="input" rows={3} maxLength={4000} value={value} placeholder={t('np. Uruchom testy i napraw to, co nie przechodzi')} onChange={(event) => onChange(event.target.value)} /></label>
+const Prompt = ({ label, value, rows = 3, onChange }: { label: string; value: string; rows?: number; onChange: (text: string) => void }) => (
+  <label className="field"><span>{label}</span><textarea className="input" rows={rows} maxLength={4000} value={value} placeholder={t('np. Uruchom testy i napraw to, co nie przechodzi')} onChange={(event) => onChange(event.target.value)} /></label>
 );
 
 function PromptFields({ action, onChange }: FieldsProps) {
   const { place, text } = promptParts(action.param);
+  const list = action.type === 'claudePick';
   return (
     <>
-      <Prompt label={t('Polecenie')} value={text} onChange={(next) => onChange(`${place}\n${next}`)} />
+      <Prompt label={list ? t('Polecenia, każde w osobnym wierszu') : t('Polecenie')} rows={list ? 6 : 3} value={text} onChange={(next) => onChange(`${place}\n${next}`)} />
       <label className="field"><span>{t('Która sesja')}</span><div className="select"><select className="input" value={place || SESSION_PLACES[0]} onChange={(event) => onChange(`${event.target.value}\n${text}`)}>
         {SESSION_PLACES.map((name) => <option key={name} value={name}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>
@@ -41,4 +42,4 @@ function NewSessionFields({ action, onChange, notify }: FieldsProps) {
   );
 }
 
-export const ClaudeFields = (props: FieldsProps) => props.action.type === 'claudePrompt' ? <PromptFields {...props} /> : <NewSessionFields {...props} />;
+export const ClaudeFields = (props: FieldsProps) => props.action.type !== 'claudeNew' ? <PromptFields {...props} /> : <NewSessionFields {...props} />;

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.31.6] - 2026-12-26
+
+### Added
+
+- **A page or a folder of keys can start a program when it is opened with a key.** One press opens, for example, the keys for Spotify and starts Spotify. The key takes the icon of the program, until another one is chosen.
+- **Going to a program that already runs.** A switch at `Start a program`, and at a program that starts with a page or a folder, shows the window of the program instead of starting it again. It is on for new actions. Older ones start the program every time, until the switch is turned on.
+- **Choosing a prompt for Claude on the dial.** A key opens a list of own prompts: turning chooses, a press sends, and holding or eight seconds without a movement closes it.
+- **Interrupting Claude** in a terminal with a key, like Escape. The conversation stays.
+
+### Fixed
+
+- A session of Claude Code that was interrupted while it used a tool is no longer shown as working.
+
 ## [0.31.5] - 2026-12-26
 
 ### Added

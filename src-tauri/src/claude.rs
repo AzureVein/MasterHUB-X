@@ -3,7 +3,7 @@
 
 use action_engine::{Adjust, ClaudeTask};
 use action_executor_windows as executor;
-use claude_link::{hooks, mcp, talk, Limits, Question, QuestionKind, Report, Session, Sessions, State as SessionState, ANSWER_ARG, EVENT_ARG, MCP_ARG, STATUS_ARG, TYPE_ARG};
+use claude_link::{hooks, mcp, talk, Limits, Question, QuestionKind, Report, Session, Sessions, State as SessionState, ANSWER_ARG, EVENT_ARG, MCP_ARG, STATUS_ARG, STOP_ARG, TYPE_ARG};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -193,6 +193,7 @@ impl Claude {
                 self.bring(&session.ok_or("Nie ma teraz takiej sesji Claude Code.")?)
             }
             ClaudeTask::Prompt { place, text } => self.prompt(place, &text),
+            ClaudeTask::Stop(place) => self.interrupt(place),
             ClaudeTask::New { folder, terminal: false, text } => executor::new_session(&folder, &text),
             ClaudeTask::New { folder, terminal: true, text } => executor::new_session_in_terminal(&find_claude().ok_or("Nie znaleziono Claude Code na tym komputerze.")?, &folder, &text),
             ClaudeTask::Browse(adjust) => {
@@ -221,10 +222,20 @@ impl Claude {
             SessionState::Ready | SessionState::Done => {}
         }
         match session.process.filter(|_| session.terminal) {
-            Some((id, from)) if executor::is_running(id, from) => type_into(id, text),
+            Some((id, from)) if executor::is_running(id, from) => run_own(TYPE_ARG, id, text),
             Some(_) => Err("Nie ma teraz takiej sesji Claude Code.".into()),
             None => executor::write_in_application(session.process.map(|(id, _)| id), &session.project, text),
         }
+    }
+
+    /// Escape means something else in a session that asks or waits, so only a working one gets it.
+    fn interrupt(&self, place: Option<usize>) -> Result<(), String> {
+        let session = { let inner = lock(&self.inner); match place { Some(slot) => inner.sessions.at(slot), None => inner.sessions.working() }.cloned() }.filter(|session| session.state == SessionState::Working).ok_or("Żadna taka sesja teraz nie pracuje.")?;
+        let process = session.process.filter(|(id, from)| session.terminal && executor::is_running(*id, *from)).ok_or("Przerwać można tylko sesję w terminalu.")?.0;
+        run_own(STOP_ARG, process, "")?;
+        lock(&self.inner).sessions.interrupted(&session.id, now());
+        self.show();
+        Ok(())
     }
 
     fn bring(&self, session: &Session) -> Result<(), String> { executor::show_session(session.process.map(|(id, _)| id), &session.project) }
@@ -305,9 +316,9 @@ impl Claude {
 }
 
 /// A process has one console, so another one of this program goes into the console of the session.
-fn type_into(process: u32, text: &str) -> Result<(), String> {
+fn run_own(what: &str, process: u32, text: &str) -> Result<(), String> {
     let problem = |error: std::io::Error| format!("Nie udało się wpisać polecenia do terminala: {error}");
-    let mut child = Command::new(own_program()?).args([TYPE_ARG, &process.to_string()]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().map_err(problem)?;
+    let mut child = Command::new(own_program()?).args([what, &process.to_string()]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().map_err(problem)?;
     if let Some(mut input) = child.stdin.take() { input.write_all(text.as_bytes()).map_err(problem)?; }
     let output = child.wait_with_output().map_err(problem)?;
     if output.status.success() && output.stdout.is_empty() { Ok(()) } else { Err(String::from_utf8_lossy(&output.stdout).trim().to_string()) }
@@ -511,7 +522,12 @@ fn on_status(pipe: &str) {
 fn on_type(process: &str) {
     let mut text = String::new();
     let _ = std::io::stdin().take(64 * 1024).read_to_string(&mut text);
-    if let Err(error) = process.parse().map_err(|_| String::from("Nie ma teraz takiej sesji Claude Code.")).and_then(|process| executor::type_into_console(process, &text)) { print!("{error}"); }
+    in_session(process, |process| executor::type_into_console(process, &text));
+}
+
+/// The error is all that this program says.
+fn in_session(process: &str, act: impl FnOnce(u32) -> Result<(), String>) {
+    if let Err(error) = process.parse().map_err(|_| String::from("Nie ma teraz takiej sesji Claude Code.")).and_then(act) { print!("{error}"); }
 }
 
 /// Claude has started this program to use its tools.
@@ -535,6 +551,7 @@ pub fn serve_claude() -> bool {
         [EVENT_ARG, pipe, ref rest @ ..] => on_event(pipe, rest.first() == Some(&ANSWER_ARG)),
         [STATUS_ARG, pipe] => on_status(pipe),
         [TYPE_ARG, process] => on_type(process),
+        [STOP_ARG, process] => in_session(process, executor::interrupt_console),
         [MCP_ARG, pipe, ref rest @ ..] => serve_tools(pipe, rest.first().map(|key| key.to_string())),
         _ => return false,
     }

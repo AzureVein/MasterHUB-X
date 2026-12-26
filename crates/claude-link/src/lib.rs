@@ -18,6 +18,8 @@ pub const EVENT_ARG: &str = "--claude-event";
 pub const MCP_ARG: &str = "--claude-tools";
 /// First argument of the program when Claude Code asks for its status line. The name of the pipe follows.
 pub const STATUS_ARG: &str = "--claude-status";
+/// First argument of the program when it interrupts a session in a terminal. The id of the process follows.
+pub const STOP_ARG: &str = "--claude-stop";
 /// First argument of the program when it writes a text into the console of a session. The id of the process follows.
 pub const TYPE_ARG: &str = "--claude-type";
 /// Third argument: the application may answer the question.

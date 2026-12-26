@@ -1,3 +1,4 @@
+use crate::{claude, installed, programs};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::core::{w, HSTRING, PCWSTR, PWSTR};
@@ -20,6 +21,15 @@ pub fn open(target: &str, arguments: &str) -> Result<(), String> {
     }
     // Some programs, OBS among them, start only from their own folder.
     execute(target, arguments, path.parent().filter(|folder| folder.is_absolute()))
+}
+
+/// Goes to the window of a program that already runs. One that has no window, also one that hides next to the clock, is opened.
+pub fn show_or_open(target: &str, arguments: &str) -> Result<(), String> {
+    match installed::program_file(target, arguments).and_then(|file| programs::window_of(&file)) {
+        Some(window) if claude::bring(window) => Ok(()),
+        Some(_) => Err("Windows nie pozwolił pokazać okna tego programu.".into()),
+        None => open(target, arguments),
+    }
 }
 
 /// The text with values in place of names such as `%USERNAME%`.

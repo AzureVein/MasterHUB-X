@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronUp, Circle, GitBranch, Hourglass, Keyboard, Play, Plus, Square, Trash2, Workflow, X } from 'lucide-react';
-import { PageField, ParamField, useProblems } from './ActionFields';
+import { PageField, ParamField, RunningField, useProblems } from './ActionFields';
 import { errorText, locale, localize, t } from './i18n';
 import { ActionLibrary } from './ActionLibrary';
 import { ABOUT_WAIT, aboutAction } from './actionHelp';
@@ -261,6 +261,7 @@ function StepFields({ step, number, last, problem, profiles, onChange, onRecord,
         : 'recording' in step ? <RecordingFields step={step} onChange={onChange} onRecord={onRecord} notify={notify} />
         : step.action.type === 'page' ? <PageField target={step.action.param ?? ''} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} />
           : <ParamField inMacro action={step.action} profiles={profiles} onChange={(param, name) => onChange({ ...step, action: withParam(step.action, param, name) })} notify={notify} />}
+      {'action' in step && <RunningField action={step.action} onChange={(action) => onChange({ ...step, action })} />}
       {'level' in step && <div className="field"><span>{t('Poziom')}</span><Slider label="" name={t('Poziom')} value={step.level!} onChange={(level) => onChange({ ...step, level })} /></div>}
       {problem && <p className="problem" role="status">{localize(problem)}</p>}
       <section className="part">{when ? <ConditionFields when={when} onChange={setWhen} notify={notify} />

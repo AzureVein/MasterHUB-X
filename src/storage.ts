@@ -4,7 +4,7 @@ import { PAGE_MOTIONS, type PageMotion } from './pageMotion.ts';
 import { ZOOM } from './placing.ts';
 import { SONG_DETAILS, TILE_LIMIT, sizedShow } from './songTile.ts';
 import { isOrientation } from './orientation.ts';
-import { ACTIONS, DEFAULT_ORDER, canAlternate, gestureFor, gesturesOf, mapParts } from './model.ts';
+import { ACTIONS, DEFAULT_ORDER, canAlternate, canStart, gestureFor, gesturesOf, mapParts } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
 import { INFO_MIN, SEEN, SIZE_RANGE } from './looks.ts';
 import { GAUGE_FORMATS, isMetric } from './widgets.ts';
@@ -242,7 +242,7 @@ function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 
         continue;
       }
       if (!isRecord(action) || !Object.hasOwn(ACTIONS, String(action.type))) continue;
-      bindings[gesture] = { type: action.type as ActionType, ...texts(action), ...(action.fast === true ? { fast: true } : {}), ...(action.reverse === true ? { reverse: true } : {}), ...readSecond(action) };
+      bindings[gesture] = { type: action.type as ActionType, ...texts(action), ...(action.fast === true ? { fast: true } : {}), ...(action.reverse === true ? { reverse: true } : {}), ...(canStart(action.type as ActionType) && typeof action.start === 'string' && action.start.trim() ? { start: action.start } : {}), ...readSecond(action) };
     }
     result.bindings[control] = bindings;
   }
@@ -647,7 +647,7 @@ export const loadRules = () => readRules(read(RULES_KEY));
 export const saveRules = (rules: Rule[]) => write(RULES_KEY, rules);
 
 /** What an action needs besides its type. */
-const texts = ({ param, name, icon }: Record<string, unknown>) => ({ ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
+const texts = ({ type, param, name, icon, running }: Record<string, unknown>) => ({ ...(running === true && (type === 'app' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
 
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);

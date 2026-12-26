@@ -47,6 +47,7 @@ import { useVolumeNotice } from './useVolumeNotice';
 import { useAway, useHelp } from './useHelp';
 import { useMoments } from './useMoments';
 import { usePlaylistPicker } from './usePlaylists';
+import { usePromptPicker } from './usePromptPicker';
 import { useHardware, type Hardware } from './useHardware';
 import { errorText, localize, setLanguage, t } from './i18n';
 
@@ -167,7 +168,9 @@ export default function App() {
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
   const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, notify);
   const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, settings.momentStyle, displays.song, notify);
-  const picker = usePlaylistPicker(turnOf(screens, 'dial'), spotify, notify);
+  const playlists = usePlaylistPicker(turnOf(screens, 'dial'), spotify, notify);
+  const prompts = usePromptPicker(claude.state, turnOf(screens, 'dial'), notify);
+  const picker = prompts.open ? prompts : playlists;
   const question = useClaudeQuestion(claude.state.question, turnOf(screens, 'dial'), notify);
   const moment = useMoments(settings.help, settings.momentStyle, displays, claude.state, turnOf(screens, 'dial'), question.open ? question : picker, notify);
   /** Shown on the dial instead of its own screen. */
