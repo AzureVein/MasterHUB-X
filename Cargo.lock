@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "action-engine"
-version = "0.30.1"
+version = "0.31.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "action-executor-windows"
-version = "0.30.1"
+version = "0.31.0"
 dependencies = [
  "action-engine",
  "serde",
@@ -1395,7 +1395,7 @@ version = "0.1.0"
 
 [[package]]
 name = "hardware-transport-windows"
-version = "0.30.1"
+version = "0.31.0"
 dependencies = [
  "ctrlc",
  "hardware-core",
@@ -1447,6 +1447,16 @@ dependencies = [
  "libc",
  "pkg-config",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "home-assistant"
+version = "0.31.0"
+dependencies = [
+ "action-engine",
+ "serde",
+ "serde_json",
+ "tungstenite",
 ]
 
 [[package]]
@@ -1920,7 +1930,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "local-api"
-version = "0.30.1"
+version = "0.31.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1954,16 +1964,18 @@ dependencies = [
 
 [[package]]
 name = "masterhub-x-app"
-version = "0.30.1"
+version = "0.31.0"
 dependencies = [
  "action-engine",
  "action-executor-windows",
+ "home-assistant",
  "jpeg-encoder",
  "local-api",
  "miniz_oxide 0.9.1",
  "obs-client",
  "serde",
  "serde_json",
+ "spotify-client",
  "system-readings-windows",
  "tauri",
  "tauri-build",
@@ -2357,7 +2369,7 @@ dependencies = [
 
 [[package]]
 name = "obs-client"
-version = "0.30.1"
+version = "0.31.0"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -3177,6 +3189,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "spotify-client"
+version = "0.31.0"
+dependencies = [
+ "action-engine",
+ "base64 0.23.1",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3299,7 +3322,7 @@ dependencies = [
 
 [[package]]
 name = "system-readings-windows"
-version = "0.30.1"
+version = "0.31.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3947,6 +3970,7 @@ dependencies = [
  "http",
  "httparse",
  "log",
+ "native-tls",
  "rand",
  "sha1",
  "thiserror 2.0.21",
@@ -4014,7 +4038,7 @@ dependencies = [
 
 [[package]]
 name = "usb-ports-windows"
-version = "0.30.1"
+version = "0.31.0"
 dependencies = [
  "windows",
 ]

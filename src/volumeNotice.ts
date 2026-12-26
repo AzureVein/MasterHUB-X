@@ -8,7 +8,7 @@ export const NOTICE_TIME = 1000;
 /** A fader that rests between two steps reports both of them by turns, so one step is not a movement yet. */
 const FADER_NOISE = 1;
 
-const controlsVolume = (action?: Action) => action?.type === 'volume' || action?.type === 'appVolume' || action?.type === 'otherVolume' || action?.type === 'microphone' || action?.type === 'obsVolume';
+const controlsVolume = (action?: Action) => action?.type === 'volume' || action?.type === 'appVolume' || action?.type === 'otherVolume' || action?.type === 'microphone' || action?.type === 'obsVolume' || action?.type === 'haLevel';
 
 /** Decides from the hardware events which control is being moved. */
 export class MovementWatch {

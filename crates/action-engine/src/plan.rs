@@ -45,6 +45,21 @@ pub enum ObsTask {
     Volume { input: String, adjust: Adjust },
 }
 
+/// For Home Assistant. Entities are known by ids such as `light.desk`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HomeTask {
+    Switch { entity: String, on: Switch },
+    /// A scene, a script, an automation or a button.
+    Run(String),
+    /// Any action, with its data as JSON.
+    Service { domain: String, service: String, data: String },
+    Level { entity: String, adjust: Adjust },
+}
+
+/// For the track that Spotify is playing. Playlists are known by their ids.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpotifyTask { Like, Add(String), Remove, Play(String) }
+
 /// What the executor has to do. Everything the user typed is already checked here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
@@ -82,6 +97,8 @@ pub enum Task {
     /// Mutes the computer and hides the windows, or brings them back.
     Away,
     Obs(ObsTask),
+    Home(HomeTask),
+    Spotify(SpotifyTask),
     Lock,
     Suspend { hibernate: bool },
     /// Up is positive.
@@ -173,7 +190,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::SoundDevice => Some(Task::SoundDevice { input: line(0).as_deref() == Some("Mikrofon"), first: line(1).unwrap_or_default(), second: line(2).unwrap_or_default() }),
         ActionType::Profile => Some(Task::SwitchProfile(required("Wybierz profil.")?)),
         ActionType::Page | ActionType::KeyFolder => Some(Task::OpenPage(required("Wybierz stronę.")?)),
-        ActionType::Screen => None,
+        ActionType::Screen | ActionType::HaShow => None,
         ActionType::Timer if timer_seconds(param).is_none() => return Err("Ustaw czas od 1 sekundy do 599 minut.".into()),
         ActionType::Timer | ActionType::Stopwatch => Some(Task::Timer { reset: motion == Motion::Reset }),
         ActionType::AppVolume => {
@@ -230,14 +247,52 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let input = line(0).ok_or("Wybierz źródło dźwięku.")?;
             adjust.map(|adjust| Task::Obs(ObsTask::Volume { input, adjust }))
         }
+        ActionType::HaSwitch => Some(Task::Home(HomeTask::Switch { entity: entity(line(0))?, on: switch(&line(1).unwrap_or_default()) })),
+        ActionType::HaRun => Some(Task::Home(HomeTask::Run(entity(line(0))?))),
+        ActionType::HaLevel => {
+            let entity = entity(line(0))?;
+            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * BRIGHTNESS_STEP)) } else { adjust };
+            adjust.map(|adjust| Task::Home(HomeTask::Level { entity, adjust }))
+        }
+        ActionType::HaService => {
+            let (name, data) = param.split_once('\n').unwrap_or((param, ""));
+            if name.trim().is_empty() { return Err("Wpisz nazwę akcji Home Assistant.".into()); }
+            let (domain, service) = home_name(name.trim()).ok_or("Wpisz nazwę akcji z kropką, na przykład light.turn_on.")?;
+            Some(Task::Home(HomeTask::Service { domain, service, data: data.trim().into() }))
+        }
+        ActionType::SpotifyLike => Some(Task::Spotify(SpotifyTask::Like)),
+        ActionType::SpotifyRemove => Some(Task::Spotify(SpotifyTask::Remove)),
+        ActionType::SpotifyAdd => Some(Task::Spotify(SpotifyTask::Add(playlist(param)?))),
+        ActionType::SpotifyPlay => Some(Task::Spotify(SpotifyTask::Play(playlist(param)?))),
     })
 }
 
-/// The same texts are in `src/obs.ts` and `src/model.ts`.
+/// `light.desk` as `light` and `desk`. Nothing else may get into a command.
+fn home_name(text: &str) -> Option<(String, String)> {
+    let fits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+    text.split_once('.').filter(|(domain, name)| fits(domain) && fits(name)).map(|(domain, name)| (domain.into(), name.into()))
+}
+
+fn entity(text: Option<String>) -> Result<String, String> {
+    let text = text.ok_or("Wybierz urządzenie z Home Assistant.")?.trim().to_string();
+    if home_name(&text).is_none() { return Err("Wpisz identyfikator z Home Assistant, na przykład light.biurko.".into()); }
+    Ok(text)
+}
+
+/// The id of a playlist from the id itself, from `spotify:playlist:…` or from a link to it. The same is in `src/spotify.ts`.
+fn playlist(text: &str) -> Result<String, String> {
+    if text.is_empty() { return Err("Wybierz playlistę.".into()); }
+    let id = text.strip_prefix("spotify:playlist:").or_else(|| text.split_once("/playlist/").map(|(_, rest)| rest)).unwrap_or(text);
+    let id = id.split(['?', '/', '#']).next().unwrap_or_default();
+    if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_alphanumeric()) { return Err("To nie jest link do playlisty Spotify.".into()); }
+    Ok(id.into())
+}
+
+/// The same texts are in `src/obs.ts`, `src/model.ts` and `src/home.ts`.
 fn switch(param: &str) -> Switch {
     match param {
-        "Rozpocznij" | "Pokaż" | "Wycisz" => Switch::On,
-        "Zatrzymaj" | "Ukryj" | "Wyłącz wyciszenie" => Switch::Off,
+        "Rozpocznij" | "Pokaż" | "Wycisz" | "Włącz" => Switch::On,
+        "Zatrzymaj" | "Ukryj" | "Wyłącz wyciszenie" | "Wyłącz" => Switch::Off,
         _ => Switch::Toggle,
     }
 }
@@ -473,6 +528,29 @@ mod tests {
         assert_eq!(task(ActionType::SoundDevice, "", Motion::Once), device(false, "", ""));
         assert_eq!(task(ActionType::SoundDevice, "Głośniki\nSłuchawki (USB)\nGłośniki (Realtek)", Motion::Once), device(false, "Słuchawki (USB)", "Głośniki (Realtek)"));
         assert_eq!(task(ActionType::SoundDevice, "Mikrofon\nMikrofon (USB)", Motion::Once), device(true, "Mikrofon (USB)", ""));
+    }
+
+    #[test]
+    fn home_assistant_actions_check_what_was_typed() {
+        let home = |kind, param: &str, motion| match task(kind, param, motion) { Ok(Some(Task::Home(task))) => Ok(task), Err(message) => Err(message), other => panic!("{other:?}") };
+        assert_eq!(home(ActionType::HaSwitch, "light.desk", Motion::Once), Ok(HomeTask::Switch { entity: "light.desk".into(), on: Switch::Toggle }));
+        assert_eq!(home(ActionType::HaSwitch, "cover.a_1\nWyłącz", Motion::Once), Ok(HomeTask::Switch { entity: "cover.a_1".into(), on: Switch::Off }));
+        assert_eq!(home(ActionType::HaRun, "scene.film", Motion::Once), Ok(HomeTask::Run("scene.film".into())));
+        assert_eq!(home(ActionType::HaLevel, "light.desk", Motion::Steps(-2)), Ok(HomeTask::Level { entity: "light.desk".into(), adjust: Adjust::By(-10) }));
+        assert_eq!(home(ActionType::HaLevel, "light.desk", Motion::Level { value: 40, change: 1 }), Ok(HomeTask::Level { entity: "light.desk".into(), adjust: Adjust::To(40) }));
+        assert_eq!(home(ActionType::HaService, "climate.set_temperature\n{\n\"temperature\": 21}", Motion::Once),
+            Ok(HomeTask::Service { domain: "climate".into(), service: "set_temperature".into(), data: "{\n\"temperature\": 21}".into() }));
+        assert_eq!(task(ActionType::HaShow, "sensor.a", Motion::Once), Ok(None));
+        for (kind, param) in [(ActionType::HaSwitch, ""), (ActionType::HaSwitch, "Lampa"), (ActionType::HaRun, "scene."), (ActionType::HaLevel, "light.A b"), (ActionType::HaService, "turn_on")] { assert!(task(kind, param, Motion::Once).is_err(), "{param}"); }
+    }
+
+    #[test]
+    fn playlists_may_be_given_as_links() {
+        for text in ["37i9dQZF1DXcBWIGoYBM5M", "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc"] {
+            assert_eq!(task(ActionType::SpotifyPlay, text, Motion::Once), Ok(Some(Task::Spotify(SpotifyTask::Play("37i9dQZF1DXcBWIGoYBM5M".into())))));
+        }
+        assert!(task(ActionType::SpotifyAdd, "", Motion::Once).is_err() && task(ActionType::SpotifyAdd, "https://open.spotify.com/track/1", Motion::Once).is_err());
+        assert_eq!(task(ActionType::SpotifyLike, "", Motion::Once), Ok(Some(Task::Spotify(SpotifyTask::Like))));
     }
 
     #[test]

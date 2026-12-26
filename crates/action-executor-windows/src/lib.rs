@@ -24,7 +24,7 @@ mod shell;
 mod sound;
 mod text;
 mod web;
-pub use web::{read_address, site_icon};
+pub use web::{exchange, read_address, site_icon, Answer};
 
 pub use alarm::set_alarm;
 pub use away::{come_back, go_away, Away};
@@ -105,7 +105,7 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::MuteProgram(program, muted) => sound::mute_program(program, *muted),
         Task::OtherPrograms { except, adjust } => set_other_volume(except, *adjust),
         Task::Brightness(..) => Err("Jasność zmienia osobny wątek.".into()),
-        Task::Obs(_) => Err("Polecenia dla OBS idą przez połączenie z OBS.".into()),
+        Task::Obs(_) | Task::Home(_) | Task::Spotify(_) => Err("Polecenia dla innych programów idą przez połączenia z nimi.".into()),
         Task::SwitchProfile(_) | Task::OpenPage(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
     }
 }

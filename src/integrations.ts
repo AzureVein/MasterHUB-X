@@ -1,6 +1,8 @@
 /** Other programs that can be controlled. A new integration needs an entry here and its settings in `IntegrationsPage`. */
 export const INTEGRATIONS = {
   obs: { name: 'OBS Studio', description: 'Nagrywanie, stream, sceny, źródła i dźwięk na przyciskach, pokrętłach i faderach.' },
+  home: { name: 'Home Assistant', description: 'Światła, gniazdka, rolety, sceny i czujniki z Twojego domu.' },
+  spotify: { name: 'Spotify', description: 'Polubienie utworu i playlisty na przyciskach.' },
   api: { name: 'Lokalne API', description: 'Inne programy na tym komputerze mogą uruchamiać Twoje makra i zmieniać profile.' },
 } as const;
 export type IntegrationId = keyof typeof INTEGRATIONS;

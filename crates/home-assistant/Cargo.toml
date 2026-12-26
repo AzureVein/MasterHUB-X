@@ -1,0 +1,12 @@
+[package]
+name = "home-assistant"
+version = "0.31.0"
+edition = "2021"
+license = "MIT"
+description = "Controls devices of Home Assistant through its WebSocket API and follows their state"
+
+[dependencies]
+action-engine = { path = "../action-engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "native-tls"] }

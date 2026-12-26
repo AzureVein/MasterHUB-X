@@ -14,7 +14,7 @@ export const TIMES_RANGE = { min: 2, max: 9999 };
 const EVENT_LIMIT = 3000;
 
 /** Set a volume or the brightness to a given level instead of following a movement. */
-const LEVEL_ACTIONS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume'];
+const LEVEL_ACTIONS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'haLevel'];
 export const hasLevel = (type: ActionType) => LEVEL_ACTIONS.includes(type);
 /** A macro inside a macro could run forever, and timers and folders belong to a control. The engine knows this as well (`plan_step`). */
 export const STEP_ACTIONS = ACTION_TYPES.filter((type) => {

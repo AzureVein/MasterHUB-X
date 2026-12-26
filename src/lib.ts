@@ -4,7 +4,9 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { DataBridge } from './dataFiles';
 import type { DialState } from './dialMenu';
 import type { Readings } from './widgets';
+import type { HomeEntity, HomeState } from './home';
 import type { ObsState } from './obs';
+import type { Playlist, SpotifyState } from './spotify';
 import type { LevelChange } from './moduleLights';
 import type { SoundDevices } from './soundDevice';
 import type { NativeRule } from './rules';
@@ -146,6 +148,37 @@ export const setObsPassword = (password: string | null) => invoke<void>('set_obs
 export async function subscribeObs(onState: (state: ObsState) => void): Promise<UnlistenFn> {
   const unlisten = await listen<ObsState>('obs-state', (event) => onState(event.payload));
   onState(await invoke<ObsState>('get_obs_state'));
+  return unlisten;
+}
+
+export const setHomeConnection = (enabled: boolean, address: string) => invoke<void>('set_home_connection', { enabled, address });
+export const hasHomeToken = () => invoke<boolean>('has_home_token');
+/** Null removes it. */
+export const setHomeToken = (token: string | null) => invoke<void>('set_home_token', { token });
+/** Only these devices report their state. */
+export const followHome = (entities: string[]) => invoke<void>('follow_home', { entities });
+/** What is known now. A newer list comes to the subscribers. */
+export const getHomeEntities = () => invoke<HomeEntity[]>('get_home_entities');
+export async function subscribeHome(onState: (state: Omit<HomeState, 'entities'>) => void, onEntities: (entities: HomeEntity[]) => void): Promise<UnlistenFn> {
+  const stops = await Promise.all([listen<Omit<HomeState, 'entities'>>('home-state', (event) => onState(event.payload)), listen<HomeEntity[]>('home-entities', (event) => onEntities(event.payload))]);
+  onState(await invoke('get_home_state'));
+  onEntities(await getHomeEntities());
+  return () => stops.forEach((stop) => stop());
+}
+
+export const setSpotifyClient = (clientId: string) => invoke<void>('set_spotify_client', { clientId });
+export const spotifyRedirect = () => invoke<string>('spotify_redirect');
+/** Opens the browser and answers when the user has finished there. */
+export const signInSpotify = () => invoke<void>('sign_in_spotify');
+export const stopSpotifySignIn = () => invoke<void>('stop_spotify_sign_in');
+export const signOutSpotify = () => invoke<void>('sign_out_spotify');
+/** Whether a screen shows the like of the playing track. */
+export const watchSpotify = (on: boolean) => invoke<void>('watch_spotify', { on });
+export const spotifyTrackChanged = () => invoke<void>('spotify_track_changed');
+export const listPlaylists = () => invoke<Playlist[]>('spotify_playlists');
+export async function subscribeSpotify(onState: (state: SpotifyState) => void): Promise<UnlistenFn> {
+  const unlisten = await listen<SpotifyState>('spotify-state', (event) => onState(event.payload));
+  onState(await invoke<SpotifyState>('get_spotify_state'));
   return unlisten;
 }
 

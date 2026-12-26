@@ -7,6 +7,7 @@ import { DialSettings } from './DialSettings';
 import { MENU_LIMIT, isMenuSlot, lookKey, menuSlots, moveSlot, nextSlot, setDialMenu } from './dialMenu';
 import type { Place } from './find';
 import { errorText, localize, t } from './i18n';
+import { aboutAction } from './actionHelp';
 import { ActionIcon } from './icons';
 import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, newFolder, newPage, targetPage, topPages } from './keyPages';
 import { LayoutPanel } from './LayoutPanel';
@@ -19,7 +20,9 @@ import {
   isHeld, isTimer, kindOf, moduleOf, withParam,
 } from './model';
 import { freeName } from './names';
+import { homeProblem } from './home';
 import { obsProblem } from './obs';
+import { spotifyProblem } from './spotify';
 import { ScreenFace } from './ScreenFace';
 import { Stage, type StageProps } from './Stage';
 import type { Settings } from './storage';
@@ -27,7 +30,9 @@ import { themeName } from './themes';
 import type { Action, ActionType, EditProfile, Gesture, KeyLook, Macro, MenuSlot, Profile, Theme } from './types';
 import { Segmented, Switch } from './ui';
 import { useControlTools } from './useControlTools';
+import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
+import { SpotifyContext } from './useSpotify';
 import { useTouched } from './useTouched';
 
 interface StudioProps extends StageProps {
@@ -212,8 +217,10 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
   const param = action && ACTIONS[action.type].param;
   const press = bindings.press;
   const obs = useContext(ObsContext);
+  const home = useContext(HomeContext);
+  const spotify = useContext(SpotifyContext);
   const wrong = useProblem(action?.type === 'macro' && !macros.some((item) => item.id === action.param) ? { type: 'macro' } : action);
-  const problem = wrong ?? obsProblem(action, obs);
+  const problem = wrong ?? obsProblem(action, obs) ?? homeProblem(action, home) ?? spotifyProblem(action, spotify);
   const isDial = control === 'dial';
 
   /** Changes the action that is being edited: the first one or the second one. */
@@ -331,6 +338,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
           <span><b>{action ? actionTitle(action) : t('Brak akcji')}</b>{action && actionTitle(action) !== actionName(action.type) && <small>{actionName(action.type)}</small>}</span>
           <button className="button small" data-field="change-action" onClick={() => onListing(true)}>{action ? t('Zmień') : t('Wybierz')}</button>
         </div>
+        {action && !(action.icon && action.name) && <p className="hint about">{aboutAction(action.type)}</p>}
       {param && (action.type === 'keyFolder' ? <div className="field"><span>{t(param.label)}</span><div className="field-row">
         <input className="input" aria-label={t(param.label)} maxLength={24} value={names('page', action.param ?? '') ?? ''} placeholder="Folder" onChange={(event) => setFolderName(event.target.value)} />
         <button className="button field-button" onClick={() => onPage(action.param!)}><FolderOpen size={18} />{t('Otwórz')}</button>
@@ -350,8 +358,6 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
         </div></div>
         : action.type === 'timer' ? <TimerFields param={action.param} onChange={setParam} />
         : <ParamField key={`${control}:${gesture}:${second}`} action={action} profiles={others} onChange={setParam} notify={notify} />)}
-      {action?.type === 'away' && <p className="hint">{t('Wycisza mikrofon, zatrzymuje odtwarzanie, chowa okna i wycisza programy, które jeszcze grają. Drugie naciśnięcie przywraca wszystko oprócz mikrofonu.')}</p>}
-      {action?.type === 'otherVolume' && <p className="hint">{t('Zmienia wszystkie programy z dźwiękiem oprócz tych, które mają na tej stronie własny fader lub pokrętło.')}</p>}
       {action && ACTIONS[action.type].kind === 'turn' && moduleOf(control) !== 'faders' && <div className="turn-options">
         {canSpeedUp(action.type) && <div className="setting"><span>{t('Szybki obrót działa mocniej')}</span><Switch label={t('Szybki obrót działa mocniej')} checked={action.fast === true} onChange={(on) => setTurning('fast', on)} /></div>}
         <div className="setting"><span>{t('Odwróć kierunek')}</span><Switch label={t('Odwróć kierunek')} checked={action.reverse === true} onChange={(on) => setTurning('reverse', on)} /></div>

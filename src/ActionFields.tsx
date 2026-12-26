@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, FolderOpen, Keyboard, Plus } from 'lucide-react';
 import { HTTP_METHODS, readRequest, requestText, type HttpRequest } from './http';
+import { HomeFields } from './HomeFields';
 import { errorText, t } from './i18n';
 import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
 import { checkAction, checkSteps, inDesktopApp, listAudioPrograms, pickPath } from './lib';
@@ -9,6 +10,7 @@ import { MonitorInputFields } from './MonitorInputFields';
 import { ObsFields } from './ObsFields';
 import { ProgramDialog, ProgramSelect } from './ProgramPicker';
 import { SoundDeviceFields } from './SoundDeviceFields';
+import { PlaylistField } from './SpotifyFields';
 import { EXTRA_KEYS, shortcutText, withExtraKey } from './shortcut';
 import type { Action, MacroStep, Profile } from './types';
 
@@ -169,6 +171,8 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'http') return <HttpFields param={action.param} onChange={onChange} />;
   if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
   if (type === 'app' || type === 'folder' || type === 'script' || type === 'sound') return <PathField action={action} onChange={onChange} notify={notify} />;
+  if (ACTIONS[type].integration === 'home') return <HomeFields action={action} onChange={onChange} />;
+  if (type === 'spotifyAdd' || type === 'spotifyPlay') return <PlaylistField action={action} onChange={onChange} notify={notify} />;
   if (type === 'scene' || type === 'sourceVisibility' || type === 'obsMute' || type === 'obsVolume') return <ObsFields action={action} onChange={onChange} />;
   if (type === 'profile' || param.options) return (
     <label className="field"><span>{t(param.label)}</span>

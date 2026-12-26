@@ -7,7 +7,7 @@ use windows::core::{w, Error, HSTRING, PCWSTR};
 use windows::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpCrackUrl, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpQueryOption, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
     URL_COMPONENTS, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_FLAG_SECURE, WINHTTP_INTERNET_SCHEME_HTTPS, WINHTTP_OPEN_REQUEST_FLAGS,
-    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_OPTION_URL, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_OPTION_URL, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_RETRY_AFTER, WINHTTP_QUERY_STATUS_CODE,
 };
 
 /// For the name of the server, the connection, sending and the answer, in milliseconds.
@@ -53,10 +53,24 @@ pub fn send(method: &str, headers: &[String], address: &str, body: &str) -> Resu
 /// The beginning of a file from the internet, at most `limit` bytes.
 pub fn read_address(address: &str, limit: usize) -> Result<Vec<u8>, String> { request("GET", &[], address, "", limit).map(|answer| answer.content) }
 
-struct Answer { content: Vec<u8>, /** Where the content came from after redirects. */ address: String }
+/// What a server has answered, also when it refuses.
+pub struct Answer {
+    pub status: u16,
+    /// How long the server wants to be left alone, in seconds.
+    pub retry_after: Option<u64>,
+    pub content: Vec<u8>,
+    /// Where the content came from after redirects.
+    address: String,
+}
+
+/// An error answer of the server is an error here too.
+fn request(method: &str, headers: &[String], address: &str, body: &str, limit: usize) -> Result<Answer, String> {
+    let answer = exchange(method, headers, address, body, limit)?;
+    if (200..300).contains(&answer.status) { Ok(answer) } else { Err(format!("Serwer odpowiedział błędem {}.", answer.status)) }
+}
 
 /// Reads at most `limit` bytes of the answer.
-fn request(method: &str, headers: &[String], address: &str, body: &str, limit: usize) -> Result<Answer, String> {
+pub fn exchange(method: &str, headers: &[String], address: &str, body: &str, limit: usize) -> Result<Answer, String> {
     // The part after `#` is only for browsers.
     let address: Vec<u16> = address.split('#').next().unwrap_or_default().encode_utf16().collect();
     let mut parts = URL_COMPONENTS { dwStructSize: size_of::<URL_COMPONENTS>() as u32, dwHostNameLength: u32::MAX, dwUrlPathLength: u32::MAX, dwExtraInfoLength: u32::MAX, ..Default::default() };
@@ -84,9 +98,10 @@ fn request(method: &str, headers: &[String], address: &str, body: &str, limit: u
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(|error| failure(&error))?;
         let (mut status, mut size) = (0u32, 4u32);
         WinHttpQueryHeaders(request.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&raw mut status).cast()), &mut size, std::ptr::null_mut()).map_err(|error| failure(&error))?;
-        if !(200..300).contains(&status) { return Err(format!("Serwer odpowiedział błędem {status}.")); }
+        let (mut pause, mut size) = (0u32, 4u32);
+        let known = WinHttpQueryHeaders(request.0, WINHTTP_QUERY_RETRY_AFTER | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&raw mut pause).cast()), &mut size, std::ptr::null_mut()).is_ok();
 
-        let mut answer = Answer { content: Vec::new(), address: String::new() };
+        let mut answer = Answer { status: status as u16, retry_after: known.then_some(pause.into()), content: Vec::new(), address: String::new() };
         if limit == 0 { return Ok(answer); }
         let mut part = vec![0u8; 16 * 1024];
         let started = Instant::now();

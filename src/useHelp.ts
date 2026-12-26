@@ -25,7 +25,7 @@ export function useHelp(view: Profile, names: NameLookup, live: LiveStates, { li
   }, [notify]);
   const turn = turnOf(view, 'dial');
   const level = lent?.type === 'moduleBrightness' ? lights : live[LENT]?.value;
-  const lentFace = useMemo((): Face | undefined => lent ? levelFace(lent, (lent.type === 'appVolume' || lent.type === 'obsVolume' ? paramText(lent, names) : undefined) ?? actionName(lent.type), turn, level) : undefined, [lent, level, turn]);
+  const lentFace = useMemo((): Face | undefined => lent ? levelFace(lent, (lent.type === 'appVolume' || lent.type === 'obsVolume' || lent.type === 'haLevel' ? paramText(lent, names) : undefined) ?? actionName(lent.type), turn, level) : undefined, [lent, level, turn]);
   return { shown: useMemo(() => withCaught(view, caught), [view, caught]), lentFace };
 }
 

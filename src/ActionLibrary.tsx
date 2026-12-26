@@ -1,5 +1,7 @@
 import { useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowDownAZ, ArrowDownWideNarrow, Check, ChevronDown, Hourglass, Search } from 'lucide-react';
+import { ABOUT_WAIT, aboutAction } from './actionHelp';
+import { Hints } from './ActionHint';
 import { ORDERS, UsesContext, saveOrder, savedOrder, sortActions, type ActionOrder } from './actionOrder';
 import { locale, t } from './i18n';
 import { ActionIcon, IntegrationIcon } from './icons';
@@ -9,7 +11,11 @@ import { phaseText } from './obs';
 import { PROGRAM_SETS, findFunctions, functionAction, nameOf, type ProgramFunction, type ProgramSet } from './programSets';
 import type { Action, ActionType } from './types';
 import { useMenu } from './ui';
+import { homePhaseText } from './home';
+import { spotifyPhaseText } from './spotify';
+import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
+import { SpotifyContext } from './useSpotify';
 
 const ALL = CATEGORIES[0];
 /** More of them would be hard to look through. */
@@ -55,12 +61,14 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
   const [order, setOrder] = useState(savedOrder);
   const fitting = types.filter((type) => {
     const owner = ACTIONS[type].integration;
-    return wanted ? found(actionName(type), owner ? INTEGRATIONS[owner].name : '') : inLibrary(type, category);
+    return wanted ? found(actionName(type), owner ? t(INTEGRATIONS[owner].name) : '', aboutAction(type)) : inLibrary(type, category);
   });
-  const shown = sortActions(fitting, actionName, locale(), order === 'use' ? uses : {});
+  const sorted = sortActions(fitting, actionName, locale(), order === 'use' ? uses : {});
+  // A name says more than a word somewhere in the description.
+  const shown = wanted ? [...sorted.filter((type) => found(actionName(type))), ...sorted.filter((type) => !found(actionName(type)))] : sorted;
   const chosenSet = sets.find(({ id }) => id === category);
   const functions: { set?: ProgramSet; item: ProgramFunction }[] = wanted ? (sets.length ? findFunctions(wanted).slice(0, FOUND_LIMIT) : []) : chosenSet?.functions.map((item) => ({ item })) ?? [];
-  const waits = onWait && (wanted ? found(t('Czekaj')) : category === ALL);
+  const waits = onWait && (wanted ? found(t('Czekaj'), t(ABOUT_WAIT)) : category === ALL);
   const choose = (name: string) => { setPicked(name); setOwn(undefined); setSearch(''); };
   const pick = (type: ActionType) => {
     const owner = ACTIONS[type].integration;
@@ -83,10 +91,10 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
         <span className="spacer" />
         <OrderPicker order={order} onChange={(next) => { saveOrder(next); setOrder(next); }} />
       </div>
-      <div className="actions">
-        {waits && <button data-action="wait" onClick={onWait}><Hourglass size={20} /><span>{t('Czekaj')}</span></button>}
+      <Hints className="actions">
+        {waits && <button data-action="wait" data-about={t(ABOUT_WAIT)} onClick={onWait}><Hourglass size={20} /><span>{t('Czekaj')}</span></button>}
         {shown.map((type) => (
-          <button key={type} data-action={type} draggable={Boolean(onDragStart)} aria-pressed={current === undefined ? undefined : current === type} onClick={() => pick(type)} onDragStart={(event) => startDrag(event, type)} onDragEnd={onDragEnd}>
+          <button key={type} data-action={type} data-about={aboutAction(type)} draggable={Boolean(onDragStart)} aria-pressed={current === undefined ? undefined : current === type} onClick={() => pick(type)} onDragStart={(event) => startDrag(event, type)} onDragEnd={onDragEnd}>
             <ActionIcon action={{ type }} /><span>{actionName(type)}</span>
           </button>
         ))}
@@ -99,7 +107,7 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
           );
         })}
         {!shown.length && !functions.length && !waits && <p className="hint">{t('Nie ma takiej akcji. Spróbuj innego słowa.')}</p>}
-      </div>
+      </Hints>
     </>
   );
 }
@@ -125,7 +133,7 @@ function IntegrationPicker({ ids, sets, chosen, onChoose }: { ids: IntegrationId
   const { phase } = useContext(ObsContext);
   const [recent, setRecent] = useState(recentIntegrations);
   const [search, setSearch] = useState('');
-  const state: Partial<Record<IntegrationId, string>> = { obs: phaseText(phase) };
+  const state: Partial<Record<IntegrationId, string>> = { obs: phaseText(phase), home: homePhaseText(useContext(HomeContext).phase), spotify: spotifyPhaseText(useContext(SpotifyContext).phase) };
   const inOrder = (items: Choice[]) => orderByUse(items, recent).map((id) => items.find((item) => item.id === id)!);
   const own = inOrder(ids.map((id) => ({ id, name: INTEGRATIONS[id].name, note: state[id], icon: <IntegrationIcon id={id} size={18} /> })));
   const programs = inOrder(sets.map((set) => ({ id: set.id, name: nameOf(set), icon: <ActionIcon action={{ type: 'keys', icon: set.icon }} size={18} /> })));

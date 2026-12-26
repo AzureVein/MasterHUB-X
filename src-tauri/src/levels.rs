@@ -2,9 +2,10 @@
 
 use crate::actions::{own_programs, ActionRunner};
 use crate::catch::{Catch, LISTEN_PAUSE};
+use crate::home::Home;
 use crate::obs::Obs;
 use crate::outputs::Outputs;
-use action_engine::{plan, Action, Adjust, ActionType, Bindings, Motion, ObsTask, Task};
+use action_engine::{plan, Action, Adjust, ActionType, Bindings, HomeTask, Motion, ObsTask, Task};
 use action_executor_windows as executor;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -62,19 +63,20 @@ impl LevelWatcher {
 /// Knobs that do nothing when they are turned.
 fn free(bindings: &HashMap<String, Bindings>) -> Vec<&'static str> { KNOBS.into_iter().filter(|knob| bindings.get(*knob).is_none_or(|own| own.turn.is_none())).collect() }
 
-/// Knobs that change a volume.
+/// Knobs whose level is shown by their light: volumes and levels in Home Assistant.
 fn sources(bindings: &HashMap<String, Bindings>) -> BTreeMap<String, Task> {
     let own = own_programs(bindings, &[]);
     KNOBS.into_iter().filter_map(|knob| {
         let mut task = plan(bindings.get(knob)?.turn.as_ref()?, Motion::Level { value: 0, change: 0 }).ok()??;
         if let Task::OtherPrograms { except, .. } = &mut task { except.clone_from(&own); }
-        matches!(task, Task::Volume(..) | Task::ProgramVolume(..) | Task::OtherPrograms { .. } | Task::Obs(ObsTask::Volume { .. })).then(|| (knob.to_string(), task))
+        matches!(task, Task::Volume(..) | Task::ProgramVolume(..) | Task::OtherPrograms { .. } | Task::Obs(ObsTask::Volume { .. }) | Task::Home(HomeTask::Level { .. })).then(|| (knob.to_string(), task))
     }).collect()
 }
 
 fn level(app: &AppHandle, task: &Task) -> Option<u8> {
     match task {
         Task::Obs(ObsTask::Volume { input, .. }) => app.state::<Obs>().level(input),
+        Task::Home(HomeTask::Level { entity, .. }) => app.state::<Home>().level(entity),
         _ => executor::level(task),
     }
 }

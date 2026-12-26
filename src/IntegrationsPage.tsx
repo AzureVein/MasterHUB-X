@@ -1,15 +1,21 @@
 import { useContext, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List } from 'lucide-react';
 import { ApiSettings } from './ApiSettings';
+import { homePhaseText, type HomePhase } from './home';
+import { HomeSettings } from './HomeSettings';
 import { errorText, t } from './i18n';
 import { IntegrationIcon } from './icons';
 import { INTEGRATIONS, INTEGRATION_IDS, orderByUse, type IntegrationId, type IntegrationState } from './integrations';
 import { hasObsPassword, inDesktopApp, setObsPassword } from './lib';
 import { phaseText, type ObsPhase } from './obs';
+import { spotifyPhaseText, type SpotifyPhase } from './spotify';
+import { SpotifySettings } from './SpotifySettings';
 import { DEFAULT_OBS, type Settings } from './storage';
 import type { Macro, Profile } from './types';
 import type { ApiState } from './useApi';
+import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
+import { SpotifyContext } from './useSpotify';
 import { Switch } from './ui';
 
 /** The password goes straight to Windows and never comes back, so the field is always empty at first. */
@@ -70,15 +76,21 @@ interface IntegrationsPageProps extends SettingsProps {
 }
 
 const OBS_STATES: Record<ObsPhase, IntegrationState> = { off: 'off', waiting: 'waiting', connected: 'ok', needsPassword: 'problem', wrongPassword: 'problem', unsupported: 'problem' };
+const HOME_STATES: Record<HomePhase, IntegrationState> = { off: 'off', waiting: 'waiting', connected: 'ok', needsToken: 'problem', wrongToken: 'problem', unsupported: 'problem', certificate: 'problem' };
+const SPOTIFY_STATES: Record<SpotifyPhase, IntegrationState> = { off: 'off', connected: 'ok', refused: 'problem' };
 
 const VIEWS = [['tiles', LayoutGrid, 'Kafelki'], ['list', List, 'Lista']] as const;
 
 export function IntegrationsPage({ start, settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
   const [opened, setOpened] = useState<IntegrationId | null>(start ?? null);
   const { phase } = useContext(ObsContext);
+  const home = useContext(HomeContext).phase;
+  const spotify = useContext(SpotifyContext).phase;
   const { integrationsView: view } = settings;
   const states: Record<IntegrationId, [IntegrationState, string]> = {
     obs: [OBS_STATES[phase], phaseText(phase)],
+    home: [HOME_STATES[home], homePhaseText(home)],
+    spotify: [SPOTIFY_STATES[spotify], spotifyPhaseText(spotify)],
     api: [api.phase, api.phase === 'ok' ? t('Działa') : api.phase === 'problem' ? t('Wymaga uwagi') : t('Wyłączone')],
   };
   if (opened) return (
@@ -87,6 +99,8 @@ export function IntegrationsPage({ start, settings, onSettings, notify, api, mac
     <section className="page"><div className="page-content">
       <header className="page-head"><i className="plate big"><IntegrationIcon id={opened} size={28} /></i><div><h1>{t(INTEGRATIONS[opened].name)}</h1><small>{t(INTEGRATIONS[opened].description)}</small></div></header>
       {opened === 'obs' ? <ObsSettings settings={settings} onSettings={onSettings} notify={notify} />
+        : opened === 'home' ? <HomeSettings settings={settings} onSettings={onSettings} notify={notify} />
+        : opened === 'spotify' ? <SpotifySettings settings={settings} onSettings={onSettings} notify={notify} />
         : <ApiSettings settings={settings} onSettings={onSettings} state={api} macros={macros} profiles={profiles} notify={notify} />}
     </div></section></div>
   );

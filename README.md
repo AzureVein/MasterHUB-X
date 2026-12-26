@@ -79,6 +79,8 @@ All of it is optional and off until it is turned on.
 ### Integrations
 
 - **OBS Studio**: recording, streaming, replay buffer, virtual camera, scenes, sources and their volume. The keys show the real state.
+- **Home Assistant**: devices, scenes, scripts and sensors on the keys, the knobs, the faders and the dial. The keys follow the state of the devices.
+- **Spotify**: liking the playing track and playlists.
 - **HTTP requests** from a key, and a [local API](docs/api.md) for other programs. The API is off by default.
 - **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting.
 
@@ -112,6 +114,19 @@ All of it is optional and off until it is turned on.
 2. Choose **Show Connect Info** and copy the server password.
 3. In MasterHUB X open **Integrations > OBS Studio**, turn on the connection and paste the password.
 
+## Connecting Home Assistant
+
+1. In Home Assistant 2022.4 or newer open your profile (your name at the bottom of the menu) and the **Security** tab. Create a **long-lived access token** and copy it.
+2. In MasterHUB X open **Integrations > Home Assistant**, turn on the connection, type the address at which you open Home Assistant and paste the token.
+
+## Connecting Spotify
+
+Spotify requires every user of a program like this one to register an app of their own, and the owner of the app needs Spotify Premium.
+
+1. Open the [Spotify dashboard for developers](https://developer.spotify.com/dashboard), choose **Create app** and select **Web API**.
+2. Add `http://127.0.0.1:43125/callback` under **Redirect URIs**, save and copy the **Client ID**. The client secret is not needed.
+3. In MasterHUB X open **Integrations > Spotify**, paste the Client ID, choose **Connect** and sign in in the browser.
+
 ## FAQ
 
 **Do I have to uninstall the Cooler Master software?**
@@ -136,7 +151,9 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 <summary><b>Known limitations</b></summary>
 
 - Icons of websites are loaded from the home page of each site. Sites that need signing in or refuse programs may have no icon.
-- OBS Studio is the only integration with another program so far, with its most used functions. See the [roadmap](docs/roadmap.md).
+- The integration with OBS Studio has its most used functions. See the [roadmap](docs/roadmap.md) for the others.
+- Home Assistant with a certificate that Windows does not trust can be reached only at an `http://` address.
+- A like changed in Spotify itself appears on a key within about two minutes, because Spotify limits how often a program may ask. Tracks can be removed only from playlists that the user may edit.
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
 - Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.

@@ -3,6 +3,7 @@ import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronUp, Circle, GitBr
 import { PageField, ParamField, useProblems } from './ActionFields';
 import { errorText, locale, localize, t } from './i18n';
 import { ActionLibrary } from './ActionLibrary';
+import { ABOUT_WAIT, aboutAction } from './actionHelp';
 import { ActionIcon } from './icons';
 import { ProgramRules } from './ProgramRules';
 import { inDesktopApp, setRecordingArea, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction, type ClickArea } from './lib';
@@ -255,6 +256,7 @@ function StepFields({ step, number, last, problem, profiles, onChange, onRecord,
         {button(t('Przesuń wyżej'), ChevronUp, number === 1, () => onMove(-1))}
         {button(t('Przesuń niżej'), ChevronDown, last, () => onMove(1))}
         {button(t('Usuń krok'), Trash2, false, onRemove)}</div>
+      {'wait' in step ? <p className="hint about">{t(ABOUT_WAIT)}</p> : 'action' in step && !(step.action.icon && step.action.name) && <p className="hint about">{aboutAction(step.action.type)}</p>}
       {'wait' in step ? <WaitField wait={step.wait} onChange={(wait) => onChange({ ...step, wait })} />
         : 'recording' in step ? <RecordingFields step={step} onChange={onChange} onRecord={onRecord} notify={notify} />
         : step.action.type === 'page' ? <PageField target={step.action.param ?? ''} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} />

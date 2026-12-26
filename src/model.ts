@@ -1,4 +1,5 @@
 import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, KeyLook, ModuleId } from './types.ts';
+import { entityName, homeParts } from './home.ts';
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
 import type { IntegrationId } from './integrations.ts';
@@ -67,6 +68,14 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   scene: { name: 'Scena w OBS', kind: 'press', integration: 'obs', short: 'Scena', param: { label: 'Scena' } },
   sourceVisibility: { name: 'Pokaż lub ukryj źródło', kind: 'press', integration: 'obs', short: 'Źródło', param: { label: 'Scena' } },
   obsMute: { name: 'Wycisz źródło w OBS', kind: 'press', integration: 'obs', short: 'Wycisz', param: { label: 'Źródło dźwięku' } },
+  haSwitch: { name: 'Włącz lub wyłącz urządzenie', kind: 'press', integration: 'home', short: 'Urządzenie', param: { label: 'Urządzenie' } },
+  haRun: { name: 'Uruchom scenę lub skrypt', kind: 'press', integration: 'home', short: 'Scena', param: { label: 'Co uruchomić' } },
+  haShow: { name: 'Pokaż stan urządzenia', display: true, kind: 'press', integration: 'home', short: 'Stan', param: { label: 'Co pokazać' } },
+  haService: { name: 'Własna akcja Home Assistant', kind: 'press', integration: 'home', short: 'Dom', param: { label: 'Nazwa akcji' } },
+  spotifyLike: { name: 'Polub utwór', kind: 'press', integration: 'spotify', short: 'Polub' },
+  spotifyAdd: { name: 'Dodaj utwór do playlisty', kind: 'press', integration: 'spotify', short: 'Dodaj', param: { label: 'Playlista' } },
+  spotifyRemove: { name: 'Usuń utwór z playlisty', kind: 'press', integration: 'spotify', short: 'Usuń' },
+  spotifyPlay: { name: 'Włącz playlistę', kind: 'press', integration: 'spotify', short: 'Playlista', param: { label: 'Playlista' } },
   undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
   redo: { name: 'Ponów', kind: 'press', category: 'Edycja', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
   copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja' },
@@ -96,6 +105,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   brightness: { name: 'Jasność ekranu', kind: 'turn', short: 'Jasność', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
   moduleBrightness: { name: 'Jasność modułów', kind: 'turn', short: 'Moduły', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
+  haLevel: { name: 'Jasność lub poziom urządzenia', kind: 'turn', integration: 'home', short: 'Poziom', param: { label: 'Urządzenie' } },
   scroll: { name: 'Przewijanie', kind: 'turn' },
   zoom: { name: 'Powiększenie', kind: 'turn' },
   timeline: { name: 'Oś czasu', kind: 'turn' },
@@ -187,6 +197,12 @@ function obsTarget({ type, param }: Action): string | undefined {
   return type === 'sourceVisibility' ? second : type === 'scene' || type === 'obsMute' || type === 'obsVolume' ? first : undefined;
 }
 
+/** From the id, for a device that was typed and not chosen. */
+function homeName({ type, param }: Action): string | undefined {
+  const [id] = homeParts(param);
+  return (type === 'haService' ? id : entityName(id)) || undefined;
+}
+
 /** The program that a command starts. A path with arguments has quotes. */
 export const commandFile = (command: string) => /^"([^"]*)"/.exec(command)?.[1] ?? command.trim();
 
@@ -221,7 +237,7 @@ export function mapParts(action: Action, change: (part: Action) => Action | unde
 export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && type !== 'keyFolder';
 
 /** Where one step more or less makes a difference. */
-const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'scroll', 'zoom', 'timeline'];
+const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'haLevel', 'scroll', 'zoom', 'timeline'];
 export const canSpeedUp = (type: ActionType) => BY_STEPS.includes(type);
 
 /** What `param` is the id of. */
@@ -239,17 +255,21 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (action.type === 'soundDevice') { const { first, second } = deviceParts(action.param); return [first, second].filter(Boolean).map(plainName).join(' / ') || undefined; }
   if (action.type === 'monitorInput') return inputNames(action.param) || undefined;
   if (action.type === 'turnKeys') return turnShortcuts(action.param).filter(Boolean).join(' / ');
+  if (ACTIONS[action.type].integration === 'home') return homeName(action);
+  // An id says nothing to people.
+  if (ACTIONS[action.type].integration === 'spotify') return undefined;
   if (ACTIONS[action.type].integration === 'obs') return obsTarget(action) || (action.param === OUTPUT_SWITCH[0] ? undefined : t(action.param));
   return ACTIONS[action.type].param?.options ? t(action.param) : action.param;
 }
 
 /** Colors of filled icons. */
 const KIND_COLORS: Record<string, string> = { System: '#5fb4ff', Edycja: '#f5b556', Multimedia: '#b48cff', [TURN_CATEGORY]: '#5fc78e' };
-const kindColor = (type: ActionType) => ACTIONS[type].integration === 'obs' ? '#ff7a80' : KIND_COLORS[ACTIONS[type].category ?? TURN_CATEGORY];
-export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(action.type) : KEY_COLORS[0][0]);
+const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760' };
+const kindColor = ({ integration, category = TURN_CATEGORY }: ActionDefinition) => (integration && INTEGRATION_COLORS[integration]) ?? KIND_COLORS[category];
+export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(ACTIONS[action.type]) : KEY_COLORS[0][0]);
 
 /** Actions that show whether they are on. */
-const WITH_STATE: ActionType[] = ['record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice'];
+const WITH_STATE: ActionType[] = ['record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike'];
 export const hasState = (action?: Action) => action !== undefined && WITH_STATE.includes(action.type);
 
 /** Caption shown on a key when the user has not typed one. */
@@ -265,6 +285,7 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (action.name) return action.name;
   if (action.type === 'app') return commandFile(param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
   if (action.type === 'muteProgram' || action.type === 'appVolume') return programName(param);
+  if (ACTIONS[action.type].integration === 'home' && action.type !== 'haService') return homeName(action) ?? short;
   const target = obsTarget(action);
   if (target) return target;
   if (action.type === 'sound') return soundName(param) || short;

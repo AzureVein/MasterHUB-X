@@ -144,7 +144,7 @@ export function readRules(raw: unknown): Rule[] {
     const level = typeof item.level === 'number' && item.level >= 0 && item.level <= 100 ? Math.round(item.level) : 50;
     return [{
       id: item.id, enabled: item.enabled === true, when,
-      ...(type && isRecord(action) ? { action: { type, ...(typeof action.param === 'string' ? { param: action.param } : {}) }, ...(hasLevel(type) ? { level } : {}) } : {}),
+      ...(type && isRecord(action) ? { action: { type, ...(typeof action.param === 'string' ? { param: action.param } : {}), ...(typeof action.name === 'string' && action.name ? { name: action.name.slice(0, 120) } : {}) }, ...(hasLevel(type) ? { level } : {}) } : {}),
     }];
   }).slice(0, RULE_LIMIT);
 }

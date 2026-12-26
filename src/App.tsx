@@ -13,7 +13,10 @@ import { PageTabs } from './PageTabs';
 import { ProfileMenu } from './ProfileMenu';
 import { useUpdates } from './useUpdates';
 import { UsesContext, countUses } from './actionOrder';
+import { usedEntities } from './home';
+import { HomeContext, useHome } from './useHome';
 import { ObsContext, useObs } from './useObs';
+import { SpotifyContext, useSpotify } from './useSpotify';
 import { withAnimations } from './animations';
 import { animationsOf, brokenFiles, exportProfile, loadMacros, loadProfiles, loadRules, loadSettings, newProfile, onDataError, saveMacros, saveProfiles, saveRules, saveSettings, saveThemes, usedThemes, type Settings } from './storage';
 import { Studio, controlFor } from './Studio';
@@ -139,6 +142,8 @@ export default function App() {
 
   const uses = useMemo(() => countUses(profiles, macros, rules), [profiles, macros, rules]);
   const obs = useObs(settings.obs, notify);
+  const home = useHome(settings.home, useMemo(() => usedEntities(profiles, macros, rules), [profiles, macros, rules]), notify);
+  const spotify = useSpotify(settings.spotify.clientId, notify);
   const api = useApi(settings.api, macros, notify);
   const { failed, switched } = useActions(view, macros, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
@@ -152,7 +157,7 @@ export default function App() {
   /** What the screens show now. */
   const { shown: screens, lentFace } = useHelp(own, names, hardware.live, settings.modules, notify);
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
-  const displays = useDisplays(profiles, screens, pageId, dialState, obs, failed, settings, away, notify);
+  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify }, failed, settings, away, notify);
   const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, notify);
   const moment = useMoments(settings.help, displays, turnOf(screens, 'dial'), notify);
   /** Shown on the dial instead of its own screen. */
@@ -221,7 +226,7 @@ export default function App() {
   const withPages = page === 'studio' || page === 'look';
 
   return (
-    <ObsContext.Provider value={obs}><UsesContext.Provider value={uses}><div className="app">
+    <ObsContext.Provider value={obs}><HomeContext.Provider value={home}><SpotifyContext.Provider value={spotify}><UsesContext.Provider value={uses}><div className="app">
       <nav className="rail" aria-label={t('Menu główne')}>
         <BrandMark />
         {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setArranging(false); setStart(({ count }) => ({ count: count + 1 })); }}><Icon size={22} strokeWidth={1.7} />{t(name)}{id === 'settings' && updates.found && <i className="news" title={t('Wersja {0} jest gotowa', updates.found.version)} />}</button>)}
@@ -276,7 +281,7 @@ export default function App() {
         hideWindow().catch((error) => notify(errorText(error)));
       }} />}
       {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>{t('Cofnij')}</button>}{toast.trial && <button className="keep" onClick={keep}>{t('Zostaw')}</button>}</div>}
-    </div></UsesContext.Provider></ObsContext.Provider>
+    </div></UsesContext.Provider></SpotifyContext.Provider></HomeContext.Provider></ObsContext.Provider>
   );
 }
 

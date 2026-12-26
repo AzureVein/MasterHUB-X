@@ -74,10 +74,15 @@ export interface Settings {
   integrationsView: 'tiles' | 'list';
   /** The password is kept by Windows. */
   obs: { enabled: boolean; host: string; port: number };
+  /** The token is kept by Windows. */
+  home: { enabled: boolean; address: string };
+  /** The app that the user has registered at Spotify. The sign-in is kept by Windows. */
+  spotify: { clientId: string };
   /** For other programs on this computer. The token is kept by Windows. */
   api: { enabled: boolean; port: number };
 }
 export const DEFAULT_OBS: Settings['obs'] = { enabled: false, host: '127.0.0.1', port: 4455 };
+export const DEFAULT_HOME: Settings['home'] = { enabled: false, address: 'http://homeassistant.local:8123' };
 export const DEFAULT_API: Settings['api'] = { enabled: false, port: 41990 };
 export const HOLD_RANGE = { min: 200, max: 2000 };
 export const DOUBLE_RANGE = { min: 150, max: 1000 };
@@ -632,6 +637,8 @@ export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);
   const settings = isRecord(stored) ? stored : {};
   const obs = isRecord(settings.obs) ? settings.obs : {};
+  const home = isRecord(settings.home) ? settings.home : {};
+  const spotify = isRecord(settings.spotify) ? settings.spotify : {};
   const api = isRecord(settings.api) ? settings.api : {};
   const modules = isRecord(settings.modules) ? settings.modules : {};
   const warnings = isRecord(settings.warnings) ? settings.warnings : {};
@@ -650,6 +657,8 @@ export function loadSettings(): Settings {
       enabled: obs.enabled === true, host: typeof obs.host === 'string' && obs.host.trim() ? obs.host : DEFAULT_OBS.host,
       port: typeof obs.port === 'number' && Number.isInteger(obs.port) && obs.port > 0 && obs.port < 65536 ? obs.port : DEFAULT_OBS.port,
     },
+    home: { enabled: home.enabled === true, address: typeof home.address === 'string' && home.address.trim() ? home.address : DEFAULT_HOME.address },
+    spotify: { clientId: typeof spotify.clientId === 'string' ? spotify.clientId : '' },
     api: { enabled: api.enabled === true, port: validPort(api.port) ? api.port : DEFAULT_API.port },
   };
 }

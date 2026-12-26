@@ -1,3 +1,4 @@
+import { aboutAction } from './actionHelp.ts';
 import { isMenuSlot, menuSlots } from './dialMenu.ts';
 import { currentLanguage, t } from './i18n.ts';
 import { INTEGRATIONS, INTEGRATION_IDS, type IntegrationId } from './integrations.ts';
@@ -111,7 +112,7 @@ export function findable({ profiles, macros, rules, names }: Contents): Found[] 
   for (const rule of rules) add('rule', `${whenText(rule.when)}: ${thenText(rule, names)}`, t('Reguła'), { page: 'automation', automation: 'rules', ruleId: rule.id });
   for (const type of ACTION_TYPES) {
     const { integration, menuOnly } = ACTIONS[type];
-    if (!menuOnly) add('action', actionName(type), integration ? `${t('Akcja')} · ${INTEGRATIONS[integration].name}` : t('Akcja'), { page: 'studio', action: type, search: actionName(type) }, { action: { type } });
+    if (!menuOnly) add('action', actionName(type), integration ? `${t('Akcja')} · ${INTEGRATIONS[integration].name}` : t('Akcja'), { page: 'studio', action: type, search: actionName(type) }, { action: { type }, words: aboutAction(type) });
   }
   for (const set of PROGRAM_SETS) for (const item of set.functions) add('action', nameOf(item), nameOf(set), { page: 'studio', action: 'keys', search: `${nameOf(item)} ${nameOf(set)}` }, { action: functionAction(item), words: item.keys.replaceAll(' + ', ' ') });
   // The other words are in both languages, so only the title is translated.

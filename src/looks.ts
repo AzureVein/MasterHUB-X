@@ -42,7 +42,7 @@ export function hiddenTimers(profile: Profile, control: string, state: DialState
 }
 
 /** What changes on a screen by itself. */
-export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; song?: Song }
+export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; /** A state in words, under the caption. */ note?: string; song?: Song }
 
 /** The style and the background that the theme gives to a screen. The place of the picture belongs to the keys, so the dial has it in the middle. */
 function themed({ background, keys, dial }: Skin, onDial: boolean): { style: KeyStyle; backdrop: Backdrop } {
@@ -59,7 +59,7 @@ export const themeStyle = (profile: Profile, control: string): KeyStyle => profi
 /** Closer to black, so that the color of a function that is on stays easy to see. */
 const calm = (hex: string) => `#${[1, 3, 5].map((at) => Math.round(parseInt(hex.slice(at, at + 2), 16) * 0.3 + 7).toString(16).padStart(2, '0')).join('')}`;
 
-export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, song }: Live = {}): Face {
+export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song }: Live = {}): Face {
   const content = screenContent(profile, control, state);
   // The look of a function that is on lies over the usual one.
   const chosen = status === 'on' ? content.look.on : undefined;
@@ -80,7 +80,9 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   // A picture speaks for itself, so it gets an icon or a caption only when the user asked for one.
   const described = action && !look.image && (!show || icon) ? action : undefined;
   const captioned = !widget && !playing && look.place !== 'none';
-  const title = captioned ? look.label || (silent ? t('Nic nie gra') : described && (dial ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
+  const name = captioned ? look.label || (silent ? t('Nic nie gra') : described && (dial ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
+  const noted = Boolean(name && note && described && !dial);
+  const title = noted ? `${name}\n${note}` : name;
   const covered = Boolean(own.image || own.fill || !backdrop);
   const { image: pattern } = backdrop ?? {};
   const wall = !covered && backdrop!.kind === 'image' && pattern ? wallOf({ ...backdrop!, image: pattern, shade: isOn ? Math.min(85, backdrop!.shade + 40) : backdrop!.shade }, control, turnOf(profile, 'keys')) : undefined;
@@ -97,8 +99,8 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
     ...(look.image && look.placing ? { placing: look.placing } : {}),
     ...(look.image && look.animation ? { animation: look.animation, ...(look.smooth ? { smooth: true } : {}) } : {}),
     ...(look.round && !dial ? { round: true } : {}),
-    title: title || undefined, subtitle: dial && captioned && !look.label && described ? paramText(described, names) : undefined,
-    color: own.color ?? (action?.type === 'record' ? keyColor(action) : keyColor(action, look)), textColor: look.textColor, gaugeColor: look.gaugeColor ?? style.color, place: look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize, ...(look.textY === undefined ? {} : { textY: look.textY }), ...(look.label || (title && described?.icon) ? { own: true } : {}),
+    title: title || undefined, subtitle: dial && captioned && described ? note ?? (look.label ? undefined : paramText(described, names)) : undefined,
+    color: own.color ?? (action?.type === 'record' ? keyColor(action) : keyColor(action, look)), textColor: look.textColor, gaugeColor: look.gaugeColor ?? style.color, place: look.place, font: look.font, textSize: look.textSize, mainSize: look.mainSize, ...(look.textY === undefined ? {} : { textY: look.textY }), ...(look.label || noted || (title && described?.icon) ? { own: true } : {}),
     ...(status ? { status } : {}), ...(failed ? { failed } : {}),
     ...(count ? { menu: { count, index: Math.min(state.index, count - 1), active: state.active } } : {}),
   };

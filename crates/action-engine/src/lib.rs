@@ -14,7 +14,7 @@ pub use condition::{Condition, Fact, World};
 pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
 pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramState, Rule, RuleEngine, When};
-pub use plan::{plan, Adjust, ObsTask, Screens, Switch, Task, VolumeTarget};
+pub use plan::{plan, Adjust, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
 use help::{caught, lends, Grip, Guest, MEANT_BEFORE};
@@ -48,8 +48,9 @@ impl Timing {
 pub enum ActionType {
     App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Stop, Previous, Next, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
-    /// Only shows something on the screen of the dial.
-    Screen,
+    HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay,
+    /// Only shows something on the screen.
+    Screen, HaShow,
     Timer, Stopwatch,
     Volume, AppVolume, OtherVolume, Microphone, Brightness, ModuleBrightness, Scroll, Zoom, Timeline,
     /// Two opposite actions, one for each direction.
@@ -62,7 +63,7 @@ impl ActionType {
 
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
-        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::ModuleBrightness | Self::ObsVolume | Self::Scroll | Self::Zoom | Self::Timeline
+        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::ModuleBrightness | Self::ObsVolume | Self::HaLevel | Self::Scroll | Self::Zoom | Self::Timeline
             | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
     }
 }

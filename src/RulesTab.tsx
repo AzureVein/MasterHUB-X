@@ -3,6 +3,7 @@ import { ChevronDown, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
 import { PageField, ParamField, useProblems } from './ActionFields';
 import { ActionLibrary } from './ActionLibrary';
 import { errorText, locale, localize, t } from './i18n';
+import { aboutAction } from './actionHelp';
 import { ActionIcon } from './icons';
 import { inDesktopApp, tryRule } from './lib';
 import { hasLevel, newStep } from './macros';
@@ -109,6 +110,7 @@ function RuleEditor({ rule, live, names, profiles, macros, onChange, onRemove, n
 
       {action && !choosing && <>
         <div className="does"><i className="plate"><ActionIcon action={action} /></i><b>{actionTitle(action)}</b></div>
+        {!(action.icon && action.name) && <p className="hint about">{aboutAction(action.type)}</p>}
         {action.type === 'macro' ? <label className="field"><span>{t(ACTIONS.macro.param!.label)}</span><div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => setParam(event.target.value)}>
           <option value="">{macros.length ? t('Wybierz makro') : t('Najpierw dodaj makro w zakładce Makra')}</option>
           {macros.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}

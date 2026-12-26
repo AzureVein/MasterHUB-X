@@ -28,7 +28,8 @@ test('a control is found by its text, its action and its program', () => {
   const found = first('zachowaj wszystko');
   assert.deepEqual({ ...found.place, pageId: 'main' }, place);
   assert.equal(found.title, 'Zachowaj wszystko');
-  assert.equal(first('spotify').place.control, 'knob-1');
+  // The integration has exactly this name, so it comes first.
+  assert.equal(search(items, 'spotify')[1].place.control, 'knob-1');
   const locks = search(items, 'zablokuj').filter(({ kind }) => kind === 'control');
   assert.deepEqual(locks.map(({ place: { pageId, control, gesture } }) => [pageId, control, gesture]), [['two', 'button-3', 'hold']]);
 });

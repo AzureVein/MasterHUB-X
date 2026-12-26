@@ -5,7 +5,9 @@ use crate::away::AwaySwitch;
 use crate::background::Labels;
 use crate::levels::LevelWatcher;
 use crate::masterhub_file;
+use crate::home::Home;
 use crate::obs::Obs;
+use crate::spotify::Spotify;
 use crate::rules;
 use crate::HardwareEventPayload;
 use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, VolumeTarget, Work, World};
@@ -303,6 +305,16 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         Task::Obs(task) => {
             let app = app.clone();
             app.clone().state::<Obs>().perform(task, move |result| later(&app, result));
+            return None;
+        }
+        Task::Home(task) => {
+            let app = app.clone();
+            app.clone().state::<Home>().perform(task, move |result| later(&app, result));
+            return None;
+        }
+        Task::Spotify(task) => {
+            let app = app.clone();
+            app.clone().state::<Spotify>().perform(task, move |result| later(&app, result));
             return None;
         }
         task if executor::is_slow(&task) => {

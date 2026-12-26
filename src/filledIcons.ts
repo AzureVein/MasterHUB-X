@@ -4,23 +4,30 @@ import { faAnglesUp } from '@fortawesome/free-solid-svg-icons/faAnglesUp';
 import { faBackward } from '@fortawesome/free-solid-svg-icons/faBackward';
 import { faBackwardStep } from '@fortawesome/free-solid-svg-icons/faBackwardStep';
 import { faCamera } from '@fortawesome/free-solid-svg-icons/faCamera';
+import { faCircleMinus } from '@fortawesome/free-solid-svg-icons/faCircleMinus';
 import { faCirclePause } from '@fortawesome/free-solid-svg-icons/faCirclePause';
+import { faCirclePlay } from '@fortawesome/free-solid-svg-icons/faCirclePlay';
+import { faCirclePlus } from '@fortawesome/free-solid-svg-icons/faCirclePlus';
 import { faClapperboard } from '@fortawesome/free-solid-svg-icons/faClapperboard';
 import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
 import { faClockRotateLeft } from '@fortawesome/free-solid-svg-icons/faClockRotateLeft';
+import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
 import { faComputerMouse } from '@fortawesome/free-solid-svg-icons/faComputerMouse';
 import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
 import { faDisplay } from '@fortawesome/free-solid-svg-icons/faDisplay';
 import { faDoorOpen } from '@fortawesome/free-solid-svg-icons/faDoorOpen';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faEyeSlash } from '@fortawesome/free-solid-svg-icons/faEyeSlash';
+import { faFan } from '@fortawesome/free-solid-svg-icons/faFan';
 import { faFilm } from '@fortawesome/free-solid-svg-icons/faFilm';
 import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons/faFloppyDisk';
 import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
 import { faForwardStep } from '@fortawesome/free-solid-svg-icons/faForwardStep';
+import { faGauge } from '@fortawesome/free-solid-svg-icons/faGauge';
 import { faGlobe } from '@fortawesome/free-solid-svg-icons/faGlobe';
 import { faHardDrive } from '@fortawesome/free-solid-svg-icons/faHardDrive';
 import { faHeadphones } from '@fortawesome/free-solid-svg-icons/faHeadphones';
+import { faHeart } from '@fortawesome/free-solid-svg-icons/faHeart';
 import { faICursor } from '@fortawesome/free-solid-svg-icons/faICursor';
 import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
 import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
@@ -38,6 +45,7 @@ import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
 import { faPaste } from '@fortawesome/free-solid-svg-icons/faPaste';
 import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
 import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
+import { faPowerOff } from '@fortawesome/free-solid-svg-icons/faPowerOff';
 import { faRightLeft } from '@fortawesome/free-solid-svg-icons/faRightLeft';
 import { faRotateLeft } from '@fortawesome/free-solid-svg-icons/faRotateLeft';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
@@ -47,13 +55,17 @@ import { faStop } from '@fortawesome/free-solid-svg-icons/faStop';
 import { faStopwatch } from '@fortawesome/free-solid-svg-icons/faStopwatch';
 import { faSun } from '@fortawesome/free-solid-svg-icons/faSun';
 import { faTableCellsLarge } from '@fortawesome/free-solid-svg-icons/faTableCellsLarge';
+import { faTemperatureHalf } from '@fortawesome/free-solid-svg-icons/faTemperatureHalf';
 import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
 import { faTowerBroadcast } from '@fortawesome/free-solid-svg-icons/faTowerBroadcast';
 import { faTurnUp } from '@fortawesome/free-solid-svg-icons/faTurnUp';
+import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faVideo } from '@fortawesome/free-solid-svg-icons/faVideo';
 import { faVolumeHigh } from '@fortawesome/free-solid-svg-icons/faVolumeHigh';
 import { faVolumeLow } from '@fortawesome/free-solid-svg-icons/faVolumeLow';
 import { faVolumeXmark } from '@fortawesome/free-solid-svg-icons/faVolumeXmark';
+import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
+import { faWarehouse } from '@fortawesome/free-solid-svg-icons/faWarehouse';
 import { faWindowMaximize } from '@fortawesome/free-solid-svg-icons/faWindowMaximize';
 import type { ActionType, IconShape } from './types';
 
@@ -118,10 +130,23 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   scroll: shape(faComputerMouse),
   zoom: shape(faMagnifyingGlass),
   timeline: shape(faFilm),
+  haSwitch: shape(faPowerOff),
+  haRun: shape(faWandMagicSparkles),
+  haShow: shape(faGauge),
+  haService: shape(faCode),
+  haLevel: shape(faSliders),
+  spotifyLike: shape(faHeart),
+  spotifyAdd: shape(faCirclePlus),
+  spotifyRemove: shape(faCircleMinus),
+  spotifyPlay: shape(faCirclePlay),
   turnTrack: shape(faMusic),
   turnUndo: shape(faClockRotateLeft),
   turnDesktop: shape(faDisplay),
   turnKeys: shape(faRightLeft),
+};
+/** Things from Home Assistant by their kind. */
+export const FILLED_HOME = {
+  light: FILLED.moduleLight, cover: shape(faWarehouse), fan: shape(faFan), climate: shape(faTemperatureHalf), lock: FILLED.lock, binary_sensor: FILLED.away, media_player: FILLED.turnTrack, person: shape(faUser), script: FILLED.macro,
 };
 /** For a state or a setting of the action. */
 export const FILLED_STATE = { up: shape(faTurnUp), undo: FILLED.undo, microphone: FILLED.microphone, muted: FILLED.mute, hidden: shape(faEyeSlash), volume: FILLED.volume };

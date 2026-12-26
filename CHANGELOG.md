@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-26
+
+### Added
+
+- **A description of every action.** It appears when the pointer rests on the action or when it is reached with the keyboard, and says what the action does, what another press does and what it needs. The same text stays in the panel of a control that uses the action. The search looks through the descriptions as well.
+- **Home Assistant.** Keys turn devices on and off, start scenes and scripts and call any action of Home Assistant. Knobs and faders change the brightness of a light, the volume of a player, the position of a blind or the speed of a fan. The keys follow the state of the device with their icon, text and color, and a key or the dial can show a sensor.
+- **Spotify.** A key likes the playing track and shows whether it is liked. Other keys add the track to a playlist, remove it from the current one or start a playlist. An app registered at Spotify by the user is needed, and that requires Spotify Premium.
+
+Both integrations are turned off until the user sets them up. The token of Home Assistant and the sign-in to Spotify are kept by Windows and never go into profiles, backups or exported files.
+
 ## [0.30.1] - 2026-12-26
 
 ### Added

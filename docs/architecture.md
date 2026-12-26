@@ -9,6 +9,8 @@ flowchart LR
   A -->|screens and lights, JSON Lines on stdin| T
   A --> E[action-engine] --> X[action-executor-windows]
   A --> O[obs-client] <-->|WebSocket| B[OBS Studio]
+  A --> H[home-assistant] <-->|WebSocket| D[Home Assistant]
+  A --> S[spotify-client] -->|HTTPS| W[Spotify Web API]
   P[Other programs] -->|HTTP on 127.0.0.1| L[local-api] --> A
   A <-->|Tauri commands and events| U[src: React UI]
 ```
@@ -23,6 +25,8 @@ flowchart LR
 | `crates/action-engine` | Selects the action for a press, double click, hold, turn or fader movement, runs macros and decides when a rule starts. Independent of Windows and of the hardware |
 | `crates/action-executor-windows` | Performs actions in Windows |
 | `crates/obs-client` | Connects to OBS Studio, follows its state and sends commands. Independent of Windows and of the UI |
+| `crates/home-assistant` | Connects to Home Assistant, follows the chosen entities and sends commands. Independent of Windows and of the UI |
+| `crates/spotify-client` | Signs in to Spotify and sends commands to its Web API. Independent of Windows and of the UI |
 | `crates/local-api` | Lets other programs on the computer start macros and profiles. Independent of Windows and of the UI |
 | `src-tauri` | Supervises the transport and connects events, actions and the UI |
 | `src` | User interface |
@@ -124,6 +128,24 @@ The `http` action keeps the method, the address and the content in one text, in 
 A fader moves faster than OBS answers, so only one volume request per source waits at a time, and the newest level follows it. Percent are converted with a cubic curve, so half of the way sounds about half as loud.
 
 The address is a setting of the application. The password goes from the window to the Windows Credential Manager (`crates/action-executor-windows/src/secret.rs`), and no command returns it.
+
+## Home Assistant
+
+`crates/home-assistant` has the same shape as `obs-client`. It uses the WebSocket API with a long-lived token. A connection that is closed comes back after five seconds, and a refused token is not tried again until the user changes it, because Home Assistant may block the address. The certificate of an `https` address is checked by Windows.
+
+The UI (`src/home.ts`) collects the entities used by all profiles, macros and rules and asks the crate to follow only these (`subscribe_entities`). Their states come as the `home-state` event. The list of everything that can be chosen comes separately as `home-entities`.
+
+An action keeps the id of the entity in `param` and its friendly name in `name`. A fast fader sends only its newest level, like in OBS Studio.
+
+## Spotify
+
+`crates/spotify-client` signs in with the authorization code flow and a proof key (PKCE), so the application needs no secret. `sign_in.rs` listens on `127.0.0.1:43125` only until the browser comes back, and accepts only the answer with its own random state. Requests, secrets and the browser come through the `Outside` trait, which `src-tauri/src/spotify.rs` implements with Windows. The tests use a fake one and never reach Spotify.
+
+The like is checked only while a screen shows it: every 30 seconds and after a new track that Windows reports. After an answer with the code 429 nothing is sent for as long as Spotify asks.
+
+## Descriptions of actions
+
+`src/actionHelp.ts` has one text for every action. A test fails when a new action has none. `src/ActionHint.tsx` shows it for elements with `data-about`, both for the pointer and for the keyboard.
 
 ## Program volume
 

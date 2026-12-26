@@ -318,6 +318,9 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--raised); box-shado
 .actions button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-text) !important; }
 .actions svg { color: var(--accent-text); }
 .actions .hint { padding: 12px; }
+.action-hint { position: fixed; z-index: 40; padding: 10px 12px; border-radius: 12px; background: var(--raised); box-shadow: var(--e-popup); color: var(--text); font-size: 13px; line-height: 1.5; pointer-events: none; animation: hint-in .12s var(--ease); }
+@keyframes hint-in { from { opacity: 0; } }
+.hint.about { margin-top: -4px; }
 .from-theme { padding: 10px 12px; display: flex; align-items: center; gap: 12px; border-radius: 10px; background: var(--well); box-shadow: var(--e-well); color: var(--muted); font-size: 13px; }
 .from-theme > span { flex: 1; }
 .from-theme b { color: var(--text); }
@@ -396,10 +399,13 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--raised); box-shado
 .row > .select { flex: 0 0 220px; }
 .row > .input { width: 200px; }
 .row > .input.port { width: 84px; }
+.row > .input.wide { width: 320px; }
 .row em[data-phase='connected'] { color: var(--ok); }
-.row em[data-phase='needsPassword'], .row em[data-phase='wrongPassword'], .row em[data-phase='unsupported'] { color: var(--warn); }
+.row em[data-phase='needsPassword'], .row em[data-phase='wrongPassword'], .row em[data-phase='needsToken'], .row em[data-phase='wrongToken'], .row em[data-phase='certificate'], .row em[data-phase='refused'], .row em[data-phase='unsupported'] { color: var(--warn); }
 .obs-steps { padding: 16px 20px 16px 38px; display: grid; gap: 8px; color: var(--muted); }
 .obs-steps > * + * { border-top: 0; }
+.obs-steps .button { margin-left: 10px; }
+.obs-steps .copyable { color: var(--text); user-select: all; }
 .events .row { min-height: 42px; }
 .dial-settings { display: grid; gap: 12px; }
 .dial-settings .row { padding: 12px 0; }

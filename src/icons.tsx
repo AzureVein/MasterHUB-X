@@ -1,9 +1,10 @@
 import {
-  DoorOpen, VolumeOff,
+  Blinds, Braces, CirclePlay, DoorOpen, Fan, Gauge, Heart, House, ListMinus, ListPlus, Power, SlidersHorizontal, Sparkles, Thermometer, User, VolumeOff,
   AlarmClock, Blend, AppWindow, ArrowLeftRight, AudioLines, Camera, CirclePause, Eye, EyeOff, Radio, SlidersVertical, Video, VolumeX, ChevronsDown, ChevronsUp, Clapperboard, ClipboardPaste, Copy, CornerLeftUp, Film, Folder, GalleryHorizontalEnd, Globe, HardDrive, History, Keyboard, Layers, ListMusic, ListOrdered, Mic, MicOff, Monitor, Mouse, Music, PanelsTopLeft, Play,
   Redo2, TextCursorInput, Scissors, Send, SkipBack, SkipForward, Square, SquareTerminal, Speaker, Rewind, Save, Cable, Lightbulb, SunDim, Lock, Moon, Sun, Timer, Undo2, Volume2, Webhook, ZoomIn, ZoomOut, type LucideIcon,
 } from 'lucide-react';
-import { FILLED, FILLED_STATE } from './filledIcons';
+import { FILLED, FILLED_HOME, FILLED_STATE } from './filledIcons';
+import { domainOf } from './home';
 import type { IntegrationId } from './integrations';
 import { PARENT_PAGE } from './keyPages';
 import { RECORD_COLOR, TALK_WHILE_HELD } from './model';
@@ -18,8 +19,13 @@ const ICONS: Record<Exclude<ActionType, 'record'>, LucideIcon> = {
   undo: Undo2, redo: Redo2, copy: Copy, cut: Scissors, paste: ClipboardPaste, zoomIn: ZoomIn, zoomOut: ZoomOut, scrollUp: ChevronsUp, scrollDown: ChevronsDown,
   desktop: GalleryHorizontalEnd, screenshot: Camera, lock: Lock, sleep: Moon, screen: Monitor, timer: AlarmClock, stopwatch: Timer,
   volume: Volume2, appVolume: AudioLines, otherVolume: Blend, microphone: Mic, brightness: Sun, scroll: Mouse, zoom: ZoomIn, timeline: Film,
+  haSwitch: Power, haRun: Sparkles, haShow: Gauge, haService: Braces, haLevel: SlidersHorizontal, spotifyLike: Heart, spotifyAdd: ListPlus, spotifyRemove: ListMinus, spotifyPlay: CirclePlay,
   turnTrack: ListMusic, turnUndo: History, turnDesktop: GalleryHorizontalEnd, turnKeys: ArrowLeftRight,
 };
+
+/** Things from Home Assistant by their kind. */
+const HOME_ICONS: Record<keyof typeof FILLED_HOME, LucideIcon> = { light: Lightbulb, cover: Blinds, fan: Fan, climate: Thermometer, lock: Lock, binary_sensor: DoorOpen, media_player: Speaker, person: User, script: ListOrdered };
+const homeKind = ({ type, param = '' }: Action) => { const kind = type.startsWith('ha') && type !== 'haService' ? domainOf(param) : ''; return Object.hasOwn(HOME_ICONS, kind) ? kind as keyof typeof FILLED_HOME : undefined; };
 
 interface IconProps {
   action: Action;
@@ -50,11 +56,13 @@ export function ActionIcon({ action, status, filled, size = 20, color, x, y }: I
   if (action.type === 'record') return <svg {...box}><circle cx="12" cy="12" r="7.5" fill={color ?? RECORD_COLOR} /></svg>;
   const own = action.icon ? SET_ICONS[action.icon] : undefined;
   const state = own ? undefined : stateIcon(action, status);
-  if (filled || own) {
-    const { width, height, path } = own ?? (state ? FILLED_STATE[state] : FILLED[action.type]);
+  const home = homeKind(action);
+  // A full heart is a liked track.
+  if (filled || own || (action.type === 'spotifyLike' && status === 'on')) {
+    const { width, height, path } = own ?? (state ? FILLED_STATE[state] : home ? FILLED_HOME[home] : FILLED[action.type]);
     return <svg {...box} viewBox={`0 0 ${width} ${height}`}><path d={path} fill={color ?? 'currentColor'} /></svg>;
   }
-  const Icon = state ? STATE_ICONS[state] : ICONS[action.type];
+  const Icon = state ? STATE_ICONS[state] : home ? HOME_ICONS[home] : ICONS[action.type];
   return <Icon x={x} y={y} size={size} color={color} strokeWidth={1.8} aria-hidden />;
 }
 
@@ -67,7 +75,7 @@ export function BrandMark() {
   );
 }
 
-const INTEGRATION_ICONS: Record<IntegrationId, LucideIcon> = { obs: Clapperboard, api: Webhook };
+const INTEGRATION_ICONS: Record<IntegrationId, LucideIcon> = { obs: Clapperboard, home: House, spotify: ListMusic, api: Webhook };
 export function IntegrationIcon({ id, size }: { id: IntegrationId; size: number }) {
   const Icon = INTEGRATION_ICONS[id];
   return <Icon size={size} strokeWidth={1.7} />;

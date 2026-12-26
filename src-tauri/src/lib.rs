@@ -11,12 +11,14 @@ mod catch;
 mod data;
 mod displays;
 mod foreground;
+mod home;
 mod journal;
 mod levels;
 mod masterhub_file;
 mod obs;
 mod outputs;
 mod rules;
+mod spotify;
 mod surroundings;
 mod update;
 
@@ -24,10 +26,12 @@ use action_executor_windows as executor;
 use actions::ActionRunner;
 use displays::DisplayClock;
 use foreground::ProgramWatcher;
+use home::Home;
 use levels::LevelWatcher;
 use obs::Obs;
 use outputs::Outputs;
 use rules::RuleWatcher;
+use spotify::Spotify;
 use surroundings::Surroundings;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
@@ -432,6 +436,8 @@ pub fn run() {
             if let Err(error) = executor::watch_power(move |event| on_power_event(&handle, event)) { journal::write(app.handle(), &format!("[POWER-ERROR] {error}")); }
             // Until the window turns it on, it does not connect.
             app.manage(Obs::start(app.handle().clone()));
+            app.manage(Home::start(app.handle().clone()));
+            app.manage(Spotify::start(app.handle().clone()));
             animations::Player::start(app.handle().clone());
             turns::Turner::start(app.handle().clone());
             // Before the actions, which tell it about running macros. It listens only after the window turns it on.
@@ -456,6 +462,21 @@ pub fn run() {
             obs::set_obs_connection,
             obs::has_obs_password,
             obs::set_obs_password,
+            home::get_home_state,
+            home::get_home_entities,
+            home::set_home_connection,
+            home::follow_home,
+            home::has_home_token,
+            home::set_home_token,
+            spotify::get_spotify_state,
+            spotify::spotify_redirect,
+            spotify::set_spotify_client,
+            spotify::sign_in_spotify,
+            spotify::stop_spotify_sign_in,
+            spotify::sign_out_spotify,
+            spotify::watch_spotify,
+            spotify::spotify_track_changed,
+            spotify::spotify_playlists,
             api::set_api,
             api::set_api_macros,
             api::get_api_token,

@@ -1,0 +1,13 @@
+[package]
+name = "spotify-client"
+version = "0.31.0"
+edition = "2021"
+license = "MIT"
+description = "Likes tracks, changes and plays playlists through the Spotify Web API"
+
+[dependencies]
+action-engine = { path = "../action-engine" }
+base64 = "0.23"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"

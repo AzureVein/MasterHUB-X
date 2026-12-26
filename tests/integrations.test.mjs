@@ -14,5 +14,7 @@ test('actions of an integration are only on its own list', () => {
   assert.deepEqual(list('obs'), ['record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'replaySave', 'scene', 'sourceVisibility', 'obsMute', 'obsVolume']);
   const others = [TURN_CATEGORY, ...CATEGORIES.slice(1)].flatMap(list);
   assert.deepEqual(others.sort(), list(CATEGORIES[0]).sort());
-  assert.equal(others.length + list('obs').length, ACTION_TYPES.length);
+  assert.deepEqual(list('home'), ['haSwitch', 'haRun', 'haShow', 'haService', 'haLevel']);
+  assert.deepEqual(list('spotify'), ['spotifyLike', 'spotifyAdd', 'spotifyRemove', 'spotifyPlay']);
+  assert.equal(others.length + ['obs', 'home', 'spotify'].flatMap(list).length, ACTION_TYPES.length);
 });
