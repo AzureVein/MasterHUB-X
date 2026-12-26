@@ -83,7 +83,7 @@ const COLORS: Record<MomentKind, string> = { call: '#37d67a', screenshot: '#4fb4
 const MUTED = '#ff6a00';
 
 /** `level` belongs to a fader or a knob that is moved, and `playlist` to choosing one. Both have the icon of their action. A `question` has its text as the detail and one of the answers as the title. */
-export interface MomentFace { kind: MomentKind | 'level' | 'playlist' | 'question'; action?: Action; muted?: boolean; title: string; detail: string; /** What a press does. */ press?: string; style: MomentStyle; /** Part of the ring, for a level. */ ring?: number; countdown?: Countdown; color: string; count: number; at: number }
+export interface MomentFace { kind: MomentKind | 'level' | 'playlist' | 'question'; action?: Action; muted?: boolean; title: string; /** A page of a command, instead of the title. */ lines?: string[]; detail: string; /** What a press does. */ press?: string; style: MomentStyle; /** Part of the ring, for a level. */ ring?: number; countdown?: Countdown; color: string; count: number; at: number }
 
 /** `press` is already translated. */
 export function momentFace(moments: Moments, style: MomentStyle, muted: boolean, turn: number, press: string | undefined): Face | undefined {

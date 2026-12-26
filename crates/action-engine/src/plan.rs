@@ -75,10 +75,18 @@ pub enum ClaudeTask {
     Answer(Option<usize>),
     /// Another session on the screens that show the most urgent one.
     Browse(Adjust),
+    /// Writes a prompt to a session that waits for the user. The place is as in `Show`.
+    Prompt { place: Option<usize>, text: String },
+    /// Opens a new session in a folder, in the application of Claude or in a terminal.
+    New { folder: String, terminal: bool, text: String },
 }
 
 /// Places of sessions and of answers. The same texts are in `src/claude.ts`.
 const SESSIONS: [&str; 6] = ["Najpilniejsza", "Pierwsza", "Druga", "Trzecia", "Czwarta", "Piąta"];
+/// Where a new session opens. Without a choice it is the application.
+const TERMINAL: &str = "Terminal";
+/// The page of the user's account that shows the limits.
+const USAGE_PAGE: &str = "https://claude.ai/settings/usage";
 const ANSWERS: [&str; 5] = ["Pierwsza", "Druga", "Trzecia", "Czwarta", "W oknie Claude"];
 
 /// What the executor has to do. Everything the user typed is already checked here.
@@ -303,10 +311,21 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::SpotifyPlay => Some(Task::Spotify(SpotifyTask::Play(playlist(param)?))),
         ActionType::SpotifyDevice => Some(Task::Spotify(SpotifyTask::Device(line(0).map(|id| (id, line(1).unwrap_or_default()))))),
         ActionType::SpotifyVolume => adjust.map(|adjust| Task::Spotify(SpotifyTask::Volume(adjust))),
-        ActionType::ClaudeSession => {
-            let place = if param.is_empty() { 0 } else { SESSIONS.iter().position(|name| *name == param).ok_or("Wybierz sesję z listy.")? };
-            Some(Task::Claude(ClaudeTask::Show(place.checked_sub(1))))
+        ActionType::ClaudeSession => Some(Task::Claude(ClaudeTask::Show(session_place(param)?))),
+        ActionType::ClaudePrompt => {
+            // Not trimmed: an empty first line is the most urgent session.
+            let param = action.param.as_deref().unwrap_or_default();
+            let (place, text) = param.split_once('\n').unwrap_or((param, ""));
+            Some(Task::Claude(ClaudeTask::Prompt { place: session_place(place.trim())?, text: one_line(text).ok_or("Wpisz polecenie dla Claude.")? }))
         }
+        ActionType::ClaudeNew => {
+            let mut parts = param.splitn(3, '\n');
+            let folder = unquote(parts.next().unwrap_or_default().trim());
+            if !is_local_folder(&folder) { return Err("Wybierz folder projektu na tym komputerze.".into()); }
+            let terminal = parts.next().is_some_and(|place| place.trim() == TERMINAL);
+            Some(Task::Claude(ClaudeTask::New { folder, terminal, text: one_line(parts.next().unwrap_or_default()).unwrap_or_default() }))
+        }
+        ActionType::ClaudeLimit => Some(Task::Open { target: USAGE_PAGE.into(), arguments: String::new() }),
         ActionType::ClaudeAnswer => {
             let place = if param.is_empty() { 0 } else { ANSWERS.iter().position(|name| *name == param).ok_or("Wybierz odpowiedź z listy.")? };
             Some(Task::Claude(ClaudeTask::Answer((place + 1 < ANSWERS.len()).then_some(place))))
@@ -423,6 +442,18 @@ fn http_request(param: &str) -> Result<Task, String> {
     Ok(Task::Http { method: method.into(), headers, address, body: if method == "GET" { String::new() } else { body.into() } })
 }
 
+/// The first one on the list is the most urgent one, which has no number.
+fn session_place(name: &str) -> Result<Option<usize>, String> {
+    let place = if name.is_empty() { 0 } else { SESSIONS.iter().position(|known| *known == name).ok_or("Wybierz sesję z listy.")? };
+    Ok(place.checked_sub(1))
+}
+
+/// A new line would send the prompt before its end.
+fn one_line(text: &str) -> Option<String> { Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|text| !text.is_empty()) }
+
+/// `C:\work`, and not a place in the network.
+fn is_local_folder(path: &str) -> bool { matches!(path.as_bytes(), [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic()) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -496,6 +527,18 @@ mod tests {
         assert_eq!(task(ActionType::Volume, "Cały system", Motion::Steps(-3)), Ok(Some(Task::Volume(VolumeTarget::System, Adjust::By(-6)))));
         assert_eq!(task(ActionType::Volume, "Aktywny program", Motion::Level { value: 40, change: 1 }), Ok(Some(Task::Volume(VolumeTarget::ActiveProgram, Adjust::To(40)))));
         assert_eq!(task(ActionType::Microphone, "", Motion::Level { value: 0, change: -1 }), Ok(Some(Task::Volume(VolumeTarget::Microphone, Adjust::To(0)))));
+    }
+
+    #[test]
+    fn claude_gets_prompts_and_new_sessions() {
+        let claude = |kind, param| task(kind, param, Motion::Once).map(|task| match task { Some(Task::Claude(task)) => task, other => panic!("{other:?}") });
+        assert_eq!(claude(ActionType::ClaudePrompt, "\nrun\n  the tests "), Ok(ClaudeTask::Prompt { place: None, text: "run the tests".into() }));
+        assert_eq!(claude(ActionType::ClaudePrompt, "Druga\n/compact"), Ok(ClaudeTask::Prompt { place: Some(1), text: "/compact".into() }));
+        assert!(claude(ActionType::ClaudePrompt, "Druga\n ").is_err() && claude(ActionType::ClaudePrompt, "x\ny").is_err());
+        assert_eq!(claude(ActionType::ClaudeNew, "\"C:\\work\\shop\""), Ok(ClaudeTask::New { folder: r"C:\work\shop".into(), terminal: false, text: String::new() }));
+        assert_eq!(claude(ActionType::ClaudeNew, "C:/work\nTerminal\nfix\nit"), Ok(ClaudeTask::New { folder: "C:/work".into(), terminal: true, text: "fix it".into() }));
+        for folder in ["", "work", r"\\server\work", r"C:work"] { assert!(claude(ActionType::ClaudeNew, folder).is_err(), "{folder}"); }
+        assert_eq!(task(ActionType::ClaudeLimit, "", Motion::Once), Ok(Some(Task::Open { target: USAGE_PAGE.into(), arguments: String::new() })));
     }
 
     #[test]

@@ -25,9 +25,9 @@ export interface ToolContext {
 export interface ToolResult { /** For Claude. */ text: string; change?: { profiles: Profile[]; activeId?: string; /** For the user. */ message: string } }
 
 /** They start code or send data, or their settings are too complex for a text, so only the user sets them. */
-const BY_HAND: ActionType[] = ['script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen'];
+const BY_HAND: ActionType[] = ['script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudeNew'];
 /** What may hold something private, or a password. */
-const PRIVATE: ActionType[] = ['text', 'http', 'haService'];
+const PRIVATE: ActionType[] = ['text', 'http', 'haService', 'claudePrompt', 'claudeNew'];
 /** They work without a setting. */
 const OPTIONAL: ActionType[] = ['timer', 'spotifyDevice'];
 const CONTROLS = [...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`), 'dial', 'knob-1', 'knob-2', 'knob-3', 'fader-1', 'fader-2', 'fader-3', 'fader-4', 'fader-5', 'roller-1', 'roller-2'];

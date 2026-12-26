@@ -32,6 +32,7 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.31.2 | More about music: the time and the like on the dial, seeking, shuffle, repeat, the next track of the queue, devices of Spotify and their volume, a ready music set, the looks of the notifications also for the volume |
 | 0.31.3 | Playlists with covers on keys, choosing a playlist with the dial, the visibility of the cover and of each part of the current track on the dial |
 | 0.31.4 | Claude: the state of Claude Code sessions, answering a question with a key, creating profiles and an assistant in the window. All of it is optional |
+| 0.31.5 | Claude: a ready prompt and a new session on a key, the light of the base, the limit of the subscription, and commands allowed on the dial after reading all of them |
 | 0.32 | Windows: open windows on the keys with live pictures, placing a window by pressing a key, sets of windows, a live part of the screen on a key, the last copied things, a look at another window while a key is held. Repeating with the dial: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it |
 
 Version 1.0 follows after tests by other users on their own hardware.

@@ -505,7 +505,7 @@ pub fn pick_path(window: WebviewWindow, kind: ActionType) -> Result<Option<Strin
         ActionType::App | ActionType::AppVolume => executor::PickKind::Program,
         ActionType::Script => executor::PickKind::Script,
         ActionType::Sound => executor::PickKind::Sound,
-        ActionType::Folder => executor::PickKind::Folder,
+        ActionType::Folder | ActionType::ClaudeNew => executor::PickKind::Folder,
         _ => return Err("Ta akcja nie używa pliku.".into()),
     };
     pick(&window, kind, String::new())

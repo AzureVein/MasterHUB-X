@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeLook, claudeProblem, CLAUDE_OFF, NO_CLAUDE, optionsOf } from '../src/claude.ts';
+import { claudeLook, claudeProblem, CLAUDE_OFF, commandPages, newSessionParts, newSessionText, NO_CLAUDE, optionsOf, promptParts } from '../src/claude.ts';
 import { runTool } from '../src/claudeTools.ts';
 import { setLanguage } from '../src/i18n.ts';
 import { faceOf } from '../src/looks.ts';
@@ -46,7 +46,38 @@ test('functions tell what is still off', () => {
   assert.match(claudeProblem({ type: 'claudeAnswer' }, { ...CLAUDE_OFF, on: true }), /odpowiadanie/);
   assert.equal(claudeProblem({ type: 'claudeSession' }, { ...CLAUDE_OFF, on: true }), null);
   assert.equal(claudeProblem({ type: 'play' }, CLAUDE_OFF), null);
-  assert.deepEqual(loadSettings().claude, { profiles: false, assistant: false });
+  assert.deepEqual(loadSettings().claude, { profiles: false, assistant: false, commands: false });
+  assert.match(claudeProblem({ type: 'claudeLimit' }, { ...CLAUDE_OFF, on: true }), /limit/);
+  assert.equal(claudeProblem({ type: 'claudeLimit' }, { ...CLAUDE_OFF, limits: true }), null);
+  assert.equal(claudeProblem({ type: 'claudeNew' }, CLAUDE_OFF), null);
+});
+
+test('a command is shown whole, on as many pages as it needs', () => {
+  assert.deepEqual(commandPages('npm test'), [['npm test']]);
+  const long = `git commit -m "${'word '.repeat(30)}" && rm -rf ${'x'.repeat(70)} 日本語日本語日本語日本語`;
+  const pages = commandPages(long);
+  assert.equal(pages.flat().join(''), long);
+  assert.ok(pages.length > 2 && pages.every((page) => page.length <= 6) && pages.flat().every((line) => [...line.trimEnd()].length <= 20 && !line.startsWith(' ')));
+  assert.deepEqual(optionsOf({ kind: 'command', options: [] }), ['Zezwól', 'Odmów']);
+});
+
+test('a prompt and a new session keep their parts', () => {
+  assert.deepEqual(promptParts('Druga\na\nb'), { place: 'Druga', text: 'a\nb' });
+  for (const parts of [{ folder: 'C:\\x', terminal: true, text: 'a\nb' }, { folder: 'C:\\x', terminal: false, text: 'a' }, { folder: 'C:\\x', terminal: false, text: '' }]) assert.deepEqual(newSessionParts(newSessionText(parts)), parts);
+});
+
+test('a prompt goes only to a session that waits', () => {
+  const session = (state) => ({ sessions: [{ id: 'a', slot: 0, project: 'p', state, detail: null, since: 1 }], front: 'a', question: null, limits: { hours: null, week: null } });
+  const look = (state) => claudeLook({ type: 'claudePrompt', param: '\nx' }, session(state)).status;
+  assert.deepEqual(['ready', 'done', 'working', 'asks'].map(look), [undefined, undefined, 'missing', 'missing']);
+  assert.equal(claudeLook({ type: 'claudePrompt', param: '\nx' }, NO_CLAUDE).status, 'missing');
+});
+
+test('a limit tells how much is used and until when', () => {
+  const state = { ...NO_CLAUDE, limits: { hours: { used: 91.6, resets: new Date(2030, 0, 1, 14, 30).getTime() }, week: null } };
+  const { widget } = claudeLook({ type: 'claudeLimit', param: 'Pięć godzin' }, state);
+  assert.deepEqual([widget.value, widget.unit, widget.detail, widget.alert], ['92', '%', 'do 14:30', true]);
+  assert.equal(claudeLook({ type: 'claudeLimit', param: 'Tydzień' }, state).widget.value, '–');
 });
 
 test('the ready set takes whole rows of a new folder', () => {

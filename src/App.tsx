@@ -186,7 +186,7 @@ export default function App() {
   // Without anybody at the modules a question goes straight to the window of Claude.
   const works = (id: string) => hardware.devices.some((device) => device.id === id && device.state === 'ready');
   const answers = !displays.dark && !away && (works('dial') || (works('keys') && Object.values(screens.bindings).some((own) => Object.values(own).some((action) => action?.type === 'claudeAnswer'))));
-  useClaudeTools({ profiles, activeId: profile.id, macros, devices: hardware.devices }, answers, settings.claude.profiles, ({ message, ...change }) => commit(change, { message, trial: true }), notify);
+  useClaudeTools({ profiles, activeId: profile.id, macros, devices: hardware.devices }, { ready: answers, tools: settings.claude.profiles, commands: answers && works('dial') && settings.claude.commands }, ({ message, ...change }) => commit(change, { message, trial: true }), notify);
   const ruleLive = useRules(rules, names, notify);
 
   useEffect(() => {

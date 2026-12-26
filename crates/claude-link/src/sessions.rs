@@ -21,6 +21,8 @@ pub struct Report {
     pub agent: bool,
     /// The process of Claude Code and when it started.
     pub process: Option<(u32, u64)>,
+    /// It runs in a terminal, so a text can be written into it.
+    pub terminal: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -50,11 +52,19 @@ pub struct Session {
     heard: u64,
     #[serde(skip)]
     pub process: Option<(u32, u64)>,
+    #[serde(skip)]
+    pub terminal: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum QuestionKind { Permission, Choice }
+pub enum QuestionKind {
+    /// To read files or to search.
+    Permission,
+    Choice,
+    /// To run a command. All of it has to be read first.
+    Command,
+}
 
 /// A question that can be answered on the modules.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -66,6 +76,8 @@ pub struct Question {
     pub text: String,
     /// Empty for a permission, because its two answers are known.
     pub options: Vec<String>,
+    /// When it came, in milliseconds.
+    pub came: u64,
     /// When it goes back to the window of Claude, in milliseconds.
     pub until: u64,
 }
@@ -96,12 +108,12 @@ impl Sessions {
         };
         let tool = report.tool.clone().filter(|_| state == State::Asks).or_else(|| self.0.get(&report.session).filter(|_| state == State::Asks).and_then(|session| session.tool.clone()));
         let slot = (0..).find(|slot| self.0.values().all(|session| session.slot != *slot)).unwrap_or_default();
-        let session = self.0.entry(report.session.clone()).or_insert_with(|| Session { id: report.session.clone(), slot, project: String::new(), state, tool: None, since: now, heard: now, process: None });
+        let session = self.0.entry(report.session.clone()).or_insert_with(|| Session { id: report.session.clone(), slot, project: String::new(), state, tool: None, since: now, heard: now, process: None, terminal: false });
         let project = if report.folder.is_empty() || !session.project.is_empty() { session.project.clone() } else { project_name(&report.folder) };
         let changed = known != Some(state) || session.tool != tool || session.project != project;
         if known != Some(state) { session.since = now; }
         (session.state, session.tool, session.project, session.heard) = (state, tool, project, now);
-        if report.process.is_some() { session.process = report.process; }
+        if report.process.is_some() { (session.process, session.terminal) = (report.process, report.terminal); }
         changed
     }
 

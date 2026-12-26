@@ -49,7 +49,7 @@ pub enum ActionType {
     App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay, SpotifyQueue, SpotifyDevice, SpotifyVolume, SpotifyPick, SpotifyBrowse,
-    ClaudeSession, ClaudeAnswer, ClaudeBrowse,
+    ClaudeSession, ClaudeAnswer, ClaudeBrowse, ClaudePrompt, ClaudeNew, ClaudeLimit,
     /// Only shows something on the screen.
     Screen, HaShow,
     Timer, Stopwatch,

@@ -59,7 +59,7 @@ fn in_console(script: &Path, command: &str, batch: Option<&str>) -> Result<(), S
     Ok(())
 }
 
-fn execute(target: &str, arguments: &str, folder: Option<&Path>) -> Result<(), String> {
+pub(crate) fn execute(target: &str, arguments: &str, folder: Option<&Path>) -> Result<(), String> {
     let folder = folder.map(|folder| HSTRING::from(folder.as_os_str()));
     let (file, parameters) = (HSTRING::from(target), HSTRING::from(arguments));
 

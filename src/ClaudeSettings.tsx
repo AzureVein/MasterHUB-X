@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 import { errorText, t } from './i18n';
-import { inDesktopApp, setClaudeHooks, setClaudeTools, tryAction } from './lib';
+import { inDesktopApp, setClaudeHooks, setClaudeLimits, setClaudeTools, tryAction } from './lib';
 import type { Settings } from './storage';
 import { Switch } from './ui';
 import { ClaudeContext } from './useClaude';
@@ -33,12 +33,16 @@ export function ClaudeSettings({ settings, onSettings, notify }: { settings: Set
         <div className="row" data-field="claude-state"><span>{t('Stan sesji Claude Code')}<small>{t('Na ekranach widać, która sesja pracuje, pyta albo skończyła. Działa z sesjami w terminalu, w edytorze i w aplikacji Claude na tym komputerze.')}</small></span>
           {setup.on && <em data-phase="connected">{count ? t('Sesje: {0}', count) : t('Włączone')}</em>}
           <Switch label={t('Stan sesji Claude Code')} checked={setup.on} disabled={off} onChange={(on) => void run(() => setClaudeHooks(on, false))} /></div>
-        <div className="row" data-field="claude-answers"><span>{t('Odpowiadanie z modułów')}<small>{t('Pytania z gotowymi odpowiedziami oraz zgody na czytanie plików i wyszukiwanie. O poleceniach i zmianach w plikach decydujesz w oknie Claude.')}</small></span>
+        <div className="row" data-field="claude-answers"><span>{t('Odpowiadanie z modułów')}<small>{t('Pytania z gotowymi odpowiedziami oraz zgody na czytanie plików i wyszukiwanie. Resztę zatwierdzasz w oknie Claude.')}</small></span>
           <Switch label={t('Odpowiadanie z modułów')} checked={setup.on && setup.answers} disabled={off || !setup.on} onChange={(answers) => void run(() => setClaudeHooks(true, answers))} /></div>
-        {setup.on && setup.elsewhere && <div className="row" data-field="claude-elsewhere"><span>{t('Claude Code uruchamia program z innego miejsca.')}<small className="problem">{t('Tak dzieje się po przeniesieniu programu. Popraw wpis, żeby stan sesji znów działał.')}</small></span>
-          <button className="button field-button" disabled={off} onClick={() => void run(() => setClaudeHooks(true, setup.answers))}>{t('Popraw')}</button></div>}
+        <div className="row" data-field="claude-commands"><span>{t('Zgoda na polecenia z Diala')}<small>{t('Dial pokazuje całe polecenie strona po stronie, a „Zezwól” działa dopiero po ostatniej. Długie i nietypowe polecenia oraz zmiany w plikach zostają w oknie Claude.')}</small></span>
+          <Switch label={t('Zgoda na polecenia z Diala')} checked={setup.on && setup.answers && claude.commands} disabled={off || !setup.on || !setup.answers} onChange={(commands) => change({ commands })} /></div>
+        <div className="row" data-field="claude-limits"><span>{t('Limit subskrypcji')}<small>{setup.otherLine ? t('Claude Code ma już Twoją linię stanu, a tylko przez nią podaje limity, więc program jej nie zmienia.') : t('Claude Code podaje limity w swojej linii stanu w terminalu, więc program ją tam włączy. Zobaczysz w niej te same liczby. Nowe wartości przychodzą podczas pracy w terminalu.')}</small></span>
+          <Switch label={t('Limit subskrypcji')} checked={setup.limits} disabled={off || (setup.otherLine && !setup.limits)} onChange={(on) => void run(() => setClaudeLimits(on))} /></div>
+        {setup.elsewhere && <div className="row" data-field="claude-elsewhere"><span>{t('Claude Code uruchamia program z innego miejsca.')}<small className="problem">{t('Tak dzieje się po przeniesieniu programu. Popraw wpis, żeby stan sesji znów działał.')}</small></span>
+          <button className="button field-button" disabled={off} onClick={() => void run(async () => { if (setup.on) await setClaudeHooks(true, setup.answers); if (setup.limits) await setClaudeLimits(true); })}>{t('Popraw')}</button></div>}
       </div>
-      <p className="hint">{t('Włączenie dopisuje kilka linii do ustawień Claude Code, a wyłączenie je usuwa. Reszta zostaje bez zmian, a poprzednia wersja pliku jest obok, w settings.json.masterhub-x-backup. Na pytanie masz 30 sekund, potem wraca do okna Claude. W terminalu pokaże się tam dopiero wtedy.')}</p>
+      <p className="hint">{t('Włączenie dopisuje kilka linii do ustawień Claude Code, a wyłączenie je usuwa. Reszta zostaje bez zmian, a poprzednia wersja pliku jest obok, w settings.json.masterhub-x-backup. Na pytanie masz 30 sekund, a na polecenie minutę, potem wraca do okna Claude. W terminalu pokaże się tam dopiero wtedy.')}</p>
       <div className="group">
         <div className="row" data-field="claude-profiles"><span>{t('Układanie profili')}<small>{t('Napisz w Claude Code, czego potrzebujesz, a doda albo zmieni profil. Widzi nazwy profili, makr i programów, ale nie treść wpisywanych tekstów. Każdą zmianę możesz cofnąć.')}</small></span>
           <Switch label={t('Układanie profili')} checked={profiles} disabled={off || (!setup.installed && !profiles)} onChange={(on) => void run(async () => { await setClaudeTools(on); change({ profiles: on }); })} /></div>

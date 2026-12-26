@@ -11,9 +11,9 @@ A desk stand for the MasterHUB in two parts, without screws or hinges: a low bas
 
 | File | Contents |
 |---|---|
-| [1-fit-test.3mf](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/1-fit-test.3mf) | Two small pieces for checking the fit, about 37 g |
-| [2-frame.3mf](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/2-frame.3mf) | The frame, about 84 g |
-| [3-base.3mf](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/3-base.3mf) | The base, about 156 g |
+| [1-fit-test.3mf](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/1-fit-test.3mf) | Two small pieces for checking the fit, about 36 g |
+| [2-frame.3mf](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/2-frame.3mf) | The frame, about 81 g |
+| [3-base.3mf](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/3-base.3mf) | The base, about 155 g |
 | [stand.step](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/stand.step) | Both parts for changes in a CAD program |
 
 ## Printing
@@ -43,9 +43,9 @@ The force on the upper edge of the hub, at a right angle to it, at which the sta
 
 | Angle | Horizontal | Vertical |
 |---|---|---|
-| 30° | 16.5 N | 4.0 N |
-| 45° | 12.7 N | 4.7 N |
-| 60° | 6.0 N | 3.0 N |
-| 75° | 6.9 N | 4.2 N |
+| 30° | 19.0 N | 4.4 N |
+| 45° | 13.9 N | 5.0 N |
+| 60° | 6.3 N | 3.1 N |
+| 75° | 7.1 N | 4.3 N |
 
 The weakest case is a vertical hub at 60°. At 75° the stand may slide earlier, at about 6 to 7 N, depending on the desk. In the load tests of the PLA parts at room temperature, the frame pressed with 40 N keeps a margin of about 3.8 times and bends by about 3 mm. The hooks keep a margin of about 7.5 times.

@@ -178,9 +178,13 @@ export const watchSpotify = (wanted: SpotifyWanted) => invoke<void>('watch_spoti
 /** The settings of Claude Code belong to the user, so they are read anew and changed only on demand. */
 export const getClaudeSetup = () => invoke<ClaudeSetup>('get_claude_setup');
 export const setClaudeHooks = (on: boolean, answers: boolean) => invoke<void>('set_claude_hooks', { on, answers });
+/** The status line of Claude Code is the only place where it tells the limits. */
+export const setClaudeLimits = (on: boolean) => invoke<void>('set_claude_limits', { on });
 export const setClaudeTools = (on: boolean) => invoke<void>('set_claude_tools', { on });
 /** `ready` says that a question can be answered on the modules now. */
-export const setClaude = (ready: boolean, tools: boolean) => invoke<void>('set_claude', { ready, tools });
+export const setClaude = (ready: boolean, tools: boolean, commands: boolean) => invoke<void>('set_claude', { ready, tools, commands });
+/** The dial has shown the whole command. */
+export const claudeQuestionRead = (id: number) => invoke<void>('claude_question_read', { id });
 /** False when it came too soon after the question to be meant for it. Null leaves the question to the window of Claude. */
 export const answerClaude = (id: number, index: number | null) => invoke<boolean>('answer_claude', { id, index });
 export const showClaudeSession = (id: string) => invoke<void>('show_claude_session', { id });

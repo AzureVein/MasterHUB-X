@@ -380,10 +380,10 @@ function MomentBody({ face, moment }: { face: Face; moment: MomentFace }) {
 
 const DARK = '#07060b';
 /** The whole question with one of its answers. The time runs on the same ring as in the `ring` style, because the native part moves it. */
-function QuestionBody({ face, moment: { title, detail, color, count, at }, left }: { face: Face; moment: MomentFace; left: number }) {
+function QuestionBody({ face, moment: { title, lines: page, detail, color, count, at }, left }: { face: Face; moment: MomentFace; left: number }) {
   const family = familyOf(face);
   const measure = (weight: number) => (text: string) => widthOf(text, family, weight);
-  const asked = wrapText(detail, 170 / 17, measure(400), 3);
+  const asked = page ? [] : wrapText(detail, 170 / 17, measure(400), 3);
   const answer = captionBlock(title, 24, 58, () => 164, measure(600));
   const lines = answer.lines.slice(0, 3);
   const top = 146 - lines.length * answer.step / 2;
@@ -393,8 +393,9 @@ function QuestionBody({ face, moment: { title, detail, color, count, at }, left 
       <path d={RING} fill="none" stroke="#2b2738" strokeWidth="7" strokeLinecap="round" />
       {left > 0 && <path d={RING} pathLength="100" strokeDasharray={`${left * 100} 200`} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />}
       {asked.map((line, index) => <Text key={index} x={120} y={76 + (index - (asked.length - 1) / 2) * 21} size={17} weight={400} family={family} fill="#d6d2e4">{line}</Text>)}
-      <rect x="30" y="112" width="180" height="68" rx="16" fill={color} fillOpacity="0.22" />
-      {lines.map((line, index) => <Text key={index} x={120} y={top + answer.step * (index + 0.5)} size={answer.size} family={family} fill="#ffffff">{line}</Text>)}
+      {page?.map((line, index) => <text key={index} x={37} y={125 + (index - (page.length - 1) / 2) * 20} fontFamily="Consolas, monospace" fontSize={15} fill="#ffffff" xmlSpace="preserve">{line}</text>)}
+      {!page && <rect x="30" y="112" width="180" height="68" rx="16" fill={color} fillOpacity="0.22" />}
+      {!page && lines.map((line, index) => <Text key={index} x={120} y={top + answer.step * (index + 0.5)} size={answer.size} family={family} fill="#ffffff">{line}</Text>)}
       {Array.from({ length: count }, (_, index) => <circle key={index} cx={120 + (index - (count - 1) / 2) * 15} cy={200} r="4" fill={index === at ? '#ffffff' : '#6d6880'} />)}
     </>
   );

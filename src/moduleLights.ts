@@ -49,6 +49,8 @@ export function changeLights(lights: Profile['lights'], change: string): Profile
 /** What the light of the base warns about, the most urgent first. */
 export const WARNINGS = {
   timer: { name: 'Skończył się minutnik', detail: 'Baza miga na żółto, aż zatrzymasz minutnik.', light: { ...DEFAULT_LIGHT, effect: EFFECT.strobe, color: '#ffb000', brightness: 100, speed: 60 } },
+  claudeAsks: { name: 'Claude o coś pyta', detail: 'Baza miga na pomarańczowo, najdłużej przez minutę.', light: { ...DEFAULT_LIGHT, effect: EFFECT.strobe, color: '#ff5a00', brightness: 100, speed: 40 } },
+  claudeDone: { name: 'Claude skończył', detail: 'Baza świeci na niebiesko przez 20 sekund.', light: { ...DEFAULT_LIGHT, color: '#0066ff', brightness: 100 } },
   recording: { name: 'OBS nagrywa lub nadaje', detail: 'Baza świeci na czerwono.', light: { ...DEFAULT_LIGHT, color: '#ff0000' } },
   microphone: { name: 'Mikrofon jest wyciszony', detail: 'Baza świeci na pomarańczowo.', light: { ...DEFAULT_LIGHT, color: '#ff6a00' } },
   call: { name: 'Trwa rozmowa', detail: 'Baza świeci na zielono, gdy program do rozmów używa mikrofonu.', light: { ...DEFAULT_LIGHT, color: '#00ff00' } },

@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.31.5] - 2026-12-26
+
+### Added
+
+- **More functions for Claude.** All of them are optional.
+  - **A ready prompt on a key**, for example "run the tests", for the most urgent session or for a chosen one. In a terminal it is sent at once, whichever window is in front. In the Claude app it is typed into the open conversation, and the user sends it with Enter. A session that is working or asking does not get it.
+  - **A new session in a chosen project**, in the Claude app or in a terminal, with a ready prompt or without one.
+  - **The light of the base** blinks orange when Claude asks, for a minute at most, and is blue for 20 seconds when it has finished. Both can be turned on in **Settings**.
+  - **The limit of the subscription** on a key or on the dial: how much of the five hours or of the week is used, and when it starts anew. The numbers come from the status line of Claude Code in a terminal and from the assistant in the window. A status line of the user is never replaced.
+  - **Allowing commands on the dial**, with a switch of its own that is off by default. The dial shows the whole command page by page, and it can be allowed only after the last page. Commands that are long or have hidden characters, and changes in files, stay in the window of Claude.
+
 ## [0.31.4] - 2026-12-26
 
 ### Added

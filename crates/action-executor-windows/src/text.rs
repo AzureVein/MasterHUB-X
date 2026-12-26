@@ -9,9 +9,11 @@ use std::time::Duration;
 const PART: usize = 40;
 const PART_GAP: Duration = Duration::from_millis(12);
 
-pub fn type_text(text: &str) -> Result<(), String> {
-    let units = fill(text, &date(), &time()).replace("\r\n", "\n");
-    for (index, part) in parts(&units).into_iter().enumerate() {
+pub fn type_text(text: &str) -> Result<(), String> { type_plain(&fill(text, &date(), &time()).replace("\r\n", "\n")) }
+
+/// Without the date and the time in the place of their names.
+pub fn type_plain(text: &str) -> Result<(), String> {
+    for (index, part) in parts(text).into_iter().enumerate() {
         if index > 0 { std::thread::sleep(PART_GAP); }
         input::write(part)?;
     }

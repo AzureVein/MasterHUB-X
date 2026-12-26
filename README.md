@@ -82,7 +82,7 @@ All of it is optional and off until it is turned on.
 - **OBS Studio**: recording, streaming, replay buffer, virtual camera, scenes, sources and their volume. The keys show the real state.
 - **Home Assistant**: devices, scenes, scripts and sensors on the keys, the knobs, the faders and the dial. The keys follow the state of the devices.
 - **Spotify**: liking the playing track, playlists with their covers on keys and chosen with the dial, the next track in the queue, and choosing the device that plays together with its volume.
-- **Claude**: the state of Claude Code sessions on the screens, answering questions from the keys and the dial, building profiles with Claude, and an assistant in the window. Off by default, and it needs Claude Code on the same computer.
+- **Claude**: the state of Claude Code sessions on the screens, answering questions from the keys and the dial, ready prompts and new sessions on keys, the limit of the subscription, building profiles with Claude, and an assistant in the window. Off by default, and it needs Claude Code on the same computer.
 - **HTTP requests** from a key, and a [local API](docs/api.md) for other programs. The API is off by default.
 - **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting.
 
@@ -157,7 +157,7 @@ MasterHUB X never writes firmware, and it does not store anything in the modules
 Yes. Export them to a `.mhz` file and load it in **Settings**. The application lists what has to be set again.
 
 **Does it send any data?**
-There is no telemetry and no account. The application connects to a website only to load the icon of a page that you have put on a key, to addresses that you have entered in an HTTP request, and to GitHub to look for a new version. After you connect Spotify, it also talks to Spotify and loads the covers of your playlists from its servers. With the Claude integration, the state of sessions stays on this computer. Building profiles and the assistant send the names and the contents of your profiles to Claude through your own Claude Code; texts that a key types and HTTP requests are left out. The icons and looking for versions can be turned off.
+There is no telemetry and no account. The application connects to a website only to load the icon of a page that you have put on a key, to addresses that you have entered in an HTTP request, and to GitHub to look for a new version. After you connect Spotify, it also talks to Spotify and loads the covers of your playlists from its servers. With the Claude integration, the state of sessions and the limits of the subscription stay on this computer. Building profiles and the assistant send the names and the contents of your profiles to Claude through your own Claude Code; texts that a key types and HTTP requests are left out. The icons and looking for versions can be turned off.
 
 **Why does Windows show a warning during the installation?**
 The installer is not signed with a paid certificate. It is built from this repository by [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).
@@ -173,7 +173,9 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - Home Assistant with a certificate that Windows does not trust can be reached only at an `http://` address.
 - The heart on the current track appears only when Spotify itself plays on this computer, and not for example its page in a browser. The volume of phones usually cannot be changed through Spotify.
 - A like changed in Spotify itself appears on a key within about two minutes, because Spotify limits how often a program may ask. Tracks can be removed only from playlists that the user may edit.
-- Claude waits 30 seconds for an answer from the modules. In a terminal its own question appears only after that time or after a hold on the dial. Questions with several answers at once and permissions for commands stay in the window of Claude.
+- Claude waits 30 seconds for an answer from the modules. In a terminal its own question appears only after that time or after a hold on the dial. Questions with several answers at once and permissions for changes in files stay in the window of Claude. Commands do too, until you turn on allowing them on the dial. Long commands always stay there.
+- A prompt from a key is sent only in a terminal. In the Claude app it is typed into the open conversation and waits for Enter. In the extensions for editors it does not work.
+- Claude Code tells the limits of the subscription only in a terminal and to the assistant, so they are as fresh as the last answer there.
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
 - Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.

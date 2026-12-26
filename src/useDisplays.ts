@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dialFunctions, dialSlot, lookKey, type DialState } from './dialMenu';
 import { ROOT_PAGE } from './keyPages';
-import { claudeLook, type ClaudeLook, type ClaudeState } from './claude';
+import { claudeLook, type ClaudeLook, type ClaudeSessionState, type ClaudeState } from './claude';
 import { hiddenTimers, screenContent, type Live } from './looks';
 import { homeNote, homeStatus, homeWidget, type HomeState } from './home';
 import { countsTime, obsStatus, obsWidget, type ObsState } from './obs';
@@ -48,6 +48,20 @@ export interface Displays {
 }
 
 /** Runs the gauges, clocks and timers. Timers of other pages and profiles go on in the background. */
+/** Whether a session has been in this state for less than the given time. What was there when the application started is not news. */
+function useNews({ sessions }: ClaudeState, state: ClaudeSessionState, stays: number): boolean {
+  const started = useRef(Date.now());
+  const [, look] = useState(0);
+  const ends = Math.max(0, ...sessions.filter((session) => session.state === state && session.since > started.current).map(({ since }) => since + stays));
+  useEffect(() => {
+    const left = ends - Date.now();
+    if (left <= 0) return;
+    const timeout = window.setTimeout(() => look((count) => count + 1), left + 20);
+    return () => window.clearTimeout(timeout);
+  }, [ends]);
+  return ends > Date.now();
+}
+
 export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
@@ -142,7 +156,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const song = useMemo((): Song | undefined => heard && liked !== null ? { ...heard, liked } : heard, [heard?.title, heard?.artist, heard?.playing, heard?.time?.join(), heard?.picture, heard?.shuffle, heard?.repeat, liked]);
   const rung = Object.keys(timers).filter((id) => timers[id].rung).map((id) => ({ id, name: locate(id).look?.label?.replace(/\s+/g, ' ') }));
   const rings = rung.length > 0;
-  const causes: Record<Warning, boolean | undefined> = { timer: rings, recording: obs.record?.active || obs.stream?.active, microphone: computer?.microphoneMuted, call: Boolean(computer?.call) };
+  const causes: Record<Warning, boolean | undefined> = { timer: rings, claudeAsks: useNews(claude, 'asks', 60_000), claudeDone: useNews(claude, 'done', 20_000), recording: obs.record?.active || obs.stream?.active, microphone: computer?.microphoneMuted, call: Boolean(computer?.call) };
   const warning = WARNING_IDS.find((id) => warnings[id] && causes[id]);
   // The end of a timer has to be seen.
   const dark = Boolean(computer?.dark) && !rings;

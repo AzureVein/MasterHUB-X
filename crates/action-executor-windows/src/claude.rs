@@ -1,7 +1,9 @@
 //! Processes and windows of Claude Code.
 
 use crate::programs::{title_of, windows_of_programs};
+use crate::{shell, text};
 use std::collections::HashMap;
+use std::path::Path;
 use std::thread;
 use std::time::Duration;
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND};
@@ -92,6 +94,60 @@ fn session_window(process: Option<u32>, project: &str) -> Option<HWND> {
 /// Brings the window of a session to the front.
 pub fn show_session(process: Option<u32>, project: &str) -> Result<(), String> { bring(session_window(process, project).ok_or("Nie znaleziono okna tej sesji.")?) }
 
+/// The application of Claude, and also its copy of Claude Code, which has no window.
+const APPLICATION: &str = "claude.exe";
+/// The message box gets the keyboard a moment after its window.
+const SETTLE: Duration = Duration::from_millis(250);
+
+/// Writes a text into the message box of the application of Claude. It shows one conversation at a time, which may be another one, so the user sends it.
+pub fn write_in_application(process: Option<u32>, project: &str, words: &str) -> Result<(), String> {
+    let window = session_window(process, project).ok_or("Nie znaleziono okna tej sesji.")?;
+    let mut owner = 0;
+    // SAFETY: the number outlives the call.
+    unsafe { GetWindowThreadProcessId(window, Some(&mut owner)) };
+    if processes().get(&owner).is_none_or(|(_, name)| name != APPLICATION) { return Err("Do tej sesji nie da się wpisać polecenia. Działa to w terminalu i w aplikacji Claude.".into()); }
+    bring(window)?;
+    thread::sleep(SETTLE);
+    // SAFETY: a plain call.
+    if unsafe { GetForegroundWindow() } != window { return Err("Windows nie pozwolił pokazać okna tej sesji.".into()); }
+    text::type_plain(words)
+}
+
+/// Every byte that is not a plain letter or a digit.
+fn encode(text: &str) -> String { text.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") }).collect() }
+
+fn session_link(folder: &str, words: &str) -> String {
+    let prompt = if words.is_empty() { String::new() } else { format!("&q={}", encode(words)) };
+    format!("claude://code/new?folder={}{prompt}", encode(folder))
+}
+
+fn folder_of(path: &str) -> Result<&Path, String> { Some(Path::new(path)).filter(|folder| folder.is_dir()).ok_or_else(|| format!("Nie ma takiego folderu: {path}")) }
+
+/// Opens a new session in the application of Claude. It asks about the folder, and the user sends the prompt.
+pub fn new_session(folder: &str, words: &str) -> Result<(), String> {
+    folder_of(folder)?;
+    shell::execute(&session_link(folder, words), "", None).map_err(|_| "Nie udało się otworzyć aplikacji Claude. Sprawdź, czy jest zainstalowana, albo wybierz terminal.".into())
+}
+
+/// One argument in quotes, as programs for Windows read it.
+fn quoted(text: &str) -> String {
+    let (mut out, mut slashes) = (String::from("\""), 0);
+    for letter in text.chars() {
+        if letter == '\\' { slashes += 1; continue; }
+        out.push_str(&"\\".repeat(if letter == '"' { slashes * 2 + 1 } else { slashes }));
+        slashes = 0;
+        out.push(letter);
+    }
+    out + &"\\".repeat(slashes * 2) + "\""
+}
+
+/// Starts Claude Code in a new terminal. The prompt is sent at once.
+pub fn new_session_in_terminal(program: &Path, folder: &str, words: &str) -> Result<(), String> {
+    // A prompt must not become an option of the program.
+    let prompt = if words.is_empty() { String::new() } else { quoted(&if words.starts_with('-') { format!(" {words}") } else { words.into() }) };
+    shell::execute(&program.to_string_lossy(), &prompt, Some(folder_of(folder)?))
+}
+
 /// Whether the user looks at the session already.
 pub fn session_in_front(process: Option<u32>, project: &str) -> bool {
     // SAFETY: a plain call.
@@ -115,6 +171,14 @@ fn bring(window: HWND) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prompt_keeps_its_letters() {
+        assert_eq!(session_link(r"C:\a b", "zażółć & \"x\""), "claude://code/new?folder=C%3A%5Ca%20b&q=za%C5%BC%C3%B3%C5%82%C4%87%20%26%20%22x%22");
+        assert_eq!(session_link("C:/x", ""), "claude://code/new?folder=C%3A%2Fx");
+        assert_eq!([quoted("a b"), quoted(r#"say "hi""#), quoted(r"C:\x\"), quoted(r#"\""#)], [r#""a b""#, r#""say \"hi\"""#, r#""C:\x\\""#, r#""\\\"""#]);
+        assert!(new_session(r"C:\no such folder", "").is_err() && new_session_in_terminal(Path::new("x"), r"C:\no such folder", "").is_err());
+    }
 
     #[test]
     fn processes_are_told_apart() {

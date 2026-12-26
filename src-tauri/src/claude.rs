@@ -3,7 +3,7 @@
 
 use action_engine::{Adjust, ClaudeTask};
 use action_executor_windows as executor;
-use claude_link::{hooks, mcp, talk, Question, Report, Session, Sessions, ANSWER_ARG, EVENT_ARG, MCP_ARG};
+use claude_link::{hooks, mcp, talk, Limits, Question, QuestionKind, Report, Session, Sessions, State as SessionState, ANSWER_ARG, EVENT_ARG, MCP_ARG, STATUS_ARG, TYPE_ARG};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -37,6 +37,7 @@ enum Request {
     Ask { report: Report, questions: Vec<hooks::Asked> },
     /// `key` belongs to the assistant of the window.
     Call { tool: String, arguments: Value, key: Option<String> },
+    Status { limits: Limits },
 }
 
 /// What the window and the screens show.
@@ -46,6 +47,7 @@ pub struct Snapshot {
     /// Id of the session that the user looks at: chosen by turning, or the most urgent one.
     front: Option<String>,
     question: Option<Question>,
+    limits: Limits,
 }
 
 /// The conversation of the assistant and its process. A message is a line for a process that keeps running.
@@ -63,6 +65,11 @@ struct Inner {
     ready: bool,
     /// Claude outside of this window may use the tools.
     tools: bool,
+    /// Commands may be allowed on the dial, and it is there.
+    commands: bool,
+    /// The question whose command has been shown to its end.
+    read: Option<u64>,
+    limits: Limits,
 }
 
 pub struct Claude { app: AppHandle, pipe: String, inner: Mutex<Inner>, talk: Mutex<Talk>, problem: Option<String> }
@@ -75,7 +82,7 @@ impl Inner {
         let chosen = self.chosen.as_ref().filter(|(_, until)| *until > now()).and_then(|(id, _)| self.sessions.list().iter().find(|session| session.id == *id).map(|session| session.slot));
         chosen.and_then(|slot| self.sessions.at(slot)).or_else(|| self.sessions.urgent())
     }
-    fn snapshot(&self) -> Snapshot { Snapshot { sessions: self.sessions.list(), front: self.front().map(|session| session.id.clone()), question: self.questions.first().map(|(question, _)| question.clone()) } }
+    fn snapshot(&self) -> Snapshot { Snapshot { sessions: self.sessions.list(), front: self.front().map(|session| session.id.clone()), question: self.questions.first().map(|(question, _)| question.clone()), limits: self.limits } }
 }
 
 impl Claude {
@@ -93,7 +100,7 @@ impl Claude {
         thread::spawn(move || loop {
             thread::sleep(CHECK);
             let Some(claude) = watched.try_state::<Self>() else { continue };
-            let changed = { let mut inner = lock(&claude.inner); !inner.sessions.is_empty() && inner.sessions.tidy(now(), executor::is_running) };
+            let changed = { let mut inner = lock(&claude.inner); let gone = !inner.sessions.is_empty() && inner.sessions.tidy(now(), executor::is_running); inner.limits.learn(Limits::default(), now()) || gone };
             if changed { claude.show(); }
         });
         Self { app, pipe, inner: Mutex::default(), talk: Mutex::default(), problem }
@@ -123,8 +130,14 @@ impl Claude {
                 self.report(&report);
                 match self.ask(&report, questions, waits) { Some(chosen) => json!({ "chosen": chosen }), None => json!({}) }
             }
+            Request::Status { limits } => { self.learn(limits); json!({}) }
             Request::Call { tool, arguments, key } => match self.call(&tool, arguments, key) { Ok(text) => json!({ "text": text }), Err(error) => json!({ "error": error }) },
         }
+    }
+
+    fn learn(&self, limits: Limits) {
+        let changed = lock(&self.inner).limits.learn(limits, now());
+        if changed { self.show(); }
     }
 
     /// Shows the questions one after another. Nothing when any of them stays without an answer.
@@ -134,11 +147,13 @@ impl Claude {
             let (sender, answer) = mpsc::channel();
             let (id, until) = {
                 let mut inner = lock(&self.inner);
-                if !inner.ready { return None; }
+                let command = question.kind == QuestionKind::Command;
+                if !(if command { inner.commands } else { inner.ready }) { return None; }
                 inner.next += 1;
-                let (id, until) = (inner.next, now() + hooks::ANSWER_TIME * 1000);
+                let (id, came) = (inner.next, now());
+                let until = came + if command { hooks::COMMAND_TIME } else { hooks::ANSWER_TIME } * 1000;
                 let project = inner.sessions.list().into_iter().find(|session| session.id == report.session).map(|session| session.project).unwrap_or_default();
-                inner.questions.push((Question { id, session: report.session.clone(), project, kind: question.kind, text: question.text, options: question.options, until }, sender));
+                inner.questions.push((Question { id, session: report.session.clone(), project, kind: question.kind, text: question.text, options: question.options, came, until }, sender));
                 (id, until)
             };
             self.show();
@@ -165,7 +180,8 @@ impl Claude {
         let (question, sender) = inner.questions.iter().find(|(question, _)| id.is_none_or(|id| id == question.id)).ok_or("Claude o nic teraz nie pyta.")?;
         let count = if question.options.is_empty() { 2 } else { question.options.len() };
         if index.is_some_and(|index| index >= count) { return Err("To pytanie ma mniej odpowiedzi.".into()); }
-        if now() < question.until - hooks::ANSWER_TIME * 1000 + MEANT_BEFORE { return Ok(false); }
+        if now() < question.came + MEANT_BEFORE { return Ok(false); }
+        if question.kind == QuestionKind::Command && index == Some(0) && inner.read != Some(question.id) { return Err("Najpierw przeczytaj na Dialu całe polecenie. Obrót przewija je dalej.".into()); }
         sender.send(index).map(|()| true).map_err(|_| "Claude już nie czeka na tę odpowiedź.".into())
     }
 
@@ -176,6 +192,9 @@ impl Claude {
                 let session = { let inner = lock(&self.inner); match place { Some(slot) => inner.sessions.at(slot), None => inner.front() }.cloned() };
                 self.bring(&session.ok_or("Nie ma teraz takiej sesji Claude Code.")?)
             }
+            ClaudeTask::Prompt { place, text } => self.prompt(place, &text),
+            ClaudeTask::New { folder, terminal: false, text } => executor::new_session(&folder, &text),
+            ClaudeTask::New { folder, terminal: true, text } => executor::new_session_in_terminal(&find_claude().ok_or("Nie znaleziono Claude Code na tym komputerze.")?, &folder, &text),
             ClaudeTask::Browse(adjust) => {
                 {
                     let mut inner = lock(&self.inner);
@@ -190,6 +209,21 @@ impl Claude {
                 thread::spawn(move || { thread::sleep(Duration::from_millis(CHOSEN_TIME + 50)); if let Some(claude) = app.try_state::<Self>() { claude.show(); } });
                 Ok(())
             }
+        }
+    }
+
+    /// Only a session that waits for the user gets a prompt. While it asks for a permission, Enter would give it.
+    fn prompt(&self, place: Option<usize>, text: &str) -> Result<(), String> {
+        let session = { let inner = lock(&self.inner); match place { Some(slot) => inner.sessions.at(slot), None => inner.front() }.cloned() }.ok_or("Nie ma teraz takiej sesji Claude Code.")?;
+        match session.state {
+            SessionState::Asks => return Err("Claude czeka na odpowiedź, więc polecenie nie zostało wysłane.".into()),
+            SessionState::Working => return Err("Claude jeszcze pracuje, więc polecenie nie zostało wysłane.".into()),
+            SessionState::Ready | SessionState::Done => {}
+        }
+        match session.process.filter(|_| session.terminal) {
+            Some((id, from)) if executor::is_running(id, from) => type_into(id, text),
+            Some(_) => Err("Nie ma teraz takiej sesji Claude Code.".into()),
+            None => executor::write_in_application(session.process.map(|(id, _)| id), &session.project, text),
         }
     }
 
@@ -242,6 +276,7 @@ impl Claude {
                     if events.contains(&talk::Event::End) { talk.busy = false; }
                 }
                 for event in events { claude.tell(event); }
+                if let Ok(line) = serde_json::from_str::<Value>(&line) { claude.learn(Limits::of_event(&line)); }
             }
             let (child, busy) = {
                 let mut talk = lock(&claude.talk);
@@ -267,6 +302,15 @@ impl Claude {
 
     /// The process must not outlive the application.
     pub fn close(&self) { self.end(false); }
+}
+
+/// A process has one console, so another one of this program goes into the console of the session.
+fn type_into(process: u32, text: &str) -> Result<(), String> {
+    let problem = |error: std::io::Error| format!("Nie udało się wpisać polecenia do terminala: {error}");
+    let mut child = Command::new(own_program()?).args([TYPE_ARG, &process.to_string()]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().map_err(problem)?;
+    if let Some(mut input) = child.stdin.take() { input.write_all(text.as_bytes()).map_err(problem)?; }
+    let output = child.wait_with_output().map_err(problem)?;
+    if output.status.success() && output.stdout.is_empty() { Ok(()) } else { Err(String::from_utf8_lossy(&output.stdout).trim().to_string()) }
 }
 
 fn own_program() -> Result<String, String> { std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).map_err(|error| error.to_string()) }
@@ -335,16 +379,30 @@ pub fn get_claude_setup(claude: State<'_, Claude>) -> Result<Setup, String> {
     Ok(Setup { hooks: hooks::connection(&read(&settings)?, &own, &claude.pipe), tools, installed: find_claude().is_some(), command: format!("claude mcp add --scope user {} -- \"{own}\" {MCP_ARG} {}", mcp::SERVER_NAME, claude.pipe) })
 }
 
+/// Changes the settings of Claude Code and nothing else in them.
+fn change_settings(change: impl FnOnce(Value) -> Result<Value, String>) -> Result<(), String> {
+    let (file, _) = claude_files()?;
+    let old = match fs::read_to_string(&file) { Ok(text) => Some(text), Err(error) if error.kind() == std::io::ErrorKind::NotFound => None, Err(error) => return Err(format!("Nie udało się odczytać ustawień Claude Code: {error}")) };
+    let settings = change(hooks::read_settings(old.as_deref())?)?;
+    write_settings(&file, old.as_deref(), &settings)
+}
+
 /// Adds the entries of this application to the settings of Claude Code, or takes them away.
 #[tauri::command(async)]
 pub fn set_claude_hooks(claude: State<'_, Claude>, on: bool, answers: bool) -> Result<(), String> {
     if let Some(problem) = claude.problem.as_ref().filter(|_| on) { return Err(problem.clone()); }
-    let (file, _) = claude_files()?;
-    let old = match fs::read_to_string(&file) { Ok(text) => Some(text), Err(error) if error.kind() == std::io::ErrorKind::NotFound => None, Err(error) => return Err(format!("Nie udało się odczytać ustawień Claude Code: {error}")) };
-    let settings = hooks::with_hooks(hooks::read_settings(old.as_deref())?, &own_program()?, &claude.pipe, on, answers)?;
-    write_settings(&file, old.as_deref(), &settings)?;
+    let own = own_program()?;
+    change_settings(|settings| hooks::with_hooks(settings, &own, &claude.pipe, on, answers))?;
     if !on { lock(&claude.inner).sessions.clear(); claude.show(); }
     Ok(())
+}
+
+/// Makes this program the status line of Claude Code, because only there it tells the limits. A line of the user stays.
+#[tauri::command(async)]
+pub fn set_claude_limits(claude: State<'_, Claude>, on: bool) -> Result<(), String> {
+    if let Some(problem) = claude.problem.as_ref().filter(|_| on) { return Err(problem.clone()); }
+    let own = own_program()?;
+    change_settings(|settings| hooks::with_status_line(settings, &own, &claude.pipe, on))
 }
 
 /// Adds the tools to Claude, or removes them. Claude Code changes its own list.
@@ -364,10 +422,14 @@ pub fn get_claude_state(claude: State<'_, Claude>) -> Snapshot { lock(&claude.in
 
 /// Whether questions can be answered on the modules now, and whether Claude may use the tools.
 #[tauri::command]
-pub fn set_claude(claude: State<'_, Claude>, ready: bool, tools: bool) {
+pub fn set_claude(claude: State<'_, Claude>, ready: bool, tools: bool, commands: bool) {
     let mut inner = lock(&claude.inner);
-    (inner.ready, inner.tools) = (ready, tools);
+    (inner.ready, inner.tools, inner.commands) = (ready, tools, commands);
 }
+
+/// The dial has shown the command to its end, so it can be allowed.
+#[tauri::command]
+pub fn claude_question_read(claude: State<'_, Claude>, id: u64) { lock(&claude.inner).read = Some(id); }
 
 /// Without an answer the question goes to the window of Claude.
 #[tauri::command]
@@ -428,12 +490,28 @@ fn on_event(pipe: &str, answers: bool) {
     // The input may have a whole file in it.
     let _ = std::io::stdin().take(64 * 1024 * 1024).read_to_string(&mut text);
     let Ok(input) = serde_json::from_str::<Value>(&text) else { return };
-    let report = Report { process: executor::claude_process(), ..hooks::report_of(&input) };
+    let report = Report { process: executor::claude_process(), terminal: std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|place| place == "cli"), ..hooks::report_of(&input) };
     let questions = if answers { hooks::questions_of(&input) } else { Vec::new() };
     if questions.is_empty() { ask(pipe, &Request::Report { report }); return; }
     let Some(answer) = ask(pipe, &Request::Ask { report, questions: questions.clone() }) else { return };
     let chosen: Vec<usize> = serde_json::from_value(answer["chosen"].clone()).unwrap_or_default();
     if let Some(output) = hooks::answer(&input, &questions, &chosen) { println!("{output}"); }
+}
+
+/// Claude Code asks for its status line. The limits go to the application, and the same numbers are the line.
+fn on_status(pipe: &str) {
+    let mut text = String::new();
+    let _ = std::io::stdin().take(1024 * 1024).read_to_string(&mut text);
+    let limits = Limits::of_status(&serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default());
+    if limits != Limits::default() { ask(pipe, &Request::Status { limits }); }
+    println!("{}", limits.line());
+}
+
+/// The application has started this program to write a prompt into the terminal of a session.
+fn on_type(process: &str) {
+    let mut text = String::new();
+    let _ = std::io::stdin().take(64 * 1024).read_to_string(&mut text);
+    if let Err(error) = process.parse().map_err(|_| String::from("Nie ma teraz takiej sesji Claude Code.")).and_then(|process| executor::type_into_console(process, &text)) { print!("{error}"); }
 }
 
 /// Claude has started this program to use its tools.
@@ -455,6 +533,8 @@ pub fn serve_claude() -> bool {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [EVENT_ARG, pipe, ref rest @ ..] => on_event(pipe, rest.first() == Some(&ANSWER_ARG)),
+        [STATUS_ARG, pipe] => on_status(pipe),
+        [TYPE_ARG, process] => on_type(process),
         [MCP_ARG, pipe, ref rest @ ..] => serve_tools(pipe, rest.first().map(|key| key.to_string())),
         _ => return false,
     }

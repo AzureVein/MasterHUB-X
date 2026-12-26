@@ -1,6 +1,6 @@
 [package]
 name = "action-executor-windows"
-version = "0.31.4"
+version = "0.31.5"
 edition = "2021"
 license = "MIT"
 description = "Performs actions in Windows: programs, keys, sound"
@@ -31,6 +31,7 @@ windows = { version = "0.62", features = [
     "Win32_Globalization",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
+    "Win32_System_Console",
     "Win32_System_Environment",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",

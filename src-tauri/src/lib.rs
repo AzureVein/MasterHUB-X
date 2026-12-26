@@ -488,6 +488,8 @@ pub fn run() {
             claude::get_claude_setup,
             claude::set_claude_hooks,
             claude::set_claude_tools,
+            claude::set_claude_limits,
+            claude::claude_question_read,
             claude::get_claude_state,
             claude::set_claude,
             claude::answer_claude,

@@ -3,7 +3,7 @@ import { entityName, homeParts } from './home.ts';
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
 import { WORKS_WITH, type IntegrationId } from './integrations.ts';
-import { ANSWER_PLACES, SESSION_PLACES } from './claude.ts';
+import { ANSWER_PLACES, LIMITS, newSessionParts, promptParts, SESSION_PLACES } from './claude.ts';
 import { MUTE_SWITCH, OUTPUT_SWITCH, obsParts } from './obs.ts';
 import { LIGHT_CHANGES } from './moduleLights.ts';
 import { inputNames, monitorParts, inputName } from './monitorInput.ts';
@@ -85,6 +85,9 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   spotifyPick: { name: 'Wybierz playlistę na Dialu', kind: 'press', integration: 'spotify', short: 'Playlisty' },
   claudeSession: { name: 'Sesja Claude Code', display: true, kind: 'press', integration: 'claude', short: 'Claude', param: { label: 'Która sesja', options: SESSION_PLACES } },
   claudeAnswer: { name: 'Odpowiedz Claude', display: true, kind: 'press', integration: 'claude', short: 'Odpowiedź', param: { label: 'Która odpowiedź', options: ANSWER_PLACES } },
+  claudePrompt: { name: 'Wyślij polecenie do Claude', kind: 'press', integration: 'claude', short: 'Polecenie', param: { label: 'Polecenie' } },
+  claudeNew: { name: 'Nowa sesja Claude', kind: 'press', integration: 'claude', short: 'Nowa sesja', param: { label: 'Folder projektu', placeholder: 'np. D:\\Projekty\\sklep' } },
+  claudeLimit: { name: 'Limit Claude', display: true, kind: 'press', integration: 'claude', short: 'Limit', param: { label: 'Który limit', options: LIMITS } },
   undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
   redo: { name: 'Ponów', kind: 'press', category: 'Edycja', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
   copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja' },
@@ -300,6 +303,8 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (action.type === 'app') return commandFile(param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
   if (action.type === 'muteProgram' || action.type === 'appVolume') return programName(param);
   if (ACTIONS[action.type].integration === 'home' && action.type !== 'haService') return homeName(action) ?? short;
+  if (action.type === 'claudePrompt') return promptParts(action.param).text.trim().split(/\s+/).slice(0, 4).join(' ') || short;
+  if (action.type === 'claudeNew') return soundName(newSessionParts(param).folder.replace(/[\\/]+$/, '')) || short;
   const target = obsTarget(action);
   if (target) return target;
   if (action.type === 'sound') return soundName(param) || short;

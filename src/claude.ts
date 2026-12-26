@@ -1,4 +1,4 @@
-import { t } from './i18n.ts';
+import { locale, t } from './i18n.ts';
 import type { ObsStatus } from './obs.ts';
 import type { Action } from './types.ts';
 import type { Widget } from './widgets.ts';
@@ -19,15 +19,19 @@ export interface ClaudeQuestion {
   id: number;
   session: string;
   project: string;
-  kind: 'permission' | 'choice';
+  kind: 'permission' | 'choice' | 'command';
   text: string;
-  /** Empty for a permission. */
+  /** Empty for a permission and for a command. */
   options: string[];
+  /** In milliseconds. */
+  came: number;
   /** When it goes back to the window of Claude, in milliseconds. */
   until: number;
 }
-export interface ClaudeState { sessions: ClaudeSession[]; /** Id of the session that needs the user the most, or that was chosen by turning. */ front: string | null; question: ClaudeQuestion | null }
-export const NO_CLAUDE: ClaudeState = { sessions: [], front: null, question: null };
+/** Percent, and when it starts anew. */
+export interface ClaudeLimit { used: number; resets: number }
+export interface ClaudeState { limits: { hours: ClaudeLimit | null; week: ClaudeLimit | null }; sessions: ClaudeSession[]; /** Id of the session that needs the user the most, or that was chosen by turning. */ front: string | null; question: ClaudeQuestion | null }
+export const NO_CLAUDE: ClaudeState = { limits: { hours: null, week: null }, sessions: [], front: null, question: null };
 
 /** How the settings of Claude on this computer look. */
 export interface ClaudeSetup {
@@ -36,16 +40,31 @@ export interface ClaudeSetup {
   answers: boolean;
   /** Its entries start a program from another place. */
   elsewhere: boolean;
+  /** Claude Code tells the limits through its status line. */
+  limits: boolean;
+  /** The user has a status line of their own, which stays. */
+  otherLine: boolean;
   tools: boolean;
   installed: boolean;
   /** For adding the tools by hand. */
   command: string;
 }
 
-/** Seconds for an answer on the modules, as in crates/claude-link/src/hooks.rs. */
-export const ANSWER_SECONDS = 30;
 /** The same texts are in crates/action-engine/src/plan.rs. */
 export const SESSION_PLACES = ['Najpilniejsza', 'Pierwsza', 'Druga', 'Trzecia', 'Czwarta', 'Piąta'];
+export const LIMITS = ['Pięć godzin', 'Tydzień'];
+export const TERMINAL = 'Terminal';
+/** A place on the list of sessions in the first line, and the prompt in the others. */
+export function promptParts(param = ''): { place: string; text: string } {
+  const [place, ...text] = param.split('\n');
+  return { place, text: text.join('\n') };
+}
+/** A folder, a place and a prompt, each from its own line. */
+export function newSessionParts(param = ''): { folder: string; terminal: boolean; text: string } {
+  const [folder, place, ...text] = param.split('\n');
+  return { folder, terminal: place === TERMINAL, text: text.join('\n') };
+}
+export const newSessionText = ({ folder, terminal, text }: ReturnType<typeof newSessionParts>) => [folder, terminal ? TERMINAL : '', text].join('\n').trimEnd();
 export const ANSWER_PLACES = ['Pierwsza', 'Druga', 'Trzecia', 'Czwarta', 'W oknie Claude'];
 
 const WORDS: Record<ClaudeSessionState, string> = { ready: 'Gotowa', working: 'Pracuje', asks: 'Pyta', done: 'Skończone' };
@@ -58,7 +77,32 @@ const TOOL_WORDS: Record<string, string> = { AskUserQuestion: 'pytanie', ExitPla
 export const toolText = (tool: string | null): string | undefined => tool ? TOOL_WORDS[tool] ? t(TOOL_WORDS[tool]) : tool.split('__').at(-1) : undefined;
 export const stateText = (state: ClaudeSessionState): string => t(WORDS[state]);
 
-export const optionsOf = ({ kind, options }: ClaudeQuestion): string[] => kind === 'permission' ? [t('Zezwól'), t('Odmów')] : options;
+export const optionsOf = ({ kind, options }: ClaudeQuestion): string[] => kind === 'choice' ? options : [t('Zezwól'), t('Odmów')];
+
+/** Letters of one line and lines of one page of a command on the dial. They all have the same width. */
+const [LINE, PAGE] = [20, 6];
+/** Wide letters take two places. */
+const places = (letter: string) => letter.codePointAt(0)! >= 0x1100 ? 2 : 1;
+
+/** The whole command in lines and pages. Nothing is left out, because the user decides about all of it. */
+export function commandPages(text: string): string[][] {
+  const lines: string[] = [];
+  let line = '';
+  let used = 0;
+  const close = () => { lines.push(line); line = ''; used = 0; };
+  for (const word of text.match(/\S+|\s+/gu) ?? []) {
+    const long = [...word].reduce((sum, letter) => sum + places(letter), 0);
+    if (line && used + long > LINE && long <= LINE) close();
+    for (const letter of word) {
+      // A space between two lines ends the first one, so that the next one starts at the edge.
+      if (word !== ' ' && used + places(letter) > LINE) close();
+      line += letter;
+      used += places(letter);
+    }
+  }
+  if (line) close();
+  return Array.from({ length: Math.ceil(lines.length / PAGE) }, (_, index) => lines.slice(index * PAGE, (index + 1) * PAGE));
+}
 
 function sessionOf({ param }: Action, { sessions, front }: ClaudeState): ClaudeSession | undefined {
   const place = Math.max(0, SESSION_PLACES.indexOf(param ?? ''));
@@ -68,7 +112,23 @@ function sessionOf({ param }: Action, { sessions, front }: ClaudeState): ClaudeS
 /** What the screen of a function shows: a session as a value, and an answer as a text on its own. */
 export interface ClaudeLook { widget?: Widget; tint?: string; caption?: string; /** Nothing but the caption, in several lines. */ bare?: true; status?: ObsStatus }
 
+/** Above this the limit is close. */
+const NEARLY = 90;
+function limitWidget(week: boolean, { limits }: ClaudeState): Widget {
+  const limit = week ? limits.week : limits.hours;
+  const label = week ? t('Limit tyg.') : t('Limit 5 h');
+  if (!limit) return { label, value: '–' };
+  const until = new Date(limit.resets);
+  const time = until.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  return { label, value: String(Math.round(limit.used)), unit: '%', detail: week ? `${until.toLocaleDateString(locale(), { weekday: 'short' })} ${time}` : t('do {0}', time), fraction: limit.used / 100, alert: limit.used >= NEARLY };
+}
+
 export function claudeLook(action: Action | undefined, state: ClaudeState): ClaudeLook {
+  if (action?.type === 'claudeLimit') return { widget: limitWidget(action.param === LIMITS[1], state) };
+  if (action?.type === 'claudePrompt') {
+    const session = sessionOf({ type: 'claudeSession', param: promptParts(action.param).place }, state);
+    return session?.state === 'ready' || session?.state === 'done' ? {} : { status: 'missing' };
+  }
   if (action?.type === 'claudeAnswer') {
     const { question } = state;
     const place = Math.max(0, ANSWER_PLACES.indexOf(action.param ?? ''));
@@ -84,11 +144,12 @@ export function claudeLook(action: Action | undefined, state: ClaudeState): Clau
   return { widget: { label: session.project, value: stateText(session.state), ...(detail ? { detail } : {}) }, tint: TINTS[session.state] };
 }
 
-export const CLAUDE_OFF: ClaudeSetup = { on: false, answers: false, elsewhere: false, tools: false, installed: true, command: '' };
+export const CLAUDE_OFF: ClaudeSetup = { on: false, answers: false, elsewhere: false, limits: false, otherLine: false, tools: false, installed: true, command: '' };
 
 /** Null while the function can work. */
 export function claudeProblem(action: Action | undefined, setup: ClaudeSetup): string | null {
-  if (!action?.type.startsWith('claude')) return null;
+  if (!action?.type.startsWith('claude') || action.type === 'claudeNew') return null;
+  if (action.type === 'claudeLimit') return setup.limits ? null : t('Włącz limit subskrypcji w zakładce Integracje, w Claude.');
   if (!setup.on) return t('Włącz stan sesji w zakładce Integracje, w Claude.');
   return action.type === 'claudeAnswer' && !setup.answers ? t('Włącz odpowiadanie z modułów w zakładce Integracje, w Claude.') : null;
 }

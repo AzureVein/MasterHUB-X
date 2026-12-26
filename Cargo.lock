@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "action-engine"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "action-executor-windows"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "action-engine",
  "serde",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "claude-link"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -1403,7 +1403,7 @@ version = "0.1.0"
 
 [[package]]
 name = "hardware-transport-windows"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "ctrlc",
  "hardware-core",
@@ -1459,7 +1459,7 @@ dependencies = [
 
 [[package]]
 name = "home-assistant"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "action-engine",
  "serde",
@@ -1938,7 +1938,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "local-api"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "masterhub-x-app"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "action-engine",
  "action-executor-windows",
@@ -2378,7 +2378,7 @@ dependencies = [
 
 [[package]]
 name = "obs-client"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -3201,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "spotify-client"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -3333,7 +3333,7 @@ dependencies = [
 
 [[package]]
 name = "system-readings-windows"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -4049,7 +4049,7 @@ dependencies = [
 
 [[package]]
 name = "usb-ports-windows"
-version = "0.31.4"
+version = "0.31.5"
 dependencies = [
  "windows",
 ]
