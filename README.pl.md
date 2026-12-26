@@ -97,6 +97,22 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 
 Tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).
 
+## Podstawka do druku 3D
+
+[![Podstawka z hubem w interaktywnym projekcie](docs/images/stand.png)](https://claude.ai/artifact/7eT5PZXhYBLt4RprnjJpxB)
+
+Podstawka na biurko z dwóch części, z czterema kątami ustawienia i bez śrub.
+
+**[▶ Otwórz interaktywny projekt](https://claude.ai/artifact/7eT5PZXhYBLt4RprnjJpxB)**
+
+- **Biurko do wypróbowania**: ustaw hub, naciskaj klawisze i popchnij go, żeby zobaczyć, kiedy się przechyli.
+- **Próby obciążeniowe**: gdzie pracują ramka, zaczepy i podstawka.
+- **Druk**: jak powstaje każda część, warstwa po warstwie.
+
+Pliki do druku: [próbka pasowania](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/1-fit-test.3mf) · [ramka](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/2-frame.3mf) · [podstawka](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/3-base.3mf) · [STEP](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/stand.step) · [instrukcja po angielsku](stand/README.md)
+
+Odnośniki zawsze prowadzą do najnowszej wersji. Projekt sprawdzono obliczeniowo, ale jeszcze go nie wydrukowano, dlatego zacznij od próbki.
+
 ## Połączenie z OBS Studio
 
 1. W OBS Studio 28 lub nowszym otwórz **Narzędzia > Ustawienia serwera WebSocket**, zaznacz **Włącz serwer WebSocket** i zastosuj.

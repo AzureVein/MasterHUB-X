@@ -18,7 +18,7 @@
 
 <h3 align="center"><a href="https://github.com/AzureVein/MasterHUB-X/releases/latest">⬇ Download for Windows</a></h3>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#what-it-does">Features</a> · <a href="#faq">FAQ</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="README.pl.md">Polska wersja</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#what-it-does">Features</a> · <a href="#3d-printed-stand">3D-printed stand</a> · <a href="#faq">FAQ</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="README.pl.md">Polska wersja</a></p>
 
 <p align="center">
   <img src="docs/images/deck.png" width="900" alt="The dial shows a processor gauge, then a call that can be muted, a new track and a downloaded file. A key opens a folder with other keys.">
@@ -109,6 +109,22 @@ All of it is optional and off until it is turned on.
 | IPS Dial | `2516:0206` | Yes | Yes | – |
 | Dual Roller | `2516:0204` | Yes | – | – |
 
+## 3D-printed stand
+
+[![The stand with a hub, in the interactive project](docs/images/stand.png)](https://claude.ai/artifact/7eT5PZXhYBLt4RprnjJpxB)
+
+A desk stand for the hub in two parts, with four angles and without screws.
+
+**[▶ Open the interactive project](https://claude.ai/artifact/7eT5PZXhYBLt4RprnjJpxB)**
+
+- **Sandbox**: put the hub on a desk, press the keys and push it to see when it tips.
+- **Load tests**: where the frame, the hooks and the base are under stress.
+- **Printing**: how each part is made, layer by layer.
+
+Files for printing: [fit test](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/1-fit-test.3mf) · [frame](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/2-frame.3mf) · [base](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/3-base.3mf) · [STEP](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/stand.step) · [instructions](stand/README.md)
+
+The links always lead to the newest version. The design has been checked by calculation and has not been printed yet, so start with the fit test.
+
 ## Connecting OBS Studio
 
 1. In OBS Studio 28 or newer open **Tools > WebSocket Server Settings**, select **Enable WebSocket server** and apply.
@@ -190,6 +206,7 @@ The result is placed in `target/release/bundle/nsis/`.
 
 - [Roadmap](docs/roadmap.md)
 - [Local API](docs/api.md)
+- [3D-printed stand](stand/README.md)
 - [Architecture](docs/architecture.md)
 - [HID protocol notes](docs/protocol.md)
 - [Changelog](CHANGELOG.md)

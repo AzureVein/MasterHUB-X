@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **A stand for 3D printing**, with an interactive project, files and instructions in [stand](stand/README.md). It has been checked by calculation and has not been printed yet.
+
 ## [0.31.3] - 2026-12-26
 
 ### Added
