@@ -8,6 +8,7 @@ use crate::masterhub_file;
 use crate::home::Home;
 use crate::obs::Obs;
 use crate::spotify::Spotify;
+use crate::surroundings::Surroundings;
 use crate::rules;
 use crate::HardwareEventPayload;
 use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, VolumeTarget, Work, World};
@@ -119,6 +120,7 @@ struct Session {
     next_check: Option<Instant>,
     /// Started with the first change of the brightness.
     brightness: Option<executor::BrightnessControl>,
+    seek: Option<executor::SeekControl>,
     /// The volume window of Windows is shown for the system volume.
     volume_popup: bool,
     popup: Option<executor::VolumePopup>,
@@ -302,6 +304,11 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
             session.brightness.get_or_insert_with(executor::BrightnessControl::start).set(screens, adjust, move |result| later(&app, result));
             return None;
         }
+        Task::Seek(adjust) => {
+            let (shown, app) = (app.clone(), app.clone());
+            session.seek.get_or_insert_with(|| executor::SeekControl::start(move || shown.state::<Surroundings>().look())).by(adjust, move |result| later(&app, result));
+            return None;
+        }
         Task::Obs(task) => {
             let app = app.clone();
             app.clone().state::<Obs>().perform(task, move |result| later(&app, result));
@@ -320,7 +327,12 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         task if executor::is_slow(&task) => {
             println!("[ACTION] control={control:?} kind={:?}", action.kind);
             let app = app.clone();
-            thread::spawn(move || later(&app, executor::perform(&task)));
+            thread::spawn(move || {
+                let result = executor::perform(&task);
+                // The keys show how the player is set.
+                if matches!(task, Task::PlayPause | Task::Shuffle | Task::Repeat) { app.state::<Surroundings>().look(); }
+                later(&app, result);
+            });
             return None;
         }
         task => executor::perform(&task),

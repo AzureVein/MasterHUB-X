@@ -1,6 +1,6 @@
 use crate::{encoded, form, Outside, FORM, TOKENS};
-use action_engine::SpotifyTask;
-use serde::Serialize;
+use action_engine::{Adjust, SpotifyTask};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -14,6 +14,10 @@ const CHECK: Duration = Duration::from_secs(30);
 const LIKE_AGAIN: Duration = Duration::from_secs(120);
 /// Windows knows about a new track sooner than the servers of Spotify.
 const AFTER_CHANGE: Duration = Duration::from_millis(1500);
+/// The volume is sent at most this often. The movements in between are joined.
+const VOLUME_PAUSE: Duration = Duration::from_millis(250);
+/// The volume may also be changed on the device itself.
+const VOLUME_VALID: Duration = Duration::from_secs(10);
 /// Pages of 50 playlists.
 const PLAYLIST_PAGES: usize = 6;
 
@@ -34,20 +38,44 @@ pub struct Snapshot {
     pub phase: Phase,
     /// Unknown while nothing plays or no screen needs it.
     pub liked: Option<bool>,
+    /// The device that plays.
+    pub device: Option<Device>,
+    /// The track after this one.
+    pub upcoming: Option<Upcoming>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Device {
+    /// Spotify may change it, so the name counts as well.
+    pub id: String,
+    pub name: String,
+    /// Percent. Nothing when the device does not let Spotify change it, which is usual for phones.
+    pub volume: Option<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Upcoming { pub title: String, pub artist: String }
+
+/// What the screens and the controls need to know. Without it nothing is asked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Wanted { pub like: bool, pub queue: bool, pub device: bool }
+
+impl Wanted { fn any(self) -> bool { self.like || self.queue || self.device } }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Playlist { pub id: String, pub name: String }
 
 type Done = Box<dyn FnOnce(Result<(), String>) + Send>;
+type GotDevices = Box<dyn FnOnce(Result<Vec<Device>, String>) + Send>;
 type GotPlaylists = Box<dyn FnOnce(Result<Vec<Playlist>, String>) + Send>;
 enum Order {
     /// Id of the app of the user. Also after signing in or out.
     Setup(String),
-    /// Whether a screen shows the like.
-    Watch(bool),
+    Watch(Wanted),
     TrackChanged,
     Playlists(GotPlaylists),
+    Devices(GotDevices),
     Perform(SpotifyTask, Done),
 }
 
@@ -57,14 +85,15 @@ pub struct SpotifyLink { sender: Sender<Order> }
 impl SpotifyLink {
     pub fn start(outside: Arc<dyn Outside>, changed: impl Fn(&Snapshot) + Send + 'static) -> Self {
         let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || Worker { outside, client_id: String::new(), access: None, state: Snapshot::default(), known: None, silent_until: None }.run(&receiver, &changed));
+        thread::spawn(move || Worker { outside, client_id: String::new(), access: None, state: Snapshot::default(), known: None, silent_until: None, volume: None, volume_read: None }.run(&receiver, &changed));
         Self { sender }
     }
 
     pub fn setup(&self, client_id: String) { self.send(Order::Setup(client_id)); }
-    pub fn watch(&self, on: bool) { self.send(Order::Watch(on)); }
+    pub fn watch(&self, wanted: Wanted) { self.send(Order::Watch(wanted)); }
     pub fn track_changed(&self) { self.send(Order::TrackChanged); }
     pub fn playlists(&self, got: impl FnOnce(Result<Vec<Playlist>, String>) + Send + 'static) { self.send(Order::Playlists(Box::new(got))); }
+    pub fn devices(&self, got: impl FnOnce(Result<Vec<Device>, String>) + Send + 'static) { self.send(Order::Devices(Box::new(got))); }
     pub fn perform(&self, task: SpotifyTask, done: impl FnOnce(Result<(), String>) + Send + 'static) { self.send(Order::Perform(task, Box::new(done))); }
 
     fn send(&self, order: Order) { if self.sender.send(order).is_err() { eprintln!("[SPOTIFY-THREAD-GONE]"); } }
@@ -78,41 +107,60 @@ struct Worker {
     /// Works for an hour.
     access: Option<(String, Instant)>,
     state: Snapshot,
-    /// The track whose like was asked about, and when.
-    known: Option<(String, Instant)>,
+    /// The track whose like was asked about, the answer, and when.
+    known: Option<(String, bool, Instant)>,
     /// Spotify wants no requests until then.
     silent_until: Option<Instant>,
+    /// Waits to be sent. The state already has it.
+    volume: Option<Volume>,
+    volume_read: Option<Instant>,
 }
+
+struct Volume { level: u8, due: Instant, waiting: Vec<Done> }
 
 impl Worker {
     fn run(mut self, receiver: &Receiver<Order>, changed: &dyn Fn(&Snapshot)) {
-        let mut watching = false;
+        let mut wanted = Wanted::default();
         let mut next: Option<Instant> = None;
         let mut told = None;
         loop {
             if told.as_ref() != Some(&self.state) { changed(&self.state); told = Some(self.state.clone()); }
-            let order = match next { Some(at) => receiver.recv_timeout(at.saturating_duration_since(Instant::now())), None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+            if self.volume.as_ref().is_some_and(|volume| volume.due <= Instant::now()) { self.send_volume(); continue; }
+            let order = match [next, self.volume.as_ref().map(|volume| volume.due)].into_iter().flatten().min() { Some(at) => receiver.recv_timeout(at.saturating_duration_since(Instant::now())), None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected) };
             match order {
                 Ok(Order::Setup(client_id)) => {
                     self.client_id = client_id;
                     self.access = None;
                     self.known = None;
                     let signed = matches!(self.outside.token(), Ok(Some(_)));
-                    self.state = Snapshot { phase: if signed && !self.client_id.is_empty() { Phase::Connected } else { Phase::Off }, liked: None };
-                    if watching { next = Some(Instant::now()); }
+                    self.state = Snapshot { phase: if signed && !self.client_id.is_empty() { Phase::Connected } else { Phase::Off }, ..Snapshot::default() };
+                    if wanted.any() { next = Some(Instant::now()); }
                 }
-                Ok(Order::Watch(on)) => {
-                    watching = on;
-                    next = on.then(Instant::now);
+                Ok(Order::Watch(new)) => {
+                    wanted = new;
+                    next = new.any().then(Instant::now);
                     // An old answer must not stay on a screen that comes back later.
-                    if !on { self.state.liked = None; self.known = None; }
+                    if !new.like { self.state.liked = None; self.known = None; }
+                    if !new.queue { self.state.upcoming = None; }
                 }
-                Ok(Order::TrackChanged) => if watching { next = Some(Instant::now() + AFTER_CHANGE); },
+                Ok(Order::TrackChanged) => if wanted.any() {
+                    // It belongs to the previous track.
+                    self.state.liked = None;
+                    next = Some(Instant::now() + AFTER_CHANGE);
+                },
+                Ok(Order::Devices(got)) => got(self.devices().map(|all| all.into_iter().map(|(device, _)| device).collect())),
+                Ok(Order::Perform(SpotifyTask::Volume(adjust), done)) => self.change_volume(adjust, done),
+                Ok(Order::Perform(task @ SpotifyTask::Device(_), done)) => {
+                    done(self.perform(&task));
+                    if wanted.any() { next = Some(Instant::now() + AFTER_CHANGE); }
+                }
                 Ok(Order::Playlists(got)) => got(self.playlists()),
                 Ok(Order::Perform(task, done)) => done(self.perform(&task)),
+                // It was the volume that had to be sent.
+                Err(RecvTimeoutError::Timeout) if next.is_none_or(|at| at > Instant::now()) => {}
                 Err(RecvTimeoutError::Timeout) => {
                     next = Some(Instant::now() + CHECK);
-                    if self.state.phase == Phase::Connected { if let Err(error) = self.check() { eprintln!("[SPOTIFY] {error}"); } }
+                    if self.state.phase == Phase::Connected { if let Err(error) = self.check(wanted) { eprintln!("[SPOTIFY] {error}"); } }
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -128,7 +176,7 @@ impl Worker {
         let Some(token) = answer["access_token"].as_str() else {
             // A server in trouble says nothing about the sign-in.
             if !(400..500).contains(&reply.status) || reply.status == 429 { return Err(format!("Spotify nie odpowiada poprawnie (kod {}). Spróbuj za chwilę.", reply.status)); }
-            self.state = Snapshot { phase: Phase::Refused, liked: None };
+            self.state = Snapshot { phase: Phase::Refused, ..Snapshot::default() };
             return Err("Spotify nie przyjął zapisanego logowania. Połącz go ponownie w zakładce Integracje.".into());
         };
         // The previous one stops working then.
@@ -159,11 +207,17 @@ impl Worker {
             _ => {}
         }
         let detail = content["error"]["message"].as_str().filter(|text| !text.is_empty()).map_or_else(|| reply.status.to_string(), String::from);
+        if reply.status == 404 && path.starts_with("/me/player") { return Err((404, "Spotify nie gra teraz na żadnym urządzeniu.".into())); }
         Err((reply.status, format!("Spotify odrzucił polecenie: {detail}")))
     }
 
     fn playing(&mut self) -> Result<Option<Playing>, String> {
-        let answer = self.call("GET", "/me/player/currently-playing", None).map_err(|(_, message)| message)?;
+        let answer = self.call("GET", "/me/player", None).map_err(|(_, message)| message)?;
+        // The answer is older than a volume that has not been sent yet.
+        if self.volume.is_none() {
+            self.state.device = device(&answer["device"]).map(|(device, _)| device);
+            self.volume_read = Some(Instant::now());
+        }
         // Podcasts and files from the disk cannot be liked.
         let Some(track) = answer["item"]["uri"].as_str().filter(|uri| uri.starts_with("spotify:track:")) else { return Ok(None) };
         let playlist = answer["context"]["uri"].as_str().and_then(|uri| uri.strip_prefix("spotify:playlist:")).map(String::from);
@@ -175,18 +229,76 @@ impl Worker {
         Ok(answer[0] == true)
     }
 
-    fn know(&mut self, track: String, liked: bool) { self.known = Some((track, Instant::now())); self.state.liked = Some(liked); }
+    fn know(&mut self, track: String, liked: bool) { self.known = Some((track, liked, Instant::now())); self.state.liked = Some(liked); }
 
-    fn check(&mut self) -> Result<(), String> {
-        let Some(Playing { track, .. }) = self.playing()? else { self.known = None; self.state.liked = None; return Ok(()); };
-        if self.known.as_ref().is_some_and(|(known, at)| *known == track && at.elapsed() < LIKE_AGAIN) { return Ok(()); }
+    fn check(&mut self, wanted: Wanted) -> Result<(), String> {
+        let playing = self.playing()?;
+        if wanted.queue { self.state.upcoming = if self.state.device.is_some() { self.upcoming()? } else { None }; }
+        if !wanted.like { return Ok(()); }
+        let Some(Playing { track, .. }) = playing else { self.known = None; self.state.liked = None; return Ok(()); };
+        if let Some((_, liked, _)) = self.known.as_ref().filter(|(known, _, at)| *known == track && at.elapsed() < LIKE_AGAIN) { self.state.liked = Some(*liked); return Ok(()); }
         let liked = self.is_liked(&track)?;
         self.know(track, liked);
         Ok(())
     }
 
+    fn upcoming(&mut self) -> Result<Option<Upcoming>, String> {
+        let answer = self.call("GET", "/me/player/queue", None).map_err(|(_, message)| message)?;
+        let track = &answer["queue"][0];
+        let names = |list: &Value| list.as_array().into_iter().flatten().filter_map(|artist| artist["name"].as_str()).collect::<Vec<_>>().join(", ");
+        // An episode has a show instead of artists.
+        let artist = Some(names(&track["artists"])).filter(|text| !text.is_empty()).or_else(|| track["show"]["name"].as_str().map(String::from)).unwrap_or_default();
+        Ok(track["name"].as_str().map(|title| Upcoming { title: title.into(), artist }))
+    }
+
+    /// Together with whether each of them takes commands.
+    fn devices(&mut self) -> Result<Vec<(Device, bool)>, String> {
+        let answer = self.call("GET", "/me/player/devices", None).map_err(|(_, message)| message)?;
+        Ok(answer["devices"].as_array().into_iter().flatten().filter_map(device).collect())
+    }
+
+    fn move_to(&mut self, wanted: Option<&(String, String)>) -> Result<(), String> {
+        let all = self.devices()?;
+        let target = match wanted {
+            Some((id, name)) => all.iter().find(|(device, _)| device.id == *id).or_else(|| all.iter().find(|(device, _)| device.name == *name))
+                .ok_or_else(|| format!("Spotify nie widzi teraz urządzenia: {name}. Włącz na nim Spotify."))?,
+            None => {
+                let open: Vec<_> = all.iter().filter(|(_, open)| *open).collect();
+                let now = self.state.device.as_ref().and_then(|now| open.iter().position(|(device, _)| device.id == now.id));
+                *open.get(now.map_or(0, |at| (at + 1) % open.len())).ok_or("Spotify nie widzi teraz żadnego urządzenia. Włącz Spotify na jednym z nich.")?
+            }
+        };
+        if !target.1 { return Err(format!("To urządzenie nie przyjmuje poleceń Spotify: {}", target.0.name)); }
+        self.call("PUT", "/me/player", Some(json!({ "device_ids": [target.0.id] }))).map_err(|(_, message)| message)?;
+        self.state.device = Some(target.0.clone());
+        self.volume_read = Some(Instant::now());
+        Ok(())
+    }
+
+    /// The new level is known at once, and Spotify gets it a moment later.
+    fn change_volume(&mut self, adjust: Adjust, done: Done) {
+        if self.volume.is_none() && self.volume_read.is_none_or(|at| at.elapsed() > VOLUME_VALID) { if let Err(message) = self.playing() { return done(Err(message)); } }
+        let Some(device) = &mut self.state.device else { return done(Err("Spotify nie gra teraz na żadnym urządzeniu.".into())) };
+        let Some(now) = device.volume else { return done(Err(format!("To urządzenie nie pozwala zmieniać głośności przez Spotify: {}", device.name))) };
+        let level = match adjust { Adjust::By(points) => (i32::from(now) + points).clamp(0, 100) as u8, Adjust::To(level) => level.min(100) };
+        device.volume = Some(level);
+        self.volume_read = Some(Instant::now());
+        let volume = self.volume.get_or_insert_with(|| Volume { level, due: Instant::now() + VOLUME_PAUSE, waiting: Vec::new() });
+        volume.level = level;
+        volume.waiting.push(done);
+    }
+
+    fn send_volume(&mut self) {
+        let Some(Volume { level, waiting, .. }) = self.volume.take() else { return };
+        let result = self.call("PUT", &format!("/me/player/volume?volume_percent={level}"), None).map(|_| ()).map_err(|(_, message)| message);
+        // What the device really has is read again.
+        if result.is_err() { self.volume_read = None; }
+        for done in waiting { done(result.clone()); }
+    }
+
     fn perform(&mut self, task: &SpotifyTask) -> Result<(), String> {
         let told = |(_, message)| message;
+        if let SpotifyTask::Device(wanted) = task { return self.move_to(wanted.as_ref()); }
         if let SpotifyTask::Play(playlist) = task {
             let address = format!("spotify:playlist:{playlist}");
             return match self.call("PUT", "/me/player/play", Some(json!({ "context_uri": address }))) {
@@ -210,7 +322,7 @@ impl Worker {
                 // The track is already gone, so a failure here does not matter.
                 let _ = self.call("POST", "/me/player/next", None);
             }
-            SpotifyTask::Play(_) => {}
+            SpotifyTask::Play(_) | SpotifyTask::Device(_) | SpotifyTask::Volume(_) => {}
         }
         Ok(())
     }
@@ -225,6 +337,12 @@ impl Worker {
         }
         Ok(found)
     }
+}
+
+/// A device, and whether it takes commands. Without an id nothing can be done with it.
+fn device(answer: &Value) -> Option<(Device, bool)> {
+    let volume = answer["volume_percent"].as_u64().filter(|_| answer["supports_volume"] != false).map(|level| level.min(100) as u8);
+    Some((Device { id: answer["id"].as_str()?.into(), name: answer["name"].as_str()?.into(), volume }, answer["is_restricted"] != true))
 }
 
 #[cfg(test)]
@@ -249,8 +367,10 @@ mod tests {
             self.asked.lock().unwrap().push((format!("{method} {path}"), body.into()));
             if *self.busy.lock().unwrap() { return Ok(Reply { status: 429, retry_after: Some(7), ..Reply::default() }); }
             match (method, path) {
-                (_, "/me/player/currently-playing") if *self.silent.lock().unwrap() => Ok(Reply { status: 204, ..Reply::default() }),
-                (_, "/me/player/currently-playing") => reply(200, json!({ "item": { "uri": "spotify:track:t1" }, "context": { "uri": "spotify:playlist:p1" } })),
+                ("GET", "/me/player") if *self.silent.lock().unwrap() => Ok(Reply { status: 204, ..Reply::default() }),
+                ("GET", "/me/player") => reply(200, json!({ "device": { "id": "d1", "name": "Komputer", "volume_percent": 40, "supports_volume": true }, "item": { "uri": "spotify:track:t1" }, "context": { "uri": "spotify:playlist:p1" } })),
+                ("GET", "/me/player/queue") => reply(200, json!({ "queue": [{ "name": "Dalej", "artists": [{ "name": "A" }, { "name": "B" }] }, { "name": "Potem" }] })),
+                ("GET", "/me/player/devices") => reply(200, json!({ "devices": [{ "id": "d1", "name": "Komputer", "volume_percent": 40 }, { "id": null, "name": "Stary" }, { "id": "d2", "name": "Zamknięty", "is_restricted": true }, { "id": "d3", "name": "Telefon", "volume_percent": 90, "supports_volume": false }] })),
                 ("GET", "/me/library/contains?uris=spotify%3Atrack%3At1") => reply(200, json!([*self.liked.lock().unwrap()])),
                 ("PUT", "/me/library?uris=spotify%3Atrack%3At1") => { *self.liked.lock().unwrap() = true; reply(200, json!({})) }
                 ("DELETE", "/me/library?uris=spotify%3Atrack%3At1") => { *self.liked.lock().unwrap() = false; reply(200, json!({})) }
@@ -288,7 +408,7 @@ mod tests {
         let (fake, link, states) = start(Some("dobry"));
         until(&states, |state| state.phase == Phase::Connected);
         assert!(fake.asked.lock().unwrap().is_empty(), "nothing is asked before it is needed");
-        link.watch(true);
+        link.watch(Wanted { like: true, ..Wanted::default() });
         until(&states, |state| state.liked == Some(false));
         assert_eq!(perform(&link, SpotifyTask::Like), Ok(()));
         until(&states, |state| state.liked == Some(true));
@@ -299,6 +419,45 @@ mod tests {
         link.track_changed();
         until(&states, |state| state.liked.is_none());
         assert!(perform(&link, SpotifyTask::Like).unwrap_err().contains("nie gra"));
+    }
+
+    #[test]
+    fn the_queue_and_the_device_are_known_only_when_needed() {
+        let (fake, link, states) = start(Some("dobry"));
+        link.watch(Wanted { queue: true, ..Wanted::default() });
+        until(&states, |state| state.upcoming == Some(Upcoming { title: "Dalej".into(), artist: "A, B".into() }) && state.device.as_ref().is_some_and(|device| device.volume == Some(40)));
+        assert!(!fake.asked.lock().unwrap().iter().any(|(path, _)| path.contains("library")), "nobody needs the like");
+        link.watch(Wanted { device: true, ..Wanted::default() });
+        until(&states, |state| state.upcoming.is_none());
+    }
+
+    #[test]
+    fn the_music_moves_to_another_device() {
+        let (fake, link, states) = start(Some("dobry"));
+        // The id has changed, and the name has not.
+        assert_eq!(perform(&link, SpotifyTask::Device(Some(("stary".into(), "Telefon".into())))), Ok(()));
+        until(&states, |state| state.device.as_ref().is_some_and(|device| device.id == "d3" && device.volume.is_none()));
+        assert_eq!(*fake.asked.lock().unwrap().last().unwrap(), ("PUT /me/player".to_string(), r#"{"device_ids":["d3"]}"#.to_string()));
+        assert!(perform(&link, SpotifyTask::Volume(Adjust::To(5))).unwrap_err().contains("Telefon"));
+        // The next one, without the closed one, after the last is the first.
+        assert_eq!(perform(&link, SpotifyTask::Device(None)), Ok(()));
+        until(&states, |state| state.device.as_ref().is_some_and(|device| device.id == "d1"));
+        assert!(perform(&link, SpotifyTask::Device(Some(("d2".into(), "Zamknięty".into())))).unwrap_err().contains("nie przyjmuje"));
+        assert!(perform(&link, SpotifyTask::Device(Some(("x".into(), "Salon".into())))).unwrap_err().contains("Salon"));
+    }
+
+    #[test]
+    fn quick_movements_are_joined_into_one_volume() {
+        let (fake, link, states) = start(Some("dobry"));
+        let (sender, results) = mpsc::channel();
+        for _ in 0..5 { let sender = sender.clone(); link.perform(SpotifyTask::Volume(Adjust::By(4)), move |result| { let _ = sender.send(result); }); }
+        until(&states, |state| state.device.as_ref().is_some_and(|device| device.volume == Some(60)));
+        for _ in 0..5 { assert_eq!(results.recv_timeout(Duration::from_secs(5)), Ok(Ok(()))); }
+        let sent: Vec<_> = fake.asked.lock().unwrap().iter().filter(|(path, _)| path.contains("volume")).cloned().collect();
+        assert_eq!(sent, [("PUT /me/player/volume?volume_percent=60".to_string(), String::new())]);
+        *fake.silent.lock().unwrap() = true;
+        assert!(perform(&link, SpotifyTask::Like).is_err());
+        assert!(perform(&link, SpotifyTask::Volume(Adjust::To(5))).unwrap_err().contains("żadnym urządzeniu"));
     }
 
     #[test]

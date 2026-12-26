@@ -3,6 +3,7 @@ import { withCaught, type CaughtPrograms } from './freeKnobs';
 import { errorText } from './i18n';
 import { inDesktopApp, isAway, subscribeAway, subscribeHelp } from './lib';
 import { actionName, paramText, type NameLookup } from './model';
+import type { MomentStyle } from './momentStyles';
 import type { ModuleLevels } from './moduleLights';
 import type { Face } from './ScreenFace';
 import type { Action, Profile } from './types';
@@ -14,7 +15,7 @@ import { turnOf } from './orientation';
 const LENT = 'dial-lent';
 
 /** What the modules do on their own: programs on the free knobs, and the value that a held key lends to the dial. */
-export function useHelp(view: Profile, names: NameLookup, live: LiveStates, { lights }: ModuleLevels, notify: (message: string) => void) {
+export function useHelp(view: Profile, names: NameLookup, live: LiveStates, { lights }: ModuleLevels, style: MomentStyle, notify: (message: string) => void) {
   const [caught, setCaught] = useState<CaughtPrograms>({});
   const [lent, setLent] = useState<Action | null>(null);
   useEffect(() => {
@@ -25,7 +26,7 @@ export function useHelp(view: Profile, names: NameLookup, live: LiveStates, { li
   }, [notify]);
   const turn = turnOf(view, 'dial');
   const level = lent?.type === 'moduleBrightness' ? lights : live[LENT]?.value;
-  const lentFace = useMemo((): Face | undefined => lent ? levelFace(lent, (lent.type === 'appVolume' || lent.type === 'obsVolume' || lent.type === 'haLevel' ? paramText(lent, names) : undefined) ?? actionName(lent.type), turn, level) : undefined, [lent, level, turn]);
+  const lentFace = useMemo((): Face | undefined => lent ? levelFace(lent, (lent.type === 'appVolume' || lent.type === 'obsVolume' || lent.type === 'haLevel' ? paramText(lent, names) : undefined) ?? actionName(lent.type), turn, level, style) : undefined, [lent, level, turn, style]);
   return { shown: useMemo(() => withCaught(view, caught), [view, caught]), lentFace };
 }
 

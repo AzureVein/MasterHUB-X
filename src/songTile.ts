@@ -1,6 +1,9 @@
 import { PARENT_PAGE } from './keyPages.ts';
 import { turnOf } from './orientation.ts';
-import type { KeyLook, Profile, Show } from './types.ts';
+import { t } from './i18n.ts';
+import type { ObsStatus } from './obs.ts';
+import type { Action, KeyLook, Profile, Show } from './types.ts';
+import type { Widget } from './widgets.ts';
 
 /** The largest size of the playing song. A module on its side has the numbers the other way round. */
 export const TILE_LIMIT = 5;
@@ -73,6 +76,8 @@ export interface SongPart {
   track: string;
   /** A sign in the middle of the cover. */
   mark?: 'note' | 'paused';
+  /** The track is liked. */
+  liked?: true;
   /** The area with the text, in keys, and the place of this key in it. */
   text?: { cols: number; rows: number; col: number; row: number; title: string; artist: string };
   /** The text lies on the cover. */
@@ -90,7 +95,22 @@ export const songTime = (seconds: number): string => {
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 };
 
-interface Playing { title: string; artist: string; playing: boolean; time: [number, number] | null }
+interface Playing { title: string; artist: string; playing: boolean; time: [number, number] | null; liked?: boolean }
+
+/** Where the song is now, for turning it back and forth. */
+export function songPlace(song?: Playing): Widget | undefined {
+  if (!song?.time || song.time[1] <= 0) return undefined;
+  const [now, whole] = song.time;
+  return { label: song.title || song.artist, value: songTime(now), unit: `/ ${songTime(whole)}`, fraction: Math.min(1, now / whole) };
+}
+
+interface Player { shuffle: boolean | null; repeat: 'off' | 'track' | 'list' | null }
+/** Whether the order is mixed and whether something is repeated. */
+export function playerStatus(action?: Action, song?: Player): ObsStatus | undefined {
+  if (action?.type === 'shuffle') return song?.shuffle ? 'on' : 'off';
+  return action?.type === 'repeat' ? song?.repeat && song.repeat !== 'off' ? 'on' : 'off' : undefined;
+}
+export const repeatCaption = (action?: Action, song?: Player): string | undefined => action?.type !== 'repeat' ? undefined : song?.repeat === 'track' ? t('1 utwór') : song?.repeat === 'list' ? t('Cała lista') : undefined;
 
 /** The cover is a square of whole keys, and the text takes what is left. On a square tile the text lies on the last row of the cover. */
 export function songPart(tile: SongTile, song: Playing, hasCover: boolean): SongPart & { onCover: boolean; side: number } {
@@ -102,7 +122,7 @@ export function songPart(tile: SongTile, song: Playing, hasCover: boolean): Song
   const inside = area.col >= 0 && area.row >= 0;
   const middle = Math.floor((side - 1) / 2);
   const mark = col !== middle || row !== middle ? undefined : !song.playing ? 'paused' : hasCover ? undefined : 'note';
-  const part = { track: `${song.title}\n${song.artist}`, side, onCover, ...(mark ? { mark } as const : {}) };
+  const part = { track: `${song.title}\n${song.artist}`, side, onCover, ...(mark ? { mark } as const : {}), ...(song.liked && col === side - 1 && row === 0 ? { liked: true } as const : {}) };
   if (!inside) return part;
   const last = area.row === area.rows - 1;
   const { time } = song;

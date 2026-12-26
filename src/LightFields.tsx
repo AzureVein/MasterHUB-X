@@ -36,7 +36,7 @@ export function LightFields({ lights, onChange, target, onTarget, profile }: Lig
   const light = lights[ids[0]];
   /** First and second color of the effect. */
   const [colorLabel, color2Label] = COLOR_LABELS[light?.effect ?? EFFECT.solid] ?? ['Kolor'];
-  const withoutVolume = light?.effect === EFFECT.level && ids.some((id) => !['volume', 'appVolume', 'otherVolume', 'microphone', 'obsVolume', 'haLevel'].includes(profile.bindings[id]?.turn?.type ?? ''));
+  const withoutVolume = light?.effect === EFFECT.level && ids.some((id) => !['volume', 'appVolume', 'otherVolume', 'microphone', 'obsVolume', 'haLevel', 'spotifyVolume'].includes(profile.bindings[id]?.turn?.type ?? ''));
   const change = (part: Partial<Light>, name?: string) => onChange({ ...lights, ...Object.fromEntries(ids.map((id) => [id, { ...(lights[id] ?? light ?? DEFAULT_LIGHT), ...part }])) }, name && `${name}:${target}`);
   const chooseEffect = (effect: number) => change((effect === EFFECT.position || effect === EFFECT.level) && light?.effect !== effect ? { effect, color: '#ff0000', color2: '#00ff00' } : { effect });
   const color = (label: string, name: 'color' | 'color2') => <div className="field"><span>{label}</span><ColorSwatches label={label} colors={LIGHT_COLORS} value={light![name]} onChange={(value, custom) => change({ [name]: value }, custom ? name : undefined)} /></div>;

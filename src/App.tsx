@@ -8,6 +8,7 @@ import { alignToBase, turnOf } from './orientation';
 import { actionName, deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
+import { withMusicSet } from './musicSet';
 import { programProfile } from './programSets';
 import { PageTabs } from './PageTabs';
 import { ProfileMenu } from './ProfileMenu';
@@ -155,10 +156,10 @@ export default function App() {
   }, setDialState, setRunningMacros, notify);
   const own = useMemo(() => withSwitched(view, switched), [view, switched]);
   /** What the screens show now. */
-  const { shown: screens, lentFace } = useHelp(own, names, hardware.live, settings.modules, notify);
+  const { shown: screens, lentFace } = useHelp(own, names, hardware.live, settings.modules, settings.momentStyle, notify);
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
   const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify }, failed, settings, away, notify);
-  const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, notify);
+  const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, settings.momentStyle, displays.song, notify);
   const moment = useMoments(settings.help, settings.momentStyle, displays, turnOf(screens, 'dial'), notify);
   /** Shown on the dial instead of its own screen. */
   const notice = lentFace ?? moved ?? moment;
@@ -268,7 +269,11 @@ export default function App() {
           macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'look' && <LookPage key={start.count} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'automation' && <AutomationPage key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
-        {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} onFunction={(action) => go({ page: 'studio', action, search: actionName(action) })} api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
+        {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} onFunction={(action) => go({ page: 'studio', action, search: actionName(action) })} onMusicSet={() => {
+          const added = withMusicSet(profile, pageId, `page-${Date.now()}`);
+          editProfile(() => added.profile, { message: added.pageId === pageId ? t('Dodano zestaw muzyczny') : t('Dodano zestaw muzyczny na nowej stronie: {0}', t('Muzyka')) });
+          go({ page: 'studio', profileId: profile.id, pageId: added.pageId });
+        }} api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} themes={themes} backups={backups} updates={updates}
           onRestore={(stored, message) => { void backups.make('restore'); commit(stored, { message }); }}
           onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules], themes: [...themes, ...added.themes] },

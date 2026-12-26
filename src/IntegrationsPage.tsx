@@ -73,6 +73,7 @@ interface IntegrationsPageProps extends SettingsProps {
   start?: IntegrationId;
   /** Shows a function of an integration in the Studio. */
   onFunction: (type: ActionType) => void;
+  onMusicSet: () => void;
   api: ApiState;
   macros: Macro[];
   profiles: Profile[];
@@ -84,7 +85,7 @@ const SPOTIFY_STATES: Record<SpotifyPhase, IntegrationState> = { off: 'off', con
 
 const VIEWS = [['tiles', LayoutGrid, 'Kafelki'], ['list', List, 'Lista']] as const;
 
-export function IntegrationsPage({ start, onFunction, settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
+export function IntegrationsPage({ start, onFunction, onMusicSet, settings, onSettings, notify, api, macros, profiles }: IntegrationsPageProps) {
   const [opened, setOpened] = useState<IntegrationId | null>(start ?? null);
   const { phase } = useContext(ObsContext);
   const home = useContext(HomeContext).phase;
@@ -105,7 +106,7 @@ export function IntegrationsPage({ start, onFunction, settings, onSettings, noti
         : opened === 'home' ? <HomeSettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'spotify' ? <SpotifySettings settings={settings} onSettings={onSettings} notify={notify} />
         : <ApiSettings settings={settings} onSettings={onSettings} state={api} macros={macros} profiles={profiles} notify={notify} />}
-      <IntegrationFunctions id={opened} onOpen={onFunction} />
+      <IntegrationFunctions id={opened} onOpen={onFunction} onMusicSet={onMusicSet} />
     </div></section></div>
   );
   return (

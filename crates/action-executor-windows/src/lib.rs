@@ -40,7 +40,7 @@ pub use downloads::{is_document, open_download, DownloadWatcher};
 pub use screenshot::{ClipboardWatcher, Copied};
 pub use devices::{list_devices, DeviceList, SoundDevice};
 pub use dialog::{pick, PickKind};
-pub use media::{MediaWatcher, Song};
+pub use media::{MediaWatcher, SeekControl, Song};
 pub use programs::{front, front_and_title, open_programs, running_programs, Front};
 pub use secret::{random_token, read_secret, store_secret};
 pub use sound::{audio_programs, heard, CallWatcher, Heard, microphone_muted, set_other_volume, set_program_volume};
@@ -75,7 +75,7 @@ pub fn problem(task: &Task) -> Option<String> {
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
     matches!(task, Task::Open { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Http { .. } | Task::Text(_) | Task::Suspend { .. }
-        | Task::PlayPause | Task::PreviousTrack | Task::NextTrack | Task::SoundDevice { .. } | Task::MonitorInput { .. })
+        | Task::PlayPause | Task::PreviousTrack | Task::NextTrack | Task::Shuffle | Task::Repeat | Task::SoundDevice { .. } | Task::MonitorInput { .. })
 }
 
 pub fn perform(task: &Task) -> Result<(), String> {
@@ -91,6 +91,9 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::PreviousTrack => media::command(media::Command::Previous),
         Task::Sound(path) => player::toggle(path),
         Task::NextTrack => media::command(media::Command::Next),
+        Task::Shuffle => media::shuffle(),
+        Task::Repeat => media::repeat(),
+        Task::Seek(_) => Err("Utwór przewija osobny wątek.".into()),
         Task::Arrow(steps) => input::repeat(if *steps > 0 { input::RIGHT } else { input::LEFT }, steps.unsigned_abs()),
         Task::Scroll(steps) => input::wheel(*steps, false),
         Task::Zoom(steps) => input::wheel(*steps, true),

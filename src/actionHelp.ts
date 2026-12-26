@@ -19,6 +19,8 @@ export const ABOUT: Record<ActionType, string> = {
   stop: 'Kończy odtwarzanie muzyki lub filmu. Nie każdy program to obsługuje, wtedy użyj „Odtwarzaj / pauza”.',
   previous: 'Wraca do poprzedniego utworu w programie, który właśnie gra.',
   next: 'Przechodzi do następnego utworu w programie, który właśnie gra.',
+  shuffle: 'Włącza lub wyłącza losową kolejność w programie, który właśnie gra. Przycisk pokazuje, czy jest włączona.',
+  repeat: 'Przełącza po kolei: powtarzanie listy, powtarzanie jednego utworu i brak powtarzania. Przycisk pokazuje, co jest włączone.',
   mute: 'Wycisza mikrofon w całym systemie, a następne naciśnięcie go włącza. Może też działać tylko wtedy, gdy trzymasz przycisk.',
   muteProgram: 'Wycisza jeden wybrany program, a następne naciśnięcie przywraca jego dźwięk. Inne programy grają dalej.',
   soundDevice: 'Zmienia domyślne głośniki albo mikrofon w Windows. Po wybraniu dwóch urządzeń każde naciśnięcie przełącza między nimi.',
@@ -64,6 +66,7 @@ export const ABOUT: Record<ActionType, string> = {
   scroll: 'Przewija to, co jest pod kursorem, jak kółko myszy.',
   zoom: 'Przybliża i oddala widok w aktywnym programie, jak Ctrl i kółko myszy.',
   timeline: 'Przesuwa się strzałkami w lewo i w prawo, na przykład klatka po klatce w programie do montażu.',
+  seek: 'Przesuwa odtwarzany utwór do przodu i do tyłu, a Dial pokazuje nowy czas. Fader ustawia miejsce w całym utworze.',
   turnTrack: 'Obrót w prawo włącza następny utwór, a w lewo poprzedni.',
   turnUndo: 'Obrót w lewo cofa zmiany w aktywnym programie, a w prawo je przywraca.',
   turnDesktop: 'Obrót przechodzi między pulpitami wirtualnymi Windows.',
@@ -76,6 +79,9 @@ export const ABOUT: Record<ActionType, string> = {
   spotifyLike: 'Dodaje grający utwór do Polubionych w Spotify, a następne naciśnięcie go usuwa. Przycisk pokazuje, czy utwór jest polubiony.',
   spotifyAdd: 'Dodaje utwór, który teraz gra w Spotify, do wybranej playlisty.',
   spotifyRemove: 'Usuwa grający utwór z playlisty, z której jest odtwarzany, i włącza następny. Działa na Twoich playlistach.',
+  spotifyQueue: 'Pokazuje na przycisku lub Dialu, co zagra po obecnym utworze. Naciśnięcie od razu to włącza.',
+  spotifyDevice: 'Przenosi muzykę na wybrane urządzenie, na przykład telefon lub głośnik, albo za każdym razem na kolejne. Spotify musi być na nim włączony.',
+  spotifyVolume: 'Zmienia głośność urządzenia, na którym teraz gra Spotify, także głośnika. Telefony zwykle na to nie pozwalają.',
   spotifyPlay: 'Zaczyna grać wybraną playlistę w Spotify. Gdy Spotify jest zamknięty, najpierw go otwiera.',
 };
 export const aboutAction = (type: ActionType) => t(ABOUT[type]);

@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.31.2] - 2026-12-26
+
+### Added
+
+- **The dial shows the time and the like of the current track**: the time now, the length of the track and a heart that is full for a liked track. On the keys a heart in the corner of the cover marks a liked track. The heart needs a connection with Spotify and appears only for music played by Spotify itself.
+- **Moving inside the track** with the dial, a knob, a roller or a fader. The step can be 5, 10 or 30 seconds, and the dial shows the new time at once.
+- **Shuffle and repeat on keys.** The keys show whether they are on and what is repeated.
+- **The next track in the queue of Spotify** on a key or on the dial. A press starts it.
+- **Devices of Spotify.** A key moves the music to a chosen computer, phone or speaker, or every time to the next one. A knob or a fader changes the volume of the device that plays.
+- **A ready music set** on the page of Spotify in **Integrations**: the cover with the title, and previous, pause and next under it. It takes only free keys. Without nine of them it makes a folder or a page.
+
+### Changed
+
+- The volume shown on the dial while a fader or a knob is moved has the look chosen for the notifications.
+
+Seeking, shuffle and repeat work with every player that lets Windows control them, without a connection with Spotify. The new functions of Spotify use the permissions given before, so there is no need to sign in again.
+
 ## [0.31.1] - 2026-12-26
 
 ### Added

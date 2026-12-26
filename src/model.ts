@@ -56,6 +56,8 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   stop: { name: 'Zatrzymaj odtwarzanie', kind: 'press', category: 'Multimedia', short: 'Stop' },
   previous: { name: 'Poprzedni utwór', kind: 'press', category: 'Multimedia', short: 'Wstecz' },
   next: { name: 'Następny utwór', kind: 'press', category: 'Multimedia', short: 'Dalej' },
+  shuffle: { name: 'Losowa kolejność', kind: 'press', category: 'Multimedia', short: 'Losowo' },
+  repeat: { name: 'Powtarzanie', kind: 'press', category: 'Multimedia', short: 'Powtarzaj' },
   mute: { name: 'Wycisz mikrofon', kind: 'press', category: 'Multimedia', short: 'Mikrofon', param: { label: 'Co zrobić', options: [...MUTE_SWITCH, ...HELD] } },
   muteProgram: { name: 'Wycisz program', kind: 'press', category: 'Multimedia', short: 'Wycisz', param: { label: 'Program' } },
   soundDevice: { name: 'Zmień głośniki lub mikrofon', kind: 'press', category: 'Multimedia', short: 'Dźwięk', param: { label: 'Urządzenie', initial: DEVICE_KINDS[0] } },
@@ -77,6 +79,8 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   spotifyAdd: { name: 'Dodaj utwór do playlisty', kind: 'press', integration: 'spotify', short: 'Dodaj', param: { label: 'Playlista' } },
   spotifyRemove: { name: 'Usuń utwór z playlisty', kind: 'press', integration: 'spotify', short: 'Usuń' },
   spotifyPlay: { name: 'Włącz playlistę', kind: 'press', integration: 'spotify', short: 'Playlista', param: { label: 'Playlista' } },
+  spotifyQueue: { name: 'Następny w kolejce', display: true, kind: 'press', integration: 'spotify', short: 'Następny' },
+  spotifyDevice: { name: 'Zmień urządzenie Spotify', kind: 'press', integration: 'spotify', short: 'Urządzenie', param: { label: 'Urządzenie' } },
   undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
   redo: { name: 'Ponów', kind: 'press', category: 'Edycja', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
   copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja' },
@@ -107,6 +111,8 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   moduleBrightness: { name: 'Jasność modułów', kind: 'turn', short: 'Moduły', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
   haLevel: { name: 'Jasność lub poziom urządzenia', kind: 'turn', integration: 'home', short: 'Poziom', param: { label: 'Urządzenie' } },
+  spotifyVolume: { name: 'Głośność urządzenia Spotify', kind: 'turn', integration: 'spotify', short: 'Głośność' },
+  seek: { name: 'Przewijanie utworu', kind: 'turn', short: 'Czas', param: { label: 'Jeden krok obrotu', options: ['5 s', '10 s', '30 s'] } },
   scroll: { name: 'Przewijanie', kind: 'turn' },
   zoom: { name: 'Powiększenie', kind: 'turn' },
   timeline: { name: 'Oś czasu', kind: 'turn' },
@@ -239,7 +245,7 @@ export function mapParts(action: Action, change: (part: Action) => Action | unde
 export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && type !== 'keyFolder';
 
 /** Where one step more or less makes a difference. */
-const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'haLevel', 'scroll', 'zoom', 'timeline'];
+const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'haLevel', 'spotifyVolume', 'seek', 'scroll', 'zoom', 'timeline'];
 export const canSpeedUp = (type: ActionType) => BY_STEPS.includes(type);
 
 /** What `param` is the id of. */
@@ -271,7 +277,7 @@ const kindColor = ({ integration, category = TURN_CATEGORY }: ActionDefinition) 
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(ACTIONS[action.type]) : KEY_COLORS[0][0]);
 
 /** Actions that show whether they are on. */
-const WITH_STATE: ActionType[] = ['record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike'];
+const WITH_STATE: ActionType[] = ['record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyDevice', 'shuffle', 'repeat'];
 export const hasState = (action?: Action) => action !== undefined && WITH_STATE.includes(action.type);
 
 /** Caption shown on a key when the user has not typed one. */

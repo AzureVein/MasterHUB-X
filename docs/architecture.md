@@ -141,7 +141,7 @@ An action keeps the id of the entity in `param` and its friendly name in `name`.
 
 `crates/spotify-client` signs in with the authorization code flow and a proof key (PKCE), so the application needs no secret. `sign_in.rs` listens on `127.0.0.1:43125` only until the browser comes back, and accepts only the answer with its own random state. Requests, secrets and the browser come through the `Outside` trait, which `src-tauri/src/spotify.rs` implements with Windows. The tests use a fake one and never reach Spotify.
 
-The like is checked only while a screen shows it: every 30 seconds and after a new track that Windows reports. After an answer with the code 429 nothing is sent for as long as Spotify asks.
+The window tells what its screens and controls need (`Wanted`: the like, the queue, the device). Only that is asked about: every 30 seconds and after a new track or another order that Windows reports. A device is stored as its id and its name in two lines of `param`, because Spotify does not promise that the id stays the same. Movements of the volume are joined and sent at most four times a second, and the state has the new level at once. After an answer with the code 429 nothing is sent for as long as Spotify asks.
 
 ## Descriptions of actions
 
@@ -164,6 +164,7 @@ Modules help on their own only after the user has turned it on:
 - What has just happened: `src/moments.ts` keeps the list, `src/useMoments.ts` fills it. While it is shown, the engine passes the movements of the dial to the UI (`dial-guest`) instead of running the actions of the profile. This starts 600 ms after the moment has appeared, so a movement that had begun earlier still means the usual action.
 - What is left of the time of a notification: the UI draws the dial twice, with all of the time and with none of it, and `src-tauri/src/countdown.rs` makes the pictures between them, 25 a second. The looks and the way in which each of them goes down are in `src/momentStyles.ts`.
 - The current track on several keys: `src/songTile.ts` decides which part of the cover, the text and the progress bar belongs to each key. The progress of every key is rounded to its own pixels, so only the keys that change are sent again.
+- Seeking, shuffle and repeat go through the media session of Windows (`media.rs`), so they work with any player. While the user turns a control, `SeekControl` shows the target and sends only the last position, 180 ms after the last turn. The reading of the player is ignored until it can know the new position.
 - Somebody comes in: `src-tauri/src/away.rs` keeps the list of hidden windows, stopped players and muted programs in a file, so they can be brought back also after a restart.
 
 Windows does not count the modules as input, so the same thread also remembers when a control was last used. The base tells its position about twice a second, and Windows can take that for input, so input that comes together with such a report is left out (`LastInput`). Dark modules show black pictures, because the screens cannot be turned off, and their lights get the effect "off". `src/moduleLights.ts` decides what the lights show: the profile, then the level set by actions, then a warning on the base.

@@ -4,7 +4,12 @@ import { errorText, t } from './i18n';
 import { getSongCover, inDesktopApp, subscribeSurroundings, watchSurroundings, type Computer, type SongState, type Watched } from './lib';
 import type { SoundDevices } from './soundDevice';
 
-export interface Song extends SongState { /** Data URL of a small square picture. */ picture?: string }
+export interface Song extends SongState {
+  /** Data URL of a small square picture. */
+  picture?: string;
+  /** Unknown for music from other programs. */
+  liked?: boolean;
+}
 export interface Surroundings { song?: Song; devices?: SoundDevices; computer?: Computer }
 
 /** What happens on the computer, as long as something needs it. */

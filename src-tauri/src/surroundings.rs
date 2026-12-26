@@ -101,7 +101,7 @@ struct Download {
     document: bool,
 }
 
-enum Message { Watch(Watched), Touched }
+enum Message { Watch(Watched), Touched, /** Something has been changed here, so it is worth looking at once. */ Look }
 
 #[derive(Clone, PartialEq, Serialize)]
 struct SongState {
@@ -112,6 +112,10 @@ struct SongState {
     time: Option<(u32, u32)>,
     /// Changes with the picture, which `get_song_cover` returns. Zero means that there is none.
     cover: u32,
+    shuffle: Option<bool>,
+    repeat: Option<&'static str>,
+    /// The song comes from Spotify itself, and not for example from a browser.
+    spotify: bool,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -143,6 +147,8 @@ impl Surroundings {
     }
 
     fn touch(&self) -> MutexGuard<'_, Touch> { self.touch.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
+
+    pub fn look(&self) { let _ = self.sender.send(Message::Look); }
 
     pub fn base_report(&self) {
         let base = &mut self.touch().base;
@@ -183,7 +189,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
                 if !watched.blank.wanted() { last_input = LastInput { at: Instant::now(), waiting: None }; }
                 watched = new; song = None; known = None; computer = None;
             }
-            Ok(Message::Touched) => {}
+            Ok(Message::Touched | Message::Look) => {}
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -204,7 +210,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
                 cover = if picture.is_empty() { 0 } else { covers };
                 *app.state::<Surroundings>().cover.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = picture.to_vec();
             }
-            let now = media.song().map(|now| SongState { title: now.title.clone(), artist: now.artist.clone(), playing: now.playing, time: now.time, cover });
+            let now = media.song().map(|now| SongState { title: now.title.clone(), artist: now.artist.clone(), playing: now.playing, time: now.time, cover, shuffle: now.shuffle, repeat: now.repeat, spotify: now.player.to_lowercase().contains("spotify") });
             if song.as_ref() != Some(&now) { let _ = app.emit("song", &now); }
             song = Some(now);
         }

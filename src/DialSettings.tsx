@@ -20,7 +20,7 @@ export function DialSettings({ settings, picture, onSettings }: { settings: Sett
           <Switch label={t(MOMENTS[id].name)} checked={help[id]} onChange={(on) => setHelp({ [id]: on })} /></div>)}
       </div>
       <h2>{t('Wygląd powiadomień')}</h2>
-      <p className="hint">{t('Po wybraniu Dial pokazuje przykład.')}</p>
+      <p className="hint">{t('Po wybraniu Dial pokazuje przykład. Tak samo wygląda poziom głośności, gdy ruszasz faderem lub pokrętłem.')}</p>
       <div className="moment-styles" role="group" aria-label={t('Wygląd powiadomień')}>
         {MOMENT_STYLES.map(([id, name]) => <button key={id} data-moment-style={id} aria-pressed={settings.momentStyle === id} onClick={() => { onSettings({ ...settings, momentStyle: id }); tryMoment(); }}>
           <span className="round-face"><ScreenFace face={DIAL_SAMPLE(id, picture)} size={88} withImage /></span>{t(name)}</button>)}

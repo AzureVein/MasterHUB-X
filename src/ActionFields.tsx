@@ -10,7 +10,7 @@ import { MonitorInputFields } from './MonitorInputFields';
 import { ObsFields } from './ObsFields';
 import { ProgramDialog, ProgramSelect } from './ProgramPicker';
 import { SoundDeviceFields } from './SoundDeviceFields';
-import { PlaylistField } from './SpotifyFields';
+import { DeviceField, PlaylistField } from './SpotifyFields';
 import { EXTRA_KEYS, shortcutText, withExtraKey } from './shortcut';
 import type { Action, MacroStep, Profile } from './types';
 
@@ -172,6 +172,7 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
   if (type === 'app' || type === 'folder' || type === 'script' || type === 'sound') return <PathField action={action} onChange={onChange} notify={notify} />;
   if (ACTIONS[type].integration === 'home') return <HomeFields action={action} onChange={onChange} />;
+  if (type === 'spotifyDevice') return <DeviceField action={action} onChange={onChange} notify={notify} />;
   if (type === 'spotifyAdd' || type === 'spotifyPlay') return <PlaylistField action={action} onChange={onChange} notify={notify} />;
   if (type === 'scene' || type === 'sourceVisibility' || type === 'obsMute' || type === 'obsVolume') return <ObsFields action={action} onChange={onChange} />;
   if (type === 'profile' || param.options) return (

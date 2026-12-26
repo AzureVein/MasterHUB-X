@@ -12,7 +12,7 @@ const DIAL = { index: 0, active: false };
 const WIDTH = 344;
 
 /** Used while nothing plays, so that the size can be seen anyway. */
-const sample = (): Song => ({ title: t('Tytuł utworu'), artist: t('Wykonawca'), playing: true, time: [84, 210], cover: 0 });
+const sample = (): Song => ({ title: t('Tytuł utworu'), artist: t('Wykonawca'), playing: true, time: [84, 210], cover: 0, shuffle: null, repeat: null, spotify: false });
 
 /** Chooses how many keys the song takes, like a table in a text editor, and shows how it will look. */
 export function SongTilePicker({ profile, control, names, song, onPick }: { profile: Profile; control: string; names: NameLookup; song?: Song; onPick: (cols: number, rows: number) => void }) {

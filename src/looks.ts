@@ -5,7 +5,7 @@ import type { Face } from './ScreenFace.tsx';
 import type { Action, Backdrop, Gesture, KeyLook, KeyStyle, Profile, Show, Skin } from './types.ts';
 import type { ObsStatus } from './obs.ts';
 import type { Song } from './useSurroundings.ts';
-import { keysWithin, songPart, tileOf } from './songTile.ts';
+import { keysWithin, songPart, songTime, tileOf } from './songTile.ts';
 import { spreadOver, wallOf } from './wallpaper.ts';
 import type { Widget } from './widgets.ts';
 import { t } from './i18n.ts';
@@ -106,7 +106,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   // A picture speaks for itself, so it gets an icon or a caption only when the user asked for one.
   const described = action && !look.image && (!show || icon) ? action : undefined;
   const captioned = !widget && !playing && look.place !== 'none';
-  const name = captioned ? look.label || (silent || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
+  const name = captioned ? look.label || (silent || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial && !(caption && described.type === 'spotifyQueue') ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
   const noted = Boolean(name && note && described && !dial);
   const title = noted ? `${name}\n${note}` : name;
   const covered = Boolean(own.image || own.fill || !backdrop);
@@ -118,7 +118,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   return {
     screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'),
     action: show || widget ? undefined : described, icon: widget ? undefined : icon, widget, ...(picture && described && !icon && !widget ? { picture } : {}),
-    ...(playing ? { song: { title: playing.title, artist: playing.artist, playing: playing.playing, ...(playing.time && playing.time[1] > 0 ? { fraction: dial ? playing.time[0] / playing.time[1] : Math.round(playing.time[0] / playing.time[1] * KEY_BAR) / KEY_BAR } : {}) } } : {}),
+    ...(playing ? { song: { title: playing.title, artist: playing.artist, playing: playing.playing, ...(dial ? playing.liked === undefined ? {} : { liked: playing.liked } : playing.liked ? { liked: true } : {}), ...(dial && playing.time && playing.time[1] > 0 ? { time: `${songTime(playing.time[0])} / ${songTime(playing.time[1])}` } : {}), ...(playing.time && playing.time[1] > 0 ? { fraction: dial ? playing.time[0] / playing.time[1] : Math.round(playing.time[0] / playing.time[1] * KEY_BAR) / KEY_BAR } : {}) } } : {}),
     ...(look.filled ? { filled: true } : {}), ...(chosen ? { chosen: true } : {}), ...(frame && frame !== 'none' ? { frame } : {}),
     ...(wall ? { wall } : fill),
     image: look.image ?? playing?.picture ?? (dial && !action && !show && !silent && !widget && !look.label && !wall ? DIAL_IDLE_IMAGE : undefined),

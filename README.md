@@ -81,7 +81,7 @@ All of it is optional and off until it is turned on.
 
 - **OBS Studio**: recording, streaming, replay buffer, virtual camera, scenes, sources and their volume. The keys show the real state.
 - **Home Assistant**: devices, scenes, scripts and sensors on the keys, the knobs, the faders and the dial. The keys follow the state of the devices.
-- **Spotify**: liking the playing track and playlists.
+- **Spotify**: liking the playing track, playlists, the next track in the queue, and choosing the device that plays together with its volume.
 - **HTTP requests** from a key, and a [local API](docs/api.md) for other programs. The API is off by default.
 - **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting.
 
@@ -154,6 +154,7 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - Icons of websites are loaded from the home page of each site. Sites that need signing in or refuse programs may have no icon.
 - The integration with OBS Studio has its most used functions. See the [roadmap](docs/roadmap.md) for the others.
 - Home Assistant with a certificate that Windows does not trust can be reached only at an `http://` address.
+- The heart on the current track appears only when Spotify itself plays on this computer, and not for example its page in a browser. The volume of phones usually cannot be changed through Spotify.
 - A like changed in Spotify itself appears on a key within about two minutes, because Spotify limits how often a program may ask. Tracks can be removed only from playlists that the user may edit.
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.

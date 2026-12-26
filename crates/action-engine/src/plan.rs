@@ -58,7 +58,13 @@ pub enum HomeTask {
 
 /// For the track that Spotify is playing. Playlists are known by their ids.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SpotifyTask { Like, Add(String), Remove, Play(String) }
+pub enum SpotifyTask {
+    Like, Add(String), Remove, Play(String),
+    /// Plays on another device, or on the next one of the list. The id may change, so the name is known as well.
+    Device(Option<(String, String)>),
+    /// Of the device that plays.
+    Volume(Adjust),
+}
 
 /// What the executor has to do. Everything the user typed is already checked here.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +80,12 @@ pub enum Task {
     StopMedia,
     PreviousTrack,
     NextTrack,
+    /// Turns it on or off.
+    Shuffle,
+    /// The whole list, one track, or nothing, by turns.
+    Repeat,
+    /// By seconds, or to a percent of the song.
+    Seek(Adjust),
     /// Plays a file, or stops it when it is still playing.
     Sound(String),
     /// On means that nobody can hear the user.
@@ -167,7 +179,14 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Play | ActionType::Song => Some(Task::PlayPause),
         ActionType::Stop => Some(Task::StopMedia),
         ActionType::Previous => Some(Task::PreviousTrack),
-        ActionType::Next => Some(Task::NextTrack),
+        ActionType::Next | ActionType::SpotifyQueue => Some(Task::NextTrack),
+        ActionType::Shuffle => Some(Task::Shuffle),
+        ActionType::Repeat => Some(Task::Repeat),
+        ActionType::Seek => {
+            let step = match param { "10 s" => 10, "30 s" => 30, _ => 5 };
+            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * step)) } else { adjust };
+            adjust.map(Task::Seek)
+        }
         ActionType::Sound => Some(Task::Sound(unquote(&required("Wybierz plik dźwięku.")?))),
         ActionType::Undo => shortcut("Ctrl + Z")?,
         // Graphics programs use the other one.
@@ -264,6 +283,8 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::SpotifyRemove => Some(Task::Spotify(SpotifyTask::Remove)),
         ActionType::SpotifyAdd => Some(Task::Spotify(SpotifyTask::Add(playlist(param)?))),
         ActionType::SpotifyPlay => Some(Task::Spotify(SpotifyTask::Play(playlist(param)?))),
+        ActionType::SpotifyDevice => Some(Task::Spotify(SpotifyTask::Device(line(0).map(|id| (id, line(1).unwrap_or_default()))))),
+        ActionType::SpotifyVolume => adjust.map(|adjust| Task::Spotify(SpotifyTask::Volume(adjust))),
     })
 }
 
@@ -551,6 +572,18 @@ mod tests {
         }
         assert!(task(ActionType::SpotifyAdd, "", Motion::Once).is_err() && task(ActionType::SpotifyAdd, "https://open.spotify.com/track/1", Motion::Once).is_err());
         assert_eq!(task(ActionType::SpotifyLike, "", Motion::Once), Ok(Some(Task::Spotify(SpotifyTask::Like))));
+    }
+
+    #[test]
+    fn the_player_and_its_device_are_controlled() {
+        assert_eq!([("", 2), ("30 s", -1)].map(|(step, turns)| task(ActionType::Seek, step, Motion::Steps(turns))), [Ok(Some(Task::Seek(Adjust::By(10)))), Ok(Some(Task::Seek(Adjust::By(-30))))]);
+        assert_eq!(task(ActionType::Seek, "", Motion::Level { value: 40, change: 1 }), Ok(Some(Task::Seek(Adjust::To(40)))));
+        assert_eq!([ActionType::Shuffle, ActionType::Repeat, ActionType::SpotifyQueue].map(|kind| task(kind, "", Motion::Once)), [Ok(Some(Task::Shuffle)), Ok(Some(Task::Repeat)), Ok(Some(Task::NextTrack))]);
+        let spotify = |kind, param, motion| task(kind, param, motion).map(|task| match task { Some(Task::Spotify(task)) => task, other => panic!("{other:?}") });
+        assert_eq!(spotify(ActionType::SpotifyDevice, "a1\nSalon", Motion::Once), Ok(SpotifyTask::Device(Some(("a1".into(), "Salon".into())))));
+        assert_eq!(spotify(ActionType::SpotifyDevice, "", Motion::Once), Ok(SpotifyTask::Device(None)));
+        assert_eq!(spotify(ActionType::SpotifyVolume, "", Motion::Steps(3)), Ok(SpotifyTask::Volume(Adjust::By(6))));
+        assert_eq!(spotify(ActionType::SpotifyVolume, "", Motion::Level { value: 30, change: 2 }), Ok(SpotifyTask::Volume(Adjust::To(30))));
     }
 
     #[test]

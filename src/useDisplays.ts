@@ -10,11 +10,12 @@ import { WARNING_IDS } from './moduleLights';
 import { deviceCaption, deviceStatus } from './soundDevice';
 import { useSurroundings, type Song } from './useSurroundings';
 import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays, type Computer, spotifyTrackChanged, watchSpotify } from './lib';
-import { spotifyStatus, type SpotifyState } from './spotify';
+import { spotifyStatus, spotifyTexts, type SpotifyState, type SpotifyWanted } from './spotify';
 import type { ObsStatus } from './obs';
 import type { Warning } from './moduleLights';
 import type { Settings } from './storage';
-import type { Action, Gesture, Profile } from './types';
+import type { Action, ActionType, Gesture, Profile } from './types';
+import { playerStatus, repeatCaption, songPlace } from './songTile';
 import { clock, gauge, isMetric, isOver, pressTimer, timer, timerLength, timerParam, timerSeconds, type Metric, type Readings, type TimerState, type Widget } from './widgets';
 import { currentLanguage, errorText, t } from './i18n';
 
@@ -122,12 +123,20 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const ticks = shown.some(({ show, action }) => show?.type === 'clock' || (!show && countsTime(action, obs))) || Object.values(timers).some((state) => state.since !== undefined);
   const { warnings, help } = settings;
   const dialShowsSong = screenContent(view, 'dial', dialState).show?.type === 'song';
-  const showsLike = spotify.phase === 'connected' && shown.some(({ show, action }) => (!show || show.type === 'icon') && action?.type === 'spotifyLike');
-  const { song, devices, computer } = useSurroundings({
-    song: help.song || showsLike || shown.some(({ show }) => show?.type === 'song'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
+  /** The icon of one of these actions is on a screen. */
+  const showsAction = (...types: ActionType[]) => shown.some(({ show, action }) => (!show || show.type === 'icon') && action && types.includes(action.type));
+  const turns = (type: ActionType) => Object.values(view.bindings).some((bindings) => Object.values(bindings).some((action) => action?.type === type));
+  const showsSong = shown.some(({ show }) => show?.type === 'song');
+  const connected = spotify.phase === 'connected';
+  const wanted = JSON.stringify({ like: connected && (showsSong || showsAction('spotifyLike')), queue: connected && showsAction('spotifyQueue'), device: connected && (showsAction('spotifyDevice') || turns('spotifyVolume')) } satisfies SpotifyWanted);
+  const asksSpotify = wanted.includes('true');
+  const { song: heard, devices, computer } = useSurroundings({
+    song: help.song || asksSpotify || showsSong || showsAction('shuffle', 'repeat') || turns('seek'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
     microphone: warnings.microphone || help.call || shown.some(({ show, action }) => !show && action?.type === 'mute'), call: warnings.call || help.call, screenshots: help.screenshot, downloads: help.download,
     blank: { minutes: settings.darkAfter, locked: settings.darkLocked },
   }, notify);
+  const liked = connected && heard?.spotify ? spotify.liked : null;
+  const song = useMemo((): Song | undefined => heard && liked !== null ? { ...heard, liked } : heard, [heard?.title, heard?.artist, heard?.playing, heard?.time?.join(), heard?.picture, heard?.shuffle, heard?.repeat, liked]);
   const rung = Object.keys(timers).filter((id) => timers[id].rung).map((id) => ({ id, name: locate(id).look?.label?.replace(/\s+/g, ' ') }));
   const rings = rung.length > 0;
   const causes: Record<Warning, boolean | undefined> = { timer: rings, recording: obs.record?.active || obs.stream?.active, microphone: computer?.microphoneMuted, call: Boolean(computer?.call) };
@@ -139,12 +148,11 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   }, [desktop, metrics, ticks, notify]);
 
   useEffect(() => {
-    if (!desktop || !showsLike) return;
-    watchSpotify(true).catch((error) => notify(errorText(error)));
-    return () => { void watchSpotify(false); };
-  }, [desktop, showsLike, notify]);
-  const track = song && `${song.title}\n${song.artist}`;
-  useEffect(() => { if (desktop && showsLike && track) void spotifyTrackChanged(); }, [desktop, showsLike, track]);
+    if (desktop) watchSpotify(JSON.parse(wanted) as SpotifyWanted).catch((error) => notify(errorText(error)));
+  }, [desktop, wanted, notify]);
+  // Another order of the list has another next track.
+  const track = heard && [heard.title, heard.artist, heard.shuffle, heard.repeat].join('\n');
+  useEffect(() => { if (desktop && asksSpotify && track) void spotifyTrackChanged(); }, [desktop, asksSpotify, track]);
 
   const widget = (control: string, state = dialState): Widget | undefined => {
     const { look, show, action, timer: slot } = screenContent(view, control, state);
@@ -155,6 +163,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     if (show?.type === 'gauge') return named(gauge(show.metric, readings[show.metric], show.format));
     if (show?.type === 'clock') return named(clock(now, show.style, settings.halfDayClock));
     if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
+    if (!show && action?.type === 'seek') { const place = songPlace(song); if (place) return named(place); }
     if (show?.type === 'timer') return named({ label: t('Minutnik'), value: '–' });
     const started = hiddenTimers(view, control, state).find((gesture) => timers[idOf(control, gesture)]);
     const live = show ? undefined : obsWidget(action, obs, now) ?? homeWidget(action, home);
@@ -168,13 +177,15 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     const { show, action } = screenContent(view, control, state);
     if (!show && action?.type === 'away') return away ? 'on' : 'off';
     if (!show && action?.type === 'mute' && computer) return computer.microphoneMuted ? 'on' : 'off';
-    return show && show.type !== 'icon' ? undefined : obsStatus(action, obs) ?? homeStatus(action, home) ?? spotifyStatus(action, spotify) ?? deviceStatus(action, devices);
+    return show && show.type !== 'icon' ? undefined : obsStatus(action, obs) ?? homeStatus(action, home) ?? spotifyStatus(action, spotify) ?? deviceStatus(action, devices) ?? playerStatus(action, song);
   };
   const pictureOf = useProgramIcons(view, settings.siteIcons);
   const live = (control: string, state: DialState = dialState): Live => {
     const { show, action } = screenContent(view, control, state);
-    const note = show && show.type !== 'icon' ? undefined : homeNote(action, home);
-    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(!show && action?.type === 'soundDevice' ? { caption: deviceCaption(action, devices) } : {}), ...(show ? {} : { picture: pictureOf(action) }), failed: failed.has(control) };
+    const texts = show && show.type !== 'icon' ? {} : spotifyTexts(action, spotify);
+    const note = show && show.type !== 'icon' ? undefined : homeNote(action, home) ?? texts.note;
+    const caption = texts.caption ?? (!show && action?.type === 'soundDevice' ? deviceCaption(action, devices) : repeatCaption(action, song));
+    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(show ? {} : { picture: pictureOf(action) }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
   return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, readings, timers, view, pageId, dialState, isMissing, pictureOf, failed, currentLanguage()]);

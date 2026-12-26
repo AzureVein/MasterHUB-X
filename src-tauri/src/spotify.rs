@@ -2,7 +2,7 @@
 
 use action_engine::{SpotifyTask, Task};
 use action_executor_windows as executor;
-use spotify_client::{sign_in, Outside, Playlist, Reply, Snapshot, SpotifyLink, REDIRECT};
+use spotify_client::{sign_in, Device, Outside, Playlist, Reply, Snapshot, SpotifyLink, Wanted, REDIRECT};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -49,6 +49,9 @@ impl Spotify {
 
     pub fn perform(&self, task: SpotifyTask, done: impl FnOnce(Result<(), String>) + Send + 'static) { self.link.perform(task, done); }
 
+    /// Percent, of the device that plays.
+    pub fn level(&self) -> Option<u8> { lock(&self.state).device.as_ref()?.volume }
+
     fn set_up(&self) { self.link.setup(lock(&self.client_id).clone()); }
 }
 
@@ -86,12 +89,20 @@ pub fn sign_out_spotify(spotify: State<'_, Spotify>) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether a screen shows the like of the playing track.
+/// What the screens show from Spotify.
 #[tauri::command]
-pub fn watch_spotify(spotify: State<'_, Spotify>, on: bool) { spotify.link.watch(on); }
+pub fn watch_spotify(spotify: State<'_, Spotify>, wanted: Wanted) { spotify.link.watch(wanted); }
 
 #[tauri::command]
 pub fn spotify_track_changed(spotify: State<'_, Spotify>) { spotify.link.track_changed(); }
+
+/// Computers, phones and speakers where Spotify is open.
+#[tauri::command(async)]
+pub fn spotify_devices(spotify: State<'_, Spotify>) -> Result<Vec<Device>, String> {
+    let (sender, devices) = mpsc::channel();
+    spotify.link.devices(move |all| { let _ = sender.send(all); });
+    devices.recv().map_err(|error| error.to_string())?
+}
 
 #[tauri::command(async)]
 pub fn spotify_playlists(spotify: State<'_, Spotify>) -> Result<Vec<Playlist>, String> {

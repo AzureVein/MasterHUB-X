@@ -5,7 +5,7 @@
 mod link;
 mod sign_in;
 
-pub use link::{Phase, Playlist, Snapshot, SpotifyLink};
+pub use link::{Device, Phase, Playlist, Snapshot, SpotifyLink, Upcoming, Wanted};
 pub use sign_in::{sign_in, REDIRECT};
 
 /// Answer of a server, also of one that refuses.

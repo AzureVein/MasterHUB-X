@@ -6,7 +6,7 @@ import type { DialState } from './dialMenu';
 import type { Readings } from './widgets';
 import type { HomeEntity, HomeState } from './home';
 import type { ObsState } from './obs';
-import type { Playlist, SpotifyState } from './spotify';
+import type { Playlist, SpotifyDevice, SpotifyState, SpotifyWanted } from './spotify';
 import type { LevelChange } from './moduleLights';
 import type { SoundDevices } from './soundDevice';
 import type { NativeRule } from './rules';
@@ -112,7 +112,7 @@ export const watchDisplays = (watched: { metrics: string[]; ticks: boolean }) =>
 export interface Watched { song: boolean; devices: boolean; microphone: boolean; call: boolean; screenshots: boolean; downloads: boolean; blank: { minutes: number; locked: boolean } }
 /** `call` is the file name of the program. */
 export interface Computer { microphoneMuted: boolean; call: string | null; callName: string | null; dark: boolean }
-export interface SongState { title: string; artist: string; playing: boolean; time: [number, number] | null; cover: number }
+export interface SongState { title: string; artist: string; playing: boolean; time: [number, number] | null; cover: number; /** Null when the player cannot do it. */ shuffle: boolean | null; repeat: 'off' | 'track' | 'list' | null; /** Played by Spotify itself. */ spotify: boolean }
 export const watchSurroundings = (watched: Watched) => invoke<void>('watch_surroundings', { watched });
 export async function subscribeSurroundings(onSong: (song: SongState | null) => void, onDevices: (devices: SoundDevices) => void, onComputer: (computer: Computer) => void): Promise<UnlistenFn> {
   const stops = await Promise.all([listen<SongState | null>('song', (event) => onSong(event.payload)), listen<SoundDevices>('sound-devices', (event) => onDevices(event.payload)), listen<Computer>('computer', (event) => onComputer(event.payload))]);
@@ -173,7 +173,8 @@ export const signInSpotify = () => invoke<void>('sign_in_spotify');
 export const stopSpotifySignIn = () => invoke<void>('stop_spotify_sign_in');
 export const signOutSpotify = () => invoke<void>('sign_out_spotify');
 /** Whether a screen shows the like of the playing track. */
-export const watchSpotify = (on: boolean) => invoke<void>('watch_spotify', { on });
+export const watchSpotify = (wanted: SpotifyWanted) => invoke<void>('watch_spotify', { wanted });
+export const listSpotifyDevices = () => invoke<SpotifyDevice[]>('spotify_devices');
 export const spotifyTrackChanged = () => invoke<void>('spotify_track_changed');
 export const listPlaylists = () => invoke<Playlist[]>('spotify_playlists');
 export async function subscribeSpotify(onState: (state: SpotifyState) => void): Promise<UnlistenFn> {

@@ -3,13 +3,17 @@
 //! Based on `media.rs` of HubDeck (<https://github.com/Przemotar/hubdeck>, MIT license, see THIRD_PARTY_NOTICES.md).
 
 use crate::input;
+use action_engine::Adjust;
 use std::cell::RefCell;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
+use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionMediaProperties as Properties, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
+use windows::Media::MediaPlaybackAutoRepeatMode as RepeatMode;
 use windows::Storage::Streams::DataReader;
 
 /// They are shown before other programs, for example a film in a browser.
@@ -19,6 +23,10 @@ const BETWEEN_SONGS: Duration = Duration::from_millis(2500);
 /// The cover may come after the title.
 const COVER_COMES: Duration = Duration::from_secs(8);
 const LARGEST_COVER: u64 = 8 * 1024 * 1024;
+/// A player gets the new position only after the last turn, because each change makes a gap in the sound.
+const LAST_TURN: Duration = Duration::from_millis(180);
+/// Until the player tells its new position.
+const POSITION_COMES: Duration = Duration::from_millis(1500);
 /// Units of time in Windows.
 const TICKS: i64 = 10_000_000;
 /// From the year 1601, where Windows starts, to 1970.
@@ -34,6 +42,12 @@ pub struct Song {
     pub playing: bool,
     /// Seconds from the start, and of the whole song. Some players do not tell.
     pub time: Option<(u32, u32)>,
+    /// Nothing when the player cannot do it.
+    pub shuffle: Option<bool>,
+    /// `off`, `track` or `list`.
+    pub repeat: Option<&'static str>,
+    /// Id of the player.
+    pub player: String,
 }
 
 impl Song {
@@ -118,7 +132,12 @@ fn read() -> Option<(Song, Properties)> {
     let (title, artist) = (text(properties.Title()), text(properties.Artist()));
     if title.is_empty() && artist.is_empty() { return None; }
     let playing = is_playing(&session);
-    Some((Song { title, artist, playing, time: time(&session, playing) }, properties))
+    let info = session.GetPlaybackInfo().ok();
+    let shuffle = info.as_ref().and_then(|info| info.IsShuffleActive().ok()?.Value().ok());
+    let repeat = info.as_ref().and_then(|info| info.AutoRepeatMode().ok()?.Value().ok()).map(|mode| match mode { RepeatMode::Track => "track", RepeatMode::List => "list", _ => "off" });
+    let mut song = Song { title, artist, playing, time: time(&session, playing), shuffle, repeat, player: text(session.SourceAppUserModelId()) };
+    if let Some(moved) = moved().as_ref() { song.time = moved.time(&song); }
+    Some((song, properties))
 }
 
 /// Players tell the time only now and then, so the rest is counted from that moment.
@@ -177,6 +196,86 @@ pub fn command(command: Command) -> Result<(), String> {
     input::press(&[match command { Command::PlayPause => input::MEDIA_PLAY_PAUSE, Command::Previous => input::MEDIA_PREVIOUS, Command::Next => input::MEDIA_NEXT }])
 }
 
+const SILENCE: &str = "Nic teraz nie gra.";
+
+pub fn shuffle() -> Result<(), String> {
+    crate::init_thread();
+    let session = session().ok_or(SILENCE)?;
+    let on = session.GetPlaybackInfo().and_then(|info| info.IsShuffleActive()).and_then(|on| on.Value());
+    let changed = on.and_then(|on| session.TryChangeShuffleActiveAsync(!on)).and_then(|operation| operation.join());
+    if changed.unwrap_or(false) { Ok(()) } else { Err("Ten odtwarzacz nie pozwala zmieniać kolejności.".into()) }
+}
+
+pub fn repeat() -> Result<(), String> {
+    crate::init_thread();
+    let session = session().ok_or(SILENCE)?;
+    let mode = session.GetPlaybackInfo().and_then(|info| info.AutoRepeatMode()).and_then(|mode| mode.Value());
+    let next = |mode| match mode { RepeatMode::None => RepeatMode::List, RepeatMode::List => RepeatMode::Track, _ => RepeatMode::None };
+    let changed = mode.and_then(|mode| session.TryChangeAutoRepeatModeAsync(next(mode))).and_then(|operation| operation.join());
+    if changed.unwrap_or(false) { Ok(()) } else { Err("Ten odtwarzacz nie pozwala zmieniać powtarzania.".into()) }
+}
+
+/// Where the user has moved the song. Shown until the player tells the same.
+struct Moved { title: String, to: u32, at: Instant, /** The player knows. */ sent: bool }
+static MOVED: Mutex<Option<Moved>> = Mutex::new(None);
+fn moved() -> std::sync::MutexGuard<'static, Option<Moved>> { MOVED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
+
+impl Moved {
+    fn time(&self, song: &Song) -> Option<(u32, u32)> {
+        let passed = self.at.elapsed();
+        let (_, whole) = song.time?;
+        if song.title != self.title || (self.sent && passed >= POSITION_COMES) { return song.time; }
+        let since = if self.sent && song.playing { u32::try_from(passed.as_secs()).unwrap_or_default() } else { 0 };
+        Some(((self.to + since).min(whole), whole))
+    }
+}
+
+/// The end itself would start the next song.
+fn position((now, whole): (u32, u32), adjust: Adjust) -> u32 {
+    let to = match adjust { Adjust::By(seconds) => i64::from(now) + i64::from(seconds), Adjust::To(percent) => i64::from(whole) * i64::from(percent.min(100)) / 100 };
+    u32::try_from(to.clamp(0, i64::from(whole.saturating_sub(1)))).unwrap_or_default()
+}
+
+type Done = Box<dyn FnOnce(Result<(), String>) + Send>;
+
+/// Moves inside the song on its own thread. The new position is shown at once, and the player gets only the last one.
+/// The way of doing it comes from HubDeck (see THIRD_PARTY_NOTICES.md).
+pub struct SeekControl { sender: Sender<(Adjust, Done)> }
+
+impl SeekControl {
+    /// `changed` tells that there is something new to show.
+    pub fn start(changed: impl Fn() + Send + 'static) -> Self {
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || { crate::init_thread(); while let Ok(first) = receiver.recv() { seek(first, &receiver, &changed); } });
+        Self { sender }
+    }
+
+    pub fn by(&self, adjust: Adjust, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+        if self.sender.send((adjust, Box::new(done))).is_err() { eprintln!("[SEEK-THREAD-GONE]"); }
+    }
+}
+
+fn seek((adjust, done): (Adjust, Done), receiver: &Receiver<(Adjust, Done)>, changed: &dyn Fn()) {
+    let can = |session: &Session| session.GetPlaybackInfo().and_then(|info| info.Controls()).and_then(|can| can.IsPlaybackPositionEnabled()).unwrap_or(false);
+    let Some((song, _)) = read() else { return done(Err(SILENCE.into())) };
+    let Some((session, time)) = session().filter(can).zip(song.time) else { return done(Err("Ten odtwarzacz nie pozwala przewijać utworu.".into())) };
+    let mut to = position(time, adjust);
+    let mut waiting = vec![done];
+    loop {
+        *moved() = Some(Moved { title: song.title.clone(), to, at: Instant::now(), sent: false });
+        changed();
+        match receiver.recv_timeout(LAST_TURN) {
+            Ok((adjust, done)) => { to = position((to, time.1), adjust); waiting.push(done); }
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let accepted = session.TryChangePlaybackPositionAsync(i64::from(to) * TICKS).and_then(|operation| operation.join()).unwrap_or(false);
+    *moved() = accepted.then(|| Moved { title: song.title, to, at: Instant::now(), sent: true });
+    changed();
+    let result = if accepted { Ok(()) } else { Err("Odtwarzacz nie przewinął utworu.".to_string()) };
+    for done in waiting { done(result.clone()); }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,12 +304,30 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_song_shows_its_new_place_at_once() {
+        assert_eq!([Adjust::By(10), Adjust::By(-60), Adjust::By(500), Adjust::To(50)].map(|adjust| position((30, 200), adjust)), [40, 0, 199, 100]);
+        let song = Song { time: Some((30, 200)), ..song("a", true) };
+        let at = |to, title: &str, ago, sent| Moved { title: title.into(), to, at: Instant::now().checked_sub(Duration::from_millis(ago)).unwrap(), sent }.time(&song);
+        assert_eq!(at(90, "a", 60, false), Some((90, 200)));
+        assert_eq!(at(90, "a", 1200, true), Some((91, 200)));
+        // The player already tells its own time, or it is another song.
+        assert_eq!(at(90, "a", 1600, true), Some((30, 200)));
+        assert_eq!(at(90, "b", 60, false), Some((30, 200)));
+    }
+
+    #[test]
     #[ignore = "depends on what plays on this computer"]
     fn reads_what_plays_now() {
         crate::init_thread();
         let mut watcher = MediaWatcher::default();
         let start = Instant::now();
         watcher.refresh();
+        for session in manager().unwrap().GetSessions().unwrap() {
+            let info = session.GetPlaybackInfo().unwrap();
+            let can = info.Controls().unwrap();
+            println!("{} plays {}, can shuffle {:?} repeat {:?} move {:?}; shuffle {:?} repeat {:?}", session.SourceAppUserModelId().unwrap(), is_playing(&session), can.IsShuffleEnabled(), can.IsRepeatEnabled(), can.IsPlaybackPositionEnabled(),
+                info.IsShuffleActive().and_then(|on| on.Value()), info.AutoRepeatMode().and_then(|mode| mode.Value()));
+        }
         println!("{:?}, cover {:?} B, {:?}", watcher.song().map(|song| (song.playing, song.time, song.title.len())), watcher.cover().map(<[u8]>::len), start.elapsed());
     }
 }
