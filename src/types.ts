@@ -47,7 +47,7 @@ export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'stopwatch'
+  | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away' | 'shutdown' | 'placeWindow' | 'windowSet' | 'windows' | 'windowView' | 'peekWindow' | 'screenPart' | 'clips' | 'crank'
   | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume' | 'spotifyPick' | 'spotifyBrowse' | 'claudeSession' | 'claudeAnswer' | 'claudeBrowse' | 'claudePrompt' | 'claudePick' | 'claudeStop' | 'claudeNew' | 'claudeLimit' | 'whatsappChat' | 'whatsappKeys' | 'whatsappUnread'
   | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'seek' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
@@ -66,6 +66,8 @@ export interface Action {
   start?: string;
   /** Goes to the window of a program that already runs, instead of starting it again. */
   running?: true;
+  /** Only for a program on a key: the key tells whether it runs. */
+  shows?: true;
   /** What every other press does instead. */
   second?: Action;
 }
@@ -124,7 +126,7 @@ export type Show =
   | { type: 'none' }
   | { type: 'icon' } & IconShape
   | { type: 'gauge'; metric: Metric; format?: GaugeFormat }
-  | { type: 'clock'; style?: string }
+  | { type: 'clock'; style?: string; /** Another place, for example `America/New_York`. */ zone?: string }
   /** The timer or the stopwatch assigned to this control. */
   | { type: 'timer' }
   /** The song that plays now, with its cover. It may take several keys: this one is the first, at the top on the left. */

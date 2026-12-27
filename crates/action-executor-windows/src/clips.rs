@@ -24,6 +24,8 @@ const CF_UNICODETEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
 /// As many as fit on the keys with the way back.
 const LIMIT: usize = 14;
+/// Some room stays for new things.
+const MOST_PINNED: usize = 9;
 const LARGEST: usize = 64 * 1024 * 1024;
 const LARGEST_TEXT: usize = 4 * 1024 * 1024;
 const LARGEST_FORM: usize = 1024 * 1024;
@@ -63,9 +65,12 @@ pub enum ClipKind { Text, Link, Files, Picture }
 
 /// What a key shows about a copied thing.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Clip { pub kind: ClipKind, /** The beginning of the text, or names of files. */ pub title: String, pub picture: Option<Picture> }
+pub struct Clip { pub kind: ClipKind, /** The beginning of the text, or names of files. */ pub title: String, pub picture: Option<Picture>, pub pinned: bool }
 
-static KEPT: Mutex<Vec<Arc<Content>>> = Mutex::new(Vec::new());
+/// Pinned things are before the others, and only the user lets them go.
+#[derive(Clone)]
+struct Kept { content: Arc<Content>, pinned: bool }
+static KEPT: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
 static WINDOW: Mutex<Option<isize>> = Mutex::new(None);
 type Put = (Arc<Content>, mpsc::Sender<Result<(), String>>);
 static PUT: Mutex<Option<Put>> = Mutex::new(None);
@@ -89,8 +94,8 @@ impl ClipKeeper {
         Ok(Self(window))
     }
 
-    /// The newest one first.
-    pub fn list(&self) -> Vec<Clip> { let kept = lock(&KEPT).clone(); kept.iter().map(|content| describe(content)).collect() }
+    /// The pinned ones, and then the others from the newest one.
+    pub fn list(&self) -> Vec<Clip> { let kept = lock(&KEPT).clone(); kept.iter().map(|kept| Clip { pinned: kept.pinned, ..describe(&kept.content) }).collect() }
 }
 
 impl Drop for ClipKeeper {
@@ -104,7 +109,7 @@ impl Drop for ClipKeeper {
 
 /// Puts a kept thing on the clipboard and pastes it.
 pub(crate) fn paste(place: usize) -> Result<(), String> {
-    let content = lock(&KEPT).get(place).cloned().ok_or("Nie ma już tej skopiowanej rzeczy.")?;
+    let content = lock(&KEPT).get(place).map(|kept| kept.content.clone()).ok_or(GONE)?;
     let window = lock(&WINDOW).ok_or("Lista skopiowanych rzeczy jest wyłączona.")?;
     let (sender, done) = mpsc::channel();
     *lock(&PUT) = Some((content, sender));
@@ -113,15 +118,32 @@ pub(crate) fn paste(place: usize) -> Result<(), String> {
     done.recv_timeout(Duration::from_secs(3)).map_err(|_| BUSY.to_string())??;
     input::press(&parse_shortcut("Ctrl + V")?)
 }
+const GONE: &str = "Nie ma już tej skopiowanej rzeczy.";
 const BUSY: &str = "Inny program zajmuje teraz schowek. Spróbuj jeszcze raz.";
 
+/// Keeps a thing, or lets it go again.
+pub(crate) fn pin(place: usize) -> Result<(), String> { switch_pin(&mut lock(&KEPT), place) }
+
+fn switch_pin(kept: &mut Vec<Kept>, place: usize) -> Result<(), String> {
+    let pinned = kept.get(place).ok_or(GONE)?.pinned;
+    let before = kept.iter().filter(|kept| kept.pinned).count();
+    if !pinned && before == MOST_PINNED { return Err(format!("Przypiętych rzeczy może być najwyżej {MOST_PINNED}. Przytrzymaj jedną z nich, aby ją odpiąć.")); }
+    let mut moved = kept.remove(place);
+    moved.pinned = !pinned;
+    // The last of the pinned ones, or the newest of the others.
+    kept.insert(if pinned { before - 1 } else { before }, moved);
+    Ok(())
+}
+
 /// The same thing copied again only comes to the front.
-fn keep(kept: &mut Vec<Arc<Content>>, content: Content) {
-    kept.retain(|other| **other != content);
-    kept.insert(0, Arc::new(content));
+fn keep(kept: &mut Vec<Kept>, content: Content) {
+    if kept.iter().any(|kept| kept.pinned && *kept.content == content) { return; }
+    kept.retain(|other| *other.content != content);
+    let place = kept.iter().filter(|kept| kept.pinned).count();
+    kept.insert(place, Kept { content: Arc::new(content), pinned: false });
     let mut all = 0;
-    let fitting = kept.iter().take(LIMIT).take_while(|content| { all += content.size(); all <= ALL }).count();
-    kept.truncate(fitting.max(1));
+    let fitting = kept.iter().take(LIMIT).take_while(|kept| { all += kept.content.size(); kept.pinned || all <= ALL }).count();
+    kept.truncate(fitting.max(place + 1));
 }
 
 fn describe(content: &Content) -> Clip {
@@ -129,13 +151,13 @@ fn describe(content: &Content) -> Clip {
         Content::Text { text, .. } => {
             let title: String = text.split_whitespace().scan(0, |length, word| { let fits = *length < TITLE; *length += word.chars().count() + 1; fits.then_some(word) }).collect::<Vec<_>>().join(" ").chars().take(TITLE).collect();
             let is_link = !text.trim().contains(char::is_whitespace) && ["https://", "http://"].iter().any(|start| text.trim().starts_with(start));
-            Clip { kind: if is_link { ClipKind::Link } else { ClipKind::Text }, title, picture: None }
+            Clip { kind: if is_link { ClipKind::Link } else { ClipKind::Text }, title, picture: None, pinned: false }
         }
         Content::Files(list) => {
             let names: Vec<String> = files(list).iter().map(|path| path.rsplit('\\').find(|part| !part.is_empty()).unwrap_or(path).to_string()).collect();
-            Clip { kind: ClipKind::Files, title: names.join(", ").chars().take(TITLE).collect(), picture: None }
+            Clip { kind: ClipKind::Files, title: names.join(", ").chars().take(TITLE).collect(), picture: None, pinned: false }
         }
-        Content::Bitmap(bitmap) => Clip { kind: ClipKind::Picture, title: String::new(), picture: small(bitmap) },
+        Content::Bitmap(bitmap) => Clip { kind: ClipKind::Picture, title: String::new(), picture: small(bitmap), pinned: false },
     }
 }
 
@@ -307,14 +329,32 @@ mod tests {
         let mut kept = Vec::new();
         for number in 0..20 { keep(&mut kept, text(&number.to_string())); }
         keep(&mut kept, text("15"));
-        assert_eq!((kept.len(), describe(&kept[0]).title, describe(&kept[1]).title), (LIMIT, "15".into(), "19".into()));
+        assert_eq!((kept.len(), describe(&kept[0].content).title, describe(&kept[1].content).title), (LIMIT, "15".into(), "19".into()));
         keep(&mut kept, Content::Bitmap(vec![0; ALL]));
         assert_eq!(kept.len(), 1);
     }
 
     #[test]
+    fn a_pinned_one_stays() {
+        let mut kept = Vec::new();
+        for name in ["a", "b", "c"] { keep(&mut kept, text(name)); }
+        let names = |kept: &[Kept]| kept.iter().map(|kept| describe(&kept.content).title).collect::<String>();
+        switch_pin(&mut kept, 2).unwrap();
+        assert_eq!((names(&kept).as_str(), kept[0].pinned), ("acb", true));
+        for number in 0..20 { keep(&mut kept, text(&number.to_string())); }
+        keep(&mut kept, text("a"));
+        assert_eq!((kept.len(), names(&kept[..2]).as_str()), (LIMIT, "a19"));
+        keep(&mut kept, Content::Bitmap(vec![0; ALL]));
+        assert_eq!((kept.len(), kept[0].pinned), (2, true));
+        switch_pin(&mut kept, 0).unwrap();
+        assert!(!kept[0].pinned && switch_pin(&mut kept, 9).is_err());
+        let mut many: Vec<Kept> = (0..12).map(|number| Kept { content: Arc::new(text(&number.to_string())), pinned: number < MOST_PINNED }).collect();
+        assert!(switch_pin(&mut many, 10).is_err() && switch_pin(&mut many, 1).is_ok() && switch_pin(&mut many, 10).is_ok());
+    }
+
+    #[test]
     fn a_key_says_what_was_copied() {
-        assert_eq!(describe(&text("  a\r\n\tb ")), Clip { kind: ClipKind::Text, title: "a b".into(), picture: None });
+        assert_eq!(describe(&text("  a\r\n\tb ")), Clip { kind: ClipKind::Text, title: "a b".into(), picture: None, pinned: false });
         assert_eq!(describe(&text("https://example.com/x\r\n")).kind, ClipKind::Link);
         assert_eq!(describe(&text(&"ab ".repeat(100_000))).title.chars().count(), 80);
         let mut list = vec![0u8; 20];

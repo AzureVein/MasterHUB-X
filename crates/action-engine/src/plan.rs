@@ -187,6 +187,10 @@ pub enum Task {
     OpenSheet(Sheet),
     /// Puts a copied thing back and pastes it. The newest one is the first.
     PasteClip(usize),
+    /// Keeps a copied thing on the list, or lets it go again.
+    PinClip(usize),
+    /// Another view of the weather, the meeting of the calendar, or a fresh value. The window does it, because it knows what is shown.
+    Feed,
     /// Records the keyboard, then each step of the dial repeats it.
     Crank,
     /// Up is positive.
@@ -205,6 +209,18 @@ pub enum Task {
     RunMacro(String),
     /// Starts or pauses the timer or the stopwatch of the control, or starts it over.
     Timer { reset: bool },
+}
+
+/// Minutes of work, of a break and of the long break, and how many times the work comes before it. Empty means the usual ones. The same is in `src/widgets.ts`.
+fn is_pomodoro(param: &str) -> bool {
+    let numbers: Vec<Option<u32>> = param.split_whitespace().map(|number| number.parse().ok()).collect();
+    numbers.is_empty() || (numbers.len() == 4 && numbers.iter().zip([180, 60, 120, 12]).all(|(number, most)| number.is_some_and(|number| (1..=most).contains(&number))))
+}
+
+/// A calendar may have several, one in a line.
+fn is_address(text: &str) -> bool {
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty()).peekable();
+    lines.peek().is_some() && lines.all(|line| ["https://", "http://", "webcal://"].iter().any(|start| line.to_lowercase().strip_prefix(start).is_some_and(|rest| !rest.is_empty())))
 }
 
 /// Longer times do not fit on a key.
@@ -293,7 +309,12 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         }
         ActionType::Screen | ActionType::HaShow => None,
         ActionType::Timer if timer_seconds(param).is_none() => return Err("Ustaw czas od 1 sekundy do 599 minut.".into()),
-        ActionType::Timer | ActionType::Stopwatch => Some(Task::Timer { reset: motion == Motion::Reset }),
+        ActionType::Pomodoro if !is_pomodoro(param) => return Err("Ustaw czasy pracy i przerw.".into()),
+        ActionType::Weather if line(2).is_none() => return Err("Wyszukaj i wybierz miejscowość.".into()),
+        ActionType::Calendar if !is_address(param) => return Err("Wklej adres kalendarza w formacie iCal.".into()),
+        ActionType::WebValue if !is_address(&line(0).unwrap_or_default()) => return Err("Wpisz adres, który zaczyna się od https:// lub http://.".into()),
+        ActionType::Weather | ActionType::Calendar | ActionType::WebValue => Some(Task::Feed),
+        ActionType::Timer | ActionType::Stopwatch | ActionType::Pomodoro => Some(Task::Timer { reset: motion == Motion::Reset }),
         ActionType::AppVolume => {
             let name = program_file(&required("Wybierz program.")?)?;
             adjust.map(|adjust| Task::ProgramVolume(name, adjust))
@@ -333,7 +354,12 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             }
         }
         ActionType::ScreenPart => { let (shape, _) = windows::read_part(param)?; if let Shape::Window(window) = shape { Some(Task::ShowWindow(window)) } else { None } }
-        ActionType::Clips => match param { "" => Some(Task::OpenSheet(Sheet::Clips)), place => Some(Task::PasteClip(place.parse().map_err(|_| "Nie ma już tej skopiowanej rzeczy.")?)) },
+        ActionType::Clips => match param { "" => Some(Task::OpenSheet(Sheet::Clips)),
+            _ => {
+                let place = line(0).unwrap_or_default().parse().map_err(|_| "Nie ma już tej skopiowanej rzeczy.")?;
+                Some(if line(1).as_deref() == Some("pin") { Task::PinClip(place) } else { Task::PasteClip(place) })
+            }
+        },
         ActionType::Crank => Some(Task::Crank),
         ActionType::Scroll => steps(|steps| Task::Scroll(-steps)),
         ActionType::Zoom => steps(Task::Zoom),
@@ -702,6 +728,10 @@ mod tests {
     #[test]
     fn a_timer_needs_a_whole_number_of_minutes() {
         assert_eq!(task(ActionType::Timer, "25", Motion::Once), Ok(Some(Task::Timer { reset: false })));
+        for right in ["", "25 5 15 4", "1 1 1 1"] { assert_eq!(task(ActionType::Pomodoro, right, Motion::Once), Ok(Some(Task::Timer { reset: false })), "{right}"); }
+        for wrong in ["25", "0 5 15 4", "25 5 15 13", "a b c d"] { assert!(task(ActionType::Pomodoro, wrong, Motion::Once).is_err(), "{wrong}"); }
+        for (kind, right) in [(ActionType::Weather, "Gdynia\n54.52\n18.53"), (ActionType::Calendar, "https://a.example/x.ics\nwebcal://b.example/y"), (ActionType::WebValue, "http://192.168.1.10/state\ntemp")] { assert_eq!(task(kind, right, Motion::Once), Ok(Some(Task::Feed))); }
+        for (kind, wrong) in [(ActionType::Weather, "Gdynia"), (ActionType::Calendar, ""), (ActionType::Calendar, "https://a.example/x\nftp://b"), (ActionType::WebValue, "file:///c"), (ActionType::WebValue, "https://")] { assert!(task(kind, wrong, Motion::Once).is_err(), "{wrong}"); }
         assert_eq!(task(ActionType::Stopwatch, "", Motion::Reset), Ok(Some(Task::Timer { reset: true })));
         for wrong in ["", "0", "600", "1.5", "-3", "x"] { assert!(task(ActionType::Timer, wrong, Motion::Once).is_err(), "{wrong}"); }
         assert_eq!(task(ActionType::Screen, "", Motion::Once), Ok(None));
@@ -759,6 +789,7 @@ mod tests {
         assert_eq!(task(ActionType::ScreenPart, "2\n0 0 5000 5000", Motion::Once), Ok(None));
         assert_eq!(task(ActionType::ScreenPart, "obs64.exe\n0 0 5000 5000", Motion::Once), Ok(Some(Task::ShowWindow(WindowRef::Program("obs64.exe".into())))));
         assert!(task(ActionType::ScreenPart, "", Motion::Once).is_err());
+        assert_eq!(task(ActionType::Clips, "3\npin", Motion::Once), Ok(Some(Task::PinClip(3))));
         for kind in [ActionType::Windows, ActionType::Clips, ActionType::Crank, ActionType::PeekWindow] { assert!(crate::macros::plan_step(&Action::new(kind, "#1"), None).is_err()); }
     }
 

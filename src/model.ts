@@ -1,3 +1,5 @@
+import { weatherParts } from './weather.ts';
+import { valueName } from './webValue.ts';
 import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, KeyLook, ModuleId } from './types.ts';
 import { LEAVE_WAYS, PLACES, isScreen, keptWindow, placeOnKey, programOfWindow, readPart, readSet } from './windows.ts';
 import { entityName, homeParts } from './home.ts';
@@ -126,6 +128,10 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   screen: { name: 'Tylko wyświetlanie', display: true, menuOnly: true, kind: 'press', category: 'System', short: 'Ekran' },
   timer: { name: 'Minutnik', display: true, kind: 'press', category: 'System', param: { label: 'Czas', initial: '5' } },
   stopwatch: { name: 'Stoper', display: true, kind: 'press', category: 'System' },
+  pomodoro: { name: 'Pomodoro', display: true, kind: 'press', category: 'System', param: { label: 'Czasy', initial: '25 5 15 4' } },
+  weather: { name: 'Pogoda', display: true, kind: 'press', category: 'System', param: { label: 'Miejscowość' } },
+  calendar: { name: 'Kalendarz', display: true, kind: 'press', category: 'System', param: { label: 'Adres kalendarza' } },
+  webValue: { name: 'Wartość z adresu', display: true, kind: 'press', category: 'System', short: 'Wartość', param: { label: 'Adres' } },
   volume: { name: 'Głośność', kind: 'turn', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
   appVolume: { name: 'Głośność programu', kind: 'turn', param: { label: 'Program' } },
   otherVolume: { name: 'Głośność pozostałych', kind: 'turn', short: 'Pozostałe' },
@@ -194,7 +200,7 @@ export function gesturesOf(control: string): [Gesture, string][] {
 }
 
 export const hasScreen = (control: string) => ['keys', 'dial'].includes(moduleOf(control));
-export const isTimer = (action?: Action): action is Action => action?.type === 'timer' || action?.type === 'stopwatch';
+export const isTimer = (action?: Action): action is Action => action?.type === 'timer' || action?.type === 'stopwatch' || action?.type === 'pomodoro';
 
 /** The gesture a dropped or clicked action goes to, or undefined when it does not fit. */
 export function gestureFor(control: string, type: ActionType, preferred?: Gesture): Gesture | undefined {
@@ -294,7 +300,11 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (action.type === 'windowView' || action.type === 'peekWindow') return programName(programOfWindow(action.param) ?? '');
   if (action.type === 'windowSet') return readSet(action.param).lines.map((line) => programName(keptWindow(line).program)).join(', ') || undefined;
   if (action.type === 'screenPart') { const { source } = readPart(action.param); return isScreen(source) ? t('Ekran {0}', source) : programName(source); }
-  if (action.type === 'clips') return undefined;
+  if (action.type === 'clips' || action.type === 'pomodoro') return undefined;
+  if (action.type === 'weather') return weatherParts(action.param).place || undefined;
+  // The address of a calendar is private.
+  if (action.type === 'calendar') return undefined;
+  if (action.type === 'webValue') return valueName(action.param);
   if (action.type === 'text') return action.param.trim().split('\n')[0].slice(0, 60);
   if (action.type === 'http') return requestServer(action.param) || undefined;
   if (action.type === 'whatsappChat') return numberEnd(chatParts(action.param).number);
@@ -316,7 +326,7 @@ export const keyColor = (action?: Action, look?: KeyLook): string => look?.color
 
 /** Actions that show whether they are on. */
 const WITH_STATE: ActionType[] = ['crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];
-export const hasState = (action?: Action) => action !== undefined && WITH_STATE.includes(action.type);
+export const hasState = (action?: Action) => action !== undefined && (WITH_STATE.includes(action.type) || action.shows === true);
 
 /** Caption shown on a key when the user has not typed one. */
 export function defaultCaption(action: Action, names: NameLookup): string {

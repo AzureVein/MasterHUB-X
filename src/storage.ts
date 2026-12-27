@@ -7,7 +7,7 @@ import { isOrientation } from './orientation.ts';
 import { ACTIONS, DEFAULT_ORDER, canAlternate, canStart, gestureFor, gesturesOf, mapParts } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
 import { INFO_MIN, SEEN, SIZE_RANGE } from './looks.ts';
-import { GAUGE_FORMATS, isMetric } from './widgets.ts';
+import { GAUGE_FORMATS, isMetric, isZone } from './widgets.ts';
 import { ROOT_PAGE } from './keyPages.ts';
 import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.ts';
 import { WARNING_IDS, type ModuleLevels, type Warning } from './moduleLights.ts';
@@ -132,7 +132,7 @@ function readShow(raw: unknown): Show | null {
       const size = (value: unknown) => Number.isInteger(value) ? Math.min(TILE_LIMIT, Math.max(1, Number(value))) : 1;
       return sizedShow(size(raw.cols), size(raw.rows));
     }
-    case 'clock': return { type: 'clock', ...(typeof raw.style === 'string' ? { style: raw.style } : {}) };
+    case 'clock': return { type: 'clock', ...(typeof raw.style === 'string' ? { style: raw.style } : {}), ...(typeof raw.zone === 'string' && raw.zone && isZone(raw.zone) ? { zone: raw.zone } : {}) };
     case 'gauge': {
       const metric = String(raw.metric);
       if (!isMetric(metric)) return null;
@@ -651,7 +651,7 @@ export const loadRules = () => readRules(read(RULES_KEY));
 export const saveRules = (rules: Rule[]) => write(RULES_KEY, rules);
 
 /** What an action needs besides its type. */
-const texts = ({ type, param, name, icon, running }: Record<string, unknown>) => ({ ...(running === true && (type === 'app' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
+const texts = ({ type, param, name, icon, running, shows }: Record<string, unknown>) => ({ ...(shows === true && type === 'app' ? { shows: true as const } : {}), ...(running === true && (type === 'app' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
 
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);

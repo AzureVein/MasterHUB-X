@@ -1,4 +1,8 @@
 // Each icon has a module of its own, so that the large set stays out of the start of the application.
+import { faCalendarDays } from '@fortawesome/free-solid-svg-icons/faCalendarDays';
+import { faCloudSun } from '@fortawesome/free-solid-svg-icons/faCloudSun';
+import { faHourglassHalf } from '@fortawesome/free-solid-svg-icons/faHourglassHalf';
+import { faSquarePollVertical } from '@fortawesome/free-solid-svg-icons/faSquarePollVertical';
 import { faTableColumns } from '@fortawesome/free-solid-svg-icons/faTableColumns';
 import { faObjectGroup } from '@fortawesome/free-solid-svg-icons/faObjectGroup';
 import { faWindowRestore } from '@fortawesome/free-solid-svg-icons/faWindowRestore';
@@ -152,6 +156,7 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   screen: shape(faDisplay),
   timer: shape(faClock),
   stopwatch: shape(faStopwatch),
+  pomodoro: shape(faHourglassHalf), weather: shape(faCloudSun), calendar: shape(faCalendarDays), webValue: shape(faSquarePollVertical),
   volume: shape(faVolumeHigh),
   appVolume: shape(faVolumeHigh),
   otherVolume: shape(faVolumeLow),

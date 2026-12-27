@@ -608,3 +608,8 @@ main:has(+ .assistant) .page { margin-right: 400px; }
 .part-picker { position: relative; overflow: hidden; border-radius: 8px; cursor: crosshair; touch-action: none; user-select: none; }
 .part-picker img { display: block; width: 100%; }
 .part-picker i { position: absolute; box-shadow: 0 0 0 2000px #08070b9c; outline: 2px solid var(--accent-text); border-radius: 2px; pointer-events: none; }
+.places { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.places button { width: 100%; min-height: 48px; padding: 6px 12px; display: grid; gap: 2px; text-align: left; border: 0; border-radius: 8px; background: var(--hover); color: inherit; cursor: pointer; }
+.places button:hover { background: var(--panel-raised, var(--hover)); outline: 1px solid var(--accent); }
+.places small { color: var(--muted); }
+.pomodoro-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

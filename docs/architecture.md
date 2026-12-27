@@ -174,7 +174,7 @@ The number of unread chats is read from the button of the app on the taskbar thr
 
 `pictures.rs` draws live pictures of windows with the window manager of Windows. The UI asks only for the pictures that are on a screen (`useDeskPictures` in `src/useDesk.ts`), and with dark modules for none. They go to the UI as events and are not written anywhere. `peek.rs` shows a large picture of a window above the others while a key is held.
 
-Open windows and copied things take the keys as a sheet (`src/sheet.ts`). It is a view of the profile with other keys, so it is not saved, and it closes after a choice, after a change of the page and after 30 seconds. `clips.rs` keeps the last 14 copied things in memory, only while an action needs them, and skips those that their program marks as private.
+Open windows and copied things take the keys as a sheet (`src/sheet.ts`). It is a view of the profile with other keys, so it is not saved, and it closes after a choice, after a change of the page and after 30 seconds. `clips.rs` keeps the last 14 copied things in memory, with up to 9 pinned ones at the front, only while an action needs them, and skips those that their program marks as private.
 
 `crank.rs` records keys in one window with the recorder of macros. Every step of the dial plays them once and a step back sends `Ctrl + Z`, only while that window is in front. The recorded keys stay in memory and are gone after a press of the dial or two minutes without use.
 
@@ -207,6 +207,18 @@ Modules help on their own only after the user has turned it on:
 Windows does not count the modules as input, so the same thread also remembers when a control was last used. The base tells its position about twice a second, and Windows can take that for input, so input that comes together with such a report is left out (`LastInput`). Dark modules show black pictures, because the screens cannot be turned off, and their lights get the effect "off". `src/moduleLights.ts` decides what the lights show: the profile, then the level set by actions, then a warning on the base.
 
 Readings use performance counters and other documented Windows interfaces, without administrator rights and without a driver. The processor temperature is requested only from this computer (127.0.0.1:8085).
+
+### Weather, calendar and values from an address
+
+`src/feeds.ts` decides which addresses are due, and `src/useFeeds.ts` reads them through `read_feed` in `src-tauri/src/displays.rs`. The window itself has no access to the internet. Only what is on a screen now is read: the weather every 20 minutes, a calendar every 10 minutes and a value as often as the user has chosen. After an error the next try comes after 2 minutes. Nothing is read while the screens are dark. An answer has at most 8 MB and stays in memory.
+
+- `src/weather.ts` builds the requests to Open-Meteo and reads its answers. The position is rounded to two decimal places.
+- `src/calendar.ts` reads the iCal format. Times are kept as they stand on the clock of their zone until the repeating is done, so a meeting stays at its hour when the clocks change. The supported rules are DAILY, WEEKLY, MONTHLY and YEARLY with INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYMONTH and BYSETPOS. Anyone can send an invitation, so only `https` links to known services for calls are opened.
+- `src/webValue.ts` finds a value in a JSON answer, or takes a short answer as it is.
+
+A press reaches the window as `action-feed`, because only the window knows what is shown. Addresses of calendars and values are not given to Claude.
+
+The Pomodoro is a timer with a phase (`nextPhase` in `src/widgets.ts`). The state of programs comes from the thread of the gauges, which compares the list of processes every 2 seconds and only while a key asks for it.
 
 ## Appearance of the screens
 

@@ -67,6 +67,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 
 - **Wygląd** każdego ekranu niezależny od akcji: obrazki, także animowane, około 2000 ikon, kolory, tła, ramki i napisy w wielu liniach. Włączona funkcja może mieć własny wygląd.
 - **Motywy**: tło, styl przycisków, Dial i światło w jednym. Dziewięć jest gotowych, a własne można tworzyć i przekazywać w plikach. Każda strona i każdy folder może mieć swój, a moduły pokazują motyw, zanim go użyjesz.
+- **Pogoda, kalendarz i Pomodoro** na przyciskach i na Dialu, a do tego zegary innych stref czasowych i wartości spod dowolnego adresu.
 - **Wskaźniki, zegar, minutnik i stoper**: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera, z podglądem na żywo. Baza może ostrzegać o nagrywaniu, rozmowie lub wyciszonym mikrofonie.
 - **Wygaszanie**: moduły gasną, gdy nikt nie używa komputera.
@@ -76,7 +77,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 - **Otwarte okna na przyciskach** z żywym obrazem: naciśnięcie przechodzi do okna, a przytrzymanie tylko je podgląda.
 - **Układanie okien** jednym przyciskiem oraz zestawy okien, które wracają na swoje miejsca na jednym lub kilku ekranach.
 - **Żywy wycinek ekranu** na przycisku, na przykład licznik albo pasek postępu.
-- **Ostatnio skopiowane rzeczy** na przyciskach, wklejane jednym naciśnięciem.
+- **Ostatnio skopiowane rzeczy** na przyciskach, wklejane jednym naciśnięciem i przypinane przytrzymaniem.
 - **Wyłączanie, ponowne uruchamianie i wylogowanie** z odliczaniem, które można zatrzymać.
 
 ### Automatyzacje

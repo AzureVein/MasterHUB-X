@@ -342,6 +342,8 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         Task::ModuleLight(change) => app.emit("action-module-light", change).map_err(|error| error.to_string()),
         Task::Leave(way) => { session.switch_leaving(app, way); Ok(()) }
         Task::OpenSheet(sheet) => app.emit(SHEET, Some(sheet)).map_err(|error| error.to_string()),
+        Task::Feed => app.emit("action-feed", action).map_err(|error| error.to_string()),
+        Task::PinClip(_) => { let result = executor::perform(&task); crate::desk::publish_clips(app); result }
         Task::Crank => app.state::<Crank>().press(app),
         Task::Away => app.state::<AwaySwitch>().switch(),
         Task::Playlists(adjust) => {

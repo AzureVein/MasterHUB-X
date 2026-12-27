@@ -557,6 +557,7 @@ pub fn run() {
             displays::watch_displays,
             displays::set_alarm,
             displays::list_fonts,
+            displays::read_feed,
             surroundings::watch_surroundings,
             surroundings::get_song_cover,
             surroundings::take_screenshot,

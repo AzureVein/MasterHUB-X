@@ -11,7 +11,7 @@ import { useProgramIcons } from './useProgramIcons';
 import { WARNING_IDS } from './moduleLights';
 import { deviceCaption, deviceStatus } from './soundDevice';
 import { useSurroundings, type Song } from './useSurroundings';
-import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays, type Computer, spotifyTrackChanged, watchSpotify } from './lib';
+import { inDesktopApp, setAlarm, subscribeDisplays, subscribeFeeds, subscribePrograms, tryAction, watchDisplays, type Computer, spotifyTrackChanged, watchSpotify } from './lib';
 import { spotifyStatus, spotifyTexts, type SpotifyState, type SpotifyWanted } from './spotify';
 import type { ObsStatus } from './obs';
 import type { CrankState } from './lib';
@@ -22,11 +22,19 @@ import type { Warning } from './moduleLights';
 import type { Settings } from './storage';
 import type { Action, ActionType, Gesture, Profile } from './types';
 import { playerStatus, repeatCaption, songPlace } from './songTile';
-import { clock, gauge, isMetric, isOver, pressTimer, timer, timerLength, timerParam, timerSeconds, type Metric, type Readings, type TimerState, type Widget } from './widgets';
+import { calendarMeeting, calendarSources, calendarWidget } from './calendar';
+import { isFeed, type Source } from './feeds';
+import { useFeeds } from './useFeeds';
+import { nextView, weatherParts, weatherSource, weatherWidget, type WeatherView } from './weather';
+import { valueSource, valueWidget } from './webValue';
+import { clock, gauge, isMetric, isOver, nextPhase, phaseEnd, pressTimer, timer, timerLength, timerParam, timerSeconds, type Metric, type Readings, type TimerState, type Widget } from './widgets';
 import { currentLanguage, errorText, t } from './i18n';
 
 /** Asks this many times before saying that the computer does not provide a value. */
 const PATIENCE = 4;
+/** Another view of the weather goes back to the chosen one after this time. */
+const VIEW_TIME = 20_000;
+const sourcesOf = ({ type, param }: Action): Source[] => type === 'calendar' ? calendarSources(param) : [type === 'weather' ? weatherSource(param) : valueSource(param)].flatMap((source) => source ?? []);
 const KEYS = Array.from({ length: 15 }, (_, index) => `button-${index + 1}`);
 
 export interface Displays {
@@ -74,6 +82,10 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const [readings, setReadings] = useState<Readings>({});
   const [misses, setMisses] = useState<Partial<Record<Metric, number>>>({});
   const [timers, setTimers] = useState<Record<string, TimerState>>({});
+  const [views, setViews] = useState<Record<string, { view: WeatherView; until: number }>>({});
+  const [running, setRunning] = useState<string[]>([]);
+  /** The first news comes at once, so somebody has to listen before the programs are watched. */
+  const [hearing, setHearing] = useState(false);
 
   const idOf = (control: string, slot: Gesture) => [view.id, control === 'dial' ? '' : pageId, control, slot].join('/');
   /** The gesture that the module reported. The list of the dial has its own order. */
@@ -102,12 +114,17 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     const place = page && page !== ROOT_PAGE ? profile?.pages.find((item) => item.id === page) : profile;
     return { action: place?.bindings[control]?.[slot as Gesture], look: (control === 'dial' ? profile : place)?.looks[lookKey(control, slot as Gesture)] };
   };
-  const stopTimer = (id: string) => { void setAlarm(false); setTimers(({ [id]: _, ...rest }) => rest); };
+  /** The Pomodoro waits at the start of its next part. */
+  const stopTimer = (id: string) => {
+    const { action } = locate(id);
+    void setAlarm(false);
+    setTimers(({ [id]: old, ...rest }) => old && action?.type === 'pomodoro' ? { ...rest, [id]: { elapsed: 0, phase: nextPhase(action.param, old.phase) } } : rest);
+  };
   /** The timer goes on for one more minute. */
   const addMinute = (id: string) => {
     const { action } = locate(id);
     void setAlarm(false);
-    if (isTimer(action)) setTimers((all) => all[id] ? { ...all, [id]: { elapsed: timerLength(action) - 60_000, since: Date.now() } } : all);
+    if (isTimer(action)) setTimers((all) => all[id] ? { ...all, [id]: { ...(all[id].phase ? { phase: all[id].phase } : {}), elapsed: timerLength(action, all[id]) - 60_000, since: Date.now() } } : all);
   };
 
   const onPress = useRef((_control: string, _action: Action, _reset: boolean) => {});
@@ -132,6 +149,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
       else if (!state.rung && isOver(action, state, now)) {
         setTimers((all) => ({ ...all, [id]: { ...state, rung: true } }));
         void setAlarm(true);
+        if (action.type === 'pomodoro') { notify(`Pomodoro: ${phaseEnd(action, state)}.`); continue; }
         const length = timerParam(timerSeconds(action.param) ?? 0);
         notify(t('Minutnik: minął czas {0}.', length.includes(':') ? length : `${length} min`));
       }
@@ -143,6 +161,12 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const shown = [...states.map((state) => screenContent(view, 'dial', state)), ...KEYS.map((key) => screenContent(view, key, dialState))];
   const metrics = [...new Set(shown.flatMap(({ show }) => show?.type === 'gauge' ? [show.metric] : []))].sort().join();
   const ticks = shown.some(({ show, action }) => show?.type === 'clock' || (!show && countsTime(action, obs))) || Object.values(timers).some((state) => state.since !== undefined);
+  // Nobody sees the screens, so nothing is read for them.
+  const asleep = useRef(false);
+  const sources = asleep.current ? [] : shown.flatMap(({ show, action }) => !show && isFeed(action) ? sourcesOf(action) : []);
+  const { feeds, problems, refresh } = useFeeds(sources, now);
+  const slow = sources.length > 0;
+  const programs = JSON.stringify([...new Set(shown.flatMap(({ show, action }) => (!show || show.type === 'icon' || show.type === 'none') && action?.type === 'app' && action.shows && action.param ? [action.param] : []))].sort());
   const { warnings, help } = settings;
   const dialShowsSong = screenContent(view, 'dial', dialState).show?.type === 'song';
   /** The icon of one of these actions is on a screen. */
@@ -161,15 +185,42 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   }, notify);
   const liked = connected && heard?.spotify ? spotify.liked : null;
   const song = useMemo((): Song | undefined => heard && liked !== null ? { ...heard, liked } : heard, [heard?.title, heard?.artist, heard?.playing, heard?.time?.join(), heard?.picture, heard?.shuffle, heard?.repeat, liked]);
-  const rung = Object.keys(timers).filter((id) => timers[id].rung).map((id) => ({ id, name: locate(id).look?.label?.replace(/\s+/g, ' ') }));
+  const rung = Object.keys(timers).filter((id) => timers[id].rung).map((id) => ({ id, name: locate(id).look?.label?.replace(/\s+/g, ' ') ?? (locate(id).action?.type === 'pomodoro' ? phaseEnd(locate(id).action!, timers[id]) : undefined) }));
   const rings = rung.length > 0;
   const causes: Record<Warning, boolean | undefined> = { timer: rings, claudeAsks: useNews(claude, 'asks', 60_000), claudeDone: useNews(claude, 'done', 20_000), recording: obs.record?.active || obs.stream?.active, microphone: computer?.microphoneMuted, call: Boolean(computer?.call) };
   const warning = WARNING_IDS.find((id) => warnings[id] && causes[id]);
   // The end of a timer has to be seen.
   const dark = Boolean(computer?.dark) && !rings;
+  asleep.current = dark;
   useEffect(() => {
-    if (desktop) watchDisplays({ metrics: metrics ? metrics.split(',') : [], ticks }).catch((error) => notify(t('Nie udało się uruchomić wskaźników: {0}', errorText(error))));
-  }, [desktop, metrics, ticks, notify]);
+    if (desktop) watchDisplays({ metrics: metrics ? metrics.split(',') : [], ticks, slow, programs: hearing ? JSON.parse(programs) as string[] : [] }).catch((error) => notify(t('Nie udało się uruchomić wskaźników: {0}', errorText(error))));
+  }, [desktop, metrics, ticks, slow, programs, hearing, notify]);
+
+  const onFeed = useRef((_action: Action) => {});
+  onFeed.current = (action) => {
+    if (action.type === 'weather') {
+      const { param = '' } = action;
+      const old = views[param];
+      setNow(Date.now());
+      setViews({ ...views, [param]: { view: nextView(old && old.until > Date.now() ? old.view : weatherParts(param).view), until: Date.now() + VIEW_TIME } });
+    } else if (action.type === 'calendar') {
+      const link = calendarMeeting(calendarSources(action.param).map(({ address }) => feeds[address]), Date.now())?.link;
+      if (link) tryAction({ type: 'web', param: link }).catch((error) => notify(errorText(error)));
+      else { refresh(sourcesOf(action).map(({ address }) => address)); notify(t('To spotkanie nie ma linku do rozmowy. Kalendarz odczytuje się od nowa.')); }
+    } else refresh(sourcesOf(action).map(({ address }) => address));
+  };
+  useEffect(() => {
+    if (!desktop) return;
+    const stops = [subscribeFeeds((action) => onFeed.current(action)), subscribePrograms(setRunning)];
+    stops[1].then(() => setHearing(true), () => {});
+    return () => stops.forEach((stop) => void stop.then((unlisten) => unlisten(), () => {}));
+  }, [desktop]);
+  useEffect(() => {
+    const last = Math.max(0, ...Object.values(views).map(({ until }) => until)) - Date.now();
+    if (last <= 0) return;
+    const timeout = window.setTimeout(() => setViews({}), last);
+    return () => window.clearTimeout(timeout);
+  }, [views]);
 
   useEffect(() => {
     if (desktop) watchSpotify(JSON.parse(wanted) as SpotifyWanted).catch((error) => notify(errorText(error)));
@@ -178,6 +229,14 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const track = heard && [heard.title, heard.artist, heard.shuffle, heard.repeat].join('\n');
   useEffect(() => { if (desktop && asksSpotify && track) void spotifyTrackChanged(); }, [desktop, asksSpotify, track]);
 
+  const feedWidget = (action?: Action): Widget | undefined => {
+    if (!isFeed(action)) return undefined;
+    const addresses = sourcesOf(action).map(({ address }) => address);
+    const { param = '' } = action;
+    const result = action.type === 'calendar' ? calendarWidget(addresses.map((address) => feeds[address]), now, settings.halfDayClock)
+      : action.type === 'weather' ? weatherWidget(param, feeds[addresses[0]], now, views[param]?.view) : valueWidget(param, feeds[addresses[0]], now);
+    return result.value === '–' && !result.detail && addresses.some((address) => problems[address]) ? { ...result, detail: t('Brak danych') } : result;
+  };
   const widget = (control: string, state = dialState): Widget | undefined => {
     const { look, show, action, timer: slot } = screenContent(view, control, state);
     const named = (result: Widget) => {
@@ -185,13 +244,14 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
       return look.place === 'none' ? { ...result, label: '' } : look.label ? { ...result, label: look.label } : result;
     };
     if (show?.type === 'gauge') return named(gauge(show.metric, readings[show.metric], show.format));
-    if (show?.type === 'clock') return named(clock(now, show.style, settings.halfDayClock));
+    if (show?.type === 'clock') return named(clock(now, show.style, settings.halfDayClock, show.zone));
     if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
     if (leaving && action?.type === 'shutdown') return { label: t('Anuluj'), value: String(leaving.left), fraction: leaving.left / 10, state: true, alert: true };
     if (!show && action?.type === 'seek') { const place = songPlace(song); if (place) return named(place); }
     if (show?.type === 'timer') return named({ label: t('Minutnik'), value: '–' });
+    const feed = show ? undefined : feedWidget(action);
     const started = hiddenTimers(view, control, state).find((gesture) => timers[idOf(control, gesture)]);
-    const live = show ? undefined : obsWidget(action, obs, now) ?? homeWidget(action, home) ?? claudeLook(action, claude).widget ?? whatsappLook(action, computer?.unread).widget;
+    const live = show ? undefined : feed ?? obsWidget(action, obs, now) ?? homeWidget(action, home) ?? claudeLook(action, claude).widget ?? whatsappLook(action, computer?.unread).widget;
     if (!started) return live && named(live);
     // The chosen caption belongs to the action that is covered.
     const covering = timer(view.bindings[control][started]!, timers[idOf(control, started)], now);
@@ -200,6 +260,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   /** A gauge or a clock chosen for the screen has nothing to do with the action. */
   const status = (control: string, state = dialState): ObsStatus | undefined => {
     const { show, action } = screenContent(view, control, state);
+    if (action?.type === 'app' && action.shows && (!show || show.type === 'icon' || show.type === 'none')) return running.includes(action.param ?? '') ? 'on' : 'off';
     if (!show && action?.type === 'away') return away ? 'on' : 'off';
     if (!show && action?.type === 'crank') return crank ? 'on' : 'off';
     if (!show && action?.type === 'mute' && computer) return computer.microphoneMuted ? 'on' : 'off';
@@ -216,5 +277,5 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) ?? deskLook(action).cover }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, claude, readings, timers, view, pageId, dialState, isMissing, pictureOf, coverOf, leaving, crank, deskLook, failed, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, claude, readings, timers, feeds, problems, views, running, view, pageId, dialState, isMissing, pictureOf, coverOf, leaving, crank, deskLook, failed, currentLanguage()]);
 }

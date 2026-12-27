@@ -68,6 +68,7 @@ All of it is optional and off until it is turned on.
 
 - **Appearance** of every screen, independent of the action: still and animated pictures, about 2000 icons, colors, backgrounds, frames and captions with several lines. An active function can have a look of its own.
 - **Themes**: the background, the style of the keys, the dial and the light in one. Nine are ready, and others can be made and shared as files. Every page and folder can have its own, and the modules show a theme before it is used.
+- **Weather, calendar and Pomodoro** on the keys and on the dial, with clocks of other time zones and values from any address.
 - **Gauges, clock, timer and stopwatch**: processor, graphics card, memory, disks, network and battery.
 - **Lighting** of the base and of each knob and fader, different on every page, with a live preview. The base can warn about a recording, a call or a muted microphone.
 - **Resting**: the modules go dark when nobody uses the computer.
@@ -77,7 +78,7 @@ All of it is optional and off until it is turned on.
 - **Open windows on the keys** with live pictures: a press goes to a window, and holding a key only looks at it.
 - **Placing windows** by pressing a key, and sets of windows that return to their places on one or more screens.
 - **A live part of the screen** on a key, for example a counter or a progress bar.
-- **Last copied things** on the keys, pasted with one press.
+- **Last copied things** on the keys, pasted with one press and pinned by holding.
 - **Turning off, restarting and signing out** with a countdown that can be stopped.
 
 ### Automation
@@ -189,7 +190,10 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - Live pictures of windows change up to five times a second, and up to twice a second with more than four of them. A minimized window has no live picture, and Windows gives none of protected content.
 - Windows of programs running as administrator cannot be moved. Some programs do not let their windows be smaller than a certain size.
 - The crank repeats keys and not the mouse. Turning back sends `Ctrl + Z`, so it depends on how the program undoes changes.
-- Last copied things are kept only while a key for them is in the active profile, and they are gone after the application is closed. A password copied from a program that does not mark it as private is shown like any other text.
+- The weather comes from [Open-Meteo](https://open-meteo.com). The service gets the name of the place that is searched for and its position rounded to about a kilometer. It is asked only while the weather is on a screen.
+- The address of a calendar gives access to that calendar and is stored in the profile without encryption. Do not share a file with such a profile. Google may refresh the content behind this address with a delay of several hours.
+- A value from an address is read without signing in. A service that needs a header with a key is not supported.
+- Last copied things, also the pinned ones, are kept only while a key for them is in the active profile, and they are gone after the application is closed. A password copied from a program that does not mark it as private is shown like any other text.
 - Claude can be interrupted from a key only in a terminal. A prompt is sent only there as well. In the Claude app it is typed into the open conversation and waits for Enter. In the extensions for editors it does not work.
 - Claude Code tells the limits of the subscription only in a terminal and to the assistant, so they are as fresh as the last answer there.
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.

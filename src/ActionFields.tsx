@@ -3,6 +3,7 @@ import { ChevronDown, FolderOpen, Keyboard, Plus } from 'lucide-react';
 import { ClaudeFields, PlaceFields } from './ClaudeFields';
 import { WhatsAppChatFields } from './WhatsAppFields';
 import { HTTP_METHODS, readRequest, requestText, type HttpRequest } from './http';
+import { CalendarFields, PomodoroFields, ValueFields, WeatherFields } from './FeedFields';
 import { HomeFields } from './HomeFields';
 import { errorText, t } from './i18n';
 import { PAGE_TARGETS, ROOT_PAGE } from './keyPages';
@@ -73,13 +74,15 @@ export function StartField({ value, onChange, notify }: { value: string; onChang
 }
 
 /** What happens to a program that already runs. */
-export function RunningField({ action, onKey = false, onChange }: { action: Action; onKey?: boolean; onChange: (action: Action) => void }) {
+export function RunningField({ action, onKey = false, onScreen = false, onChange }: { action: Action; onKey?: boolean; /** The key can tell whether the program runs. */ onScreen?: boolean; onChange: (action: Action) => void }) {
   if (!startsProgram(action)) return null;
   const { running, ...rest } = action;
+  const { shows, ...silent } = action;
   return (
     <>
       <div className="setting"><span>{t('Przejdź do uruchomionego programu')}</span><Switch label={t('Przejdź do uruchomionego programu')} checked={running === true} onChange={(on) => onChange(on ? { ...rest, running: true } : rest)} /></div>
       <p className="hint field-hint">{t(running ? onKey && action.type === 'app' ? 'Pokazuje okno działającego programu albo go uruchamia. Kolejne naciśnięcie chowa okno, a gdy jest ich kilka, przechodzi do następnego.' : 'Gdy program już działa, pokaże się jego okno. Gdy nie działa, uruchomi się.' : 'Za każdym razem uruchomi się od nowa. Część programów i tak pozwala tylko na jedno okno.')}</p>
+      {onScreen && action.type === 'app' && <div className="setting"><span>{t('Pokazuj, czy program działa')}</span><Switch label={t('Pokazuj, czy program działa')} checked={shows === true} onChange={(on) => onChange(on ? { ...silent, shows: true } : silent)} /></div>}
     </>
   );
 }
@@ -193,6 +196,10 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'appVolume' || type === 'muteProgram') return <ProgramField action={action} inMacro={inMacro} onChange={onChange} notify={notify} />;
   if (type === 'windowView' || type === 'peekWindow') return <WindowField action={action} onChange={onChange} notify={notify} />;
   if (type === 'windowSet') return <WindowSetFields action={action} onChange={onChange} notify={notify} />;
+  if (type === 'pomodoro') return <PomodoroFields param={action.param} onChange={onChange} />;
+  if (type === 'weather') return <WeatherFields param={action.param} onChange={onChange} />;
+  if (type === 'calendar') return <CalendarFields param={action.param} onChange={onChange} />;
+  if (type === 'webValue') return <ValueFields param={action.param} onChange={onChange} />;
   if (type === 'screenPart') return <ScreenPartFields action={action} onChange={onChange} notify={notify} />;
   if (type === 'keys') return <ShortcutField value={action.param ?? ''} onChange={onChange} />;
   if (type === 'text') return <TextField param={action.param} onChange={onChange} />;

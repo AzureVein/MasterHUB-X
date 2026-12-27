@@ -109,7 +109,12 @@ export const checkAction = (action: Action) => invoke<string | null>('check_acti
 export const pickPath = (kind: ActionType) => invoke<string | null>('pick_path', { kind });
 
 /** Tells which readings the screens need, and whether something counts time. */
-export const watchDisplays = (watched: { metrics: string[]; ticks: boolean }) => invoke<void>('watch_displays', { watched });
+/** The text at an address, read by the application and not by this window. */
+export const readFeed = (address: string) => invoke<string>('read_feed', { address });
+export const subscribeFeeds = (onPress: (action: Action) => void): Promise<UnlistenFn> => listen<Action>('action-feed', (event) => onPress(event.payload));
+/** Commands of the programs that run now, out of the watched ones. */
+export const subscribePrograms = (onChange: (commands: string[]) => void): Promise<UnlistenFn> => listen<string[]>('programs-running', (event) => onChange(event.payload));
+export const watchDisplays = (watched: { metrics: string[]; ticks: boolean; slow: boolean; programs: string[] }) => invoke<void>('watch_displays', { watched });
 /** `time` has the seconds from the start and of the whole song. `cover` changes together with the picture, zero means that there is none. */
 /** What is needed now. Nothing else is read. */
 export interface Watched { song: boolean; devices: boolean; microphone: boolean; call: boolean; screenshots: boolean; downloads: boolean; whatsapp: boolean; blank: { minutes: number; locked: boolean } }

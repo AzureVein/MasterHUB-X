@@ -20,6 +20,8 @@ import { ColorSwatches, Fold, Segmented, Slider, Switch, useMenu } from './ui';
 import { SONG_DETAILS, hiddenDetails, sizedShow, tileOf } from './songTile';
 import { SongTilePicker } from './SongTilePicker';
 import type { Displays } from './useDisplays';
+import { isFeed } from './feeds';
+import { ZoneField } from './FeedFields';
 import { CLOCK_STYLES, GAUGE_FORMATS, METRICS, type GaugeFormat, type Metric } from './widgets';
 
 /** Used until the list of installed fonts arrives. */
@@ -181,7 +183,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   const isGauge = show?.type === 'gauge';
   const isSong = show?.type === 'song';
   const tiled = isSong && !dial && !covering && Boolean(tile);
-  const isWidget = isSong || isGauge || show?.type === 'clock' || show?.type === 'timer' || action?.type === 'screen' || (!show && isTimer(action));
+  const isWidget = isSong || isGauge || show?.type === 'clock' || show?.type === 'timer' || action?.type === 'screen' || (!show && (isTimer(action) || isFeed(action)));
   const hasOwnIcon = Boolean(displays.pictureOf(action));
   const hasIcon = show?.type === 'icon' || (!show && !isWidget && action && !look.image);
 
@@ -252,10 +254,11 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
       {isGauge && displays.isMissing(show.metric) && <p className="problem" role="status">{show.metric === 'cpuTemp'
         ? t('Windows nie udostępnia tej temperatury. Zainstaluj bezpłatny LibreHardwareMonitor i włącz w nim Options > Remote Web Server > Run.')
         : t('Ten komputer nie podaje tej wartości.')}</p>}
-      {show?.type === 'clock' && <label className="field"><span>{t('Zegar')}</span><div className="select"><select className="input" data-field="clock" value={show.style ?? CLOCK_STYLES[0]} onChange={(event) => change({ show: { type: 'clock', style: event.target.value } }, 'show')}>
+      {show?.type === 'clock' && <label className="field"><span>{t('Zegar')}</span><div className="select"><select className="input" data-field="clock" value={show.style ?? CLOCK_STYLES[0]} onChange={(event) => change({ show: { ...show, style: event.target.value } }, 'show')}>
         {CLOCK_STYLES.map((name) => <option key={name} value={name}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>}
-      {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik albo Stoper, na przykład do dwukliku.')}</p>}
+      {show?.type === 'clock' && <ZoneField value={show.zone} onChange={(zone) => change({ show: { type: 'clock', ...(show.style ? { style: show.style } : {}), ...(zone ? { zone } : {}) } }, 'show')} />}
+      {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik, Stoper albo Pomodoro, na przykład do dwukliku.')}</p>}
       {covering && <p className="hint">{t('Gdy gra muzyka, ten ekran jest częścią utworu z elementu: {0}. Akcja przycisku działa dalej.', controlName(covering))}</p>}
       {isSong && !dial && !covering && <SongTilePicker profile={profile} control={control} names={names} song={displays.song} onPick={(cols, rows) => change({ show: sizedShow(cols, rows) }, 'show')} />}
       {dialSong && <div className="song-view" data-field="song-view">

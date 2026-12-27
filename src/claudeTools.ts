@@ -25,11 +25,11 @@ export interface ToolContext {
 export interface ToolResult { /** For Claude. */ text: string; change?: { profiles: Profile[]; activeId?: string; /** For the user. */ message: string } }
 
 /** They start code or send data, or their settings are too complex for a text, so only the user sets them. */
-const BY_HAND: ActionType[] = ['script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat', 'windowSet', 'screenPart'];
+const BY_HAND: ActionType[] = ['script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat', 'windowSet', 'screenPart', 'weather', 'calendar', 'webValue'];
 /** What may hold something private, or a password. */
-const PRIVATE: ActionType[] = ['windowSet', 'text', 'http', 'haService', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat'];
+const PRIVATE: ActionType[] = ['windowSet', 'calendar', 'webValue', 'text', 'http', 'haService', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat'];
 /** They work without a setting. */
-const OPTIONAL: ActionType[] = ['timer', 'spotifyDevice'];
+const OPTIONAL: ActionType[] = ['timer', 'pomodoro', 'spotifyDevice'];
 const CONTROLS = [...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`), 'dial', 'knob-1', 'knob-2', 'knob-3', 'fader-1', 'fader-2', 'fader-3', 'fader-4', 'fader-5', 'roller-1', 'roller-2'];
 const COLOR = /^#[0-9a-f]{6}$/i;
 const LIST_LIMIT = 40;
@@ -37,7 +37,7 @@ const LIST_LIMIT = 40;
 const PARAMS: Partial<Record<ActionType, string>> = {
   app: 'the text "app" from list_programs', appVolume: 'the text "program" from list_programs', muteProgram: 'the text "program" from list_programs',
   keys: 'a shortcut, for example Ctrl + Shift + S', turnKeys: 'two shortcuts for turning left and right, for example Ctrl + Z | Ctrl + Y', web: 'an address that starts with https://',
-  timer: 'minutes, or minutes:seconds', macro: 'id of a macro from get_modules', profile: 'id of a profile from get_modules', page: `${PAGE_TARGETS.map(([id]) => id).join(', ')}, ${ROOT_PAGE}, or the name or the id of a page`,
+  timer: 'minutes, or minutes:seconds', pomodoro: 'minutes of work, of a break and of the long break, and how many rounds come before the long one, for example 25 5 15 4', macro: 'id of a macro from get_modules', profile: 'id of a profile from get_modules', page: `${PAGE_TARGETS.map(([id]) => id).join(', ')}, ${ROOT_PAGE}, or the name or the id of a page`,
   folder: 'a full path of a folder', sound: 'a full path of a sound file', text: 'the text to type',
   scene: 'name of the scene', obsMute: 'name of the source', obsVolume: 'name of the source', sourceVisibility: 'name of the scene, a new line, name of the source',
   haSwitch: 'id of the device, for example light.desk', haRun: 'id, for example scene.evening', haShow: 'id of the device', haLevel: 'id of the device', spotifyPlay: 'link to the playlist', spotifyAdd: 'link to the playlist',

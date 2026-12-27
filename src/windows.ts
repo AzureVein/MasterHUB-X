@@ -53,7 +53,7 @@ export function keptWindow(line: string): { program: string; screen: string } {
 }
 
 export interface OpenWindow { id: string; program: string; title: string }
-export interface Clip { kind: 'text' | 'link' | 'files' | 'picture'; title: string; picture: string | null }
+export interface Clip { kind: 'text' | 'link' | 'files' | 'picture'; title: string; picture: string | null; /** It stays when new things come. */ pinned?: boolean }
 
 /** Windows that stay keep their keys, so that nothing moves under a finger. */
 export function sameOrder(old: OpenWindow[], now: OpenWindow[]): OpenWindow[] {

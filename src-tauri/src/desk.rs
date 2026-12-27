@@ -67,12 +67,15 @@ pub struct WindowEntry { id: String, program: String, title: String }
 pub fn list_windows() -> Vec<WindowEntry> { executor::open_windows().into_iter().map(|window| WindowEntry { id: window.id.to_string(), program: window.program, title: window.title }).collect() }
 
 #[derive(Clone, Serialize)]
-struct ClipEntry { kind: &'static str, title: String, picture: Option<String> }
+struct ClipEntry { kind: &'static str, title: String, picture: Option<String>, pinned: bool }
+
+/// After a change that did not come from the clipboard.
+pub fn publish_clips(app: &AppHandle) { use tauri::Manager; publish(app, lock(&app.state::<Desk>().clips).as_ref()); }
 
 fn publish(app: &AppHandle, keeper: Option<&ClipKeeper>) {
     let entries: Vec<ClipEntry> = keeper.map(ClipKeeper::list).unwrap_or_default().into_iter().map(|clip| ClipEntry {
         kind: match clip.kind { ClipKind::Text => "text", ClipKind::Link => "link", ClipKind::Files => "files", ClipKind::Picture => "picture" },
-        title: clip.title, picture: clip.picture.as_ref().map(address),
+        title: clip.title, picture: clip.picture.as_ref().map(address), pinned: clip.pinned,
     }).collect();
     let _ = app.emit("clips", entries);
 }

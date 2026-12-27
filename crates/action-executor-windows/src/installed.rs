@@ -62,6 +62,13 @@ pub fn program_icon(source: &str) -> Option<Icon> {
     }))).ok().flatten()
 }
 
+/// File name of the program that a command starts, in lower case. A path with arguments has quotes.
+pub fn command_file(command: &str) -> Option<String> {
+    let command = command.trim();
+    let (target, arguments) = command.strip_prefix('"').and_then(|rest| rest.split_once('"')).unwrap_or((command, ""));
+    program_file(target, arguments).map(|file| file.rsplit('\\').next().unwrap_or_default().to_string())
+}
+
 /// The file that runs after this command: a full path, or only a name when the place is not known. In lower case.
 pub(crate) fn program_file(target: &str, arguments: &str) -> Option<String> {
     let file = if target.starts_with(STORE_PREFIX) {

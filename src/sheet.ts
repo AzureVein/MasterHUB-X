@@ -31,7 +31,9 @@ function windowEntries(windows: OpenWindow[]): Entry[] {
   });
 }
 
-const clipEntries = (clips: Clip[]): Entry[] => clips.map((_, index) => ({ bindings: { press: { type: 'clips', param: String(index) } } }));
+/** The frame of a copied thing that stays on the list. */
+const PINNED = '#a98bff';
+const clipEntries = (clips: Clip[]): Entry[] => clips.map(({ pinned }, index) => ({ bindings: { press: { type: 'clips', param: String(index) }, hold: { type: 'clips', param: `${index}\npin` } }, ...(pinned ? { look: { frame: PINNED } } : {}) }));
 
 /** How many pages of keys there are. The first key leads back, and with more pages the last one leads on. */
 export function sheetPages(count: number): number { return count <= 14 ? 1 : Math.ceil(count / 13); }
@@ -48,7 +50,7 @@ export function sheetView(profile: Profile, kind: SheetKind, page: number, windo
   const shown = entries.slice(at * free.length, (at + 1) * free.length);
   const bindings: Record<string, Bindings> = { ...others(profile.bindings), [back]: { press: { type: 'page', param: PARENT_PAGE } } };
   const looks: Record<string, KeyLook> = others(profile.looks);
-  shown.forEach((entry, index) => { bindings[free[index]] = entry.bindings; });
+  shown.forEach((entry, index) => { bindings[free[index]] = entry.bindings; if (entry.look) looks[free[index]] = entry.look; });
   if (forward) { bindings[forward] = { press: { type: 'page', param: 'next' } }; looks[forward] = { label: `${at + 1} / ${pages}` }; }
   if (!shown.length) looks[free[6]] = { label: kind === 'windows' ? t('Brak okien') : t('Jeszcze nic'), place: 'middle' };
   return { ...profile, bindings, looks };

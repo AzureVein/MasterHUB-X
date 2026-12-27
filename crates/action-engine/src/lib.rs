@@ -59,7 +59,9 @@ pub enum ActionType {
     ScreenPart, Clips, Crank,
     /// Only shows something on the screen.
     Screen, HaShow,
-    Timer, Stopwatch,
+    Timer, Stopwatch, Pomodoro,
+    /// Shows something from the internet.
+    Weather, Calendar, WebValue,
     Volume, AppVolume, OtherVolume, Microphone, Brightness, ModuleBrightness, Scroll, Zoom, Timeline,
     /// Two opposite actions, one for each direction.
     TurnTrack, TurnUndo, TurnDesktop, TurnKeys,
@@ -69,7 +71,7 @@ pub enum ActionType {
 
 impl ActionType {
     /// A press starts and pauses it, a hold starts it over.
-    fn is_timer(self) -> bool { matches!(self, Self::Timer | Self::Stopwatch) }
+    fn is_timer(self) -> bool { matches!(self, Self::Timer | Self::Stopwatch | Self::Pomodoro) }
 
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {

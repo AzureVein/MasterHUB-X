@@ -92,7 +92,7 @@ function tileFace(profile: Profile, control: string, song: Song, failed?: boolea
 function textFace(profile: Profile, control: string, { look, action }: ScreenContent, text: string, fill?: string): Face {
   const dial = control === 'dial';
   const style = { ...themeStyle(profile, control), ...look };
-  return { screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'), title: text, own: true, place: 'middle', ...(fill ? { fill } : {}), color: keyColor(action, look), font: style.font, textSize: style.textSize, ...(style.round && !dial ? { round: true } : {}) };
+  return { screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'), title: text, own: true, place: 'middle', ...(fill ? { fill } : {}), color: keyColor(action, look), font: style.font, textSize: style.textSize, ...(look.frame && look.frame !== 'none' ? { frame: look.frame } : {}), ...(style.round && !dial ? { round: true } : {}) };
 }
 
 /** Their picture comes from outside and takes the whole screen. */

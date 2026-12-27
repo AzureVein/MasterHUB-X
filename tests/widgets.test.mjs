@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { dialAction, dialSlot } from '../src/dialMenu.ts';
 import { gestureFor } from '../src/model.ts';
 import { newProfile } from '../src/storage.ts';
-import { CLOCK_STYLES, METRICS, clock, gauge, isOver, pressTimer, timer, timerParam } from '../src/widgets.ts';
+import { CLOCK_STYLES, METRICS, clock, gauge, isOver, isZone, nextPhase, pomodoroParts, pressTimer, timer, timerParam } from '../src/widgets.ts';
 
 const GB = 1024 ** 3;
 const pick = ({ value, unit, detail, alert }) => [value, unit, detail, Boolean(alert)];
@@ -61,6 +61,31 @@ test('long times show hours, and a wrong number of minutes shows nothing', () =>
   assert.equal(timer({ type: 'timer', param: '1:05' }, undefined, 0).value, '01:05');
   assert.deepEqual([90, 300, 61].map(timerParam), ['1:30', '5', '1:01']);
   for (const param of ['', '0', 'x', '1:60', '600']) assert.equal(timer({ type: 'timer', param }, undefined, 0).value, '–');
+});
+
+test('a clock of another place shows its hours and its name', () => {
+  const time = Date.UTC(2026, 6, 1, 13, 5);
+  assert.deepEqual([clock(time, CLOCK_STYLES[2], false, 'America/New_York').value, clock(time, CLOCK_STYLES[0], false, 'Asia/Tokyo').value, clock(time, CLOCK_STYLES[2], true, 'America/New_York').label], ['09:05', '22:05', 'New York']);
+  assert.deepEqual(['Europe/Warsaw', 'Mars/Base'].map(isZone), [true, false]);
+});
+
+test('the Pomodoro goes from work to breaks and back', () => {
+  const action = { type: 'pomodoro', param: '2 1 3 2' };
+  const MINUTE = 60_000;
+  assert.deepEqual([timer(action, undefined, 0).label, timer(action, undefined, 0).value], ['Pomodoro', '02:00']);
+  const kinds = [];
+  let phase;
+  for (let step = 0; step < 5; step += 1) { phase = nextPhase(action.param, phase); kinds.push(phase.kind); }
+  assert.deepEqual(kinds, ['short', 'work', 'long', 'work', 'short']);
+  const work = pressTimer(action, undefined, 0, false);
+  assert.deepEqual([isOver(action, work, 2 * MINUTE - 1), isOver(action, work, 2 * MINUTE)], [false, true]);
+  assert.equal(timer(action, work, MINUTE).detail, '1 z 2');
+  const rest = pressTimer(action, work, 2 * MINUTE, false);
+  assert.deepEqual([timer(action, rest, 2 * MINUTE).label, timer(action, rest, 2 * MINUTE).value, rest.since], ['Przerwa', '01:00', 2 * MINUTE]);
+  const paused = pressTimer(action, rest, 2.5 * MINUTE, false);
+  assert.deepEqual([paused.phase.kind, timer(action, paused, 9 * MINUTE).value], ['short', '00:30']);
+  assert.equal(pressTimer(action, paused, 0, true), undefined);
+  assert.deepEqual([pomodoroParts(''), pomodoroParts('50 0 x 99')], [[25, 5, 15, 4], [50, 5, 15, 4]]);
 });
 
 test('gauges show a number, a percentage or both', () => {

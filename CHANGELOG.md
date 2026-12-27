@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.33.0] - 2026-12-27
+
+### Added
+
+- **Weather** on a key or on the dial, for a place found by its name. A press goes through four views: now, today, tomorrow and the chance of rain. The data comes from Open-Meteo, without an account.
+- **Calendar.** The next meeting with the time left to it, from the iCal address of Google Calendar, Outlook or another calendar. The key warns 5 minutes before the start, and a press opens the link to the call in Google Meet, Teams, Zoom and similar services. Repeating, moved and cancelled meetings and other time zones are taken into account.
+- **Pomodoro.** Counts down work and breaks in turns, with a long break after a few rounds. A press starts, pauses and goes on to the next part.
+- **A value from an address.** A number or a short text from the internet or from the home network, also from a chosen place in a JSON answer.
+- **Clocks of other places.** The clock has a choice of the time zone.
+- **The state of a program.** A key that starts a program can light its frame while the program is running. This is a switch at the key, and existing keys look as before.
+- **Pinning copied things.** Holding a copied thing on the keys keeps it at the front when new ones come, and holding it again lets it go. Up to 9 things can be pinned.
+
 ## [0.32.0] - 2026-12-27
 
 ### Added

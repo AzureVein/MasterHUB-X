@@ -1,4 +1,5 @@
 import type { Action } from './types.ts';
+import type { WeatherIcon } from './weather.ts';
 import { currentLanguage, locale, t } from './i18n.ts';
 
 /** What a screen shows instead of an icon: a gauge, a clock or a timer. */
@@ -16,6 +17,12 @@ export interface Widget {
   alert?: boolean;
   /** The dark half of blinking. */
   dim?: boolean;
+  /** One more line, only for the dial. */
+  more?: string;
+  /** A long label is cut and not wrapped. */
+  oneLine?: boolean;
+  /** Stands before the value. */
+  icon?: WeatherIcon;
 }
 
 export interface Reading { value: number; of?: number }
@@ -84,15 +91,44 @@ export function gauge(metric: Metric, reading?: Reading | null, format = GAUGE_F
 
 export const CLOCK_STYLES = ['Godzina i data', 'Godzina z sekundami', 'Sama godzina'];
 /** With `half` the clock has 12 hours, and AM or PM goes to the small text, where every screen has room for it. */
-export function clock(now: number, style?: string, half = false): Widget {
-  const date = new Date(now);
+export function clock(now: number, style?: string, half = false, zone?: string): Widget {
+  const date = zone ? timeIn(zone, now) : new Date(now);
   const hours = date.getHours();
   const time = `${half ? hours % 12 || 12 : two(hours)}:${two(date.getMinutes())}`;
   const part = half ? { detail: hours < 12 ? 'AM' : 'PM' } : {};
-  if (style === CLOCK_STYLES[1]) return { label: '', value: `${time}:${two(date.getSeconds())}`, ...part };
-  if (style === CLOCK_STYLES[2]) return { label: '', value: time, ...part };
+  const city = zone ? zoneCity(zone) : '';
+  if (style === CLOCK_STYLES[1]) return { label: city, value: `${time}:${two(date.getSeconds())}`, ...part };
+  if (style === CLOCK_STYLES[2]) return { label: city, value: time, ...part };
   const day = date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+  if (zone) return { label: city, value: time, detail: `${date.toLocaleDateString(locale(), { weekday: 'short' })}${half ? `, ${part.detail}` : ` ${date.getDate()}`}`, oneLine: true };
   return { label: date.toLocaleDateString(locale(), { weekday: 'short' }), value: time, detail: half ? `${day}, ${part.detail}` : day };
+}
+
+/** The clock of another place, as a date with the hours of that place. */
+function timeIn(zone: string, now: number): Date {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(now).map(({ type, value }) => [type, Number(value)]));
+  return new Date(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+}
+export function isZone(zone: string): boolean {
+  try { return Boolean(new Intl.DateTimeFormat('en-US', { timeZone: zone })); } catch { return false; }
+}
+/** `America/New_York` as `New York`. */
+export const zoneCity = (zone: string) => zone.split('/').pop()!.replaceAll('_', ' ');
+
+/** Which part of the Pomodoro goes on. `done` counts the finished times of work since the last long break. */
+export interface Phase { kind: 'work' | 'short' | 'long'; done: number }
+
+/** Minutes of work, of a break and of the long break, and how many times the work comes before the long one. The limits are in `plan.rs` as well. */
+export const POMODORO = [25, 5, 15, 4];
+export const POMODORO_LIMITS = [180, 60, 120, 12];
+export function pomodoroParts(param = ''): number[] {
+  const numbers = param.trim().split(/\s+/).map(Number);
+  return POMODORO.map((usual, index) => Number.isInteger(numbers[index]) && numbers[index] >= 1 && numbers[index] <= POMODORO_LIMITS[index] ? numbers[index] : usual);
+}
+export function nextPhase(param: string | undefined, { kind, done }: Phase = { kind: 'work', done: 0 }): Phase {
+  if (kind === 'long') return { kind: 'work', done: 0 };
+  if (kind === 'short') return { kind: 'work', done };
+  return { kind: done + 1 >= pomodoroParts(param)[3] ? 'long' : 'short', done: done + 1 };
 }
 
 /** A running or paused timer, or a stopwatch. A missing one has not started. */
@@ -103,6 +139,8 @@ export interface TimerState {
   since?: number;
   /** The end was already announced. */
   rung?: boolean;
+  /** Only for the Pomodoro. */
+  phase?: Phase;
 }
 
 /** Minutes, or minutes and seconds as `1:30`. Nothing when it is not a time. The same is in `plan.rs`. */
@@ -114,15 +152,20 @@ export function timerSeconds(param = ''): number | undefined {
 export const LONGEST_TIMER = 599 * 60 + 59;
 export const timerParam = (seconds: number) => seconds % 60 ? `${Math.floor(seconds / 60)}:${two(seconds % 60)}` : String(seconds / 60);
 
-export const timerLength = (action: Action) => action.type === 'timer' ? (timerSeconds(action.param) ?? NaN) * 1000 : Infinity;
+export function timerLength(action: Action, state?: TimerState): number {
+  if (action.type === 'pomodoro') return pomodoroParts(action.param)[['work', 'short', 'long'].indexOf(state?.phase?.kind ?? 'work')] * 60_000;
+  return action.type === 'timer' ? (timerSeconds(action.param) ?? NaN) * 1000 : Infinity;
+}
 const elapsedAt = (state: TimerState | undefined, now: number) => (state?.elapsed ?? 0) + (state?.since === undefined ? 0 : Math.max(0, now - state.since));
-export const isOver = (action: Action, state: TimerState | undefined, now: number) => state !== undefined && elapsedAt(state, now) >= timerLength(action);
+export const isOver = (action: Action, state: TimerState | undefined, now: number) => state !== undefined && elapsedAt(state, now) >= timerLength(action, state);
 
-/** A press starts and pauses. After the end it brings back the full time. */
+/** A press starts and pauses. After the end it brings back the full time, and the Pomodoro goes on to the next part. */
 export function pressTimer(action: Action, state: TimerState | undefined, now: number, reset: boolean): TimerState | undefined {
-  if (reset || isOver(action, state, now)) return undefined;
-  if (state?.since !== undefined) return { elapsed: elapsedAt(state, now) };
-  return { elapsed: state?.elapsed ?? 0, since: now };
+  if (reset) return undefined;
+  const phase = state?.phase ? { phase: state.phase } : {};
+  if (isOver(action, state, now)) return action.type === 'pomodoro' ? { elapsed: 0, since: now, phase: nextPhase(action.param, state?.phase) } : undefined;
+  if (state?.since !== undefined) return { ...phase, elapsed: elapsedAt(state, now) };
+  return { ...phase, elapsed: state?.elapsed ?? 0, since: now };
 }
 
 export function duration(seconds: number): string {
@@ -131,17 +174,25 @@ export function duration(seconds: number): string {
   return hours ? `${hours}:${rest}` : rest;
 }
 
+/** What comes after the part that has just ended. */
+export const phaseEnd = (action: Action, state?: TimerState) => nextPhase(action.param, state?.phase).kind === 'work' ? t('Do pracy') : t('Przerwa');
+
 export function timer(action: Action, state: TimerState | undefined, now: number): Widget {
   const elapsed = elapsedAt(state, now);
   const detail = state ? undefined : 'Start';
   const paused = state !== undefined && state.since === undefined;
   const named = (name: string) => paused ? { label: t('Pauza'), state: true } : { label: name };
   if (action.type === 'stopwatch') return { ...named(t('Stoper')), value: duration(Math.floor(elapsed / 1000)), detail };
-  const length = timerLength(action);
+  const length = timerLength(action, state);
   if (!(length > 0)) return { label: t('Minutnik'), value: '–' };
-  if (isOver(action, state, now)) return { label: t('Koniec'), state: true, value: '00:00', fraction: 0, alert: true, dim: Math.floor(now / 500) % 2 === 1 };
+  if (isOver(action, state, now)) return { label: action.type === 'pomodoro' ? phaseEnd(action, state) : t('Koniec'), state: true, value: '00:00', fraction: 0, alert: true, dim: Math.floor(now / 500) % 2 === 1 };
   // The full time stays for the first second, and zero comes together with the sound.
   const left = Math.ceil((length - elapsed) / 1000);
   // The bar moves with the seconds, so the screen is sent once a second.
-  return { ...named(t('Minutnik')), value: duration(left), detail, fraction: left * 1000 / length };
+  const rest = { value: duration(left), detail, fraction: left * 1000 / length };
+  if (action.type !== 'pomodoro') return { ...named(t('Minutnik')), ...rest };
+  if (!state) return { label: 'Pomodoro', ...rest };
+  const { kind, done } = state.phase ?? { kind: 'work', done: 0 };
+  const name = kind === 'work' ? t('Skupienie') : kind === 'long' ? t('Długa przerwa') : t('Przerwa');
+  return { label: paused ? t('Pauza') : name, state: true, ...rest, detail: kind === 'work' ? t('{0} z {1}', done + 1, pomodoroParts(action.param)[3]) : paused ? name : undefined };
 }

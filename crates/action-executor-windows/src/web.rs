@@ -53,6 +53,9 @@ pub fn send(method: &str, headers: &[String], address: &str, body: &str) -> Resu
 /// The beginning of a file from the internet, at most `limit` bytes.
 pub fn read_address(address: &str, limit: usize) -> Result<Vec<u8>, String> { request("GET", &[], address, "", limit).map(|answer| answer.content) }
 
+/// A text from the internet. A letter that is not in UTF-8 is replaced.
+pub fn read_text(address: &str, limit: usize) -> Result<String, String> { read_address(address, limit).map(|content| String::from_utf8_lossy(&content).trim_start_matches('\u{feff}').to_string()) }
+
 /// What a server has answered, also when it refuses.
 pub struct Answer {
     pub status: u16,

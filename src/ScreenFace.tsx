@@ -13,6 +13,7 @@ import { DIAL_IDLE_IMAGE } from './model';
 import { aspectOf, gradientLine, placePicture } from './placing';
 import { wallPicture, type Wall } from './wallpaper';
 import { CELL, fitSize, flowText, type SongPart } from './songTile';
+import { WEATHER_ICONS } from './weatherIcons';
 import type { Widget } from './widgets';
 
 /** Everything that a screen shows, except the pixels of the picture. */
@@ -521,8 +522,12 @@ const Paused = ({ x, y, size }: { x: number; y: number; size: number }) => (
 
 const RING = 'M46.5 193.5A104 104 0 1 1 193.5 193.5';
 
+/** Room for the icon before the value, in the size of the value. */
+const ICON_ROOM = 1.12;
+
 function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
-  const { label, value, unit, detail, fraction, alert, dim } = widget;
+  const { label, value, unit, detail, fraction, alert, dim, more, oneLine } = widget;
+  const icon = widget.icon && WEATHER_ICONS[widget.icon];
   const dial = face.screen === 'dial';
   const family = familyOf(face);
   const middle = dial ? 120 : 36;
@@ -536,7 +541,10 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
   const percent = !dial && unit === '%';
   const lines: { text: string; size: number; weight?: number }[] = [];
   const labelSize = scaled(dial ? 21 : 11.5, face.textSize);
-  const labels = label ? wrapText(label, (dial ? 150 : 66) / labelSize, (part) => widthOf(part, family, 600)) : [];
+  const wrapped = label ? wrapText(label, (dial ? 150 : 66) / labelSize, (part) => widthOf(part, family, 600)) : [];
+  // A long title of a meeting would leave no room for the time.
+  const most = oneLine ? dial ? 2 : 1 : wrapped.length;
+  const labels = wrapped.length > most ? [...wrapped.slice(0, most - 1), clip(wrapped.slice(most - 1).join(' '), labelSize, dial ? 150 : 66, family, 600)] : wrapped;
   let labelTop: number | undefined;
   if (labels.length && face.textY !== undefined) {
     const tall = labels.length * labelSize * 1.16;
@@ -550,9 +558,10 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
   // A key has room for one line. The detail repeats the unit.
   const second = dial ? detail : detail ?? (percent ? undefined : unit);
   if (second) under.push({ text: second, size: scaled(dial ? (unit ? 17 : 21) : 11, face.textSize), weight: dial && unit ? 400 : 600 });
+  if (dial && more) under.push({ text: more, size: scaled(17, face.textSize), weight: 400 });
   const height = (items: typeof lines) => items.reduce((sum, item) => sum + item.size * 1.25, 0);
 
-  const wide = widthOf(value, family, 700) + (percent ? widthOf(' %', family, 600) * 0.55 : 0);
+  const wide = widthOf(value, family, 700) + (percent ? widthOf(' %', family, 600) * 0.55 : 0) + (icon ? ICON_ROOM : 0);
   const size = Math.max(8, Math.min(scaled(dial ? 62 : 26, face.mainSize), room / wide, (bottom - top - height(lines) - height(under)) / 1.05));
   const rows = face.place === 'bottom' ? [{ text: value, size, value: true }, ...under, ...lines] : [...lines, { text: value, size, value: true }, ...under];
   let y = (top + bottom - height(lines) - height(under) - size * 1.05) / 2;
@@ -569,8 +578,9 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
         const line = row.size * ('value' in row ? 1.05 : 1.25);
         const at = y + line / 2;
         y += line;
-        if ('value' in row) return (
-          <text key={index} x={middle} y={at + size * 0.35} textAnchor="middle" fontFamily={family} fontSize={size} fontWeight={700} fill={main}>{value}{percent && <tspan fontSize={size * 0.55} fontWeight={600}> %</tspan>}</text>
+        if ('value' in row) return (<g key={index}>
+          {icon && <svg x={middle - wide * size / 2} y={at - size * 0.42} width={size * 0.95} height={size * 0.84} viewBox={`0 0 ${icon.width} ${icon.height}`}><path d={icon.path} fill={face.gaugeColor ?? icon.color} /></svg>}
+          <text x={middle + (icon ? ICON_ROOM * size / 2 : 0)} y={at + size * 0.35} textAnchor="middle" fontFamily={family} fontSize={size} fontWeight={700} fill={main}>{value}{percent && <tspan fontSize={size * 0.55} fontWeight={600}> %</tspan>}</text></g>
         );
         const weight = 'weight' in row ? row.weight : 600;
         return <Text key={index} x={middle} y={at} size={row.size} weight={weight} family={family} fill={quiet}>{clip(row.text, row.size, dial ? Math.min(176, chord(at, row.size) - 14) : 68, family, weight ?? 600)}</Text>;
