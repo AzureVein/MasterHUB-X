@@ -42,7 +42,7 @@ impl Step {
 
     /// Another round would lock the computer or put it to sleep again before the user can stop the macro.
     fn ends_rounds(&self) -> bool {
-        matches!(self, Self::Action { action, .. } if matches!(action.kind, ActionType::Lock | ActionType::Sleep))
+        matches!(self, Self::Action { action, .. } if matches!(action.kind, ActionType::Lock | ActionType::Sleep | ActionType::Shutdown))
     }
 
     fn opens(&self) -> bool {
@@ -199,7 +199,8 @@ pub fn plan_step(action: &Action, level: Option<u8>) -> Result<Option<Task>, Str
     let motion = match action.kind {
         ActionType::Volume | ActionType::AppVolume | ActionType::OtherVolume | ActionType::Microphone | ActionType::Brightness | ActionType::ModuleBrightness | ActionType::ObsVolume => Motion::Level { value: level.ok_or("Ustaw poziom.")?, change: 0 },
         // A macro inside a macro could run forever. The others belong to a control.
-        ActionType::Macro | ActionType::Timer | ActionType::Stopwatch | ActionType::Screen | ActionType::KeyFolder => return Err("Ta akcja nie działa w makrze.".into()),
+        ActionType::Macro | ActionType::Timer | ActionType::Stopwatch | ActionType::Screen | ActionType::KeyFolder
+            | ActionType::Windows | ActionType::PeekWindow | ActionType::ScreenPart | ActionType::Clips | ActionType::Crank => return Err("Ta akcja nie działa w makrze.".into()),
         kind if kind.is_continuous() => return Err("Ta akcja nie działa w makrze.".into()),
         _ => Motion::Once,
     };

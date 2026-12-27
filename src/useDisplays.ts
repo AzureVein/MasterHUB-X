@@ -14,6 +14,9 @@ import { useSurroundings, type Song } from './useSurroundings';
 import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays, type Computer, spotifyTrackChanged, watchSpotify } from './lib';
 import { spotifyStatus, spotifyTexts, type SpotifyState, type SpotifyWanted } from './spotify';
 import type { ObsStatus } from './obs';
+import type { CrankState } from './lib';
+import type { DeskLook } from './useDesk';
+import type { Leaving } from './useLeaving';
 import { whatsappLook } from './whatsapp';
 import type { Warning } from './moduleLights';
 import type { Settings } from './storage';
@@ -48,6 +51,8 @@ export interface Displays {
   dialShowsSong: boolean;
 }
 
+export interface Desk { leaving: Leaving | null; crank: CrankState | null; /** Live pictures of windows, and copied things. */ look: (action?: Action) => DeskLook }
+
 /** Runs the gauges, clocks and timers. Timers of other pages and profiles go on in the background. */
 /** Whether a session has been in this state for less than the given time. What was there when the application started is not news. */
 function useNews({ sessions }: ClaudeState, state: ClaudeSessionState, stays: number): boolean {
@@ -63,7 +68,7 @@ function useNews({ sessions }: ClaudeState, state: ClaudeSessionState, stays: nu
   return ends > Date.now();
 }
 
-export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, watchesWhatsApp: boolean, notify: (message: string) => void): Displays {
+export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, watchesWhatsApp: boolean, { leaving, crank, look: deskLook }: Desk, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
   const [readings, setReadings] = useState<Readings>({});
@@ -182,6 +187,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     if (show?.type === 'gauge') return named(gauge(show.metric, readings[show.metric], show.format));
     if (show?.type === 'clock') return named(clock(now, show.style, settings.halfDayClock));
     if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
+    if (leaving && action?.type === 'shutdown') return { label: t('Anuluj'), value: String(leaving.left), fraction: leaving.left / 10, state: true, alert: true };
     if (!show && action?.type === 'seek') { const place = songPlace(song); if (place) return named(place); }
     if (show?.type === 'timer') return named({ label: t('Minutnik'), value: '–' });
     const started = hiddenTimers(view, control, state).find((gesture) => timers[idOf(control, gesture)]);
@@ -195,6 +201,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const status = (control: string, state = dialState): ObsStatus | undefined => {
     const { show, action } = screenContent(view, control, state);
     if (!show && action?.type === 'away') return away ? 'on' : 'off';
+    if (!show && action?.type === 'crank') return crank ? 'on' : 'off';
     if (!show && action?.type === 'mute' && computer) return computer.microphoneMuted ? 'on' : 'off';
     return show && show.type !== 'icon' ? undefined : obsStatus(action, obs) ?? homeStatus(action, home) ?? spotifyStatus(action, spotify) ?? claudeLook(action, claude).status ?? deviceStatus(action, devices) ?? playerStatus(action, song);
   };
@@ -204,10 +211,10 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     const { show, action } = screenContent(view, control, state);
     const texts = show && show.type !== 'icon' ? {} : spotifyTexts(action, spotify);
     const note = show && show.type !== 'icon' ? undefined : homeNote(action, home) ?? texts.note;
-    const { tint, bare, caption: words } = show ? {} as ClaudeLook : action?.type === 'whatsappUnread' ? whatsappLook(action, computer?.unread) : claudeLook(action, claude);
+    const { tint, bare, caption: words } = show ? {} as ClaudeLook : action?.type === 'whatsappUnread' ? whatsappLook(action, computer?.unread) : action?.type === 'clips' ? deskLook(action) : action?.type === 'crank' && crank ? { caption: crank.ready ? t('Obracaj') : t('Nagrywam') } : claudeLook(action, claude);
     const caption = words ?? texts.caption ?? (!show && action?.type === 'soundDevice' ? deviceCaption(action, devices) : repeatCaption(action, song));
-    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) }), failed: failed.has(control) };
+    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) ?? deskLook(action).cover }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, claude, readings, timers, view, pageId, dialState, isMissing, pictureOf, coverOf, failed, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, claude, readings, timers, view, pageId, dialState, isMissing, pictureOf, coverOf, leaving, crank, deskLook, failed, currentLanguage()]);
 }

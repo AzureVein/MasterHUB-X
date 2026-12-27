@@ -1,4 +1,11 @@
 // Each icon has a module of its own, so that the large set stays out of the start of the application.
+import { faTableColumns } from '@fortawesome/free-solid-svg-icons/faTableColumns';
+import { faObjectGroup } from '@fortawesome/free-solid-svg-icons/faObjectGroup';
+import { faWindowRestore } from '@fortawesome/free-solid-svg-icons/faWindowRestore';
+import { faBinoculars } from '@fortawesome/free-solid-svg-icons/faBinoculars';
+import { faCropSimple } from '@fortawesome/free-solid-svg-icons/faCropSimple';
+import { faClipboardList } from '@fortawesome/free-solid-svg-icons/faClipboardList';
+import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons/faArrowsRotate';
 import { faAnglesDown } from '@fortawesome/free-solid-svg-icons/faAnglesDown';
 import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
 import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
@@ -133,6 +140,15 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   screenshot: shape(faCamera),
   lock: shape(faLock),
   sleep: shape(faMoon),
+  shutdown: shape(faPowerOff),
+  placeWindow: shape(faTableColumns),
+  windowSet: shape(faObjectGroup),
+  windows: shape(faWindowRestore),
+  windowView: shape(faWindowMaximize),
+  peekWindow: shape(faBinoculars),
+  screenPart: shape(faCropSimple),
+  clips: shape(faClipboardList),
+  crank: shape(faArrowsRotate),
   screen: shape(faDisplay),
   timer: shape(faClock),
   stopwatch: shape(faStopwatch),

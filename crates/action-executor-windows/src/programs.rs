@@ -115,7 +115,7 @@ pub(crate) fn windows_of(wanted: &str) -> Vec<HWND> {
 }
 
 /// Some programs keep an empty window, or one that is never meant to be used.
-fn can_be_shown(window: HWND) -> bool {
+pub(crate) fn can_be_shown(window: HWND) -> bool {
     let mut area = RECT::default();
     // SAFETY: a valid place for the area; a window that is gone only gives empty answers.
     unsafe {
@@ -174,6 +174,17 @@ fn is_program_window(window: HWND) -> bool {
         IsWindowVisible(window).as_bool() && cloaked == 0 && GetWindowTextLengthW(window) > 0
             && GetWindow(window, GW_OWNER).is_err() && GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
     }
+}
+
+pub(crate) fn is_own(window: HWND) -> bool { process_of(window) == std::process::id() }
+
+/// The desktop, the taskbar and the like, which nobody moves.
+pub(crate) fn is_part_of_windows(window: HWND) -> bool { let class = class_of(window); PASSING.contains(&class.as_str()) || DESKTOP.contains(&class.as_str()) }
+
+/// Full path of the program of a window. Only the name of a program from the Microsoft Store is known.
+pub(crate) fn owner_path(window: HWND) -> Option<String> {
+    let file = process_file(process_of(window))?;
+    if file_name(&file) == STORE_FRAME { program_of(window) } else { Some(file) }
 }
 
 fn class_of(window: HWND) -> String {

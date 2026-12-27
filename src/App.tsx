@@ -17,6 +17,9 @@ import { useUpdates } from './useUpdates';
 import { UsesContext, countUses } from './actionOrder';
 import { usedEntities } from './home';
 import { ClaudeContext, useClaude, useClaudeTools } from './useClaude';
+import { useCrank } from './useCrank';
+import { useClips, useDeskLook, useDeskPictures, useSheet } from './useDesk';
+import { useLeaving } from './useLeaving';
 import { useClaudeQuestion } from './useClaudeQuestion';
 import { useWhatsAppWatch, WhatsAppContext } from './useSurroundings';
 import { HomeContext, useHome } from './useHome';
@@ -155,30 +158,37 @@ export default function App() {
   const claude = useClaude(notify);
   const assistant = useAssistant(claude.account, notify);
   const api = useApi(settings.api, macros, notify);
-  const { failed, switched } = useActions(view, macros, settings, (id) => {
+  const clips = useClips((uses.clips ?? 0) > 0, notify);
+  /** Open windows and copied things take the keys for a while. */
+  const sheet = useSheet(view, `${profile.id}/${pageId}`, clips, notify);
+  const { failed, switched } = useActions(sheet.view, macros, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
     else notify(t('Nie ma już profilu wybranego w tej akcji.'));
   }, (target) => {
+    if (sheet.onPage(target)) return;
     const id = targetPage(profile, pageId, target);
     if (id) openPage(id);
     else notify(t('Nie ma już strony wybranej w tej akcji.'));
   }, setDialState, setRunningMacros, notify);
-  const own = useMemo(() => withSwitched(view, switched), [view, switched]);
+  const own = useMemo(() => withSwitched(sheet.view, switched), [sheet.view, switched]);
   /** What the screens show now. */
   const { shown: screens, lentFace } = useHelp(own, names, hardware.live, settings.modules, settings.momentStyle, notify);
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
   const whatsapp = useWhatsAppWatch();
-  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, notify);
+  const { leaving, title: leavingTitle, picker: leavingPicker, stay } = useLeaving(turnOf(screens, 'dial'), notify);
+  const { crank, picker: crankPicker } = useCrank(turnOf(screens, 'dial'), notify);
+  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, { leaving, crank, look: useDeskLook(clips, notify) }, notify);
+  useDeskPictures(screens, dialState, displays.dark, notify);
   const unread = displays.computer?.unread ?? null;
   const chats = useMemo(() => ({ unread, watch: whatsapp.watch }), [unread, whatsapp.watch]);
   const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, settings.momentStyle, displays.song, notify);
   const playlists = usePlaylistPicker(turnOf(screens, 'dial'), spotify, notify);
   const prompts = usePromptPicker(claude.state, turnOf(screens, 'dial'), notify);
-  const picker = prompts.open ? prompts : playlists;
+  const picker = crankPicker.open ? crankPicker : prompts.open ? prompts : playlists;
   const question = useClaudeQuestion(claude.state.question, turnOf(screens, 'dial'), notify);
-  const moment = useMoments(settings.help, settings.momentStyle, displays, claude.state, turnOf(screens, 'dial'), question.open ? question : picker, notify);
+  const moment = useMoments(settings.help, settings.momentStyle, displays, claude.state, turnOf(screens, 'dial'), leavingPicker.open ? leavingPicker : question.open ? question : picker, notify);
   /** Shown on the dial instead of its own screen. */
-  const notice = question.face ?? picker.face ?? lentFace ?? moved ?? moment;
+  const notice = leavingPicker.face ?? question.face ?? crankPicker.face ?? picker.face ?? lentFace ?? moved ?? moment;
   /** The preview has the same lights as the modules. */
   const preview = useMemo(() => ({ ...screens, lights: lightsNow(screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning]);
   useOutputs(screens, names, dialState, displays, settings.modules, notice, settings.pageMotion, `${profile.id}/${pageId}`, notify);
@@ -315,7 +325,8 @@ export default function App() {
         changeSettings({ ...settings, backgroundExplained: true });
         hideWindow().catch((error) => notify(errorText(error)));
       }} />}
-      {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>{t('Cofnij')}</button>}{toast.trial && <button className="keep" onClick={keep}>{t('Zostaw')}</button>}</div>}
+      {leaving ? <div className="toast" role="alert" data-field="leaving"><span>{t('{0}: zostało {1} s', leavingTitle, leaving.left)}</span><button className="keep" onClick={stay}>{t('Anuluj')}</button></div>
+        : toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>{t('Cofnij')}</button>}{toast.trial && <button className="keep" onClick={keep}>{t('Zostaw')}</button>}</div>}
     </div></UsesContext.Provider></WhatsAppContext.Provider></ClaudeContext.Provider></SpotifyContext.Provider></HomeContext.Provider></ObsContext.Provider>
   );
 }

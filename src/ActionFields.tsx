@@ -14,6 +14,7 @@ import { ObsFields } from './ObsFields';
 import { ProgramDialog, ProgramSelect } from './ProgramPicker';
 import { SoundDeviceFields } from './SoundDeviceFields';
 import { DeviceField, PlaylistField } from './SpotifyFields';
+import { ScreenPartFields, WindowField, WindowSetFields } from './WindowFields';
 import { EXTRA_KEYS, shortcutText, withExtraKey } from './shortcut';
 import type { Action, MacroStep, Profile } from './types';
 
@@ -190,6 +191,9 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   const { param } = ACTIONS[type];
   if (!param) return null;
   if (type === 'appVolume' || type === 'muteProgram') return <ProgramField action={action} inMacro={inMacro} onChange={onChange} notify={notify} />;
+  if (type === 'windowView' || type === 'peekWindow') return <WindowField action={action} onChange={onChange} notify={notify} />;
+  if (type === 'windowSet') return <WindowSetFields action={action} onChange={onChange} notify={notify} />;
+  if (type === 'screenPart') return <ScreenPartFields action={action} onChange={onChange} notify={notify} />;
   if (type === 'keys') return <ShortcutField value={action.param ?? ''} onChange={onChange} />;
   if (type === 'text') return <TextField param={action.param} onChange={onChange} />;
   if (type === 'soundDevice') return <SoundDeviceFields param={action.param} onChange={onChange} notify={notify} />;

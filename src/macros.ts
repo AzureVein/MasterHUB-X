@@ -19,10 +19,10 @@ export const hasLevel = (type: ActionType) => LEVEL_ACTIONS.includes(type);
 /** A macro inside a macro could run forever, and timers and folders belong to a control. The engine knows this as well (`plan_step`). */
 export const STEP_ACTIONS = ACTION_TYPES.filter((type) => {
   const { kind, display } = ACTIONS[type];
-  return hasLevel(type) || (kind === 'press' && !display && type !== 'macro' && type !== 'keyFolder');
+  return hasLevel(type) || (kind === 'press' && !display && type !== 'macro' && type !== 'keyFolder' && !['windows', 'peekWindow', 'clips', 'crank'].includes(type));
 });
 /** They end a macro after one round. Otherwise the computer would lock or sleep again at once. */
-export const endsRounds = (steps: MacroStep[]) => steps.some((step) => 'action' in step && (step.action.type === 'lock' || step.action.type === 'sleep'));
+export const endsRounds = (steps: MacroStep[]) => steps.some((step) => 'action' in step && (step.action.type === 'lock' || step.action.type === 'sleep' || step.action.type === 'shutdown'));
 
 export const newMacro = (id: string, name: string): Macro => ({ id, name, steps: [], onError: 'stop', repeat: 'ignore', times: 1 });
 

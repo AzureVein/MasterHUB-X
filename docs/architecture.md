@@ -168,6 +168,18 @@ Claude Code starts `masterhub-x-app.exe` in one of three ways without a window (
 
 The number of unread chats is read from the button of the app on the taskbar through UI Automation, every three seconds and only while a screen or the page of the integration shows it. Unofficial libraries that sign in as WhatsApp Web are not used, because they may cost the user their account.
 
+## Windows on the desktop
+
+`crates/action-engine/src/windows.rs` reads the settings of the actions for windows. The same texts are in `src/windows.ts`. `arrange.rs` in the executor places windows by their visible edges, and keeps a set as programs with their screens and places in parts of the screen, without titles.
+
+`pictures.rs` draws live pictures of windows with the window manager of Windows. The UI asks only for the pictures that are on a screen (`useDeskPictures` in `src/useDesk.ts`), and with dark modules for none. They go to the UI as events and are not written anywhere. `peek.rs` shows a large picture of a window above the others while a key is held.
+
+Open windows and copied things take the keys as a sheet (`src/sheet.ts`). It is a view of the profile with other keys, so it is not saved, and it closes after a choice, after a change of the page and after 30 seconds. `clips.rs` keeps the last 14 copied things in memory, only while an action needs them, and skips those that their program marks as private.
+
+`crank.rs` records keys in one window with the recorder of macros. Every step of the dial plays them once and a step back sends `Ctrl + Z`, only while that window is in front. The recorded keys stay in memory and are gone after a press of the dial or two minutes without use.
+
+`power.rs` ends the session without the flags that close programs by force. The countdown runs in `src-tauri/src/actions.rs`. With the variable `MASTERHUB_X_NO_POWER` set, its end only writes to the log, which is meant for tests.
+
 ## Descriptions of actions
 
 `src/actionHelp.ts` has one text for every action. A test fails when a new action has none. `src/ActionHint.tsx` shows it for elements with `data-about`, both for the pointer and for the keyboard.

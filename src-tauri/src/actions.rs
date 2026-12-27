@@ -8,11 +8,13 @@ use crate::masterhub_file;
 use crate::home::Home;
 use crate::obs::Obs;
 use crate::claude::Claude;
+use crate::crank::Crank;
+use crate::desk::SHEET;
 use crate::spotify::Spotify;
 use crate::surroundings::Surroundings;
 use crate::rules;
 use crate::HardwareEventPayload;
-use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, VolumeTarget, Work, World};
+use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Leave, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, VolumeTarget, WindowRef, Work, World};
 use action_executor_windows as executor;
 use local_api::StartError;
 use serde::Serialize;
@@ -32,6 +34,11 @@ const CLOSED_PROGRAM_CHECK: Duration = Duration::from_secs(2);
 /// How long another program waits to hear whether its macro has started.
 const MACRO_ANSWER: Duration = Duration::from_secs(2);
 
+/// Time to change one's mind.
+const LEAVING: Duration = Duration::from_secs(10);
+/// With this variable the end of the countdown does nothing, so that it can be tested.
+const NO_POWER: &str = "MASTERHUB_X_NO_POWER";
+
 enum Message {
     Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool, lending: bool },
     Input(Input),
@@ -40,6 +47,8 @@ enum Message {
     /// The dial shows something else than its own screen, for example a call.
     Guest(bool),
     CancelPresses,
+    /// The computer stays on after all.
+    Stay,
     Try(Action, Motion),
     Rule { id: String, action: Action, level: Option<u8> },
     /// For another program. Answers whether it has started, or `false` when it was already running.
@@ -106,6 +115,9 @@ impl ActionRunner {
 
     pub fn cancel_presses(&self) { self.send(Message::CancelPresses); }
 
+    /// For a problem that comes on another thread.
+    pub fn failed(&self, message: String) { self.send(Message::Failed { control: None, message }); }
+
     fn send(&self, message: Message) {
         if self.sender.send(message).is_err() { eprintln!("[ACTION-THREAD-GONE]"); }
     }
@@ -125,6 +137,8 @@ struct Session {
     /// The volume window of Windows is shown for the system volume.
     volume_popup: bool,
     popup: Option<executor::VolumePopup>,
+    /// How and when the work with the computer ends.
+    leaving: Option<(Leave, Instant)>,
     /// Programs with their own fader or knob, in lower case.
     own_programs: Vec<String>,
 }
@@ -138,7 +152,34 @@ pub fn own_programs(bindings: &HashMap<String, Bindings>, dial_menu: &[Action]) 
     programs
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Leaving { way: &'static str, left_ms: u64 }
+
 impl Session {
+    fn show_leaving(&self, app: &AppHandle) {
+        let leaving = self.leaving.map(|(way, at)| Leaving {
+            way: match way { Leave::TurnOff => "turnOff", Leave::Restart => "restart", Leave::SignOut => "signOut" },
+            left_ms: at.saturating_duration_since(Instant::now()).as_millis() as u64,
+        });
+        let _ = app.emit("computer-leaves", leaving);
+    }
+
+    /// Any press of such a control stops a countdown that is going on.
+    fn switch_leaving(&mut self, app: &AppHandle, way: Leave) {
+        self.leaving = if self.leaving.is_some() { None } else { Some((way, Instant::now() + LEAVING)) };
+        self.show_leaving(app);
+    }
+
+    fn check_leaving(&mut self, app: &AppHandle, now: Instant) {
+        let Some((way, _)) = self.leaving.filter(|(_, at)| now >= *at) else { return };
+        self.leaving = None;
+        self.show_leaving(app);
+        if std::env::var_os(NO_POWER).is_some() { println!("[LEAVE] {way:?} skipped"); return; }
+        let app = app.clone();
+        thread::spawn(move || if let Err(message) = executor::perform(&Task::Leave(way)) { app.state::<ActionRunner>().send(Message::Failed { control: None, message }); });
+    }
+
     fn check_closed_programs(&mut self, now: Instant) {
         if self.next_check.is_none_or(|at| now < at) { return; }
         self.closed_programs.retain(|program, level| !matches!(executor::set_program_volume(program, Adjust::To(*level)), Ok(true)));
@@ -169,7 +210,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     let mut switched = Vec::new();
     let mut lent = None;
     loop {
-        let message = match engine.next_deadline().into_iter().chain(session.next_check).chain(session.macros.next_deadline()).min() {
+        let message = match engine.next_deadline().into_iter().chain(session.next_check).chain(session.leaving.map(|(_, at)| at)).chain(session.macros.next_deadline()).min() {
             Some(deadline) => receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())),
             None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
@@ -194,6 +235,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             Ok(Message::Caught(programs)) => engine.set_caught(programs),
             Ok(Message::Guest(here)) => engine.set_guest(here),
             Ok(Message::CancelPresses) => triggers.extend(engine.cancel_presses()),
+            Ok(Message::Stay) => if session.leaving.take().is_some() { session.show_leaving(app); },
             Ok(Message::Try(action, motion)) => start(app, None, &action, motion, &mut session),
             Ok(Message::Rule { id, action, level }) => start_rule(app, id, &action, level, &mut session),
             Ok(Message::StartMacro { id, answer }) => {
@@ -203,12 +245,15 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             }
             Ok(Message::StopMacro(id)) => session.macros.stop(&id),
             Ok(Message::StopMacros) => session.macros.stop_all(),
-            Ok(Message::Quit) => { session.macros.stop_all(); triggers.extend(engine.cancel_presses()); }
+            Ok(Message::Quit) => { session.leaving = None; app.state::<Crank>().stop(app); session.macros.stop_all(); triggers.extend(engine.cancel_presses()); }
             Ok(Message::Failed { control, message }) => report_once(app, control, message, &mut session),
             Ok(Message::StepDone { run, control, result }) => finish_step(app, run, control, result, &mut session),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
+        // After the message, so that a press in the last moment still counts.
+        session.check_leaving(app, Instant::now());
+        if refresh { session.show_leaving(app); app.state::<Crank>().show(app); }
         if refresh || engine.menu_state() != shown {
             shown = engine.menu_state();
             let _ = app.emit("dial-menu", shown);
@@ -295,6 +340,9 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
             app.emit("action-module-brightness", serde_json::json!({ "screens": screens, "lights": lights, "by": by, "to": to })).map_err(|error| error.to_string())
         }
         Task::ModuleLight(change) => app.emit("action-module-light", change).map_err(|error| error.to_string()),
+        Task::Leave(way) => { session.switch_leaving(app, way); Ok(()) }
+        Task::OpenSheet(sheet) => app.emit(SHEET, Some(sheet)).map_err(|error| error.to_string()),
+        Task::Crank => app.state::<Crank>().press(app),
         Task::Away => app.state::<AwaySwitch>().switch(),
         Task::Playlists(adjust) => {
             let (by, to) = match adjust { Some(Adjust::By(steps)) => (Some(steps), None), Some(Adjust::To(level)) => (None, Some(level)), None => (None, None) };
@@ -347,6 +395,8 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         }
         task if executor::is_slow(&task) => {
             println!("[ACTION] control={control:?} kind={:?}", action.kind);
+            // Only the keys of a sheet choose one window or one copied thing, and then the sheet has done its work.
+            if matches!(task, Task::ShowWindow(WindowRef::Id(_)) | Task::PasteClip(_)) { let _ = app.emit(SHEET, None::<action_engine::Sheet>); }
             let app = app.clone();
             thread::spawn(move || {
                 let result = executor::perform(&task);
@@ -385,6 +435,8 @@ fn start_rule(app: &AppHandle, id: String, action: &Action, level: Option<u8>, s
         Ok(None) => return,
         // Another press may stop a running macro, but a rule only starts one.
         Ok(Some(Task::RunMacro(name))) if session.macros.running().contains(&name) => return,
+        // Nor does it stop a countdown.
+        Ok(Some(Task::Leave(_))) if session.leaving.is_some() => return,
         Ok(Some(task)) => {
             let own = id.clone();
             let later = move |app: &AppHandle, result| if let Err(message) = result { rules::report(app, own, message); };
@@ -444,6 +496,10 @@ pub fn try_action(runner: State<'_, ActionRunner>, action: Action, steps: Option
 /// From now on the movements of the dial come as the `dial-guest` event, or start its own actions again.
 #[tauri::command]
 pub fn set_dial_guest(runner: State<'_, ActionRunner>, here: bool) { runner.send(Message::Guest(here)); }
+
+/// Stops the countdown to the end of the work.
+#[tauri::command]
+pub fn stay_on(runner: State<'_, ActionRunner>) { runner.send(Message::Stay); }
 
 #[tauri::command]
 pub fn stop_macro(runner: State<'_, ActionRunner>, id: String) {

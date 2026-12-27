@@ -8,13 +8,15 @@ mod plan;
 mod recording;
 mod rules;
 mod shortcut;
+mod windows;
 
 pub use help::GuestInput;
 pub use condition::{Condition, Fact, World};
 pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
 pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramState, Rule, RuleEngine, When};
-pub use plan::{plan, Adjust, ClaudeTask, WhatsAppTask, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
+pub use windows::{read_part, Area, KeptWindow, Place, Shape, WindowRef, WHOLE};
+pub use plan::{plan, Leave, Sheet, Adjust, ClaudeTask, WhatsAppTask, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
 use help::{caught, lends, Grip, Guest, MEANT_BEFORE};
@@ -47,10 +49,14 @@ impl Timing {
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
     App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
-    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
+    Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, Shutdown, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay, SpotifyQueue, SpotifyDevice, SpotifyVolume, SpotifyPick, SpotifyBrowse,
     ClaudeSession, ClaudeAnswer, ClaudeBrowse, ClaudePrompt, ClaudePick, ClaudeStop, ClaudeNew, ClaudeLimit,
     WhatsappChat, WhatsappKeys, WhatsappUnread,
+    /// Windows of programs.
+    PlaceWindow, WindowSet, Windows, WindowView, PeekWindow,
+    /// A live part of the screen, the last copied things, and what the dial repeats.
+    ScreenPart, Clips, Crank,
     /// Only shows something on the screen.
     Screen, HaShow,
     Timer, Stopwatch,
@@ -105,7 +111,7 @@ impl Action {
     pub fn new(kind: ActionType, param: &str) -> Self { Self { kind, param: Some(param.into()), fast: false, reverse: false, second: None, start: None, running: false } }
 
     /// Works from the press to the release, instead of once.
-    pub fn is_held(&self) -> bool { self.kind == ActionType::Mute && matches!(self.param.as_deref(), Some(TALK_WHILE_HELD | MUTE_WHILE_HELD)) }
+    pub fn is_held(&self) -> bool { self.kind == ActionType::PeekWindow || (self.kind == ActionType::Mute && matches!(self.param.as_deref(), Some(TALK_WHILE_HELD | MUTE_WHILE_HELD))) }
 }
 
 /// Actions of one control. `turn` also covers moving a fader.

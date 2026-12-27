@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.32.0] - 2026-12-27
+
+### Added
+
+- **Turning off the computer.** A key turns the computer off, restarts it or signs out of Windows. It counts down 10 seconds on the key, on the dial and in the window, and a second press, a press of the dial or `Cancel` stops it. No program is closed by force, so unsaved work may hold it up.
+- **Open windows on the keys.** One key shows all open windows with live pictures. A press goes to a window, and holding a key only looks at it. More windows than fit have further pages.
+- **A window of a program on a key**, with a live picture.
+- **Looking at another window.** While a key is held, a large picture of the chosen window is on the screen. No window changes its place.
+- **Placing a window** in a half, a quarter or a third of the screen, in the middle, on the full screen or on the next screen, or minimizing it.
+- **Sets of windows.** A key puts several windows back in their remembered places, also on two screens, and starts the programs that are closed.
+- **A part of the screen on a key.** A chosen part of a screen or of a window is shown live, for example a counter or a progress bar.
+- **Last copied things.** Up to 14 texts, pictures and files appear on the keys, and a press pastes the chosen one. They are kept only in memory. Things that a password manager marks as private are skipped.
+- **The crank.** Something done once on the keyboard is repeated by every step of the dial, and turning left undoes it. It works only in the window in which it was recorded.
+
 ## [0.31.9] - 2026-12-27
 
 ### Added

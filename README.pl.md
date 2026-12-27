@@ -25,7 +25,7 @@
 </p>
 
 > [!NOTE]
-> Projekt jest w fazie beta. Sprawdzono go na jednym zestawie modułów. Interfejs jest dostępny po polsku i po angielsku.
+> Projekt jest w fazie beta. Sprawdził go autor i inni posiadacze MasterHUB. Interfejs jest dostępny po polsku i po angielsku.
 
 ## Szybki start
 
@@ -43,6 +43,7 @@
 - **Naciśnięcie, dwuklik i przytrzymanie** na przyciskach, pokrętłach i dialu. Dwie akcje mogą działać na jednym przycisku na zmianę.
 - **Foldery i strony przycisków.** Przycisk otwiera kolejny układ 15 przycisków, a foldery można zagnieżdżać.
 - **Dial z wieloma funkcjami**: obrót wybiera funkcję, a naciśnięcie ją uruchamia.
+- **Korba**: to, co raz zrobisz na klawiaturze, powtarza każdy krok Diala, a obrót w drugą stronę to cofa.
 - **Wygodne układanie**: elementy można przeciągać, kopiować i wklejać między stronami i profilami.
 - **Funkcje programów po nazwie**: 379 funkcji 21 programów, na przykład Excela, Teams, Photoshopa i DaVinci Resolve, oraz gotowe profile dla nich.
 - **Jedna wyszukiwarka** (Ctrl+F) przycisków, akcji, makr i ustawień.
@@ -69,6 +70,14 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 - **Wskaźniki, zegar, minutnik i stoper**: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera, z podglądem na żywo. Baza może ostrzegać o nagrywaniu, rozmowie lub wyciszonym mikrofonie.
 - **Wygaszanie**: moduły gasną, gdy nikt nie używa komputera.
+
+### Okna
+
+- **Otwarte okna na przyciskach** z żywym obrazem: naciśnięcie przechodzi do okna, a przytrzymanie tylko je podgląda.
+- **Układanie okien** jednym przyciskiem oraz zestawy okien, które wracają na swoje miejsca na jednym lub kilku ekranach.
+- **Żywy wycinek ekranu** na przycisku, na przykład licznik albo pasek postępu.
+- **Ostatnio skopiowane rzeczy** na przyciskach, wklejane jednym naciśnięciem.
+- **Wyłączanie, ponowne uruchamianie i wylogowanie** z odliczaniem, które można zatrzymać.
 
 ### Automatyzacje
 

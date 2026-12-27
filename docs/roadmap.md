@@ -37,9 +37,9 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.31.7 | Hiding a program with another press of its key, or going to its next window, a picture on the dial while nothing plays |
 | 0.31.8 | One shared picture for moving keys, a click on a module opens its look or its light, signing in to Claude from its integration |
 | 0.31.9 | All open sessions of Claude Code, signing out of Claude, a trial question, WhatsApp: chats, shortcuts and unread chats |
-| 0.32 | Windows: open windows on the keys with live pictures, placing a window by pressing a key, sets of windows, a live part of the screen on a key, the last copied things, a look at another window while a key is held. Repeating with the dial: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it |
+| 0.32.0 | Windows: open windows on the keys with live pictures, placing a window by pressing a key, sets of windows, a live part of the screen on a key, the last copied things, a look at another window while a key is held. Repeating with the dial: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it. Turning the computer off, restarting it or signing out of Windows, with a countdown of 10 seconds that a second press cancels, and without closing programs by force |
 
-Version 1.0 follows after tests by other users on their own hardware.
+Version 1.0 follows after more tests by users on their own hardware.
 
 ## OBS Studio
 

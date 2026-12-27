@@ -94,8 +94,13 @@ const ROUND_GAP: Duration = Duration::from_millis(50);
 /// Plays recorded keys and clicks. `gap` replaces the recorded times, and zero `times` means without an end.
 /// Always releases what it holds down, also when it is stopped or fails.
 pub fn play(events: &[InputEvent], gap: Option<u64>, times: u32, cancelled: &AtomicBool) -> Result<(), String> {
+    play_until(events, gap, times, &|| cancelled.load(Ordering::Relaxed))
+}
+
+/// The same, with a question before every event.
+pub(crate) fn play_until(events: &[InputEvent], gap: Option<u64>, times: u32, is_over: &dyn Fn() -> bool) -> Result<(), String> {
     let mut held: Vec<Held> = Vec::new();
-    let result = play_rounds(events, gap.map(Duration::from_millis), times, cancelled, &mut held);
+    let result = play_rounds(events, gap.map(Duration::from_millis), times, is_over, &mut held);
     let releases: Vec<INPUT> = held.iter().rev().map(|held| match *held {
         Held::Key { key, extended } => recorded_key(key, scan_code(key), extended, true),
         Held::Button(button) => button_input(button, true),
@@ -104,7 +109,7 @@ pub fn play(events: &[InputEvent], gap: Option<u64>, times: u32, cancelled: &Ato
     result
 }
 
-fn play_rounds(events: &[InputEvent], gap: Option<Duration>, times: u32, cancelled: &AtomicBool, held: &mut Vec<Held>) -> Result<(), String> {
+fn play_rounds(events: &[InputEvent], gap: Option<Duration>, times: u32, is_over: &dyn Fn() -> bool, held: &mut Vec<Held>) -> Result<(), String> {
     let mut due = Instant::now();
     let mut round = 0u32;
     while !events.is_empty() && (times == 0 || round < times) {
@@ -112,7 +117,7 @@ fn play_rounds(events: &[InputEvent], gap: Option<Duration>, times: u32, cancell
             let recorded = Duration::from_millis(event.after().into());
             due += match (round, index) { (0, 0) => Duration::ZERO, (_, 0) => gap.unwrap_or(ROUND_GAP), _ => gap.unwrap_or(recorded) };
             loop {
-                if cancelled.load(Ordering::Relaxed) { return Ok(()); }
+                if is_over() { return Ok(()); }
                 let left = due.saturating_duration_since(Instant::now());
                 if left.is_zero() { break; }
                 std::thread::sleep(left.min(CANCEL_CHECK));

@@ -2,6 +2,8 @@ import { isTauri } from '@tauri-apps/api/core';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { DataBridge } from './dataFiles';
+import type { SheetKind } from './sheet';
+import type { Clip, OpenWindow } from './windows';
 import type { DialState } from './dialMenu';
 import type { Readings } from './widgets';
 import type { HomeEntity, HomeState } from './home';
@@ -241,6 +243,27 @@ export const listInstalledPrograms = (again: boolean) => invoke<InstalledProgram
 export const getProgramIcon = (source: string) => invoke<ArrayBuffer>('get_program_icon', { source });
 /** Asks only the home page of the site. Empty when it has no icon. */
 export const getSiteIcon = (address: string) => invoke<ArrayBuffer>('get_site_icon', { address });
+export type LeaveWay = 'turnOff' | 'restart' | 'signOut';
+/** The computer turns off after this time, or null when it stays on. */
+export const subscribeLeaving = (onState: (state: { way: LeaveWay; leftMs: number } | null) => void): Promise<UnlistenFn> => listen<{ way: LeaveWay; leftMs: number } | null>('computer-leaves', (event) => onState(event.payload));
+export const stayOn = () => invoke<void>('stay_on');
+export interface CrankState { /** Recorded, so the dial repeats it. */ ready: boolean; done: number; /** Another window is in front. */ elsewhere: boolean }
+export const subscribeCrank = (onState: (state: CrankState | null) => void): Promise<UnlistenFn> => listen<CrankState | null>('crank', (event) => onState(event.payload));
+export const turnCrank = (steps: number) => invoke<void>('turn_crank', { steps });
+export const stopCrank = () => invoke<void>('stop_crank');
+export const subscribeSheet = (onSheet: (kind: SheetKind | null) => void): Promise<UnlistenFn> => listen<SheetKind | null>('action-sheet', (event) => onSheet(event.payload));
+export const listWindows = () => invoke<OpenWindow[]>('list_windows');
+/** The lines of a set of windows. */
+export const rememberWindows = () => invoke<string[]>('remember_windows');
+export const countScreens = () => invoke<number>('count_screens');
+/** A BMP file with a whole screen, by its number, or with a window of a program. */
+export const getStill = (source: string) => invoke<ArrayBuffer>('get_still', { source });
+/** Settings of the actions whose pictures are wanted. They come under the same texts, and an empty one means that the window is gone. */
+export const watchPictures = (windows: string[], parts: string[]) => invoke<void>('watch_pictures', { windows, parts });
+export const subscribePictures = (onPictures: (pictures: Record<string, string>) => void): Promise<UnlistenFn> => listen<Record<string, string>>('pictures', (event) => onPictures(event.payload));
+export const watchClips = (on: boolean) => invoke<void>('watch_clips', { on });
+/** The newest one first. */
+export const subscribeClips = (onClips: (clips: Clip[]) => void): Promise<UnlistenFn> => listen<Clip[]>('clips', (event) => onClips(event.payload));
 export const listAudioPrograms = () => invoke<string[]>('list_audio_programs');
 /** File names of the programs that have a window. */
 export const listOpenPrograms = () => invoke<string[]>('list_open_programs');

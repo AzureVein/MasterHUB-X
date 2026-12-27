@@ -320,7 +320,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
     <button className="icon-button" title={t('Usuń drugą akcję')} aria-label={t('Usuń drugą akcję')} onClick={dropSecond}><Trash2 size={18} /></button></div>;
   const index = isMenuSlot(gesture) ? functions.indexOf(gesture) : -1;
   // A shortcut started from here would only reach this window.
-  const triable = action && !problem && !isHeld(action) && ACTIONS[action.type].kind === 'press' && !['keys', 'text', 'keyFolder'].includes(action.type) && !ACTIONS[action.type].display && inDesktopApp();
+  const triable = action && !problem && !isHeld(action) && ACTIONS[action.type].kind === 'press' && !['keys', 'text', 'keyFolder', 'crank'].includes(action.type) && !ACTIONS[action.type].display && inDesktopApp();
   const hasLook = hasScreen(control) && (!isMenu || first !== undefined);
   return (
     <aside className="side" aria-label={t('Ustawienia elementu')}>
@@ -373,7 +373,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
         <div className="setting"><span>{t('Odwróć kierunek')}</span><Switch label={t('Odwróć kierunek')} checked={action.reverse === true} onChange={(on) => setTurning('reverse', on)} /></div>
       </div>}
         {isTimer(action) && <TimerHelp press={gesture !== 'double' && gesture !== 'hold'} restarts={gesture !== 'hold' && !bindings.hold && (gesture !== 'double' || !isTimer(bindings.press))} onPress={(reset) => displays.press(control, gesture, reset)} />}
-        {isHeld(action) && <p className="hint">{t('Mikrofon zmienia stan od razu po naciśnięciu i wraca po puszczeniu.')}{gesture === 'press' && (bindings.hold || bindings.double) && ` ${t('Dwuklik i przytrzymanie tego elementu wtedy nie działają.')}`}</p>}
+        {action && isHeld(action) && <p className="hint">{action.type === 'mute' ? t('Mikrofon zmienia stan od razu po naciśnięciu i wraca po puszczeniu.') : t('Obraz okna jest na ekranie, dopóki trzymasz przycisk.')}{gesture === 'press' && (bindings.hold || bindings.double) && ` ${t('Dwuklik i przytrzymanie tego elementu wtedy nie działają.')}`}</p>}
         {(gesture === 'hold' || gesture === 'double') && action && <p className="hint">{t(gesture === 'hold' ? 'Czas przytrzymania zmienisz w Ustawieniach.' : 'Czas dwukliku zmienisz w Ustawieniach.')}</p>}
         {isMenu && <p className="hint">{t('Obrót wybiera funkcję, naciśnięcie ją uruchamia. Przy regulacji, na przykład głośności, następne naciśnięcie wraca do wyboru.')}</p>}
         {problem && <p className="problem" role="status">{localize(problem)}</p>}

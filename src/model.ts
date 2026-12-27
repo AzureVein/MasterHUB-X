@@ -1,4 +1,5 @@
 import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, KeyLook, ModuleId } from './types.ts';
+import { LEAVE_WAYS, PLACES, isScreen, keptWindow, placeOnKey, programOfWindow, readPart, readSet } from './windows.ts';
 import { entityName, homeParts } from './home.ts';
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
@@ -41,7 +42,7 @@ export interface ActionDefinition {
 export const TALK_WHILE_HELD = 'Mów, gdy trzymasz';
 const HELD = [TALK_WHILE_HELD, 'Wycisz, gdy trzymasz'];
 /** Works from the press to the release, so it needs a control. */
-export const isHeld = (action?: Action) => action?.type === 'mute' && HELD.includes(action.param ?? '');
+export const isHeld = (action?: Action) => action?.type === 'peekWindow' || action?.type === 'mute' && HELD.includes(action.param ?? '');
 export const withoutHeld = (options: string[]) => options.filter((name) => !HELD.includes(name));
 
 export const ACTIONS: Record<ActionType, ActionDefinition> = {
@@ -109,6 +110,15 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   sleep: { name: 'Uśpij komputer', kind: 'press', category: 'System', short: 'Uśpij', param: { label: 'Sposób', options: ['Uśpij', 'Hibernuj'] } },
   monitorInput: { name: 'Wejście monitora', kind: 'press', category: 'System', short: 'Wejście', param: { label: 'Wejście', initial: '1\n17\n' } },
   moduleLight: { name: 'Podświetlenie modułów', kind: 'press', category: 'System', short: 'Światła', param: { label: 'Co zrobić', options: LIGHT_CHANGES } },
+  shutdown: { name: 'Wyłącz komputer', kind: 'press', category: 'System', short: 'Wyłącz', param: { label: 'Co zrobić', options: LEAVE_WAYS } },
+  placeWindow: { name: 'Ułóż okno', kind: 'press', category: 'System', short: 'Ułóż', param: { label: 'Miejsce', options: PLACES } },
+  windowSet: { name: 'Zestaw okien', kind: 'press', category: 'System', short: 'Zestaw', param: { label: 'Okna w zestawie' } },
+  windows: { name: 'Otwarte okna', kind: 'press', category: 'System', short: 'Okna' },
+  windowView: { name: 'Okno programu', kind: 'press', category: 'System', short: 'Okno', param: { label: 'Program' } },
+  peekWindow: { name: 'Podejrzyj okno', kind: 'press', category: 'System', short: 'Podgląd', param: { label: 'Program' } },
+  screenPart: { name: 'Wycinek ekranu', display: true, kind: 'press', category: 'System', short: 'Wycinek', param: { label: 'Fragment' } },
+  clips: { name: 'Ostatnio skopiowane', kind: 'press', category: 'System', short: 'Schowek' },
+  crank: { name: 'Korba', kind: 'press', category: 'System', short: 'Korba' },
   away: { name: 'Ktoś przyszedł', kind: 'press', category: 'System', short: 'Przerwa' },
   profile: { name: 'Zmień profil', kind: 'press', category: 'System', short: 'Profil', param: { label: 'Profil' } },
   keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Nazwa folderu' } },
@@ -238,7 +248,7 @@ export const startsProgram = ({ type, start }: Action) => type === 'app' || (can
 export const goesToRunning = (type: ActionType): Pick<Action, 'running'> => type === 'app' ? { running: true } : {};
 
 /** The program whose icon belongs to the action. */
-export const programOf = (action?: Action): string | undefined => action && canStart(action.type) ? (action.start && commandFile(action.start)) || undefined : action && (action.type === 'app' || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
+export const programOf = (action?: Action): string | undefined => action && (action.type === 'windowView' || action.type === 'peekWindow') ? programOfWindow(action.param) : action && canStart(action.type) ? (action.start && commandFile(action.start)) || undefined : action && (action.type === 'app' || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
 
 /** The home page of the website that the action opens. While the address is being typed, there may be none yet. */
 export function siteOf(action?: Action): string | undefined {
@@ -265,7 +275,7 @@ export function mapParts(action: Action, change: (part: Action) => Action | unde
   return next && { ...next, ...(other ? { second: other } : {}) };
 }
 /** Timers, folders and gauges belong to a control for good. */
-export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && type !== 'keyFolder';
+export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && type !== 'keyFolder' && type !== 'peekWindow';
 
 /** Where one step more or less makes a difference. */
 const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'haLevel', 'spotifyVolume', 'seek', 'scroll', 'zoom', 'timeline'];
@@ -281,6 +291,10 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (action.name) return action.name;
   if (action.type === 'appVolume' || action.type === 'muteProgram') return programName(action.param);
   if (action.type === 'sound') return soundName(action.param);
+  if (action.type === 'windowView' || action.type === 'peekWindow') return programName(programOfWindow(action.param) ?? '');
+  if (action.type === 'windowSet') return readSet(action.param).lines.map((line) => programName(keptWindow(line).program)).join(', ') || undefined;
+  if (action.type === 'screenPart') { const { source } = readPart(action.param); return isScreen(source) ? t('Ekran {0}', source) : programName(source); }
+  if (action.type === 'clips') return undefined;
   if (action.type === 'text') return action.param.trim().split('\n')[0].slice(0, 60);
   if (action.type === 'http') return requestServer(action.param) || undefined;
   if (action.type === 'whatsappChat') return numberEnd(chatParts(action.param).number);
@@ -301,7 +315,7 @@ const kindColor = ({ integration, category = TURN_CATEGORY }: ActionDefinition) 
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(ACTIONS[action.type]) : KEY_COLORS[0][0]);
 
 /** Actions that show whether they are on. */
-const WITH_STATE: ActionType[] = ['record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];
+const WITH_STATE: ActionType[] = ['crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];
 export const hasState = (action?: Action) => action !== undefined && WITH_STATE.includes(action.type);
 
 /** Caption shown on a key when the user has not typed one. */
@@ -311,6 +325,10 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   const named = NAMED[action.type];
   if (named) return (param && names(named, param)) || short;
   if (action.type === 'sleep' && param) return t(param);
+  if (action.type === 'shutdown') return param === LEAVE_WAYS[1] ? 'Restart' : t(param || short);
+  if (action.type === 'placeWindow') return t(placeOnKey(action.param));
+  if (action.type === 'windowView' || action.type === 'peekWindow') { const program = programOfWindow(action.param); return action.name || (program ? programName(program) : short); }
+  if (action.type === 'windowSet' || action.type === 'screenPart') return short;
   if (action.type === 'soundDevice') return deviceCaption(action);
   if (action.type === 'monitorInput') { const { first, second } = monitorParts(param); return first && !second ? inputName(first) : short; }
   // Until there is a session or a question, the key says which one it is for.

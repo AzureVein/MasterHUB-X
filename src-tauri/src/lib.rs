@@ -10,6 +10,8 @@ mod away;
 mod backup;
 mod catch;
 mod claude;
+mod crank;
+mod desk;
 mod data;
 mod displays;
 mod foreground;
@@ -423,6 +425,8 @@ pub fn run() {
         .manage(animations::Player::default())
         .manage(turns::Turner::default())
         .manage(actions::Recorder::default())
+        .manage(crank::Crank::default())
+        .manage(desk::Desk::default())
         .manage(background::Closing::default())
         .manage(background::TrayProfiles::default())
         .manage(background::Labels::default())
@@ -504,6 +508,15 @@ pub fn run() {
             actions::set_action_bindings,
             actions::try_action,
             actions::set_dial_guest,
+            actions::stay_on,
+            crank::turn_crank,
+            crank::stop_crank,
+            desk::watch_pictures,
+            desk::get_still,
+            desk::count_screens,
+            desk::remember_windows,
+            desk::list_windows,
+            desk::watch_clips,
             actions::stop_macro,
             actions::check_steps,
             actions::start_recording,

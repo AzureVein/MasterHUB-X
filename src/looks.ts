@@ -95,6 +95,9 @@ function textFace(profile: Profile, control: string, { look, action }: ScreenCon
   return { screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'), title: text, own: true, place: 'middle', ...(fill ? { fill } : {}), color: keyColor(action, look), font: style.font, textSize: style.textSize, ...(style.round && !dial ? { round: true } : {}) };
 }
 
+/** Their picture comes from outside and takes the whole screen. */
+const WITH_COVER: Action['type'][] = ['spotifyPlay', 'windowView', 'screenPart', 'clips'];
+
 export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song, cover: playlist, tint, bare }: Live = {}): Face {
   const tile = song && control !== 'dial' ? tileFace(profile, control, song, failed) : undefined;
   if (tile) return tile;
@@ -120,10 +123,11 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const icon = show?.type === 'icon' ? show : undefined;
   // A picture speaks for itself, so it gets an icon or a caption only when the user asked for one.
   const described = action && !look.image && (!show || icon) ? action : undefined;
-  const cover = described && !icon && !widget && described.type === 'spotifyPlay' ? playlist : undefined;
+  const cover = described && !icon && !widget && WITH_COVER.includes(described.type) ? playlist : undefined;
   const hidden = dial && playing ? hiddenDetails(look) : [];
   const shows = (detail: SongDetail) => !hidden.includes(detail);
-  const captioned = !widget && !playing && look.place !== 'none';
+  // Words would cover what the part is for.
+  const captioned = !widget && !playing && look.place !== 'none' && !(cover && described?.type === 'screenPart' && !look.label);
   const name = captioned ? look.label || ((silent && !resting) || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial && !cover && !(caption && described.type === 'spotifyQueue') ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
   const noted = Boolean(name && note && described && !dial);
   const title = noted ? `${name}\n${note}` : name;

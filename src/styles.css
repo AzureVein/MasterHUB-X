@@ -600,3 +600,11 @@ main:has(+ .assistant) .page { margin-right: 400px; }
 .assistant textarea { width: 100%; height: auto; padding: 10px 52px 10px 12px; line-height: 1.45; resize: none; }
 .assistant .send { position: absolute; right: 28px; bottom: 32px; background: var(--accent-fill); color: #fff; }
 .assistant .send:disabled { background: var(--hover); color: var(--dim); }
+
+/* Windows of a set, and a part of the screen */
+.kept-windows { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.kept-windows li { min-height: 40px; padding: 0 4px 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-radius: 8px; background: var(--hover); }
+.kept-windows small { color: var(--muted); }
+.part-picker { position: relative; overflow: hidden; border-radius: 8px; cursor: crosshair; touch-action: none; user-select: none; }
+.part-picker img { display: block; width: 100%; }
+.part-picker i { position: absolute; box-shadow: 0 0 0 2000px #08070b9c; outline: 2px solid var(--accent-text); border-radius: 2px; pointer-events: none; }

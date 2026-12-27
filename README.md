@@ -25,7 +25,7 @@
 </p>
 
 > [!NOTE]
-> MasterHUB X is beta software, tested on one set of modules. The user interface is available in English and Polish.
+> MasterHUB X is beta software. It has been tested by its author and other MasterHUB owners. The user interface is available in English and Polish.
 
 ## Quick start
 
@@ -43,6 +43,7 @@
 - **Press, double click and hold** on the keys, the knobs and the dial. Two actions can take turns on one key.
 - **Key folders and pages.** A key opens another set of 15 keys, and folders can be nested. The same press can start a program.
 - **A dial with several functions**: turning chooses one and a press starts it.
+- **The crank**: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it.
 - **Easy arranging**: controls can be dragged, copied and pasted between pages and profiles.
 - **Functions of programs by name**: 379 functions of 21 programs, such as Excel, Teams, Photoshop and DaVinci Resolve, and ready profiles for them.
 - **One search** (Ctrl+F) for keys, actions, macros and settings.
@@ -70,6 +71,14 @@ All of it is optional and off until it is turned on.
 - **Gauges, clock, timer and stopwatch**: processor, graphics card, memory, disks, network and battery.
 - **Lighting** of the base and of each knob and fader, different on every page, with a live preview. The base can warn about a recording, a call or a muted microphone.
 - **Resting**: the modules go dark when nobody uses the computer.
+
+### Windows
+
+- **Open windows on the keys** with live pictures: a press goes to a window, and holding a key only looks at it.
+- **Placing windows** by pressing a key, and sets of windows that return to their places on one or more screens.
+- **A live part of the screen** on a key, for example a counter or a progress bar.
+- **Last copied things** on the keys, pasted with one press.
+- **Turning off, restarting and signing out** with a countdown that can be stopped.
 
 ### Automation
 
@@ -177,6 +186,10 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - Claude waits up to 60 seconds for an answer from the modules. Its own question appears only after that time or after a hold on the dial. Questions with several answers at once and permissions for changes in files stay in the window of Claude. Commands do too, until you turn on allowing them on the dial. Long commands always stay there. In auto mode Claude asks for no permissions, and a question written in the plain text of the conversation cannot be answered with a key.
 - Sessions of Claude Code in WSL, on another computer and in the cloud are not shown.
 - The number of unread chats in WhatsApp comes from the taskbar, so the app has to be open or pinned, with badges turned on in Windows. The shortcuts are the ones that WhatsApp documents for Windows. With a keyboard layout that uses Ctrl + Alt for letters, such as Polish, `New chat` may not work.
+- Live pictures of windows change up to five times a second, and up to twice a second with more than four of them. A minimized window has no live picture, and Windows gives none of protected content.
+- Windows of programs running as administrator cannot be moved. Some programs do not let their windows be smaller than a certain size.
+- The crank repeats keys and not the mouse. Turning back sends `Ctrl + Z`, so it depends on how the program undoes changes.
+- Last copied things are kept only while a key for them is in the active profile, and they are gone after the application is closed. A password copied from a program that does not mark it as private is shown like any other text.
 - Claude can be interrupted from a key only in a terminal. A prompt is sent only there as well. In the Claude app it is typed into the open conversation and waits for Enter. In the extensions for editors it does not work.
 - Claude Code tells the limits of the subscription only in a terminal and to the assistant, so they are as fresh as the last answer there.
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.

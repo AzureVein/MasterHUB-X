@@ -43,7 +43,7 @@ pub fn show_or_open(target: &str, arguments: &str, again: bool) -> Result<(), St
 }
 
 /// The window after the current one. The order does not change when windows go to the front, so each of them gets its turn. `None` for the only one.
-fn following(windows: &[isize], current: isize) -> Option<isize> {
+pub(crate) fn following(windows: &[isize], current: isize) -> Option<isize> {
     let others = || windows.iter().copied().filter(|window| *window != current);
     others().filter(|window| *window > current).min().or_else(|| others().min())
 }

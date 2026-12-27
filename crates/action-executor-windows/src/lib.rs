@@ -2,10 +2,13 @@
 //! Performs tasks in Windows. Everything here acts on the user's session, so it runs only for assigned actions.
 
 mod alarm;
+mod arrange;
 mod away;
 mod brightness;
 mod claude;
+mod clips;
 mod console;
+mod crank;
 mod devices;
 mod dialog;
 mod downloads;
@@ -14,6 +17,8 @@ mod input;
 mod installed;
 mod media;
 mod monitor_input;
+mod peek;
+mod pictures;
 mod pipe;
 mod player;
 mod popup;
@@ -31,10 +36,14 @@ mod whatsapp;
 pub use web::{exchange, read_address, site_icon, Answer};
 
 pub use alarm::set_alarm;
+pub use arrange::{open_windows, remember_windows, screen_count, OpenWindow};
 pub use away::{come_back, go_away, Away};
 pub use brightness::BrightnessControl;
 pub use claude::{claude_process, is_running, new_session, new_session_in_terminal, session_in_front, show_session, write_in_application};
 pub use console::{interrupt_console, type_into_console};
+pub use clips::{ClipKeeper, ClipKind, Clip};
+pub use crank::{front_window, repeat_in, short_round, undo_in};
+pub use pictures::{still, LivePictures, Picture, View};
 pub use pipe::{ask_pipe, serve_pipe, Answerer};
 pub use idle::{idle_time, is_locked};
 pub use input::play;
@@ -82,7 +91,7 @@ pub fn problem(task: &Task) -> Option<String> {
 
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
-    matches!(task, Task::Open { .. } | Task::Show { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Http { .. } | Task::Text(_) | Task::Suspend { .. }
+    matches!(task, Task::PlaceWindow(_) | Task::WindowSet { .. } | Task::ShowWindow(_) | Task::PasteClip(_) | Task::Open { .. } | Task::Show { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Http { .. } | Task::Text(_) | Task::Suspend { .. }
         | Task::PlayPause | Task::PreviousTrack | Task::NextTrack | Task::Shuffle | Task::Repeat | Task::SoundDevice { .. } | Task::MonitorInput { .. } | Task::WhatsApp(_))
 }
 
@@ -108,6 +117,12 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::Scroll(steps) => input::wheel(*steps, false),
         Task::Zoom(steps) => input::wheel(*steps, true),
         Task::Lock => power::lock(),
+        Task::Leave(way) => power::leave(*way),
+        Task::PlaceWindow(place) => arrange::place_front(*place),
+        Task::WindowSet { others_away, windows } => arrange::show_set(*others_away, windows),
+        Task::ShowWindow(window) => arrange::show_window(window),
+        Task::PeekWindow(window) => peek::peek(window.as_ref()),
+        Task::PasteClip(place) => clips::paste(*place),
         Task::Suspend { hibernate } => power::suspend(*hibernate),
         Task::MuteMicrophone(muted) => sound::mute_microphone(*muted),
         Task::SoundDevice { input, first, second } => devices::choose(*input, first, second),
@@ -119,6 +134,6 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::OtherPrograms { except, adjust } => set_other_volume(except, *adjust),
         Task::Brightness(..) => Err("Jasność zmienia osobny wątek.".into()),
         Task::Obs(_) | Task::Home(_) | Task::Spotify(_) | Task::Claude(_) => Err("Polecenia dla innych programów idą przez połączenia z nimi.".into()),
-        Task::SwitchProfile(_) | Task::OpenPage { .. } | Task::Prompts(_) | Task::Playlists(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
+        Task::OpenSheet(_) | Task::Crank | Task::SwitchProfile(_) | Task::OpenPage { .. } | Task::Prompts(_) | Task::Playlists(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
     }
 }

@@ -1,3 +1,4 @@
+use crate::windows::{self, KeptWindow, Place, Shape, WindowRef};
 use crate::{parse_shortcut, Action, ActionType, Motion, MUTE_WHILE_HELD, TALK_WHILE_HELD};
 
 /// Volume change for one step of a dial or a knob, in percent.
@@ -6,6 +7,7 @@ const VOLUME_STEP: i32 = 2;
 const BRIGHTNESS_STEP: i32 = 5;
 /// A fader sends up to 100 steps for a full slide, so its relative actions are slowed down.
 const FADER_UNITS_PER_STEP: i32 = 4;
+const ONLY_HELD: &str = "Ta akcja działa tylko wtedy, gdy trzymasz przycisk.";
 /// One notch of the wheel is too little for a press.
 const SCROLL_PRESS: i32 = 3;
 
@@ -25,6 +27,15 @@ pub enum Adjust {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Switch { Toggle, On, Off }
+
+/// Ways to end the work with the computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leave { TurnOff, Restart, SignOut }
+
+/// What takes all keys for a while.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sheet { Windows, Clips }
 
 /// For OBS Studio. Scenes and sources are known by their names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,6 +175,20 @@ pub enum Task {
     Playlists(Option<Adjust>),
     Lock,
     Suspend { hibernate: bool },
+    /// After a countdown. The next one stops it.
+    Leave(Leave),
+    /// Moves the window in front.
+    PlaceWindow(Place),
+    /// Puts the windows where they were. The others stay or go to the taskbar.
+    WindowSet { others_away: bool, windows: Vec<KeptWindow> },
+    ShowWindow(WindowRef),
+    /// A large picture of a window for as long as the control is held. Without a window it goes away.
+    PeekWindow(Option<WindowRef>),
+    OpenSheet(Sheet),
+    /// Puts a copied thing back and pastes it. The newest one is the first.
+    PasteClip(usize),
+    /// Records the keyboard, then each step of the dial repeats it.
+    Crank,
     /// Up is positive.
     Scroll(i32),
     /// Closer is positive.
@@ -257,7 +282,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Mute => Some(Task::MuteMicrophone(match (param, motion) {
             (TALK_WHILE_HELD, Motion::Held(down)) => if down { Switch::Off } else { Switch::On },
             (MUTE_WHILE_HELD, Motion::Held(down)) => if down { Switch::On } else { Switch::Off },
-            (TALK_WHILE_HELD | MUTE_WHILE_HELD, _) => return Err("Ta akcja działa tylko wtedy, gdy trzymasz przycisk.".into()),
+            (TALK_WHILE_HELD | MUTE_WHILE_HELD, _) => return Err(ONLY_HELD.into()),
             _ => switch(param),
         })),
         ActionType::SoundDevice => Some(Task::SoundDevice { input: line(0).as_deref() == Some("Mikrofon"), first: line(1).unwrap_or_default(), second: line(2).unwrap_or_default() }),
@@ -295,6 +320,21 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         }
         ActionType::Lock => Some(Task::Lock),
         ActionType::Sleep => Some(Task::Suspend { hibernate: param == "Hibernuj" }),
+        ActionType::Shutdown => Some(Task::Leave(match param { "Uruchom ponownie" => Leave::Restart, "Wyloguj" => Leave::SignOut, _ => Leave::TurnOff })),
+        ActionType::PlaceWindow => Some(Task::PlaceWindow(Place::read(param)?)),
+        ActionType::WindowSet => { let (others_away, windows) = windows::read_set(param)?; Some(Task::WindowSet { others_away, windows }) }
+        ActionType::Windows => Some(Task::OpenSheet(Sheet::Windows)),
+        ActionType::WindowView => Some(Task::ShowWindow(WindowRef::read(param)?)),
+        ActionType::PeekWindow => {
+            let window = WindowRef::read(param)?;
+            match motion {
+                Motion::Held(down) => Some(Task::PeekWindow(down.then_some(window))),
+                _ => return Err(ONLY_HELD.into()),
+            }
+        }
+        ActionType::ScreenPart => { let (shape, _) = windows::read_part(param)?; if let Shape::Window(window) = shape { Some(Task::ShowWindow(window)) } else { None } }
+        ActionType::Clips => match param { "" => Some(Task::OpenSheet(Sheet::Clips)), place => Some(Task::PasteClip(place.parse().map_err(|_| "Nie ma już tej skopiowanej rzeczy.")?)) },
+        ActionType::Crank => Some(Task::Crank),
         ActionType::Scroll => steps(|steps| Task::Scroll(-steps)),
         ActionType::Zoom => steps(Task::Zoom),
         ActionType::Timeline => steps(Task::Arrow),
@@ -705,6 +745,21 @@ mod tests {
         assert_eq!(task(ActionType::Brightness, "Ekran z kursorem", Motion::Level { value: 40, change: 1 }), Ok(Some(Task::Brightness(Screens::Pointer, Adjust::To(40)))));
         assert_eq!(task(ActionType::Lock, "", Motion::Once), Ok(Some(Task::Lock)));
         assert_eq!(["Uśpij", "Hibernuj"].map(|param| task(ActionType::Sleep, param, Motion::Once)), [false, true].map(|hibernate| Ok(Some(Task::Suspend { hibernate }))));
+    }
+
+    #[test]
+    fn leaving_and_windows_follow_their_setting() {
+        assert_eq!(["Wyłącz", "Uruchom ponownie", "Wyloguj"].map(|param| task(ActionType::Shutdown, param, Motion::Once)), [Leave::TurnOff, Leave::Restart, Leave::SignOut].map(|way| Ok(Some(Task::Leave(way)))));
+        assert_eq!(task(ActionType::WindowView, "obs64.exe", Motion::Once), Ok(Some(Task::ShowWindow(WindowRef::Program("obs64.exe".into())))));
+        assert_eq!(task(ActionType::WindowView, "#77\nobs64.exe", Motion::Once), Ok(Some(Task::ShowWindow(WindowRef::Id(77)))));
+        assert_eq!([true, false].map(|down| task(ActionType::PeekWindow, "#77", Motion::Held(down))), [Some(WindowRef::Id(77)), None].map(|window| Ok(Some(Task::PeekWindow(window)))));
+        assert!(task(ActionType::PeekWindow, "#77", Motion::Once).is_err() && task(ActionType::PeekWindow, "", Motion::Held(true)).is_err());
+        assert!(Action::new(ActionType::PeekWindow, "a.exe").is_held());
+        assert_eq!(["", "3"].map(|param| task(ActionType::Clips, param, Motion::Once)), [Ok(Some(Task::OpenSheet(Sheet::Clips))), Ok(Some(Task::PasteClip(3)))]);
+        assert_eq!(task(ActionType::ScreenPart, "2\n0 0 5000 5000", Motion::Once), Ok(None));
+        assert_eq!(task(ActionType::ScreenPart, "obs64.exe\n0 0 5000 5000", Motion::Once), Ok(Some(Task::ShowWindow(WindowRef::Program("obs64.exe".into())))));
+        assert!(task(ActionType::ScreenPart, "", Motion::Once).is_err());
+        for kind in [ActionType::Windows, ActionType::Clips, ActionType::Crank, ActionType::PeekWindow] { assert!(crate::macros::plan_step(&Action::new(kind, "#1"), None).is_err()); }
     }
 
     #[test]
