@@ -110,9 +110,9 @@ export const pickPath = (kind: ActionType) => invoke<string | null>('pick_path',
 export const watchDisplays = (watched: { metrics: string[]; ticks: boolean }) => invoke<void>('watch_displays', { watched });
 /** `time` has the seconds from the start and of the whole song. `cover` changes together with the picture, zero means that there is none. */
 /** What is needed now. Nothing else is read. */
-export interface Watched { song: boolean; devices: boolean; microphone: boolean; call: boolean; screenshots: boolean; downloads: boolean; blank: { minutes: number; locked: boolean } }
+export interface Watched { song: boolean; devices: boolean; microphone: boolean; call: boolean; screenshots: boolean; downloads: boolean; whatsapp: boolean; blank: { minutes: number; locked: boolean } }
 /** `call` is the file name of the program. */
-export interface Computer { microphoneMuted: boolean; call: string | null; callName: string | null; dark: boolean }
+export interface Computer { microphoneMuted: boolean; call: string | null; callName: string | null; dark: boolean; /** Unread chats of WhatsApp. */ unread: number | null }
 export interface SongState { title: string; artist: string; playing: boolean; time: [number, number] | null; cover: number; /** Null when the player cannot do it. */ shuffle: boolean | null; repeat: 'off' | 'track' | 'list' | null; /** Played by Spotify itself. */ spotify: boolean }
 export const watchSurroundings = (watched: Watched) => invoke<void>('watch_surroundings', { watched });
 export async function subscribeSurroundings(onSong: (song: SongState | null) => void, onDevices: (devices: SoundDevices) => void, onComputer: (computer: Computer) => void): Promise<UnlistenFn> {
@@ -121,6 +121,7 @@ export async function subscribeSurroundings(onSong: (song: SongState | null) => 
 }
 /** The picture of the song in the format of the player. */
 export const getSongCover = () => invoke<ArrayBuffer>('get_song_cover');
+export const isWhatsAppInstalled = () => invoke<boolean>('is_whatsapp_installed');
 export const readMonitorInput = (monitor: number) => invoke<number>('read_monitor_input', { monitor });
 export const listSoundDevices = () => invoke<SoundDevices>('list_sound_devices');
 export const setAlarm = (on: boolean) => inDesktopApp() ? invoke<void>('set_alarm', { on }).catch(() => {}) : Promise.resolve();
@@ -202,6 +203,9 @@ export const subscribeTalk = (onEvent: (event: TalkEvent) => void) => listen<Tal
 export const sayToClaude = (text: string, language: string) => invoke<void>('say_to_claude', { text, language });
 export const stopClaude = (forget: boolean) => invoke<void>('stop_claude', { forget });
 export const signInClaude = () => invoke<void>('sign_in_claude');
+export const signOutClaude = () => invoke<boolean | null>('sign_out_claude');
+/** Null when nobody has answered. */
+export const tryClaudeQuestion = (text: string, options: string[]) => invoke<number | null>('try_claude_question', { text, options });
 /** Null when Claude Code does not tell. */
 export const getClaudeAccount = () => invoke<boolean | null>('get_claude_account');
 /** The window for signing in has been closed. */

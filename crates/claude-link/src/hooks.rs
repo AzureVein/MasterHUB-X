@@ -10,7 +10,9 @@ const REPORTED: [&str; 7] = ["SessionStart", "UserPromptSubmit", "PostToolUse", 
 /// The tool with which Claude asks the user to choose something.
 const CHOICE_TOOL: &str = "AskUserQuestion";
 /// Seconds that the modules have for an answer. Then Claude asks in its own window, as usual.
-pub const ANSWER_TIME: u64 = 30;
+pub const ANSWER_TIME: u64 = 60;
+/// Claude Code waits this long for the hook. Several questions come one after another and share the time.
+const HOOK_TIME: u64 = 140;
 /// A command takes longer to read.
 pub const COMMAND_TIME: u64 = 60;
 /// They run a command. The user has to turn this on separately and to see all of it on the dial.
@@ -34,6 +36,12 @@ pub fn report_of(input: &Value) -> Report {
 /// A question as the application gets it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked { pub kind: QuestionKind, pub text: String, pub options: Vec<String> }
+
+/// Seconds for each of so many questions of one kind.
+pub fn time_for(kind: QuestionKind, count: usize) -> u64 {
+    let longest = if kind == QuestionKind::Command { COMMAND_TIME } else { ANSWER_TIME };
+    longest.min((HOOK_TIME - 10) / count.max(1) as u64)
+}
 
 fn short(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -162,8 +170,7 @@ pub fn with_hooks(settings: Value, program: &str, pipe: &str, on: bool, answers:
         let mut add = |event: &str, matcher: Option<&str>, waits: bool| -> Result<(), String> {
             let mut hook = json!({ "type": "command", "command": program, "args": [EVENT_ARG, pipe] });
             if waits { hook["args"].as_array_mut().ok_or(BROKEN)?.push(ANSWER_ARG.into()); } else { hook["async"] = true.into(); }
-            // Several questions come one after another.
-            hook["timeout"] = if waits { (ANSWER_TIME + 5) * 4 } else { 5 }.into();
+            hook["timeout"] = if waits { HOOK_TIME } else { 5 }.into();
             let mut group = json!({});
             if let Some(matcher) = matcher { group["matcher"] = matcher.into(); }
             group["hooks"] = json!([hook]);
@@ -221,7 +228,7 @@ mod tests {
         }
         let input = json!({ "hook_event_name": "PermissionRequest", "tool_name": "PowerShell", "tool_input": { "command": "dir" } });
         assert_eq!(answer(&input, &questions_of(&input), &[0]).unwrap()["hookSpecificOutput"]["decision"], json!({ "behavior": "allow" }));
-        const { assert!((ANSWER_TIME + 5) * 4 > COMMAND_TIME) };
+        for (kind, count, seconds) in [(QuestionKind::Command, 1, COMMAND_TIME), (QuestionKind::Choice, 1, ANSWER_TIME), (QuestionKind::Choice, 4, 32)] { assert_eq!(time_for(kind, count), seconds); assert!(seconds * (count as u64) < HOOK_TIME); }
     }
 
     #[test]

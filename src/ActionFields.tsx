@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, FolderOpen, Keyboard, Plus } from 'lucide-react';
-import { ClaudeFields } from './ClaudeFields';
+import { ClaudeFields, PlaceFields } from './ClaudeFields';
+import { WhatsAppChatFields } from './WhatsAppFields';
 import { HTTP_METHODS, readRequest, requestText, type HttpRequest } from './http';
 import { HomeFields } from './HomeFields';
 import { errorText, t } from './i18n';
@@ -198,6 +199,8 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'app' || type === 'folder' || type === 'script' || type === 'sound') return <PathField action={action} onChange={onChange} notify={notify} />;
   if (ACTIONS[type].integration === 'home') return <HomeFields action={action} onChange={onChange} />;
   if (type === 'claudePrompt' || type === 'claudePick' || type === 'claudeNew') return <ClaudeFields action={action} onChange={onChange} notify={notify} />;
+  if (type === 'claudeSession' || type === 'claudeStop' || type === 'claudeAnswer') return <PlaceFields action={action} onChange={onChange} />;
+  if (type === 'whatsappChat') return <WhatsAppChatFields action={action} onChange={onChange} />;
   if (type === 'spotifyDevice') return <DeviceField action={action} onChange={onChange} notify={notify} />;
   if (type === 'spotifyAdd' || type === 'spotifyPlay') return <PlaylistField action={action} onChange={onChange} notify={notify} />;
   if (type === 'scene' || type === 'sourceVisibility' || type === 'obsMute' || type === 'obsVolume') return <ObsFields action={action} onChange={onChange} />;

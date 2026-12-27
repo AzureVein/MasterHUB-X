@@ -10,7 +10,7 @@ mod limits;
 pub mod talk;
 
 pub use limits::{Limit, Limits};
-pub use sessions::{Question, QuestionKind, Report, Session, Sessions, State};
+pub use sessions::{Question, QuestionKind, Report, Running, Session, Sessions, State};
 
 /// First argument of the program when Claude Code reports an event. The name of the pipe follows.
 pub const EVENT_ARG: &str = "--claude-event";

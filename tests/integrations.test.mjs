@@ -18,5 +18,5 @@ test('actions of an integration are only on its own list', () => {
   assert.deepEqual(list('claude'), ['claudeSession', 'claudeAnswer', 'claudePrompt', 'claudePick', 'claudeStop', 'claudeNew', 'claudeLimit', 'claudeBrowse']);
   // Those that also work without the connection are on both lists.
   assert.deepEqual(list('spotify').sort(), ['next', 'play', 'previous', 'repeat', 'seek', 'shuffle', 'song', 'spotifyAdd', 'spotifyBrowse', 'spotifyDevice', 'spotifyLike', 'spotifyPick', 'spotifyPlay', 'spotifyQueue', 'spotifyRemove', 'spotifyVolume']);
-  assert.equal(new Set([...others, ...['obs', 'home', 'spotify', 'claude'].flatMap(list)]).size, ACTION_TYPES.length);
+  assert.equal(new Set([...others, ...['obs', 'home', 'spotify', 'claude', 'whatsapp'].flatMap(list)]).size, ACTION_TYPES.length);
 });

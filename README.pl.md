@@ -82,6 +82,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 - **Home Assistant**: urządzenia, sceny, skrypty i czujniki na przyciskach, pokrętłach, suwakach i Dialu.
 - **Spotify**: polubienia, playlisty z okładkami, kolejka i urządzenia.
 - **Claude**: stan sesji Claude Code na ekranach, odpowiadanie z przycisków i Dialu, gotowe polecenia, nowe sesje i przerywanie na przyciskach, limit subskrypcji, układanie profili przez Claude i asystent w oknie. Domyślnie wyłączone, wymaga Claude Code na tym komputerze.
+- **WhatsApp**: czat z wybranym numerem i gotową wiadomością, skróty aplikacji i liczba nieprzeczytanych czatów na przycisku. Działa z aplikacją WhatsApp dla Windows, bez logowania.
 - **Żądania HTTP** z przycisku oraz [lokalne API](docs/api.md) dla innych programów. API jest domyślnie wyłączone.
 - **Profile z oryginalnego MasterHUB** (pliki `.mhz`): akcje, foldery, obrazki i oświetlenie.
 
@@ -114,7 +115,7 @@ Podstawka na biurko z dwóch części, z czterema kątami ustawienia i bez śrub
 
 Pliki do druku: [próbka pasowania](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/1-fit-test.3mf) · [ramka](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/2-frame.3mf) · [podstawka](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/3-base.3mf) · [STEP](https://github.com/AzureVein/MasterHUB-X/raw/main/stand/stand.step) · [instrukcja po angielsku](stand/README.md)
 
-Odnośniki zawsze prowadzą do najnowszej wersji. Wydruk potwierdził, że ramka pasuje do szczeliny. Całą podstawkę sprawdzono obliczeniowo, ale jeszcze jej nie wydrukowano, dlatego najpierw przeczytaj instrukcję.
+Odnośniki zawsze prowadzą do najnowszej wersji. Cała podstawka została wydrukowana i jest używana. Wytrzymałość i stabilność są obliczone, a nie zmierzone, dlatego najpierw przeczytaj instrukcję.
 
 ## Połączenie z OBS Studio
 
@@ -134,7 +135,7 @@ MasterHUB X nie zapisuje firmware ani żadnych ustawień w modułach. Polecenia,
 Tak. Wyeksportuj je do pliku `.mhz` i wczytaj w **Ustawieniach**. Aplikacja wypisze, co trzeba ustawić ponownie.
 
 **Czy program wysyła jakieś dane?**
-Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję. Po połączeniu ze Spotify łączy się też ze Spotify. W integracji z Claude stan sesji i limity subskrypcji zostają na tym komputerze, a układanie profili i asystent przekazują do Claude nazwy i zawartość profili przez Twoje Claude Code, bez wpisywanych tekstów i żądań HTTP. Pobieranie ikon i sprawdzanie wersji można wyłączyć.
+Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję. Po połączeniu ze Spotify łączy się też ze Spotify. Funkcje WhatsApp tylko otwierają odnośniki aplikacji, naciskają jej skróty i odczytują liczbę z jej ikony na pasku zadań. Numer i wiadomość z przycisku są zapisane w profilu. W integracji z Claude stan sesji i limity subskrypcji zostają na tym komputerze, a układanie profili i asystent przekazują do Claude nazwy i zawartość profili przez Twoje Claude Code, bez wpisywanych tekstów i żądań HTTP. Pobieranie ikon i sprawdzanie wersji można wyłączyć.
 
 **Dlaczego Windows pokazuje ostrzeżenie podczas instalacji?**
 Instalator nie jest podpisany płatnym certyfikatem. Powstaje z tego repozytorium w [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).

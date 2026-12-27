@@ -2,7 +2,7 @@ import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { CLAUDE_OFF, NO_CLAUDE, type ClaudeSetup, type ClaudeState } from './claude';
 import { runTool, type ToolContext, type ToolResult } from './claudeTools';
 import { errorText, t } from './i18n';
-import { checkAction, claudeResult, getClaudeAccount, getClaudeSetup, inDesktopApp, listInstalledPrograms, setClaude, signInClaude, subscribeClaude, subscribeClaudeAccount, subscribeClaudeCalls } from './lib';
+import { checkAction, claudeResult, getClaudeAccount, getClaudeSetup, inDesktopApp, listInstalledPrograms, setClaude, signInClaude, signOutClaude, subscribeClaude, subscribeClaudeAccount, subscribeClaudeCalls } from './lib';
 
 export interface ClaudeAccount {
   /** Undefined until Claude Code tells it. */
@@ -13,10 +13,11 @@ export interface ClaudeAccount {
   signIns: number;
   check: () => Promise<void>;
   signIn: () => Promise<void>;
+  signOut: () => Promise<void>;
 }
 
 export interface Claude { account: ClaudeAccount; state: ClaudeState; setup: ClaudeSetup; /** Reads the settings of Claude Code again. */ refresh: () => Promise<void> }
-export const ClaudeContext = createContext<Claude>({ account: { signing: false, signIns: 0, check: async () => {}, signIn: async () => {} }, state: NO_CLAUDE, setup: CLAUDE_OFF, refresh: async () => {} });
+export const ClaudeContext = createContext<Claude>({ account: { signing: false, signIns: 0, check: async () => {}, signIn: async () => {}, signOut: async () => {} }, state: NO_CLAUDE, setup: CLAUDE_OFF, refresh: async () => {} });
 
 function useClaudeAccount(notify: (message: string) => void): ClaudeAccount {
   const [{ signedIn, signIns }, setAccount] = useState<{ signedIn?: boolean; signIns: number }>({ signIns: 0 });
@@ -31,6 +32,12 @@ function useClaudeAccount(notify: (message: string) => void): ClaudeAccount {
       notify(t('Dokończ logowanie w oknie, które się otworzyło.'));
     } catch (error) { setSigning(false); notify(errorText(error)); }
   }, [notify]);
+  const signOut = useCallback(async () => {
+    try {
+      learn(await signOutClaude());
+      notify(t('Claude Code jest wylogowany.'));
+    } catch (error) { notify(errorText(error)); }
+  }, [learn, notify]);
   useEffect(() => {
     if (!inDesktopApp()) return;
     const stop = subscribeClaudeAccount((now) => {
@@ -48,7 +55,7 @@ function useClaudeAccount(notify: (message: string) => void): ClaudeAccount {
     window.addEventListener('focus', look);
     return () => window.removeEventListener('focus', look);
   }, [signedIn, check]);
-  return { signedIn, signing, signIns, check, signIn };
+  return { signedIn, signing, signIns, check, signIn, signOut };
 }
 
 export function useClaude(notify: (message: string) => void): Claude {

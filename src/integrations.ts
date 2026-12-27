@@ -6,6 +6,7 @@ export const INTEGRATIONS = {
   home: { name: 'Home Assistant', description: 'Światła, gniazdka, rolety, sceny i czujniki z Twojego domu.' },
   spotify: { name: 'Spotify', description: 'Odtwarzany utwór z okładką, polubienia, playlisty, kolejka i urządzenia.' },
   claude: { name: 'Claude', description: 'Stan sesji Claude Code, odpowiedzi z przycisków, układanie profili i asystent.' },
+  whatsapp: { name: 'WhatsApp', description: 'Czaty z wybranymi osobami, skróty aplikacji i liczba nieprzeczytanych.' },
   api: { name: 'Lokalne API', description: 'Inne programy na tym komputerze mogą uruchamiać Twoje makra i zmieniać profile.' },
 } as const;
 export type IntegrationId = keyof typeof INTEGRATIONS;

@@ -27,6 +27,7 @@ mod shell;
 mod sound;
 mod text;
 mod web;
+mod whatsapp;
 pub use web::{exchange, read_address, site_icon, Answer};
 
 pub use alarm::set_alarm;
@@ -48,6 +49,7 @@ pub use devices::{list_devices, DeviceList, SoundDevice};
 pub use dialog::{pick, PickKind};
 pub use media::{MediaWatcher, SeekControl, Song};
 pub use programs::{front, front_and_title, open_programs, running_programs, Front};
+pub use whatsapp::{is_installed as whatsapp_installed, UnreadWatcher};
 pub use secret::{random_token, read_secret, store_secret};
 pub use sound::{audio_programs, heard, CallWatcher, Heard, microphone_muted, set_other_volume, set_program_volume};
 
@@ -81,7 +83,7 @@ pub fn problem(task: &Task) -> Option<String> {
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
     matches!(task, Task::Open { .. } | Task::Show { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Http { .. } | Task::Text(_) | Task::Suspend { .. }
-        | Task::PlayPause | Task::PreviousTrack | Task::NextTrack | Task::Shuffle | Task::Repeat | Task::SoundDevice { .. } | Task::MonitorInput { .. })
+        | Task::PlayPause | Task::PreviousTrack | Task::NextTrack | Task::Shuffle | Task::Repeat | Task::SoundDevice { .. } | Task::MonitorInput { .. } | Task::WhatsApp(_))
 }
 
 pub fn perform(task: &Task) -> Result<(), String> {
@@ -92,6 +94,7 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::PowerShell(path) => shell::run_powershell(path),
         Task::Http { method, headers, address, body } => web::send(method, headers, address, body),
         Task::Shortcut(keys) => input::press(keys),
+        Task::WhatsApp(task) => whatsapp::perform(task),
         Task::Text(text) => text::type_text(text),
         Task::PlayPause => media::command(media::Command::PlayPause),
         Task::StopMedia => input::press(&[input::MEDIA_STOP]),

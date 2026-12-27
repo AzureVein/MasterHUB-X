@@ -18,6 +18,7 @@ import { UsesContext, countUses } from './actionOrder';
 import { usedEntities } from './home';
 import { ClaudeContext, useClaude, useClaudeTools } from './useClaude';
 import { useClaudeQuestion } from './useClaudeQuestion';
+import { useWhatsAppWatch, WhatsAppContext } from './useSurroundings';
 import { HomeContext, useHome } from './useHome';
 import { ObsContext, useObs } from './useObs';
 import { SpotifyContext, useSpotify } from './useSpotify';
@@ -166,7 +167,10 @@ export default function App() {
   /** What the screens show now. */
   const { shown: screens, lentFace } = useHelp(own, names, hardware.live, settings.modules, settings.momentStyle, notify);
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
-  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, notify);
+  const whatsapp = useWhatsAppWatch();
+  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, notify);
+  const unread = displays.computer?.unread ?? null;
+  const chats = useMemo(() => ({ unread, watch: whatsapp.watch }), [unread, whatsapp.watch]);
   const moved = useVolumeNotice(screens, names, hardware.live, settings.volumeNotice, settings.momentStyle, displays.song, notify);
   const playlists = usePlaylistPicker(turnOf(screens, 'dial'), spotify, notify);
   const prompts = usePromptPicker(claude.state, turnOf(screens, 'dial'), notify);
@@ -243,7 +247,7 @@ export default function App() {
   const withPages = page === 'studio' || page === 'look';
 
   return (
-    <ObsContext.Provider value={obs}><HomeContext.Provider value={home}><SpotifyContext.Provider value={spotify}><ClaudeContext.Provider value={claude}><UsesContext.Provider value={uses}><div className="app">
+    <ObsContext.Provider value={obs}><HomeContext.Provider value={home}><SpotifyContext.Provider value={spotify}><ClaudeContext.Provider value={claude}><WhatsAppContext.Provider value={chats}><UsesContext.Provider value={uses}><div className="app">
       <nav className="rail" aria-label={t('Menu główne')}>
         <BrandMark />
         {NAV.map(([id, name, Icon]) => <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); setArranging(false); setStart(({ count }) => ({ count: count + 1 })); }}><Icon size={22} strokeWidth={1.7} />{t(name)}{id === 'settings' && updates.found && <i className="news" title={t('Wersja {0} jest gotowa', updates.found.version)} />}</button>)}
@@ -312,7 +316,7 @@ export default function App() {
         hideWindow().catch((error) => notify(errorText(error)));
       }} />}
       {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={undo}>{t('Cofnij')}</button>}{toast.trial && <button className="keep" onClick={keep}>{t('Zostaw')}</button>}</div>}
-    </div></UsesContext.Provider></ClaudeContext.Provider></SpotifyContext.Provider></HomeContext.Provider></ObsContext.Provider>
+    </div></UsesContext.Provider></WhatsAppContext.Provider></ClaudeContext.Provider></SpotifyContext.Provider></HomeContext.Provider></ObsContext.Provider>
   );
 }
 

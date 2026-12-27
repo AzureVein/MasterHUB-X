@@ -14,7 +14,7 @@ pub use condition::{Condition, Fact, World};
 pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
 pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramState, Rule, RuleEngine, When};
-pub use plan::{plan, Adjust, ClaudeTask, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
+pub use plan::{plan, Adjust, ClaudeTask, WhatsAppTask, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
 use help::{caught, lends, Grip, Guest, MEANT_BEFORE};
@@ -50,6 +50,7 @@ pub enum ActionType {
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay, SpotifyQueue, SpotifyDevice, SpotifyVolume, SpotifyPick, SpotifyBrowse,
     ClaudeSession, ClaudeAnswer, ClaudeBrowse, ClaudePrompt, ClaudePick, ClaudeStop, ClaudeNew, ClaudeLimit,
+    WhatsappChat, WhatsappKeys, WhatsappUnread,
     /// Only shows something on the screen.
     Screen, HaShow,
     Timer, Stopwatch,

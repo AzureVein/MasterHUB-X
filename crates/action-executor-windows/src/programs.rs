@@ -190,7 +190,7 @@ fn process_of(window: HWND) -> u32 {
     process
 }
 
-fn program_of(window: HWND) -> Option<String> {
+pub(crate) fn program_of(window: HWND) -> Option<String> {
     let process = process_of(window);
     if process == std::process::id() { return None; }
     let name = file_name(&process_file(process)?).to_string();

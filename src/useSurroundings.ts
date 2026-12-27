@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import { songCover } from './faces';
 import { errorText, t } from './i18n';
 import { getSongCover, inDesktopApp, subscribeSurroundings, watchSurroundings, type Computer, type SongState, type Watched } from './lib';
@@ -11,6 +11,16 @@ export interface Song extends SongState {
   liked?: boolean;
 }
 export interface Surroundings { song?: Song; devices?: SoundDevices; computer?: Computer }
+
+export interface WhatsApp { unread: number | null; /** Asks for the number as long as something shows it. */ watch: () => () => void }
+export const WhatsAppContext = createContext<WhatsApp>({ unread: null, watch: () => () => {} });
+
+/** For the page of the integration, which shows the number also without a key. */
+export function useWhatsAppWatch(): { watched: boolean; watch: () => () => void } {
+  const [count, setCount] = useState(0);
+  const watch = useCallback(() => { setCount((old) => old + 1); return () => setCount((old) => old - 1); }, []);
+  return useMemo(() => ({ watched: count > 0, watch }), [count, watch]);
+}
 
 /** What happens on the computer, as long as something needs it. */
 export function useSurroundings(watched: Watched, notify: (message: string) => void): Surroundings {

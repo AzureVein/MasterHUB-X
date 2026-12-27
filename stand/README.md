@@ -5,7 +5,7 @@ A desk stand for the MasterHUB in two parts, without screws or hinges: a low bas
 **[Open the interactive project](https://claude.ai/artifact/7eT5PZXhYBLt4RprnjJpxB)** to turn the model around, put the hub on a desk and push it, watch the load tests and see how the parts are printed. The page is always the newest version of the design. A part of it is in Polish.
 
 > [!IMPORTANT]
-> A print has confirmed only that the frame fits the slot. The current hook, which is shorter, has not been tried with a real hub, and the whole stand has not been printed yet. The strength and the stability are calculated.
+> The whole stand has been printed and is in use by its author. The strength and the stability are calculated and have not been measured.
 
 ## Files
 

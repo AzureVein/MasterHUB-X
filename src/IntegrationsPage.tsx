@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List } from 'lucide-react';
 import { ApiSettings } from './ApiSettings';
 import { ClaudeSettings } from './ClaudeSettings';
+import { useWhatsAppInstalled, WhatsAppSettings } from './WhatsAppSettings';
 import { homePhaseText, type HomePhase } from './home';
 import { HomeSettings } from './HomeSettings';
 import { errorText, t } from './i18n';
@@ -95,12 +96,14 @@ export function IntegrationsPage({ start, onFunction, onMusicSet, onClaudeSet, o
   const home = useContext(HomeContext).phase;
   const spotify = useContext(SpotifyContext).phase;
   const claude = useContext(ClaudeContext).setup;
+  const whatsapp = useWhatsAppInstalled(notify);
   const { integrationsView: view } = settings;
   const states: Record<IntegrationId, [IntegrationState, string]> = {
     obs: [OBS_STATES[phase], phaseText(phase)],
     home: [HOME_STATES[home], homePhaseText(home)],
     spotify: [SPOTIFY_STATES[spotify], spotifyPhaseText(spotify)],
     claude: claude.on && claude.elsewhere ? ['problem', t('Wymaga uwagi')] : claude.on || (claude.tools && settings.claude.profiles) || settings.claude.assistant ? ['ok', t('Włączone')] : ['off', t('Wyłączone')],
+    whatsapp: whatsapp ? ['ok', t('Znaleziono')] : ['off', whatsapp === false ? t('Brak aplikacji') : t('Sprawdzam')],
     api: [api.phase, api.phase === 'ok' ? t('Działa') : api.phase === 'problem' ? t('Wymaga uwagi') : t('Wyłączone')],
   };
   if (opened) return (
@@ -112,6 +115,7 @@ export function IntegrationsPage({ start, onFunction, onMusicSet, onClaudeSet, o
         : opened === 'home' ? <HomeSettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'spotify' ? <SpotifySettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'claude' ? <ClaudeSettings settings={settings} onSettings={onSettings} notify={notify} />
+        : opened === 'whatsapp' ? <WhatsAppSettings notify={notify} />
         : <ApiSettings settings={settings} onSettings={onSettings} state={api} macros={macros} profiles={profiles} notify={notify} />}
       <IntegrationFunctions id={opened} onOpen={onFunction} onMusicSet={onMusicSet} onClaudeSet={onClaudeSet} onPlaylists={onPlaylists} notify={notify} />
     </div></section></div>

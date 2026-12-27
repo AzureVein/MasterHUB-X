@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.31.9] - 2026-12-27
+
+### Added
+
+- **WhatsApp.** A key opens the chat with a chosen number and writes a prepared message there, and the user sends it. Another function presses a shortcut of the WhatsApp app, for example the next chat, mute, archive or search. A third one shows how many chats are unread. Nothing has to be connected, and the program reads no messages and no contacts.
+- **Signing out of Claude** from its integration, after a confirmation. It signs out the assistant and Claude Code in the terminal. The Claude app has its own account.
+- **A trial question for the modules.** The Claude page shows a question with three answers on the dial and on the keys, so that answering can be checked without Claude.
+- The Claude page lists the open sessions with their numbers.
+
+### Changed
+
+- An answer for Claude can be given for 60 seconds instead of 30. Several questions that come at once share the time of the hook, at least 32 seconds each.
+- The places of sessions and answers are described in the Studio: which session has the place now, what `Most urgent` means, and which answer allows or refuses.
+- A key for a session or an answer that is not there says its number.
+- Sessions are shown by the name given to them, and those in a worktree by the project it belongs to.
+- The log tells when a question of Claude came to the modules, or why it stayed in the window of Claude. The content of the question is not written.
+
+### Fixed
+
+- **Sessions of Claude Code that were open before MasterHUB X started are found.** Until now a session was known only after it had done something, so waiting ones were missing after every start of the program.
+- A session interrupted in the Claude app no longer stays as working.
+
 ## [0.31.8] - 2026-12-26
 
 ### Added

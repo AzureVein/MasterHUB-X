@@ -3,7 +3,7 @@
 
 use action_engine::{Adjust, ClaudeTask};
 use action_executor_windows as executor;
-use claude_link::{hooks, mcp, talk, Limits, Question, QuestionKind, Report, Session, Sessions, State as SessionState, ANSWER_ARG, EVENT_ARG, MCP_ARG, STATUS_ARG, STOP_ARG, TYPE_ARG};
+use claude_link::{hooks, mcp, talk, Limits, Question, QuestionKind, Report, Running, Session, Sessions, State as SessionState, ANSWER_ARG, EVENT_ARG, MCP_ARG, STATUS_ARG, STOP_ARG, TYPE_ARG};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -17,8 +17,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{fs, thread};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// A closed terminal does not say anything, so the sessions are checked this often.
+/// A closed terminal does not say anything, and neither does a session that waits, so they are checked this often.
 const CHECK: Duration = Duration::from_secs(5);
+/// The first look comes soon after the start.
+const FIRST_CHECK: Duration = Duration::from_millis(500);
+/// A file about a session is much smaller.
+const SESSION_FILE: u64 = 64 * 1024;
 /// How often a waiting question looks whether Claude still waits for it.
 const LOOK: Duration = Duration::from_millis(200);
 /// What the user did just after a question came was still meant for something else.
@@ -57,6 +61,8 @@ struct Talk { session: Option<String>, child: Option<Child>, input: Option<Child
 
 #[derive(Default)]
 struct Inner {
+    /// Claude Code tells about its sessions, because the user has turned it on.
+    on: bool,
     sessions: Sessions,
     questions: Vec<(Question, mpsc::Sender<Option<usize>>)>,
     calls: HashMap<u64, mpsc::Sender<Result<String, String>>>,
@@ -98,13 +104,37 @@ impl Claude {
         let problem = served.err().map(|error| format!("Nie udało się przygotować połączenia z Claude: {error}"));
         if let Some(problem) = &problem { crate::journal::write(&app, &format!("[CLAUDE-ERROR] {problem}")); }
         let watched = app.clone();
-        thread::spawn(move || loop {
-            thread::sleep(CHECK);
-            let Some(claude) = watched.try_state::<Self>() else { continue };
-            let changed = { let mut inner = lock(&claude.inner); let gone = !inner.sessions.is_empty() && inner.sessions.tidy(now(), executor::is_running); inner.limits.learn(Limits::default(), now()) || gone };
-            if changed { claude.show(); }
+        thread::spawn(move || {
+            thread::sleep(FIRST_CHECK);
+            if let Some(claude) = watched.try_state::<Self>() { let _ = claude.connection(); }
+            loop {
+                if let Some(claude) = watched.try_state::<Self>() { claude.look(); }
+                thread::sleep(CHECK);
+            }
         });
         Self { app, pipe, inner: Mutex::default(), talk: Mutex::default(), problem }
+    }
+
+    /// Reads the settings of Claude Code, and remembers whether it tells about its sessions.
+    fn connection(&self) -> Result<hooks::Connection, String> {
+        let (settings, _) = claude_files()?;
+        let found = hooks::connection(&hooks::read_settings(fs::read_to_string(settings).ok().as_deref())?, &own_program()?, &self.pipe);
+        lock(&self.inner).on = found.on;
+        Ok(found)
+    }
+
+    /// Finds the sessions that run now, also those that wait since before this application started, and forgets the ended ones.
+    fn look(&self) {
+        let own = self.folder().ok();
+        let running = if lock(&self.inner).on { running_sessions().into_iter().filter(|session| own.as_deref() != Some(Path::new(&session.folder))).collect() } else { Vec::new() };
+        let changed = {
+            let mut inner = lock(&self.inner);
+            let gone = !inner.sessions.is_empty() && inner.sessions.tidy(now(), executor::is_running);
+            // It may have been turned off in the meantime.
+            let found = inner.on && inner.sessions.list_running(running, now());
+            inner.limits.learn(Limits::default(), now()) || gone || found
+        };
+        if changed { self.show(); }
     }
 
     fn show(&self) {
@@ -126,7 +156,11 @@ impl Claude {
 
     fn answer(&self, request: Request, waits: &dyn Fn() -> bool) -> Value {
         match request {
-            Request::Report { report } => { self.report(&report); json!({}) }
+            Request::Report { report } => {
+                if matches!(report.event.as_str(), "PermissionRequest" | "PreToolUse") { self.note(&format!("A question about {} stays in the window of Claude.", report.tool.as_deref().unwrap_or("a tool"))); }
+                self.report(&report);
+                json!({})
+            }
             Request::Ask { report, questions } => {
                 self.report(&report);
                 match self.ask(&report, questions, waits) { Some(chosen) => json!({ "chosen": chosen }), None => json!({}) }
@@ -136,6 +170,9 @@ impl Claude {
         }
     }
 
+    /// Why a question has not come to the modules is not seen anywhere else. What it was about is never written.
+    fn note(&self, text: &str) { crate::journal::write(&self.app, &format!("[CLAUDE] {text}")); }
+
     fn learn(&self, limits: Limits) {
         let changed = lock(&self.inner).limits.learn(limits, now());
         if changed { self.show(); }
@@ -144,15 +181,17 @@ impl Claude {
     /// Shows the questions one after another. Nothing when any of them stays without an answer.
     fn ask(&self, report: &Report, questions: Vec<hooks::Asked>, waits: &dyn Fn() -> bool) -> Option<Vec<usize>> {
         let mut chosen = Vec::new();
+        let count = questions.len();
         for question in questions {
+            let kind = question.kind;
             let (sender, answer) = mpsc::channel();
             let (id, until) = {
                 let mut inner = lock(&self.inner);
                 let command = question.kind == QuestionKind::Command;
-                if !(if command { inner.commands } else { inner.ready }) { return None; }
+                if !(if command { inner.commands } else { inner.ready }) { drop(inner); self.note(&format!("A question ({kind:?}) stays in the window of Claude, because the modules cannot answer it now.")); return None; }
                 inner.next += 1;
                 let (id, came) = (inner.next, now());
-                let until = came + if command { hooks::COMMAND_TIME } else { hooks::ANSWER_TIME } * 1000;
+                let until = came + hooks::time_for(kind, count) * 1000;
                 let project = inner.sessions.list().into_iter().find(|session| session.id == report.session).map(|session| session.project).unwrap_or_default();
                 inner.questions.push((Question { id, session: report.session.clone(), project, kind: question.kind, text: question.text, options: question.options, came, until }, sender));
                 (id, until)
@@ -166,6 +205,7 @@ impl Claude {
                 }
             };
             lock(&self.inner).questions.retain(|(question, _)| question.id != id);
+            self.note(&format!("A question ({kind:?}) was on the modules: {}.", if given.is_some() { "answered" } else { "left to the window of Claude" }));
             let Some(given) = given else { self.show(); return None };
             chosen.push(given);
         }
@@ -225,7 +265,7 @@ impl Claude {
         match session.process.filter(|_| session.terminal) {
             Some((id, from)) if executor::is_running(id, from) => run_own(TYPE_ARG, id, text),
             Some(_) => Err("Nie ma teraz takiej sesji Claude Code.".into()),
-            None => executor::write_in_application(session.process.map(|(id, _)| id), &session.project, text),
+            None => executor::write_in_application(session.process.map(|(id, _)| id), &session.folder, text),
         }
     }
 
@@ -239,7 +279,7 @@ impl Claude {
         Ok(())
     }
 
-    fn bring(&self, session: &Session) -> Result<(), String> { executor::show_session(session.process.map(|(id, _)| id), &session.project) }
+    fn bring(&self, session: &Session) -> Result<(), String> { executor::show_session(session.process.map(|(id, _)| id), &session.folder) }
 
     /// The window does what the tool asks for, because it knows the profiles.
     fn call(&self, tool: &str, arguments: Value, key: Option<String>) -> Result<String, String> {
@@ -336,6 +376,15 @@ fn claude_files() -> Result<(PathBuf, PathBuf), String> {
     Ok((home.join(".claude").join("settings.json"), home.join(".claude.json")))
 }
 
+/// What Claude Code writes about its processes. The files next to them, with other endings, are secrets of Claude and are not touched.
+fn running_sessions() -> Vec<Running> {
+    let Some(folder) = claude_files().ok().and_then(|(settings, _)| Some(settings.parent()?.join("sessions"))) else { return Vec::new() };
+    let files = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|kind| kind == "json"));
+    files.filter(|path| fs::metadata(path).is_ok_and(|data| data.len() <= SESSION_FILE))
+        .filter_map(|path| Running::read(&serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?))
+        .filter(|session| executor::is_running(session.process.0, session.process.1)).collect()
+}
+
 /// All folders that match, one level for every part. The newest version comes first.
 fn matching(root: PathBuf, levels: usize) -> Vec<PathBuf> {
     let mut found = vec![root];
@@ -384,11 +433,11 @@ pub struct Setup {
 /// How the settings of Claude look now. They may have been changed by the user or by another program.
 #[tauri::command(async)]
 pub fn get_claude_setup(claude: State<'_, Claude>) -> Result<Setup, String> {
-    let (settings, servers) = claude_files()?;
+    let (_, servers) = claude_files()?;
     let own = own_program()?;
     let read = |file: &Path| hooks::read_settings(fs::read_to_string(file).ok().as_deref());
     let tools = read(&servers).is_ok_and(|all| all["mcpServers"][mcp::SERVER_NAME]["args"][1] == claude.pipe.as_str());
-    Ok(Setup { hooks: hooks::connection(&read(&settings)?, &own, &claude.pipe), tools, installed: find_claude().is_some(), command: format!("claude mcp add --scope user {} -- \"{own}\" {MCP_ARG} {}", mcp::SERVER_NAME, claude.pipe) })
+    Ok(Setup { hooks: claude.connection()?, tools, installed: find_claude().is_some(), command: format!("claude mcp add --scope user {} -- \"{own}\" {MCP_ARG} {}", mcp::SERVER_NAME, claude.pipe) })
 }
 
 /// Changes the settings of Claude Code and nothing else in them.
@@ -405,7 +454,8 @@ pub fn set_claude_hooks(claude: State<'_, Claude>, on: bool, answers: bool) -> R
     if let Some(problem) = claude.problem.as_ref().filter(|_| on) { return Err(problem.clone()); }
     let own = own_program()?;
     change_settings(|settings| hooks::with_hooks(settings, &own, &claude.pipe, on, answers))?;
-    if !on { lock(&claude.inner).sessions.clear(); claude.show(); }
+    lock(&claude.inner).on = on;
+    if on { claude.look(); } else { lock(&claude.inner).sessions.clear(); claude.show(); }
     Ok(())
 }
 
@@ -447,6 +497,17 @@ pub fn claude_question_read(claude: State<'_, Claude>, id: u64) { lock(&claude.i
 #[tauri::command]
 pub fn answer_claude(claude: State<'_, Claude>, id: u64, index: Option<usize>) -> Result<bool, String> { claude.choose(Some(id), index) }
 
+/// Shows a question of this application on the modules, so that the user can see how answering works. Gives the number of the chosen answer.
+#[tauri::command(async)]
+pub fn try_claude_question(claude: State<'_, Claude>, text: String, options: Vec<String>) -> Result<Option<usize>, String> {
+    {
+        let inner = lock(&claude.inner);
+        if !inner.ready { return Err("Podłącz IPS Dial albo ustaw na widocznej stronie przycisk „Odpowiedz Claude”.".into()); }
+        if !inner.questions.is_empty() { return Err("Na modułach jest już pytanie.".into()); }
+    }
+    Ok(claude.ask(&Report::default(), vec![hooks::Asked { kind: QuestionKind::Choice, text, options }], &|| true).and_then(|chosen| chosen.first().copied()))
+}
+
 #[tauri::command(async)]
 pub fn show_claude_session(claude: State<'_, Claude>, id: String) -> Result<(), String> {
     let session = lock(&claude.inner).sessions.list().into_iter().find(|session| session.id == id);
@@ -457,7 +518,7 @@ pub fn show_claude_session(claude: State<'_, Claude>, id: String) -> Result<(), 
 #[tauri::command(async)]
 pub fn is_claude_session_seen(claude: State<'_, Claude>, id: String) -> bool {
     let session = lock(&claude.inner).sessions.list().into_iter().find(|session| session.id == id);
-    session.is_some_and(|session| executor::session_in_front(session.process.map(|(id, _)| id), &session.project))
+    session.is_some_and(|session| executor::session_in_front(session.process.map(|(id, _)| id), &session.folder))
 }
 
 /// The window has done what a tool asked for.
@@ -497,6 +558,20 @@ fn signed_in(answer: &[u8]) -> Option<bool> { serde_json::from_slice::<Value>(an
 /// For the window.
 #[tauri::command(async)]
 pub fn get_claude_account() -> Option<bool> { has_account(&find_claude()?) }
+
+/// Signs Claude Code out on this computer. The application of Claude has its own account.
+#[tauri::command(async)]
+pub fn sign_out_claude(claude: State<'_, Claude>) -> Result<Option<bool>, String> {
+    if SIGNING_IN.load(Ordering::Relaxed) { return Err("Okno logowania jest już otwarte.".into()); }
+    let program = find_claude().ok_or("Nie znaleziono Claude Code na tym komputerze.")?;
+    // The conversation belongs to the account.
+    claude.end(true);
+    let done = Command::new(&program).args(["auth", "logout"]).stdin(Stdio::null()).creation_flags(NO_WINDOW).output().map_err(|error| format!("Nie udało się uruchomić Claude Code: {error}"))?;
+    let left = has_account(&program);
+    // A key from the settings of the computer signs in by itself.
+    if left == Some(true) || !done.status.success() { return Err("Claude Code nadal jest zalogowany. Wyloguj się poleceniem claude auth logout w terminalu.".into()); }
+    Ok(left)
+}
 
 /// The window for signing in is open.
 static SIGNING_IN: AtomicBool = AtomicBool::new(false);

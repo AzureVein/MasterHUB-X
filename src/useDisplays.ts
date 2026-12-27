@@ -14,6 +14,7 @@ import { useSurroundings, type Song } from './useSurroundings';
 import { inDesktopApp, setAlarm, subscribeDisplays, watchDisplays, type Computer, spotifyTrackChanged, watchSpotify } from './lib';
 import { spotifyStatus, spotifyTexts, type SpotifyState, type SpotifyWanted } from './spotify';
 import type { ObsStatus } from './obs';
+import { whatsappLook } from './whatsapp';
 import type { Warning } from './moduleLights';
 import type { Settings } from './storage';
 import type { Action, ActionType, Gesture, Profile } from './types';
@@ -62,7 +63,7 @@ function useNews({ sessions }: ClaudeState, state: ClaudeSessionState, stays: nu
   return ends > Date.now();
 }
 
-export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, notify: (message: string) => void): Displays {
+export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, watchesWhatsApp: boolean, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
   const [readings, setReadings] = useState<Readings>({});
@@ -150,6 +151,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const { song: heard, devices, computer } = useSurroundings({
     song: help.song || asksSpotify || showsSong || showsAction('shuffle', 'repeat') || turns('seek'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
     microphone: warnings.microphone || help.call || shown.some(({ show, action }) => !show && action?.type === 'mute'), call: warnings.call || help.call, screenshots: help.screenshot, downloads: help.download,
+    whatsapp: watchesWhatsApp || showsAction('whatsappUnread'),
     blank: { minutes: settings.darkAfter, locked: settings.darkLocked },
   }, notify);
   const liked = connected && heard?.spotify ? spotify.liked : null;
@@ -183,7 +185,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     if (!show && action?.type === 'seek') { const place = songPlace(song); if (place) return named(place); }
     if (show?.type === 'timer') return named({ label: t('Minutnik'), value: '–' });
     const started = hiddenTimers(view, control, state).find((gesture) => timers[idOf(control, gesture)]);
-    const live = show ? undefined : obsWidget(action, obs, now) ?? homeWidget(action, home) ?? claudeLook(action, claude).widget;
+    const live = show ? undefined : obsWidget(action, obs, now) ?? homeWidget(action, home) ?? claudeLook(action, claude).widget ?? whatsappLook(action, computer?.unread).widget;
     if (!started) return live && named(live);
     // The chosen caption belongs to the action that is covered.
     const covering = timer(view.bindings[control][started]!, timers[idOf(control, started)], now);
@@ -202,7 +204,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     const { show, action } = screenContent(view, control, state);
     const texts = show && show.type !== 'icon' ? {} : spotifyTexts(action, spotify);
     const note = show && show.type !== 'icon' ? undefined : homeNote(action, home) ?? texts.note;
-    const { tint, bare, caption: words } = show ? {} as ClaudeLook : claudeLook(action, claude);
+    const { tint, bare, caption: words } = show ? {} as ClaudeLook : action?.type === 'whatsappUnread' ? whatsappLook(action, computer?.unread) : claudeLook(action, claude);
     const caption = words ?? texts.caption ?? (!show && action?.type === 'soundDevice' ? deviceCaption(action, devices) : repeatCaption(action, song));
     return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) }), failed: failed.has(control) };
   };

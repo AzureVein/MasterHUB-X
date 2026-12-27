@@ -83,6 +83,24 @@ pub enum ClaudeTask {
     New { folder: String, terminal: bool, text: String },
 }
 
+/// For the WhatsApp application.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WhatsAppTask {
+    Show,
+    /// Opens the chat with a number that has only digits, and writes the text there without sending it.
+    Chat { number: String, text: String },
+    /// Presses a shortcut in its window.
+    Keys(Vec<u16>),
+}
+
+/// Shortcuts of WhatsApp for Windows, from its help pages: https://faq.whatsapp.com/6204576529560565. The same names are in `src/whatsapp.ts`.
+/// Blocking a person is left out, because one wrong press would be hard to notice.
+const WHATSAPP_KEYS: [(&str, &str); 16] = [
+    ("Nowy czat", "Ctrl + Alt + N"), ("Szukaj", "Ctrl + Alt + /"), ("Szukaj w czacie", "Ctrl + Shift + F"), ("Następny czat", "Ctrl + ]"), ("Poprzedni czat", "Ctrl + ["),
+    ("Zamknij czat", "Esc"), ("Oznacz jako nieprzeczytany", "Ctrl + Shift + U"), ("Wycisz czat", "Ctrl + Shift + M"), ("Archiwizuj czat", "Ctrl + Shift + A"), ("Przypnij czat", "Ctrl + Alt + Shift + P"),
+    ("Informacje o czacie", "Alt + I"), ("Odpowiedz", "Alt + R"), ("Nagraj wiadomość głosową", "Ctrl + Alt + Shift + R"), ("Nowa grupa", "Ctrl + Shift + N"), ("Ustawienia WhatsApp", "Alt + S"), ("Zablokuj aplikację", "Alt + L"),
+];
+
 /// Places of sessions and of answers. The same texts are in `src/claude.ts`.
 const SESSIONS: [&str; 6] = ["Najpilniejsza", "Pierwsza", "Druga", "Trzecia", "Czwarta", "Piąta"];
 /// In the place of `Najpilniejsza` for interrupting, because the most urgent session does not work.
@@ -104,6 +122,7 @@ pub enum Task {
     /// Headers as `Name: value`.
     Http { method: String, headers: Vec<String>, address: String, body: String },
     Shortcut(Vec<u16>),
+    WhatsApp(WhatsAppTask),
     Text(String),
     PlayPause,
     StopMedia,
@@ -345,6 +364,15 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let terminal = parts.next().is_some_and(|place| place.trim() == TERMINAL);
             Some(Task::Claude(ClaudeTask::New { folder, terminal, text: one_line(parts.next().unwrap_or_default()).unwrap_or_default() }))
         }
+        ActionType::WhatsappUnread => Some(Task::WhatsApp(WhatsAppTask::Show)),
+        ActionType::WhatsappKeys => {
+            let keys = if param.is_empty() { WHATSAPP_KEYS[0].1 } else { WHATSAPP_KEYS.iter().find(|(name, _)| *name == param).ok_or("Wybierz skrót z listy.")?.1 };
+            Some(Task::WhatsApp(WhatsAppTask::Keys(parse_shortcut(keys)?)))
+        }
+        ActionType::WhatsappChat => {
+            let (number, text) = param.split_once('\n').unwrap_or((param, ""));
+            Some(Task::WhatsApp(WhatsAppTask::Chat { number: phone_number(number)?, text: text.trim().into() }))
+        }
         ActionType::ClaudeLimit => Some(Task::Open { target: USAGE_PAGE.into(), arguments: String::new() }),
         ActionType::ClaudeAnswer => {
             let place = if param.is_empty() { 0 } else { ANSWERS.iter().position(|name| *name == param).ok_or("Wybierz odpowiedź z listy.")? };
@@ -473,6 +501,15 @@ fn session_place(name: &str) -> Result<Option<usize>, String> {
     Ok(place.checked_sub(1))
 }
 
+/// `+48 600 000 000` -> `48600000000`. Without the number of the country the chat of another person could open.
+fn phone_number(text: &str) -> Result<String, String> {
+    let bare: String = text.chars().filter(|letter| !letter.is_whitespace() && !matches!(letter, '-' | '(' | ')' | '.' | '\u{2010}'..='\u{2015}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}')).collect();
+    if bare.is_empty() { return Err("Wpisz numer telefonu.".into()); }
+    let digits = bare.strip_prefix('+').or_else(|| bare.strip_prefix("00")).ok_or("Wpisz numer z kierunkowym kraju, na przykład +48 600 000 000.")?;
+    if !(8..=15).contains(&digits.len()) || digits.starts_with('0') || !digits.bytes().all(|digit| digit.is_ascii_digit()) { return Err("Numer telefonu jest niepoprawny. Wpisz go z kierunkowym kraju, na przykład +48 600 000 000.".into()); }
+    Ok(digits.into())
+}
+
 /// A new line would send the prompt before its end.
 fn one_line(text: &str) -> Option<String> { Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|text| !text.is_empty()) }
 
@@ -488,6 +525,18 @@ mod tests {
     }
     fn open(target: &str, arguments: &str) -> Result<Option<Task>, String> {
         Ok(Some(Task::Open { target: target.into(), arguments: arguments.into() }))
+    }
+
+    #[test]
+    fn whatsapp_opens_chats_and_gets_shortcuts() {
+        let whatsapp = |kind, param| task(kind, param, Motion::Once).map(|task| match task { Some(Task::WhatsApp(task)) => task, other => panic!("{other:?}") });
+        for number in ["+48 600 000 000", "0048600000000", "+48 (600) 000-000", "\u{202a}+48 600 000 000\u{202c}"] { assert_eq!(whatsapp(ActionType::WhatsappChat, number), Ok(WhatsAppTask::Chat { number: "48600000000".into(), text: String::new() }), "{number}"); }
+        assert_eq!(whatsapp(ActionType::WhatsappChat, "+48600000000\nHi\nthere "), Ok(WhatsAppTask::Chat { number: "48600000000".into(), text: "Hi\nthere".into() }));
+        for number in ["", "600 000 000", "+48 600", "+0486000000", "+48 600 000 00x", "+48600000000&text=x", "+4860000000000000"] { assert!(whatsapp(ActionType::WhatsappChat, number).is_err(), "{number}"); }
+        assert_eq!(whatsapp(ActionType::WhatsappUnread, ""), Ok(WhatsAppTask::Show));
+        for (name, _) in WHATSAPP_KEYS { assert!(whatsapp(ActionType::WhatsappKeys, name).is_ok(), "{name}"); }
+        assert_eq!(whatsapp(ActionType::WhatsappKeys, "Następny czat"), Ok(WhatsAppTask::Keys(vec![0x11, 0xDD])));
+        assert!(whatsapp(ActionType::WhatsappKeys, "x").is_err());
     }
 
     #[test]

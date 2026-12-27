@@ -1,6 +1,8 @@
 // Each icon has a module of its own, so that the large set stays out of the start of the application.
 import { faAnglesDown } from '@fortawesome/free-solid-svg-icons/faAnglesDown';
 import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
+import { faMessage } from '@fortawesome/free-solid-svg-icons/faMessage';
 import { faReply } from '@fortawesome/free-solid-svg-icons/faReply';
 import { faCommentDots as faPrompt } from '@fortawesome/free-solid-svg-icons/faCommentDots';
 import { faComments as faPrompts } from '@fortawesome/free-solid-svg-icons/faComments';
@@ -161,6 +163,9 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   claudeStop: shape(faInterrupt),
   claudeNew: shape(faSession),
   claudeLimit: shape(faLimit),
+  whatsappUnread: shape(faPrompts),
+  whatsappChat: shape(faMessage),
+  whatsappKeys: shape(faComment),
   spotifyQueue: shape(faForwardStep),
   spotifyDevice: shape(faHeadphones),
   spotifyVolume: shape(faVolumeHigh),

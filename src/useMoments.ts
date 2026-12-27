@@ -57,10 +57,11 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
   // What has already waited when the application starts, or what the user looks at, is not news.
   const waiting = claude.sessions.filter(({ state }) => state === 'asks' || state === 'done');
   const toldOf = useRef<Record<string, string>>({});
+  const opened = useRef(Date.now());
   const news = JSON.stringify(waiting.map(({ id, state, since }) => [id, `${state}${since}`]));
   useEffect(() => {
     const now_ = Object.fromEntries(JSON.parse(news) as [string, string][]);
-    const fresh = waiting.filter(({ id }) => toldOf.current[id] !== now_[id]);
+    const fresh = waiting.filter(({ id, since }) => since > opened.current && toldOf.current[id] !== now_[id]);
     toldOf.current = now_;
     setMoments((old) => keep(old, ({ kind, id }) => kind !== 'claude' || id in now_));
     if (!help.claude) return;

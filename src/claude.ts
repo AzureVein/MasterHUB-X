@@ -71,6 +71,16 @@ export function newSessionParts(param = ''): { folder: string; terminal: boolean
 export const newSessionText = ({ folder, terminal, text }: ReturnType<typeof newSessionParts>) => [folder, terminal ? TERMINAL : '', text].join('\n').trimEnd();
 export const ANSWER_PLACES = ['Pierwsza', 'Druga', 'Trzecia', 'Czwarta', 'W oknie Claude'];
 
+/** The places as the Studio shows them. What they mean would not be clear from one word. */
+export function placeText(type: 'claudeSession' | 'claudeStop' | 'claudeAnswer', place: string, sessions: ClaudeSession[]): string {
+  if (type === 'claudeAnswer') return t(['Pierwsza na liście, a przy zgodach „Zezwól”', 'Druga na liście, a przy zgodach „Odmów”', 'Trzecia na liście', 'Czwarta na liście', 'Bez odpowiedzi: przenieś pytanie do okna Claude'][ANSWER_PLACES.indexOf(place)]);
+  if (place === SESSION_PLACES[0]) return t('Najpilniejsza: ta, która teraz Cię potrzebuje');
+  if (place === STOP_PLACES[0]) return t('Ta, która zaczęła pracę ostatnia');
+  const number = SESSION_PLACES.indexOf(place);
+  const session = sessions.find(({ slot }) => slot === number - 1);
+  return session ? t('Sesja {0}, teraz: {1}', number, session.project) : t('Sesja {0}, teraz wolne miejsce', number);
+}
+
 const WORDS: Record<ClaudeSessionState, string> = { ready: 'Gotowa', working: 'Pracuje', asks: 'Pyta', done: 'Skończone' };
 /** Backgrounds of the keys. They come from HubDeck (see THIRD_PARTY_NOTICES.md). */
 const TINTS: Record<ClaudeSessionState, string> = { ready: '#2a2933', working: '#1e3a8a', asks: '#b45309', done: '#166534' };

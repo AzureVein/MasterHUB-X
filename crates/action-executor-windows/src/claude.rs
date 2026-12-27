@@ -114,7 +114,7 @@ pub fn write_in_application(process: Option<u32>, project: &str, words: &str) ->
 }
 
 /// Every byte that is not a plain letter or a digit.
-fn encode(text: &str) -> String { text.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") }).collect() }
+pub(crate) fn encode(text: &str) -> String { text.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") }).collect() }
 
 fn session_link(folder: &str, words: &str) -> String {
     let prompt = if words.is_empty() { String::new() } else { format!("&q={}", encode(words)) };

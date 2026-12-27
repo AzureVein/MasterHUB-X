@@ -14,6 +14,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 const PAUSE: Duration = Duration::from_secs(1);
 const FOLDER_PAUSE: Duration = Duration::from_secs(2);
+/// Asking the taskbar costs more than the rest.
+const UNREAD_PAUSE: Duration = Duration::from_secs(3);
 /// While the modules are dark, so that they wake up at once, and for the clipboard, so that a screenshot is there when the user looks at the dial.
 const SHORT_PAUSE: Duration = Duration::from_millis(250);
 /// A fader that rests between two steps reports both of them by turns.
@@ -55,10 +57,10 @@ impl Blank {
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]
-pub struct Watched { song: bool, devices: bool, microphone: bool, call: bool, screenshots: bool, downloads: bool, blank: Blank }
+pub struct Watched { song: bool, devices: bool, microphone: bool, call: bool, screenshots: bool, downloads: bool, #[serde(default)] whatsapp: bool, blank: Blank }
 
 impl Watched {
-    fn any(self) -> bool { self.song || self.devices || self.microphone || self.call || self.screenshots || self.downloads || self.blank.wanted() }
+    fn any(self) -> bool { self.song || self.devices || self.microphone || self.call || self.screenshots || self.downloads || self.whatsapp || self.blank.wanted() }
 }
 
 #[derive(Clone, Default, PartialEq, Serialize)]
@@ -68,6 +70,8 @@ struct Computer {
     /// File name of the program.
     call: Option<String>,
     call_name: Option<&'static str>,
+    /// Unread chats of WhatsApp. Nothing when its button is not on the taskbar.
+    unread: Option<u32>,
     /// Nobody is there, so the modules should be dark.
     dark: bool,
 }
@@ -179,6 +183,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     let mut last_input = LastInput { at: Instant::now(), waiting: None };
     let mut next_look = Instant::now();
     let mut next_folder_look = Instant::now();
+    let (mut chats, mut unread, mut next_unread_look) = (executor::UnreadWatcher::default(), None, Instant::now());
     loop {
         let dark = computer.as_ref().is_some_and(|computer| computer.dark);
         let message = if watched.any() { receiver.recv_timeout(if dark || watched.screenshots { SHORT_PAUSE } else { PAUSE }) } else { receiver.recv().map_err(|_| RecvTimeoutError::Disconnected) };
@@ -187,6 +192,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             // A new window does not know anything yet.
             Ok(Message::Watch(new)) => {
                 if !watched.blank.wanted() { last_input = LastInput { at: Instant::now(), waiting: None }; }
+                if new.whatsapp && !watched.whatsapp { next_unread_look = Instant::now(); }
                 watched = new; song = None; known = None; computer = None;
             }
             Ok(Message::Touched | Message::Look) => {}
@@ -228,11 +234,14 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
                 let _ = app.emit("download", Download { document: executor::is_document(&path), name, path });
             }
         }
+        if !watched.whatsapp { unread = None; }
+        else if Instant::now() >= next_unread_look { unread = chats.now(); next_unread_look = Instant::now() + UNREAD_PAUSE; }
         let call = if watched.call { calls.now() } else { None };
         let now = Computer {
             microphone_muted: watched.microphone && executor::microphone_muted() == Some(true),
             call_name: call.as_ref().map(|call| call.name),
             call: call.map(|call| call.program),
+            unread,
             dark: watched.blank.wanted() && {
                 let now = Instant::now();
                 let surroundings = app.state::<Surroundings>();
@@ -279,6 +288,10 @@ pub fn list_sound_devices() -> Result<Devices, String> {
     thread::spawn(|| Ok(Devices { output: devices(&executor::list_devices(false)?), input: devices(&executor::list_devices(true)?) }))
         .join().map_err(|_| "Nie udało się odczytać urządzeń dźwięku.".to_string())?
 }
+
+/// Whether the WhatsApp application is on this computer.
+#[tauri::command(async)]
+pub fn is_whatsapp_installed() -> bool { executor::whatsapp_installed() }
 
 /// Number of the input that an external monitor shows now. Monitors are counted from 1.
 #[tauri::command(async)]

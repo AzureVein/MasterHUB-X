@@ -3,6 +3,7 @@ import { entityName, homeParts } from './home.ts';
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
 import { WORKS_WITH, type IntegrationId } from './integrations.ts';
+import { chatParts, numberEnd, WHATSAPP_KEYS } from './whatsapp.ts';
 import { ANSWER_PLACES, LIMITS, newSessionParts, promptParts, SESSION_PLACES, STOP_PLACES } from './claude.ts';
 import { MUTE_SWITCH, OUTPUT_SWITCH, obsParts } from './obs.ts';
 import { LIGHT_CHANGES } from './moduleLights.ts';
@@ -90,6 +91,9 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   claudeStop: { name: 'Przerwij Claude', kind: 'press', integration: 'claude', short: 'Przerwij', param: { label: 'Która sesja', options: STOP_PLACES } },
   claudeNew: { name: 'Nowa sesja Claude', kind: 'press', integration: 'claude', short: 'Nowa sesja', param: { label: 'Folder projektu', placeholder: 'np. D:\\Projekty\\sklep' } },
   claudeLimit: { name: 'Limit Claude', display: true, kind: 'press', integration: 'claude', short: 'Limit', param: { label: 'Który limit', options: LIMITS } },
+  whatsappUnread: { name: 'Nieprzeczytane w WhatsApp', display: true, kind: 'press', integration: 'whatsapp', short: 'WhatsApp' },
+  whatsappChat: { name: 'Napisz do osoby', kind: 'press', integration: 'whatsapp', short: 'Napisz', param: { label: 'Numer telefonu' } },
+  whatsappKeys: { name: 'Skrót w WhatsApp', kind: 'press', integration: 'whatsapp', short: 'WhatsApp', param: { label: 'Co zrobić', options: WHATSAPP_KEYS } },
   undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
   redo: { name: 'Ponów', kind: 'press', category: 'Edycja', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
   copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja' },
@@ -279,6 +283,7 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (action.type === 'sound') return soundName(action.param);
   if (action.type === 'text') return action.param.trim().split('\n')[0].slice(0, 60);
   if (action.type === 'http') return requestServer(action.param) || undefined;
+  if (action.type === 'whatsappChat') return numberEnd(chatParts(action.param).number);
   if (action.type === 'soundDevice') { const { first, second } = deviceParts(action.param); return [first, second].filter(Boolean).map(plainName).join(' / ') || undefined; }
   if (action.type === 'monitorInput') return inputNames(action.param) || undefined;
   if (action.type === 'turnKeys') return turnShortcuts(action.param).filter(Boolean).join(' / ');
@@ -291,7 +296,7 @@ export function paramText(action: Action, names: NameLookup): string | undefined
 
 /** Colors of filled icons. */
 const KIND_COLORS: Record<string, string> = { System: '#5fb4ff', Edycja: '#f5b556', Multimedia: '#b48cff', [TURN_CATEGORY]: '#5fc78e' };
-const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760', claude: '#e58a5f' };
+const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760', claude: '#e58a5f', whatsapp: '#25d366' };
 const kindColor = ({ integration, category = TURN_CATEGORY }: ActionDefinition) => (integration && INTEGRATION_COLORS[integration]) ?? KIND_COLORS[category];
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(ACTIONS[action.type]) : KEY_COLORS[0][0]);
 
@@ -308,6 +313,10 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (action.type === 'sleep' && param) return t(param);
   if (action.type === 'soundDevice') return deviceCaption(action);
   if (action.type === 'monitorInput') { const { first, second } = monitorParts(param); return first && !second ? inputName(first) : short; }
+  // Until there is a session or a question, the key says which one it is for.
+  if (action.type === 'claudeSession') { const place = SESSION_PLACES.indexOf(param ?? ''); return place > 0 ? t('Sesja {0}', place) : short; }
+  if (action.type === 'claudeAnswer') { const place = Math.max(0, ANSWER_PLACES.indexOf(param ?? '')); return place === ANSWER_PLACES.length - 1 ? t('W oknie') : t('Odp. {0}', place + 1); }
+  if (action.type === 'whatsappKeys') return t(param || WHATSAPP_KEYS[0]);
   if (!param) return short;
   if (action.name) return action.name;
   if (action.type === 'app') return commandFile(param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
