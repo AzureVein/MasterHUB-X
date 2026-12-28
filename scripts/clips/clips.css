@@ -1,0 +1,9 @@
+/* Only the modules are seen, without the rest of the window. */
+.rail, .topbar, .side, .toast, .stage figcaption { display: none !important; }
+.app { grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; }
+.app > main, .app > main > * { grid-template-columns: minmax(0, 1fr) !important; }
+[data-module=faders] { visibility: hidden; }
+.control.selected, .selected { box-shadow: none !important; outline: none !important; }
+#show { position: fixed; z-index: 99; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; color: #fff; }
+#show .caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 70px 0 26px; background: linear-gradient(#0d0c1200, #0d0c12e6 55%); font-size: 27px; font-weight: 600; text-align: center; letter-spacing: .1px; }
+#finger { position: fixed; z-index: 98; box-sizing: border-box; border-radius: 50%; border: 2.5px solid #fff; background: #ffffff59; box-shadow: 0 0 10px #000b; pointer-events: none; opacity: 0; }

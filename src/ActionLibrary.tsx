@@ -1,12 +1,12 @@
-import { useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react';
-import { ArrowDownAZ, ArrowDownWideNarrow, Check, ChevronDown, Hourglass, Search } from 'lucide-react';
+import { Fragment, useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react';
+import { AppWindow, ArrowDownAZ, ArrowDownWideNarrow, Check, ChevronDown, Clock, FolderOpen, Hourglass, LayoutGrid, List, Monitor, Music, Search, TextCursorInput, Volume2, type LucideIcon } from 'lucide-react';
 import { ABOUT_WAIT, aboutAction } from './actionHelp';
 import { Hints } from './ActionHint';
 import { ORDERS, UsesContext, saveOrder, savedOrder, sortActions, type ActionOrder } from './actionOrder';
 import { locale, t } from './i18n';
 import { ActionIcon, IntegrationIcon } from './icons';
 import { INTEGRATIONS, INTEGRATION_IDS, orderByUse, recentIntegrations, rememberIntegration, type IntegrationId } from './integrations';
-import { ACTIONS, CATEGORIES, TURN_CATEGORY, actionName, inLibrary } from './model';
+import { ACTIONS, CATEGORIES, actionName, inLibrary } from './model';
 import { phaseText } from './obs';
 import { PROGRAM_SETS, findFunctions, functionAction, nameOf, type ProgramFunction, type ProgramSet } from './programSets';
 import type { Action, ActionType } from './types';
@@ -18,7 +18,13 @@ import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
 import { SpotifyContext } from './useSpotify';
 
-const ALL = CATEGORIES[0];
+const ALL: string = CATEGORIES[0];
+/** A shorter list is easy to look through without categories. */
+const SHORT_LIST = 20;
+const CATEGORY_ICONS: Record<(typeof CATEGORIES)[number], LucideIcon> = {
+  Wszystkie: List, 'Programy i pliki': FolderOpen, 'Edycja i tekst': TextCursorInput, Multimedia: Music, 'Dźwięk i mikrofon': Volume2,
+  'Okna i ekran': AppWindow, 'Czas i informacje': Clock, Komputer: Monitor, 'Moduły i strony': LayoutGrid,
+};
 /** More of them would be hard to look through. */
 const FOUND_LIMIT = 30;
 
@@ -41,7 +47,6 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
   const [picked, setPicked] = useState<string>(ALL);
   /** The integration of the selected action. It gives way to a choice of the user. */
   const [own, setOwn] = useState<IntegrationId>();
-  const category = own ?? picked;
   const [search, setSearch] = useState(startSearch ?? '');
   useEffect(() => { if (startSearch) onStarted?.(); }, []);
   const integration = current && ACTIONS[current].integration;
@@ -51,11 +56,11 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
     if (current && !integration) setPicked((name) => name in INTEGRATIONS || (current !== 'keys' && PROGRAM_SETS.some(({ id }) => id === name)) ? ALL : name);
   }, [current, integration]);
   const has = (name: string) => types.some((type) => inLibrary(type, name));
-  const categories = [ALL, TURN_CATEGORY, ...CATEGORIES.slice(1)].filter((name) => name === ALL || has(name));
-  // With one kind of actions there is nothing to choose from.
-  const chips = categories.length > 2 ? categories : [ALL];
+  const categories = types.filter((type) => inLibrary(type, ALL)).length > SHORT_LIST ? CATEGORIES.filter((name) => name === ALL || has(name)) : [];
   const integrations = INTEGRATION_IDS.filter(has);
   const sets = types.includes('keys') ? PROGRAM_SETS : [];
+  // A category that this list does not have gives way to the whole list.
+  const category = own ?? ([...categories, ...integrations, ...sets.map(({ id }) => id)].includes(picked) ? picked : ALL);
   const wanted = search.trim().toLowerCase();
   const found = (...names: string[]) => names.some((name) => name.toLowerCase().includes(wanted));
   const uses = useContext(UsesContext);
@@ -69,6 +74,10 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
   const shown = wanted ? [...sorted.filter((type) => found(actionName(type))), ...sorted.filter((type) => !found(actionName(type)))] : sorted;
   const chosenSet = sets.find(({ id }) => id === category);
   const functions: { set?: ProgramSet; item: ProgramFunction }[] = wanted ? (sets.length ? findFunctions(wanted).slice(0, FOUND_LIMIT) : []) : chosenSet?.functions.map((item) => ({ item })) ?? [];
+  // By use, the most needed ones come first whatever they are about.
+  const groups = !wanted && category === ALL && categories.length && order !== 'use'
+    ? categories.slice(1).map((title) => ({ title: title as string, items: shown.filter((type) => inLibrary(type, title)) }))
+    : [{ title: '', items: shown }];
   const waits = onWait && (wanted ? found(t('Czekaj'), t(ABOUT_WAIT)) : category === ALL);
   const choose = (name: string) => { setPicked(name); setOwn(undefined); setSearch(''); };
   const pick = (type: ActionType) => {
@@ -87,18 +96,18 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
         <label className="search"><Search size={18} /><input className="input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Szukaj akcji')} aria-label={t('Szukaj akcji')} /></label>
         {integrations.length + sets.length > 0 && <IntegrationPicker ids={integrations} sets={sets} chosen={wanted ? '' : category} onChoose={choose} />}
       </div>
-      <div className="list-tools chips">
-        {chips.length > 1 && chips.map((name) => <button key={name} className="chip" aria-pressed={!wanted && category === name} onClick={() => choose(name)}>{t(name)}</button>)}
+      <div className="list-tools">
+        {categories.length > 0 && <CategoryPicker names={categories} count={(name) => types.filter((type) => inLibrary(type, name)).length} chosen={wanted ? '' : category} onChoose={choose} />}
         <span className="spacer" />
         <OrderPicker order={order} onChange={(next) => { saveOrder(next); setOrder(next); }} />
       </div>
       <Hints className="actions">
         {waits && <button data-action="wait" data-about={t(ABOUT_WAIT)} onClick={onWait}><Hourglass size={20} /><span>{t('Czekaj')}</span></button>}
-        {shown.map((type) => (
+        {groups.map(({ title, items }) => <Fragment key={title}>{title && <h3>{t(title)}</h3>}{items.map((type) => (
           <button key={type} data-action={type} data-about={aboutAction(type)} draggable={Boolean(onDragStart)} aria-pressed={current === undefined ? undefined : current === type} onClick={() => pick(type)} onDragStart={(event) => startDrag(event, type)} onDragEnd={onDragEnd}>
             <ActionIcon action={{ type }} /><span>{actionName(type)}</span>
           </button>
-        ))}
+        ))}</Fragment>)}
         {functions.map(({ set, item }) => {
           const ready = functionAction(item);
           return (
@@ -110,6 +119,25 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
         {!shown.length && !functions.length && !waits && <p className="hint">{t('Nie ma takiej akcji. Spróbuj innego słowa.')}</p>}
       </Hints>
     </>
+  );
+}
+
+interface CategoryPickerProps { names: readonly (typeof CATEGORIES)[number][]; count: (name: string) => number; chosen: string; onChoose: (name: string) => void }
+
+function CategoryPicker({ names, count, chosen, onChoose }: CategoryPickerProps) {
+  const menu = useMenu();
+  const shown = names.find((name) => name === chosen);
+  const Icon = CATEGORY_ICONS[shown ?? names[0]];
+  return (
+    <div className="menu-anchor category-picker" ref={menu.ref} data-chosen={(shown && shown !== ALL) || undefined}>
+      <button className="button" title={t('Wybierz kategorię')} aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><Icon size={18} /><span>{t(shown ?? 'Kategorie')}</span><ChevronDown size={16} /></button>
+      {menu.open && <div className="menu">
+        {names.map((name) => {
+          const Own = CATEGORY_ICONS[name];
+          return <button key={name} data-category={name} onClick={() => { menu.setOpen(false); onChoose(name); }}><Own size={18} /><span>{t(name)}</span>{chosen === name ? <Check size={18} /> : <small>{count(name)}</small>}</button>;
+        })}
+      </div>}
+    </div>
   );
 }
 

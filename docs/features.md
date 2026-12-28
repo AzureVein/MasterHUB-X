@@ -1,0 +1,339 @@
+# All functions
+
+[Wersja polska](features.pl.md)
+
+Every function of MasterHUB X, in the same groups as in the application. There are 103 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
+
+[Programs and files](#programs-and-files) · [Editing and text](#editing-and-text) · [Media](#media) · [Sound and microphone](#sound-and-microphone) · [Windows and screen](#windows-and-screen) · [Time and information](#time-and-information) · [Computer](#computer) · [Modules and pages](#modules-and-pages) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [On their own](#on-their-own)
+
+The animations are recorded from the interface of the application with sample data. The windows next to the modules are drawings.
+
+## Programs and files
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/programs.webp" width="100%" alt="Start a program"></td>
+    <td width="50%" valign="top"><b>Start a program</b><br>Opens the chosen program, file or shortcut, as a double click would. You can add its parameters after the name of the program.<br><br><b>Folder on the computer</b><br>Opens the chosen folder of the disk in Windows Explorer.<br><br><b>Website</b><br>Opens a page in the default browser. The key can show the icon of that page.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/macro.webp" width="100%" alt="Macro"></td>
+    <td width="50%" valign="top"><b>Macro</b><br>Performs the steps of a macro one after another. You create and record macros in the Automation tab.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/request.webp" width="100%" alt="HTTP request"></td>
+    <td width="50%" valign="top"><b>HTTP request</b><br>Sends a request to the given address, for example to a webhook or a device at home. For people who know such an address and what it does.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/script.webp" width="100%" alt="Run a script"></td>
+    <td width="50%" valign="top"><b>Run a script</b><br>Runs your script: PowerShell (.ps1) or a batch file (.bat, .cmd).</td>
+  </tr>
+</table>
+
+## Editing and text
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/shortcut.webp" width="100%" alt="Keyboard shortcut"></td>
+    <td width="50%" valign="top"><b>Keyboard shortcut</b><br>Presses a keyboard shortcut for you, for example Ctrl + Z. It goes to the program that is active at that moment.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/text.webp" width="100%" alt="Type text"></td>
+    <td width="50%" valign="top"><b>Type text</b><br>Types a prepared text where the cursor is. Useful for an address, a signature or a ready reply.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/copy.webp" width="100%" alt="Copy"></td>
+    <td width="50%" valign="top"><b>Copy</b><br>Copies the selection to the clipboard, like Ctrl + C.<br><br><b>Cut</b><br>Cuts the selection and keeps it in the clipboard, like Ctrl + X.<br><br><b>Paste</b><br>Pastes the clipboard, like Ctrl + V.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/undo.webp" width="100%" alt="Undo"></td>
+    <td width="50%" valign="top"><b>Undo</b><br>Undoes the last change in the active program, like Ctrl + Z.<br><br><b>Redo</b><br>Brings back what has just been undone. If it does not work in your program, choose the other shortcut.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/scroll.webp" width="100%" alt="Scroll up"></td>
+    <td width="50%" valign="top"><b>Scroll up</b><br>Scrolls up what is under the pointer.<br><br><b>Scroll down</b><br>Scrolls down what is under the pointer.<br><br><b>Zoom in</b><br>Zooms in in the active program, like Ctrl and the mouse wheel.<br><br><b>Zoom out</b><br>Zooms out in the active program, like Ctrl and the mouse wheel.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/clips.webp" width="100%" alt="Last copied things"></td>
+    <td width="50%" valign="top"><b>Last copied things</b><br>Shows up to 14 texts, pictures and files that you have copied. A press pastes the chosen one. Skips passwords that a password manager marks as private.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/crank.webp" width="100%" alt="Crank"></td>
+    <td width="50%" valign="top"><b>Crank</b><br>Press it, do something once on the keyboard and press it again. Then every step of the Dial does the same, and turning left undoes it.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/turn-scroll.webp" width="100%" alt="Scrolling"></td>
+    <td width="50%" valign="top"><b>Scrolling</b> <i>(turned)</i><br>Scrolls what is under the pointer, like the mouse wheel.<br><br><b>Zoom</b> <i>(turned)</i><br>Zooms in and out in the active program, like Ctrl and the mouse wheel.<br><br><b>Two shortcuts</b> <i>(turned)</i><br>Turning left and right presses two different keyboard shortcuts of your choice.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/timeline.webp" width="100%" alt="Timeline"></td>
+    <td width="50%" valign="top"><b>Timeline</b> <i>(turned)</i><br>Moves with the left and right arrows, for example frame by frame in a video editor.<br><br><b>Undo and redo</b> <i>(turned)</i><br>Turning left undoes changes in the active program, and turning right brings them back.</td>
+  </tr>
+</table>
+
+## Media
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/play.webp" width="100%" alt="Play / pause"></td>
+    <td width="50%" valign="top"><b>Play / pause</b><br>Pauses the music or the film, and the next press resumes it. Works in the program that has played something last.<br><br><b>Stop playback</b><br>Ends the playback of music or a film. Not every program supports it; then use "Play / pause".<br><br><b>Previous track</b><br>Goes back to the previous track in the program that is playing.<br><br><b>Next track</b><br>Goes to the next track in the program that is playing.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/song.webp" width="100%" alt="Current track"></td>
+    <td width="50%" valign="top"><b>Current track</b><br>Shows the cover, title, artist and progress bar from the program that plays now. A press pauses and resumes. It can take several keys.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/shuffle.webp" width="100%" alt="Shuffle"></td>
+    <td width="50%" valign="top"><b>Shuffle</b><br>Turns shuffle on or off in the program that is playing. The key shows whether it is on.<br><br><b>Repeating</b><br>Switches between repeating the list, repeating one track and no repeating. The key shows which one is on.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/seek.webp" width="100%" alt="Move inside the song"></td>
+    <td width="50%" valign="top"><b>Move inside the song</b> <i>(turned)</i><br>Moves the playing song forward and back, and the dial shows the new time. A fader sets the place in the whole song.<br><br><b>Change track</b> <i>(turned)</i><br>Turning right plays the next track, and turning left the previous one.</td>
+  </tr>
+</table>
+
+## Sound and microphone
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/mute.webp" width="100%" alt="Mute microphone"></td>
+    <td width="50%" valign="top"><b>Mute microphone</b><br>Mutes the microphone in the whole system, and the next press turns it on. It can also work only while you hold the key.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/mute-program.webp" width="100%" alt="Mute a program"></td>
+    <td width="50%" valign="top"><b>Mute a program</b><br>Mutes one chosen program, and the next press brings its sound back. Other programs keep playing.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/sound-device.webp" width="100%" alt="Change speakers or microphone"></td>
+    <td width="50%" valign="top"><b>Change speakers or microphone</b><br>Changes the default speakers or microphone in Windows. With two devices chosen, every press switches between them.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/sound.webp" width="100%" alt="Play a sound"></td>
+    <td width="50%" valign="top"><b>Play a sound</b><br>Plays a sound file from the disk, for example a fanfare. The next press stops it.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/volume.webp" width="100%" alt="Volume"></td>
+    <td width="50%" valign="top"><b>Volume</b> <i>(turned)</i><br>Changes the volume of the whole computer, or only of the program you are using.<br><br><b>Program volume</b> <i>(turned)</i><br>Changes the volume of one program. The assignment stays also while the program is closed.<br><br><b>Volume of other programs</b> <i>(turned)</i><br>Changes all programs with sound except those that have a fader or a knob of their own on this page.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/microphone.webp" width="100%" alt="Microphone level"></td>
+    <td width="50%" valign="top"><b>Microphone level</b> <i>(turned)</i><br>Changes the level of the default microphone, which is how loud others hear you.</td>
+  </tr>
+</table>
+
+## Windows and screen
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/desktop.webp" width="100%" alt="Switch desktop"></td>
+    <td width="50%" valign="top"><b>Switch desktop</b><br>Goes to the neighboring virtual desktop of Windows, or shows the desktop by hiding the windows.<br><br><b>Change desktop</b> <i>(turned)</i><br>Turning goes through the virtual desktops of Windows.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/screenshot.webp" width="100%" alt="Screenshot"></td>
+    <td width="50%" valign="top"><b>Screenshot</b><br>Takes a screenshot: of a selected area, of the whole screen to a file, or of the active window to the clipboard.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/place.webp" width="100%" alt="Place the window"></td>
+    <td width="50%" valign="top"><b>Place the window</b><br>Moves the window that you work in: to a half, a quarter or a third of the screen, to the middle, to the full screen or to the next screen.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/window-set.webp" width="100%" alt="Set of windows"></td>
+    <td width="50%" valign="top"><b>Set of windows</b><br>Puts several windows where you have remembered them, also on two screens. Starts programs that are closed.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/windows.webp" width="100%" alt="Open windows"></td>
+    <td width="50%" valign="top"><b>Open windows</b><br>Shows all open windows on the keys with a live picture. A press goes to the window, and holding only looks at it.<br><br><b>Window of a program</b><br>Shows a live picture of the window of the chosen program. A press goes to that window, and the next one to the next window of the program.<br><br><b>Look at a window</b><br>While you hold the key, a large picture of the window of the chosen program is on the screen. Then it goes away, and all windows stay in their places.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/screen-part.webp" width="100%" alt="Part of the screen"></td>
+    <td width="50%" valign="top"><b>Part of the screen</b><br>Shows a chosen part of the screen or of a window live, for example a counter or a progress bar. A press goes to that window.</td>
+  </tr>
+</table>
+
+## Time and information
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/display.webp" width="100%" alt="Display only"></td>
+    <td width="50%" valign="top"><b>Display only</b><br>Starts nothing. It keeps a clock, a gauge or a picture on the Dial as one of the functions to choose.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/timer.webp" width="100%" alt="Timer"></td>
+    <td width="50%" valign="top"><b>Timer</b><br>Counts down the set time and ends with a sound. A press starts and pauses it, a hold sets it again.<br><br><b>Stopwatch</b><br>Measures time on the screen of a key or of the Dial. A press starts and pauses it, a hold resets it.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/pomodoro.webp" width="100%" alt="Pomodoro"></td>
+    <td width="50%" valign="top"><b>Pomodoro</b><br>Counts down work and breaks in turns, with a long break after a few rounds. A press starts, pauses and moves on, a hold starts over.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/weather.webp" width="100%" alt="Weather"></td>
+    <td width="50%" valign="top"><b>Weather</b><br>Shows the weather in a chosen place. A press changes the view: now, today, tomorrow and the chance of rain.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/calendar.webp" width="100%" alt="Calendar"></td>
+    <td width="50%" valign="top"><b>Calendar</b><br>Shows the next meeting from a calendar and the time left. A press opens the link to the call, if the meeting has one.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/value.webp" width="100%" alt="Value from an address"></td>
+    <td width="50%" valign="top"><b>Value from an address</b><br>Shows a number or a short text from an address on the internet or in the home network. A press reads it again.</td>
+  </tr>
+</table>
+
+## Computer
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/lock.webp" width="100%" alt="Lock the computer"></td>
+    <td width="50%" valign="top"><b>Lock the computer</b><br>Shows the sign-in screen of Windows, like Win + L. Programs keep running.<br><br><b>Sleep</b><br>Puts the computer to sleep or hibernates it. Hibernation uses no power, but the computer wakes up more slowly.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/monitor-input.webp" width="100%" alt="Monitor input"></td>
+    <td width="50%" valign="top"><b>Monitor input</b><br>Changes the picture source of a monitor, for example from the computer to a console. DDC/CI control has to be on in the monitor.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/shutdown.webp" width="100%" alt="Turn off the computer"></td>
+    <td width="50%" valign="top"><b>Turn off the computer</b><br>Turns the computer off, restarts it or signs you out. It counts down 10 seconds first, and a second press cancels it. Unsaved work may hold it up.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/away.webp" width="100%" alt="Someone came in"></td>
+    <td width="50%" valign="top"><b>Someone came in</b><br>For when somebody comes to your desk: mutes the microphone, stops the playback, hides the windows and mutes the programs that are still playing. The second press brings back everything but the microphone.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/brightness.webp" width="100%" alt="Screen brightness"></td>
+    <td width="50%" valign="top"><b>Screen brightness</b> <i>(turned)</i><br>Changes the brightness of the monitor. An external one needs its DDC/CI control turned on.</td>
+  </tr>
+</table>
+
+## Modules and pages
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/lights.webp" width="100%" alt="Module lights"></td>
+    <td width="50%" valign="top"><b>Module lights</b><br>Turns the light of the modules on or off, or changes its effect or color.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/profile.webp" width="100%" alt="Switch profile"></td>
+    <td width="50%" valign="top"><b>Switch profile</b><br>Switches all modules to another profile, which is another set of functions.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/folder.webp" width="100%" alt="Button folder"></td>
+    <td width="50%" valign="top"><b>Button folder</b><br>Replaces the keys with the contents of a folder, and one of them goes back up. It can also start a program.<br><br><b>Button page</b><br>Shows another page of keys of the same profile: a chosen one, the next one or the previous one.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/module-brightness.webp" width="100%" alt="Module brightness"></td>
+    <td width="50%" valign="top"><b>Module brightness</b> <i>(turned)</i><br>Changes the brightness of the screens on the modules, of their lights, or of both.</td>
+  </tr>
+</table>
+
+## OBS Studio
+
+Recording, streaming, scenes, sources and sound on keys, knobs and faders. They appear after the integration has been connected on the `Integrations` page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-record.webp" width="100%" alt="Record in OBS"></td>
+    <td width="50%" valign="top"><b>Record in OBS</b><br>Starts recording in OBS, and the next press ends it. The key shows the time of the recording.<br><br><b>Pause recording</b><br>Pauses the running recording in OBS, and the next press resumes it in the same file.<br><br><b>Stream in OBS</b><br>Starts a live stream from OBS, and the next press ends it. The key shows its time.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-scene.webp" width="100%" alt="OBS scene"></td>
+    <td width="50%" valign="top"><b>OBS scene</b><br>Switches OBS to the chosen scene. The key stands out while that scene is on air.<br><br><b>Show or hide a source</b><br>Shows or hides one source in a scene of OBS, for example a camera or a caption.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-replay.webp" width="100%" alt="Replay buffer"></td>
+    <td width="50%" valign="top"><b>Replay buffer</b><br>Makes OBS keep the last moments in memory all the time. Without it you cannot save a replay.<br><br><b>Save replay</b><br>Saves the last moments from OBS to a file. The replay buffer has to be on.<br><br><b>OBS virtual camera</b><br>Offers the picture from OBS as a camera that you can choose in a program for calls. The next press turns it off.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-sound.webp" width="100%" alt="Mute an OBS source"></td>
+    <td width="50%" valign="top"><b>Mute an OBS source</b><br>Mutes one source of sound in OBS, and the next press turns it on. The sound in Windows does not change.<br><br><b>Volume of an OBS source</b> <i>(turned)</i><br>Changes the volume of one source of sound in OBS. The sound in Windows does not change.</td>
+  </tr>
+</table>
+
+## Home Assistant
+
+Lights, plugs, blinds, scenes and sensors of your home. They appear after the integration has been connected on the `Integrations` page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/home-switch.webp" width="100%" alt="Turn a device on or off"></td>
+    <td width="50%" valign="top"><b>Turn a device on or off</b><br>Turns a light, a plug or another device of Home Assistant on or off. The key shows whether it is on.<br><br><b>Start a scene or a script</b><br>Starts a scene, a script, an automation or a button of Home Assistant.<br><br><b>Show the state of a device</b><br>Shows a state from Home Assistant on a key or on the Dial, for example a temperature or whether a door is open. A press does nothing.<br><br><b>Own action of Home Assistant</b><br>Calls any action of Home Assistant with your own data. For people who know its name from the developer tools.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/home-level.webp" width="100%" alt="Brightness or level of a device"></td>
+    <td width="50%" valign="top"><b>Brightness or level of a device</b> <i>(turned)</i><br>Changes the brightness of a light, the volume of a player, the position of a blind or the speed of a fan of Home Assistant.</td>
+  </tr>
+</table>
+
+## Spotify
+
+The current track with its cover, likes, playlists, the queue and devices. They appear after the integration has been connected on the `Integrations` page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/spotify-like.webp" width="100%" alt="Like the track"></td>
+    <td width="50%" valign="top"><b>Like the track</b><br>Adds the playing track to Liked Songs in Spotify, and the next press removes it. The key shows whether the track is liked.<br><br><b>Add the track to a playlist</b><br>Adds the track that Spotify is playing to the chosen playlist.<br><br><b>Remove the track from the playlist</b><br>Removes the playing track from the playlist it is played from, and starts the next one. Works on your own playlists.<br><br><b>Next in the queue</b><br>Shows on a key or on the dial what plays after the current track. A press starts it at once.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/spotify-playlist.webp" width="100%" alt="Play a playlist"></td>
+    <td width="50%" valign="top"><b>Play a playlist</b><br>Starts the chosen playlist in Spotify. If Spotify is closed, it opens it first.<br><br><b>Change the Spotify device</b><br>Moves the music to the chosen device, for example a phone or a speaker, or every time to the next one. Spotify has to be open on it.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/spotify-pick.webp" width="100%" alt="Choose a playlist on the dial"></td>
+    <td width="50%" valign="top"><b>Choose a playlist on the dial</b><br>The dial shows the covers of your playlists. Turning goes to the next one, a press plays it, and a hold closes the choice.<br><br><b>Browse playlists</b> <i>(turned)</i><br>Turning shows the covers of your playlists on the dial at once. A press of the dial plays the one that is shown.<br><br><b>Volume of the Spotify device</b> <i>(turned)</i><br>Changes the volume of the device that Spotify plays on now, also of a speaker. Phones usually do not allow it.</td>
+  </tr>
+</table>
+
+## Claude
+
+State of Claude Code sessions, answers with keys, building profiles and an assistant. They appear after the integration has been connected on the `Integrations` page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/claude-sessions.webp" width="100%" alt="Claude Code session"></td>
+    <td width="50%" valign="top"><b>Claude Code session</b><br>Shows one of the open sessions and whether Claude works in it, asks or has finished. A press opens the window of this session.<br><br><b>Browse Claude sessions</b> <i>(turned)</i><br>Turning goes through the sessions of Claude Code on a key or a dial with the “Most urgent” one. After 10 seconds the most urgent one comes back.<br><br><b>Claude limit</b><br>Shows how much of the limit of your Claude subscription is used and when it starts anew. A press opens the page with the usage.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/claude-answer.webp" width="100%" alt="Answer Claude"></td>
+    <td width="50%" valign="top"><b>Answer Claude</b><br>When Claude shows a list of answers, the key shows one of them, and a press chooses it. Without a question the key is dimmed.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/claude-prompt.webp" width="100%" alt="Send a prompt to Claude"></td>
+    <td width="50%" valign="top"><b>Send a prompt to Claude</b><br>Sends a ready prompt to a session that waits for you. In a terminal at once, and in the Claude app it types the prompt and waits for Enter.<br><br><b>Choose a prompt on the Dial</b><br>The Dial shows your list of prompts. Turning chooses, a press sends to Claude, and holding closes the list.<br><br><b>Interrupt Claude</b><br>Interrupts Claude in a terminal, like the Esc key. The conversation stays, so you can write at once what to do next.<br><br><b>New Claude session</b><br>Opens a new Claude Code session in a chosen folder, in the Claude app or in a terminal, with a ready prompt or without one.</td>
+  </tr>
+</table>
+
+## WhatsApp
+
+Chats with chosen people, shortcuts of the app and the number of unread chats. They appear after the integration has been connected on the `Integrations` page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/whatsapp.webp" width="100%" alt="Unread in WhatsApp"></td>
+    <td width="50%" valign="top"><b>Unread in WhatsApp</b><br>Shows how many chats in WhatsApp have unread messages. A press opens WhatsApp.<br><br><b>Write to a person</b><br>Opens the chat with the chosen number in WhatsApp and writes your message there. You send it with Enter.<br><br><b>Shortcut in WhatsApp</b><br>Shows the window of WhatsApp and does the chosen thing there, for example goes to the next chat or mutes the open one.</td>
+  </tr>
+</table>
+
+## On their own
+
+The modules can do this without any function on a control. Each of these can be turned off in the settings.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/call.webp" width="100%" alt="A call starts, and the dial becomes the mute button"></td>
+    <td width="50%" valign="top"><b>A call starts, and the dial becomes the mute button</b><br>One press turns the microphone off and on. Works with Teams, Zoom, Discord, Google Meet, WhatsApp and other programs that use the microphone.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/dial-screenshot.webp" width="100%" alt="A new screenshot waits on the dial"></td>
+    <td width="50%" valign="top"><b>A new screenshot waits on the dial</b><br>A press pastes it where you are writing.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/dial-song.webp" width="100%" alt="The next track introduces itself"></td>
+    <td width="50%" valign="top"><b>The next track introduces itself</b><br>The dial shows its title and cover for a moment, in one of several styles.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/hold.webp" width="100%" alt="Hold a key, turn the dial"></td>
+    <td width="50%" valign="top"><b>Hold a key, turn the dial</b><br>While the key of a program is held, the dial changes the volume of that program. Let go, and the dial is what it was.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/claude-question.webp" width="100%" alt="Claude Code asks on the dial"></td>
+    <td width="50%" valign="top"><b>Claude Code asks on the dial</b><br>Turn to choose an answer, press to send it.</td>
+  </tr>
+</table>

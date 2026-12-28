@@ -1,4 +1,5 @@
-import { actionName, paramText, type NameLookup } from './model.ts';
+import { ACTIONS, paramText, type NameLookup } from './model.ts';
+import { t } from './i18n.ts';
 import type { MomentStyle } from './momentStyles.ts';
 import { turnOf } from './orientation.ts';
 import type { Face } from './ScreenFace.tsx';
@@ -43,7 +44,7 @@ export function volumeFace(profile: Profile, control: string, names: NameLookup,
   const action = profile.bindings[control]?.turn;
   if (action?.type === 'seek') return place && widgetFace(action, place, turnOf(profile, 'dial'), style);
   if (!action || !controlsVolume(action)) return undefined;
-  return levelFace(action, paramText(action, names) ?? actionName(action.type), turnOf(profile, 'dial'), level, style);
+  return levelFace(action, paramText(action, names) ?? t(ACTIONS[action.type].short ?? ACTIONS[action.type].name), turnOf(profile, 'dial'), level, style);
 }
 
 export function levelFace(action: Action, name: string, turn: number, level?: number, style: MomentStyle = 'ring'): Face {

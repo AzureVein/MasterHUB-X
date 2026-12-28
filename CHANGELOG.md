@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.34.0] - 2026-12-28
+
+### Added
+
+- **All functions on one page**, each with a description and an animation, in English and Polish. The animations are recorded from the application by a script.
+
+### Changed
+
+- **Functions are in eight groups** instead of three: programs and files, editing and text, media, sound and microphone, windows and screen, time and information, computer, modules and pages. The list has a heading for each group, and a menu shows only one of them.
+
+### Fixed
+
+- **Start with Windows** no longer turns off after a new version is installed from a downloaded file. The installer removes the previous version first, and with it the entry in Windows. The application now remembers the choice and brings the entry back when it is opened after the installation.
+- The name of a level no longer breaks in the middle of a word on the dial, for example for the microphone.
+
 ## [0.33.0] - 2026-12-27
 
 ### Added

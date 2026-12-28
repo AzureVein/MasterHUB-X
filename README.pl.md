@@ -21,19 +21,71 @@
 <p align="center"><a href="#szybki-start">Szybki start</a> · <a href="#co-potrafi">Funkcje</a> · <a href="#najczęstsze-pytania">Pytania</a> · <a href="docs/roadmap.md">Plany</a> · <a href="CHANGELOG.md">Lista zmian</a> · <a href="README.md">English version</a></p>
 
 <p align="center">
-  <img src="docs/images/deck.png" width="900" alt="Dial pokazuje wskaźnik procesora, potem rozmowę z wyciszaniem, nowy utwór i pobrany plik. Przycisk otwiera folder z kolejnymi przyciskami.">
+  <img src="docs/images/clips/film.webp" width="900" alt="Cały hub: rozmowa wyciszana Dialem, otwarte okna na przyciskach, głośność programu pod przytrzymanym przyciskiem, pytanie od Claude Code z odpowiedzią na Dialu oraz strony z własnym wyglądem i światłem.">
 </p>
 
 > [!NOTE]
 > Projekt jest w fazie beta. Sprawdził go autor i inni posiadacze MasterHUB. Interfejs jest dostępny po polsku i po angielsku.
 
-## Szybki start
-
-1. **[Pobierz](https://github.com/AzureVein/MasterHUB-X/releases/latest)** plik `setup.exe` i uruchom go. Instalator nie jest podpisany, dlatego Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a następnie **Uruchom mimo to**.
-2. **Zamknij oprogramowanie Cooler Master.** Modułami powinien sterować tylko jeden program.
-3. **Uruchom MasterHUB X** i wybierz **Połącz sprzęt**. Następnie kliknij dowolny element na ekranie i wybierz jego akcję.
+**Bezpiecznie wypróbujesz.** MasterHUB X nigdy nie zapisuje oprogramowania modułów i nic w nich nie przechowuje. Oryginalny program może zostać: żeby do niego wrócić, zamknij MasterHUB X i uruchom go ponownie.
 
 ## Co potrafi
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/call.webp" width="100%" alt="Zaczyna się rozmowa, a Dial wycisza mikrofon"><br>
+      <b>Zaczyna się rozmowa, a Dial wycisza mikrofon</b><br>
+      Jedno naciśnięcie wyłącza mikrofon, a Dial pokazuje, jak długo trwa rozmowa.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/folder.webp" width="100%" alt="Przycisk otwiera kolejne przyciski"><br>
+      <b>Przycisk otwiera kolejne przyciski</b><br>
+      Foldery i strony, każda może mieć własny wygląd.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/windows.webp" width="100%" alt="Otwarte okna na przyciskach"><br>
+      <b>Otwarte okna na przyciskach</b><br>
+      Z żywym obrazem. Naciśnij, a przejdziesz do okna.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/hold.webp" width="100%" alt="Przytrzymaj przycisk, obróć Dial"><br>
+      <b>Przytrzymaj przycisk, obróć Dial</b><br>
+      Masz pod ręką głośność tego programu. Puść, a Dial wróci do swojej funkcji.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/everyday.webp" width="100%" alt="Dzień w skrócie"><br>
+      <b>Dzień w skrócie</b><br>
+      Pogoda, najbliższe spotkanie, minutnik, zegar, stan komputera i dowolna liczba z internetu.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/song.webp" width="100%" alt="Co teraz gra"><br>
+      <b>Co teraz gra</b><br>
+      Okładka, tytuł i czas na Dialu, na przycisku albo na kilku naraz.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/obs-record.webp" width="100%" alt="OBS Studio z prawdziwym stanem"><br>
+      <b>OBS Studio z prawdziwym stanem</b><br>
+      Przyciski pokazują, co się nagrywa, która scena jest na wizji i który mikrofon jest wyciszony.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/claude-question.webp" width="100%" alt="Odpowiadaj Claude Code z biurka"><br>
+      <b>Odpowiadaj Claude Code z biurka</b><br>
+      Pytanie pojawia się na Dialu. Obrót wybiera, naciśnięcie odpowiada.
+    </td>
+  </tr>
+</table>
+
+<p align="center"><b><a href="docs/features.pl.md">Zobacz wszystkie 103 funkcje, każdą z animacją</a></b><br><sub>Nagrane z programu na przykładowych danych. Okna obok modułów są narysowane.</sub></p>
+
+<details>
+<summary><b>Wszystko, co potrafi</b></summary>
 
 ![Studio: układ modułów, biblioteka akcji i ustawienia elementu](docs/images/studio.png)
 
@@ -109,7 +161,15 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 | **Makra** | **OBS Studio** |
 | ![Makra](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) |
 
+</details>
+
 Tabela sprzętu i lista ograniczeń znajdują się w [wersji angielskiej](README.md#supported-hardware).
+
+## Szybki start
+
+1. **[Pobierz](https://github.com/AzureVein/MasterHUB-X/releases/latest)** plik `setup.exe` i uruchom go. Instalator nie jest podpisany, dlatego Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a następnie **Uruchom mimo to**.
+2. **Zamknij oprogramowanie Cooler Master.** Modułami powinien sterować tylko jeden program.
+3. **Uruchom MasterHUB X** i wybierz **Połącz sprzęt**. Następnie kliknij dowolny element na ekranie i wybierz jego akcję.
 
 ## Podstawka do druku 3D
 

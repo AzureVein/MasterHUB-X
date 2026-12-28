@@ -24,6 +24,21 @@ Some tests change the real system volume, mute the microphone or send a key pres
 cargo test -p action-executor-windows -- --ignored --test-threads=1
 ```
 
+## Animations and the list of functions
+
+[All functions](docs/features.md) and its Polish version are written from the texts of the application. After adding or changing a function, run:
+
+```powershell
+node scripts/features.mjs
+```
+
+A new function also needs a scene in `scripts/clips`. The recorder opens the built interface in a hidden Microsoft Edge, with the native part replaced by sample data, so nothing from your computer gets into a recording. It records all clips, or only those named:
+
+```powershell
+npm run build
+node scripts/clips/record.mjs volume
+```
+
 ## Guidelines
 
 - Keep hardware access, action logic and the user interface separate. See [Architecture](docs/architecture.md).

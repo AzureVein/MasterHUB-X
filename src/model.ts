@@ -20,15 +20,14 @@ export const DEFAULT_ORDER: ModuleId[] = ['dial', 'knobs', 'keys', 'faders', 'ro
 
 /** `press` actions fire once, `turn` actions follow a continuous movement. */
 export type ActionKind = 'press' | 'turn';
-export const CATEGORIES = ['Wszystkie', 'System', 'Edycja', 'Multimedia'] as const;
-/** Actions for turning, on a list that has both kinds. */
-export const TURN_CATEGORY = 'Regulacja';
+export const CATEGORIES = ['Wszystkie', 'Programy i pliki', 'Edycja i tekst', 'Multimedia', 'Dźwięk i mikrofon', 'Okna i ekran', 'Czas i informacje', 'Komputer', 'Moduły i strony'] as const;
 
 export interface ActionDefinition {
   /** All texts here are Polish and go through `t` when they are shown. */
   name: string;
   kind: ActionKind;
-  category?: string;
+  /** What the action is about, for pressing and turning alike. Those of an integration have none. */
+  category?: Exclude<(typeof CATEGORIES)[number], 'Wszystkie'>;
   /** The other program that performs the action. */
   integration?: IntegrationId;
   /** Default caption on a key. */
@@ -48,14 +47,14 @@ export const isHeld = (action?: Action) => action?.type === 'peekWindow' || acti
 export const withoutHeld = (options: string[]) => options.filter((name) => !HELD.includes(name));
 
 export const ACTIONS: Record<ActionType, ActionDefinition> = {
-  app: { name: 'Uruchom program', kind: 'press', category: 'System', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
-  keys: { name: 'Skrót klawiszowy', kind: 'press', category: 'System', short: 'Skrót', param: { label: 'Skrót', placeholder: 'np. Ctrl + Z' } },
-  text: { name: 'Wpisz tekst', kind: 'press', category: 'System', short: 'Tekst', param: { label: 'Tekst' } },
-  macro: { name: 'Makro', kind: 'press', category: 'System', short: 'Makro', param: { label: 'Makro' } },
-  folder: { name: 'Folder na komputerze', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Folder', placeholder: 'np. D:\\Materiały' } },
-  web: { name: 'Strona internetowa', kind: 'press', category: 'System', short: 'WWW', param: { label: 'Adres', placeholder: 'np. https://youtube.com' } },
-  http: { name: 'Żądanie HTTP', kind: 'press', category: 'System', short: 'HTTP', param: { label: 'Adres' } },
-  script: { name: 'Uruchom skrypt', kind: 'press', category: 'System', short: 'Skrypt', param: { label: 'Plik', placeholder: 'np. C:\\Skrypty\\kopia.ps1' } },
+  app: { name: 'Uruchom program', kind: 'press', category: 'Programy i pliki', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
+  keys: { name: 'Skrót klawiszowy', kind: 'press', category: 'Edycja i tekst', short: 'Skrót', param: { label: 'Skrót', placeholder: 'np. Ctrl + Z' } },
+  text: { name: 'Wpisz tekst', kind: 'press', category: 'Edycja i tekst', short: 'Tekst', param: { label: 'Tekst' } },
+  macro: { name: 'Makro', kind: 'press', category: 'Programy i pliki', short: 'Makro', param: { label: 'Makro' } },
+  folder: { name: 'Folder na komputerze', kind: 'press', category: 'Programy i pliki', short: 'Folder', param: { label: 'Folder', placeholder: 'np. D:\\Materiały' } },
+  web: { name: 'Strona internetowa', kind: 'press', category: 'Programy i pliki', short: 'WWW', param: { label: 'Adres', placeholder: 'np. https://youtube.com' } },
+  http: { name: 'Żądanie HTTP', kind: 'press', category: 'Programy i pliki', short: 'HTTP', param: { label: 'Adres' } },
+  script: { name: 'Uruchom skrypt', kind: 'press', category: 'Programy i pliki', short: 'Skrypt', param: { label: 'Plik', placeholder: 'np. C:\\Skrypty\\kopia.ps1' } },
   play: { name: 'Odtwarzaj / pauza', kind: 'press', category: 'Multimedia', short: 'Play' },
   song: { name: 'Odtwarzany utwór', display: true, kind: 'press', category: 'Multimedia', short: 'Utwór' },
   stop: { name: 'Zatrzymaj odtwarzanie', kind: 'press', category: 'Multimedia', short: 'Stop' },
@@ -63,10 +62,10 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   next: { name: 'Następny utwór', kind: 'press', category: 'Multimedia', short: 'Dalej' },
   shuffle: { name: 'Losowa kolejność', kind: 'press', category: 'Multimedia', short: 'Losowo' },
   repeat: { name: 'Powtarzanie', kind: 'press', category: 'Multimedia', short: 'Powtarzaj' },
-  mute: { name: 'Wycisz mikrofon', kind: 'press', category: 'Multimedia', short: 'Mikrofon', param: { label: 'Co zrobić', options: [...MUTE_SWITCH, ...HELD] } },
-  muteProgram: { name: 'Wycisz program', kind: 'press', category: 'Multimedia', short: 'Wycisz', param: { label: 'Program' } },
-  soundDevice: { name: 'Zmień głośniki lub mikrofon', kind: 'press', category: 'Multimedia', short: 'Dźwięk', param: { label: 'Urządzenie', initial: DEVICE_KINDS[0] } },
-  sound: { name: 'Odtwórz dźwięk', kind: 'press', category: 'Multimedia', short: 'Dźwięk', param: { label: 'Plik dźwięku', placeholder: 'np. C:\\Dźwięki\\fanfary.mp3' } },
+  mute: { name: 'Wycisz mikrofon', kind: 'press', category: 'Dźwięk i mikrofon', short: 'Mikrofon', param: { label: 'Co zrobić', options: [...MUTE_SWITCH, ...HELD] } },
+  muteProgram: { name: 'Wycisz program', kind: 'press', category: 'Dźwięk i mikrofon', short: 'Wycisz', param: { label: 'Program' } },
+  soundDevice: { name: 'Zmień głośniki lub mikrofon', kind: 'press', category: 'Dźwięk i mikrofon', short: 'Dźwięk', param: { label: 'Urządzenie', initial: DEVICE_KINDS[0] } },
+  sound: { name: 'Odtwórz dźwięk', kind: 'press', category: 'Dźwięk i mikrofon', short: 'Dźwięk', param: { label: 'Plik dźwięku', placeholder: 'np. C:\\Dźwięki\\fanfary.mp3' } },
   record: { name: 'Nagraj w OBS', kind: 'press', integration: 'obs', short: 'REC', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
   recordPause: { name: 'Wstrzymaj nagrywanie', kind: 'press', integration: 'obs', short: 'Pauza' },
   stream: { name: 'Stream w OBS', kind: 'press', integration: 'obs', short: 'LIVE', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
@@ -97,60 +96,60 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   whatsappUnread: { name: 'Nieprzeczytane w WhatsApp', display: true, kind: 'press', integration: 'whatsapp', short: 'WhatsApp' },
   whatsappChat: { name: 'Napisz do osoby', kind: 'press', integration: 'whatsapp', short: 'Napisz', param: { label: 'Numer telefonu' } },
   whatsappKeys: { name: 'Skrót w WhatsApp', kind: 'press', integration: 'whatsapp', short: 'WhatsApp', param: { label: 'Co zrobić', options: WHATSAPP_KEYS } },
-  undo: { name: 'Cofnij', kind: 'press', category: 'Edycja' },
-  redo: { name: 'Ponów', kind: 'press', category: 'Edycja', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
-  copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja' },
-  cut: { name: 'Wytnij', kind: 'press', category: 'Edycja' },
-  paste: { name: 'Wklej', kind: 'press', category: 'Edycja' },
-  zoomIn: { name: 'Powiększ', kind: 'press', category: 'Edycja' },
-  zoomOut: { name: 'Oddal', kind: 'press', category: 'Edycja' },
-  scrollUp: { name: 'Przewiń w górę', kind: 'press', category: 'Edycja', short: 'W górę' },
-  scrollDown: { name: 'Przewiń w dół', kind: 'press', category: 'Edycja', short: 'W dół' },
-  desktop: { name: 'Przełącz pulpit', kind: 'press', category: 'System', short: 'Pulpit', param: { label: 'Pulpit', options: ['Następny', 'Poprzedni', 'Pokaż pulpit'] } },
-  screenshot: { name: 'Zrzut ekranu', kind: 'press', category: 'System', short: 'Zrzut', param: { label: 'Co zapisać', options: ['Wybrany fragment', 'Cały ekran do pliku', 'Aktywne okno do schowka'] } },
-  lock: { name: 'Zablokuj komputer', kind: 'press', category: 'System', short: 'Zablokuj' },
-  sleep: { name: 'Uśpij komputer', kind: 'press', category: 'System', short: 'Uśpij', param: { label: 'Sposób', options: ['Uśpij', 'Hibernuj'] } },
-  monitorInput: { name: 'Wejście monitora', kind: 'press', category: 'System', short: 'Wejście', param: { label: 'Wejście', initial: '1\n17\n' } },
-  moduleLight: { name: 'Podświetlenie modułów', kind: 'press', category: 'System', short: 'Światła', param: { label: 'Co zrobić', options: LIGHT_CHANGES } },
-  shutdown: { name: 'Wyłącz komputer', kind: 'press', category: 'System', short: 'Wyłącz', param: { label: 'Co zrobić', options: LEAVE_WAYS } },
-  placeWindow: { name: 'Ułóż okno', kind: 'press', category: 'System', short: 'Ułóż', param: { label: 'Miejsce', options: PLACES } },
-  windowSet: { name: 'Zestaw okien', kind: 'press', category: 'System', short: 'Zestaw', param: { label: 'Okna w zestawie' } },
-  windows: { name: 'Otwarte okna', kind: 'press', category: 'System', short: 'Okna' },
-  windowView: { name: 'Okno programu', kind: 'press', category: 'System', short: 'Okno', param: { label: 'Program' } },
-  peekWindow: { name: 'Podejrzyj okno', kind: 'press', category: 'System', short: 'Podgląd', param: { label: 'Program' } },
-  screenPart: { name: 'Wycinek ekranu', display: true, kind: 'press', category: 'System', short: 'Wycinek', param: { label: 'Fragment' } },
-  clips: { name: 'Ostatnio skopiowane', kind: 'press', category: 'System', short: 'Schowek' },
-  crank: { name: 'Korba', kind: 'press', category: 'System', short: 'Korba' },
-  away: { name: 'Ktoś przyszedł', kind: 'press', category: 'System', short: 'Przerwa' },
-  profile: { name: 'Zmień profil', kind: 'press', category: 'System', short: 'Profil', param: { label: 'Profil' } },
-  keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'System', short: 'Folder', param: { label: 'Nazwa folderu' } },
-  page: { name: 'Strona przycisków', kind: 'press', category: 'System', short: 'Strona', param: { label: 'Strona' } },
-  screen: { name: 'Tylko wyświetlanie', display: true, menuOnly: true, kind: 'press', category: 'System', short: 'Ekran' },
-  timer: { name: 'Minutnik', display: true, kind: 'press', category: 'System', param: { label: 'Czas', initial: '5' } },
-  stopwatch: { name: 'Stoper', display: true, kind: 'press', category: 'System' },
-  pomodoro: { name: 'Pomodoro', display: true, kind: 'press', category: 'System', param: { label: 'Czasy', initial: '25 5 15 4' } },
-  weather: { name: 'Pogoda', display: true, kind: 'press', category: 'System', param: { label: 'Miejscowość' } },
-  calendar: { name: 'Kalendarz', display: true, kind: 'press', category: 'System', param: { label: 'Adres kalendarza' } },
-  webValue: { name: 'Wartość z adresu', display: true, kind: 'press', category: 'System', short: 'Wartość', param: { label: 'Adres' } },
-  volume: { name: 'Głośność', kind: 'turn', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
-  appVolume: { name: 'Głośność programu', kind: 'turn', param: { label: 'Program' } },
-  otherVolume: { name: 'Głośność pozostałych', kind: 'turn', short: 'Pozostałe' },
-  microphone: { name: 'Poziom mikrofonu', kind: 'turn', short: 'Mikrofon' },
-  brightness: { name: 'Jasność ekranu', kind: 'turn', short: 'Jasność', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
-  moduleBrightness: { name: 'Jasność modułów', kind: 'turn', short: 'Moduły', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
+  undo: { name: 'Cofnij', kind: 'press', category: 'Edycja i tekst' },
+  redo: { name: 'Ponów', kind: 'press', category: 'Edycja i tekst', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
+  copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja i tekst' },
+  cut: { name: 'Wytnij', kind: 'press', category: 'Edycja i tekst' },
+  paste: { name: 'Wklej', kind: 'press', category: 'Edycja i tekst' },
+  zoomIn: { name: 'Powiększ', kind: 'press', category: 'Edycja i tekst' },
+  zoomOut: { name: 'Oddal', kind: 'press', category: 'Edycja i tekst' },
+  scrollUp: { name: 'Przewiń w górę', kind: 'press', category: 'Edycja i tekst', short: 'W górę' },
+  scrollDown: { name: 'Przewiń w dół', kind: 'press', category: 'Edycja i tekst', short: 'W dół' },
+  desktop: { name: 'Przełącz pulpit', kind: 'press', category: 'Okna i ekran', short: 'Pulpit', param: { label: 'Pulpit', options: ['Następny', 'Poprzedni', 'Pokaż pulpit'] } },
+  screenshot: { name: 'Zrzut ekranu', kind: 'press', category: 'Okna i ekran', short: 'Zrzut', param: { label: 'Co zapisać', options: ['Wybrany fragment', 'Cały ekran do pliku', 'Aktywne okno do schowka'] } },
+  lock: { name: 'Zablokuj komputer', kind: 'press', category: 'Komputer', short: 'Zablokuj' },
+  sleep: { name: 'Uśpij komputer', kind: 'press', category: 'Komputer', short: 'Uśpij', param: { label: 'Sposób', options: ['Uśpij', 'Hibernuj'] } },
+  monitorInput: { name: 'Wejście monitora', kind: 'press', category: 'Komputer', short: 'Wejście', param: { label: 'Wejście', initial: '1\n17\n' } },
+  moduleLight: { name: 'Podświetlenie modułów', kind: 'press', category: 'Moduły i strony', short: 'Światła', param: { label: 'Co zrobić', options: LIGHT_CHANGES } },
+  shutdown: { name: 'Wyłącz komputer', kind: 'press', category: 'Komputer', short: 'Wyłącz', param: { label: 'Co zrobić', options: LEAVE_WAYS } },
+  placeWindow: { name: 'Ułóż okno', kind: 'press', category: 'Okna i ekran', short: 'Ułóż', param: { label: 'Miejsce', options: PLACES } },
+  windowSet: { name: 'Zestaw okien', kind: 'press', category: 'Okna i ekran', short: 'Zestaw', param: { label: 'Okna w zestawie' } },
+  windows: { name: 'Otwarte okna', kind: 'press', category: 'Okna i ekran', short: 'Okna' },
+  windowView: { name: 'Okno programu', kind: 'press', category: 'Okna i ekran', short: 'Okno', param: { label: 'Program' } },
+  peekWindow: { name: 'Podejrzyj okno', kind: 'press', category: 'Okna i ekran', short: 'Podgląd', param: { label: 'Program' } },
+  screenPart: { name: 'Wycinek ekranu', display: true, kind: 'press', category: 'Okna i ekran', short: 'Wycinek', param: { label: 'Fragment' } },
+  clips: { name: 'Ostatnio skopiowane', kind: 'press', category: 'Edycja i tekst', short: 'Schowek' },
+  crank: { name: 'Korba', kind: 'press', category: 'Edycja i tekst', short: 'Korba' },
+  away: { name: 'Ktoś przyszedł', kind: 'press', category: 'Komputer', short: 'Przerwa' },
+  profile: { name: 'Zmień profil', kind: 'press', category: 'Moduły i strony', short: 'Profil', param: { label: 'Profil' } },
+  keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'Moduły i strony', short: 'Folder', param: { label: 'Nazwa folderu' } },
+  page: { name: 'Strona przycisków', kind: 'press', category: 'Moduły i strony', short: 'Strona', param: { label: 'Strona' } },
+  screen: { name: 'Tylko wyświetlanie', display: true, menuOnly: true, kind: 'press', category: 'Czas i informacje', short: 'Ekran' },
+  timer: { name: 'Minutnik', display: true, kind: 'press', category: 'Czas i informacje', param: { label: 'Czas', initial: '5' } },
+  stopwatch: { name: 'Stoper', display: true, kind: 'press', category: 'Czas i informacje' },
+  pomodoro: { name: 'Pomodoro', display: true, kind: 'press', category: 'Czas i informacje', param: { label: 'Czasy', initial: '25 5 15 4' } },
+  weather: { name: 'Pogoda', display: true, kind: 'press', category: 'Czas i informacje', param: { label: 'Miejscowość' } },
+  calendar: { name: 'Kalendarz', display: true, kind: 'press', category: 'Czas i informacje', param: { label: 'Adres kalendarza' } },
+  webValue: { name: 'Wartość z adresu', display: true, kind: 'press', category: 'Czas i informacje', short: 'Wartość', param: { label: 'Adres' } },
+  volume: { name: 'Głośność', kind: 'turn', category: 'Dźwięk i mikrofon', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
+  appVolume: { name: 'Głośność programu', kind: 'turn', category: 'Dźwięk i mikrofon', param: { label: 'Program' } },
+  otherVolume: { name: 'Głośność pozostałych', kind: 'turn', category: 'Dźwięk i mikrofon', short: 'Pozostałe' },
+  microphone: { name: 'Poziom mikrofonu', kind: 'turn', category: 'Dźwięk i mikrofon', short: 'Mikrofon' },
+  brightness: { name: 'Jasność ekranu', kind: 'turn', category: 'Komputer', short: 'Jasność', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
+  moduleBrightness: { name: 'Jasność modułów', kind: 'turn', category: 'Moduły i strony', short: 'Moduły', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
   haLevel: { name: 'Jasność lub poziom urządzenia', kind: 'turn', integration: 'home', short: 'Poziom', param: { label: 'Urządzenie' } },
   spotifyVolume: { name: 'Głośność urządzenia Spotify', kind: 'turn', integration: 'spotify', short: 'Głośność' },
   spotifyBrowse: { name: 'Przeglądaj playlisty', kind: 'turn', integration: 'spotify', short: 'Playlisty' },
   claudeBrowse: { name: 'Przeglądaj sesje Claude', kind: 'turn', integration: 'claude', short: 'Sesje' },
-  seek: { name: 'Przewijanie utworu', kind: 'turn', short: 'Czas', param: { label: 'Jeden krok obrotu', options: ['5 s', '10 s', '30 s'] } },
-  scroll: { name: 'Przewijanie', kind: 'turn' },
-  zoom: { name: 'Powiększenie', kind: 'turn' },
-  timeline: { name: 'Oś czasu', kind: 'turn' },
-  turnTrack: { name: 'Zmiana utworu', kind: 'turn', short: 'Utwór' },
-  turnUndo: { name: 'Cofanie i ponawianie', kind: 'turn', short: 'Cofanie' },
-  turnDesktop: { name: 'Zmiana pulpitu', kind: 'turn', short: 'Pulpit' },
-  turnKeys: { name: 'Dwa skróty', kind: 'turn', short: 'Skróty', param: { label: 'Skróty' } },
+  seek: { name: 'Przewijanie utworu', kind: 'turn', category: 'Multimedia', short: 'Czas', param: { label: 'Jeden krok obrotu', options: ['5 s', '10 s', '30 s'] } },
+  scroll: { name: 'Przewijanie', kind: 'turn', category: 'Edycja i tekst' },
+  zoom: { name: 'Powiększenie', kind: 'turn', category: 'Edycja i tekst' },
+  timeline: { name: 'Oś czasu', kind: 'turn', category: 'Edycja i tekst' },
+  turnTrack: { name: 'Zmiana utworu', kind: 'turn', category: 'Multimedia', short: 'Utwór' },
+  turnUndo: { name: 'Cofanie i ponawianie', kind: 'turn', category: 'Edycja i tekst', short: 'Cofanie' },
+  turnDesktop: { name: 'Zmiana pulpitu', kind: 'turn', category: 'Okna i ekran', short: 'Pulpit' },
+  turnKeys: { name: 'Dwa skróty', kind: 'turn', category: 'Edycja i tekst', short: 'Skróty', param: { label: 'Skróty' } },
 };
 export const actionName = (type: ActionType) => t(ACTIONS[type].name);
 /** A function chosen by its name keeps that name. */
@@ -159,7 +158,7 @@ export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];
 
 /** `name` is a category or an integration. The first category has everything but the integrations. */
 export function inLibrary(type: ActionType, name: string): boolean {
-  const { integration, category = TURN_CATEGORY } = ACTIONS[type];
+  const { integration, category } = ACTIONS[type];
   if ((WORKS_WITH[name as IntegrationId] ?? []).includes(type)) return true;
   return integration ? integration === name : name === CATEGORIES[0] || name === category;
 }
@@ -319,10 +318,19 @@ export function paramText(action: Action, names: NameLookup): string | undefined
 }
 
 /** Colors of filled icons. */
-const KIND_COLORS: Record<string, string> = { System: '#5fb4ff', Edycja: '#f5b556', Multimedia: '#b48cff', [TURN_CATEGORY]: '#5fc78e' };
+const COMMON_COLOR = '#5fb4ff';
+const TURN_COLOR = '#5fc78e';
+const CATEGORY_COLORS: Partial<Record<NonNullable<ActionDefinition['category']>, string>> = { 'Edycja i tekst': '#f5b556', Multimedia: '#b48cff', 'Dźwięk i mikrofon': '#b48cff' };
+/** Their icons keep the color that they had before these actions were moved to editing. */
+const COMMON: ActionType[] = ['keys', 'text', 'clips', 'crank'];
 const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760', claude: '#e58a5f', whatsapp: '#25d366' };
-const kindColor = ({ integration, category = TURN_CATEGORY }: ActionDefinition) => (integration && INTEGRATION_COLORS[integration]) ?? KIND_COLORS[category];
-export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(ACTIONS[action.type]) : KEY_COLORS[0][0]);
+const kindColor = (type: ActionType) => {
+  const { integration, category, kind } = ACTIONS[type];
+  if (integration && INTEGRATION_COLORS[integration]) return INTEGRATION_COLORS[integration];
+  if (kind === 'turn') return TURN_COLOR;
+  return (!COMMON.includes(type) && category && CATEGORY_COLORS[category]) || COMMON_COLOR;
+};
+export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(action.type) : KEY_COLORS[0][0]);
 
 /** Actions that show whether they are on. */
 const WITH_STATE: ActionType[] = ['crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];

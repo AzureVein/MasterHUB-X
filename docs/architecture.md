@@ -59,7 +59,7 @@ The keys may disconnect under a heavy load, although no cause has been proved. W
 
 Until the UI has started, closing the window ends the application, so a broken UI cannot keep it running.
 
-Start with Windows is a value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the `--background` argument. The window is created hidden and is shown only without this argument. The setting is read from Windows, including a program turned off in Task Manager. The uninstaller removes the value.
+Start with Windows is a value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the `--background` argument. The window is created hidden and is shown only without this argument. The setting is read from Windows, including a program turned off in Task Manager. The uninstaller removes the value, also when an installer runs it before a new version. The choice is therefore kept in `autostart.json`, together with the time of the installation, and the value comes back at the first start after a new installation. A value removed without a new installation does not come back.
 
 ## Macros
 

@@ -21,19 +21,71 @@
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="#what-it-does">Features</a> · <a href="#3d-printed-stand">3D-printed stand</a> · <a href="#faq">FAQ</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="README.pl.md">Polska wersja</a></p>
 
 <p align="center">
-  <img src="docs/images/deck.png" width="900" alt="The dial shows a processor gauge, then a call that can be muted, a new track and a downloaded file. A key opens a folder with other keys.">
+  <img src="docs/images/clips/film.webp" width="900" alt="The whole hub: a call muted with the dial, open windows on the keys, the volume of a program under a held key, a question from Claude Code answered with the dial, and pages with looks and lights of their own.">
 </p>
 
 > [!NOTE]
 > MasterHUB X is beta software. It has been tested by its author and other MasterHUB owners. The user interface is available in English and Polish.
 
-## Quick start
-
-1. **[Download](https://github.com/AzureVein/MasterHUB-X/releases/latest)** the `setup.exe` file and run it. The installer is not signed, so Windows SmartScreen may show a warning: choose **More info** and then **Run anyway**.
-2. **Close the Cooler Master software.** Only one program should control the modules at a time.
-3. **Start MasterHUB X** and choose **Połącz sprzęt** (Connect hardware). Then click any control on the screen and choose its action. The language can be changed in **Ustawienia** (Settings).
+**Safe to try.** MasterHUB X never writes firmware and stores nothing in the modules. The original software can stay installed: to go back, quit MasterHUB X and start it again.
 
 ## What it does
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/call.webp" width="100%" alt="A call starts, and the dial becomes the mute button"><br>
+      <b>A call starts, and the dial becomes the mute button</b><br>
+      One press turns off the microphone, and the dial shows how long you have been talking.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/folder.webp" width="100%" alt="A key opens more keys"><br>
+      <b>A key opens more keys</b><br>
+      Folders and pages, each with a look of its own if you like.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/windows.webp" width="100%" alt="Open windows on the keys"><br>
+      <b>Open windows on the keys</b><br>
+      Live pictures of them. Press one and you are there.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/hold.webp" width="100%" alt="Hold a key, turn the dial"><br>
+      <b>Hold a key, turn the dial</b><br>
+      The volume of that program is under your hand. Let go, and the dial is what it was.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/everyday.webp" width="100%" alt="The day at a glance"><br>
+      <b>The day at a glance</b><br>
+      The weather, the next meeting, a timer, a clock, the state of the computer and any number from the internet.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/song.webp" width="100%" alt="What is playing"><br>
+      <b>What is playing</b><br>
+      The cover, the title and the time on the dial, on a key or across several of them.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/obs-record.webp" width="100%" alt="OBS Studio with its real state"><br>
+      <b>OBS Studio with its real state</b><br>
+      The keys show what is recorded, which scene is on and which microphone is muted.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/clips/claude-question.webp" width="100%" alt="Answer Claude Code from the desk"><br>
+      <b>Answer Claude Code from the desk</b><br>
+      Its question appears on the dial. Turn to choose, press to answer.
+    </td>
+  </tr>
+</table>
+
+<p align="center"><b><a href="docs/features.md">See all 103 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
+
+<details>
+<summary><b>Everything it does</b></summary>
 
 ![Studio with the module layout, and the panel of the chosen control](docs/images/studio.png)
 
@@ -110,6 +162,14 @@ All of it is optional and off until it is turned on.
 | **Macros** | **OBS Studio** |
 | ![Macros](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) |
 
+</details>
+
+## Quick start
+
+1. **[Download](https://github.com/AzureVein/MasterHUB-X/releases/latest)** the `setup.exe` file and run it. The installer is not signed, so Windows SmartScreen may show a warning: choose **More info** and then **Run anyway**.
+2. **Close the Cooler Master software.** Only one program should control the modules at a time.
+3. **Start MasterHUB X** and choose **Połącz sprzęt** (Connect hardware). Then click any control on the screen and choose its action. The language can be changed in **Ustawienia** (Settings).
+
 ## Supported hardware
 
 | Module | USB ID | Input | Screen | Lighting |
@@ -173,6 +233,9 @@ There is no telemetry and no account. The application connects to a website only
 **Why does Windows show a warning during the installation?**
 The installer is not signed with a paid certificate. It is built from this repository by [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).
 
+**Something does not work. What can I check?**
+The most common causes are on [a page of their own](docs/troubleshooting.md).
+
 **How do I report a problem?**
 Choose **Settings > Report a problem**. The form opens with the versions and the state of the modules already filled in.
 
@@ -229,6 +292,8 @@ The result is placed in `target/release/bundle/nsis/`.
 ## Documentation
 
 - [Roadmap](docs/roadmap.md)
+- [When something does not work](docs/troubleshooting.md)
+- [All functions, with animations](docs/features.md)
 - [Local API](docs/api.md)
 - [3D-printed stand](stand/README.md)
 - [Architecture](docs/architecture.md)

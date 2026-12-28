@@ -1,9 +1,12 @@
 //! Keeps the application working without its window: the icon next to the clock, closing to the background and starting with Windows.
 
 use crate::actions::Recorder;
+use crate::journal;
 use local_api::Named;
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, CloseRequestApi, Emitter, Manager, State, Window};
@@ -21,6 +24,8 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 /// The uninstaller removes the value with the name of the product.
 const RUN_VALUE: &str = "MasterHUB X";
+/// The choice of the user, because the value above is lost when an installer removes the previous version first.
+const CHOICE_FILE: &str = "autostart.json";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,6 +104,7 @@ pub fn start(app: &App) -> tauri::Result<()> {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event { show(tray.app_handle()); }
         })
         .build(app)?;
+    if !cfg!(debug_assertions) { keep_autostart(handle); }
     if !runs_in_background() { show(handle); }
     Ok(())
 }
@@ -193,26 +199,80 @@ fn is_disabled(mark: &[u8]) -> bool {
 }
 
 fn autostart() -> bool {
-    let registered = CURRENT_USER.open(RUN_KEY).and_then(|key| key.get_string(RUN_VALUE)).is_ok();
     let disabled = CURRENT_USER.open(APPROVED_KEY).and_then(|key| key.get_value(RUN_VALUE)).is_ok_and(|mark| is_disabled(&mark));
-    registered && !disabled
+    is_registered() && !disabled
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Choice {
+    on: bool,
+    /// Which installation it was made in.
+    installation: u64,
+}
+
+impl Choice {
+    /// A value that disappeared without a new installation was removed on purpose.
+    fn is_lost(self, installation: u64, registered: bool) -> bool {
+        self.on && !registered && self.installation != installation
+    }
+}
+
+/// The installer writes the uninstaller anew every time, also for the same version. `None` for a copy that was not installed.
+fn installation() -> Option<u64> {
+    let written = std::env::current_exe().ok()?.with_file_name("uninstall.exe").metadata().ok()?.modified().ok()?;
+    u64::try_from(written.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
+}
+
+fn choice_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().map(|folder| folder.join(CHOICE_FILE)).ok()
+}
+
+fn read_choice(file: &Path) -> Option<Choice> {
+    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+}
+
+fn write_choice(file: &Path, choice: Choice) -> std::io::Result<()> {
+    if let Some(folder) = file.parent() { std::fs::create_dir_all(folder)?; }
+    std::fs::write(file, serde_json::to_vec(&choice)?)
+}
+
+fn is_registered() -> bool {
+    CURRENT_USER.open(RUN_KEY).and_then(|key| key.get_string(RUN_VALUE)).is_ok()
+}
+
+fn register() -> windows_registry::Result<()> {
+    let program = std::env::current_exe().unwrap_or_default();
+    CURRENT_USER.create(RUN_KEY)?.set_string(RUN_VALUE, format!("\"{}\" {BACKGROUND_ARGUMENT}", program.display()))
+}
+
+/// Brings the start with Windows back after an installation that has removed it.
+fn keep_autostart(app: &AppHandle) {
+    let (Some(installation), Some(file)) = (installation(), choice_file(app)) else { return };
+    let before = read_choice(&file);
+    if before.is_some_and(|choice| choice.is_lost(installation, is_registered())) {
+        // Without a change of the file the next start tries again.
+        if let Err(error) = register() { return journal::write(app, &format!("[AUTOSTART-ERROR] {error}")); }
+        journal::write(app, "[AUTOSTART] Brought back after an installation.");
+    }
+    let now = Choice { on: is_registered(), installation };
+    if before == Some(now) { return; }
+    if let Err(error) = write_choice(&file, now) { journal::write(app, &format!("[AUTOSTART-ERROR] {error}")); }
 }
 
 /// Returns the state after the change.
 #[tauri::command]
-pub fn set_autostart(on: bool) -> Result<bool, String> {
+pub fn set_autostart(app: AppHandle, on: bool) -> Result<bool, String> {
     let change = || -> windows_registry::Result<()> {
-        let run = CURRENT_USER.create(RUN_KEY)?;
         if on {
-            let program = std::env::current_exe().unwrap_or_default();
-            run.set_string(RUN_VALUE, format!("\"{}\" {BACKGROUND_ARGUMENT}", program.display()))?;
+            register()?;
             // The user has just asked for it, so an older choice from Task Manager no longer counts.
             if let Ok(approved) = CURRENT_USER.options().read().write().open(APPROVED_KEY) { let _ = approved.remove_value(RUN_VALUE); }
-        } else if run.get_string(RUN_VALUE).is_ok() { run.remove_value(RUN_VALUE)?; }
+        } else if is_registered() { CURRENT_USER.create(RUN_KEY)?.remove_value(RUN_VALUE)?; }
         Ok(())
     };
     if cfg!(debug_assertions) { return Err("Start z Windows działa tylko w zainstalowanej aplikacji.".into()); }
     change().map_err(|error| format!("Windows nie pozwolił zmienić listy programów startowych: {error}"))?;
+    keep_autostart(&app);
     Ok(autostart())
 }
 
@@ -230,6 +290,28 @@ pub fn windows_version() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_new_installation_brings_the_start_with_windows_back() {
+        let on = Choice { on: true, installation: 1 };
+        assert!(on.is_lost(2, false));
+        assert!(!on.is_lost(1, false), "removed by the user");
+        assert!(!on.is_lost(2, true), "kept by the update");
+        assert!(!Choice { on: false, ..on }.is_lost(2, false), "never wanted");
+    }
+
+    #[test]
+    fn the_choice_survives_in_its_file() {
+        let folder = std::env::temp_dir().join(format!("masterhubx-autostart-{}", std::process::id()));
+        let file = folder.join(CHOICE_FILE);
+        assert_eq!(read_choice(&file), None);
+        let choice = Choice { on: true, installation: 1_798_387_011_261 };
+        write_choice(&file, choice).unwrap();
+        assert_eq!(read_choice(&file), Some(choice));
+        std::fs::write(&file, "{").unwrap();
+        assert_eq!(read_choice(&file), None);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn task_manager_marks_are_understood() {
