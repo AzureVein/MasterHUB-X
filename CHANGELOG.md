@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.35.0] - 2026-12-29
+
+### Added
+
+- **Game mode (emulated keyboard)** at a keyboard shortcut and for a whole macro. Keys are sent as the codes of a physical keyboard and held for a moment, for games and programs that ignore ordinary shortcuts. It is off at first.
+- **Copy to clipboard.** A prepared text goes to the clipboard, as a step of a macro or from a key, and can be pasted where it is needed.
+- **A chosen page or folder in macros and rules.** The step that opens a page of keys has a list of the pages and folders of every profile, so one key can press a shortcut and open a folder.
+- **A value from a command.** A key or the dial shows what a PowerShell command writes. A command that came in a file or in a backup runs only after consent on this computer.
+- **A value from an address** can turn yellow and red from chosen numbers, show a bar, be read every 30 seconds and open a page with a press.
+- **Gauges in turn.** A press shows the next gauge of the computer, and any gauge can open Task Manager.
+- **Live values in labels**, for example `{cpu}`, `{time}`, `{song}` or `{app}`.
+- **Two places on one clock.**
+- **The size of one step** of turning, from 1 to 10%, for volume and brightness.
+- **Horizontal scrolling** with a knob, and **changing the input of a monitor** by turning.
+- **Sounds** have their own volume and output device. Another press can stop the sound, play it from the start or play it together with the previous one, and a new function stops all sounds.
+- **A list of programs for open windows**: hidden ones, or the only ones shown.
+- **A part of the screen can call** with a blinking frame when its picture stops changing.
+- **Pausing the automatic change of profiles** with a key or in `Automations > Profiles and pages`.
+
+### Changed
+
+- **Start with Windows is faster.** The application starts about 2 seconds after signing in, from Task Scheduler, instead of waiting in the queue of startup programs. An existing setting moves by itself at the first start of this version.
+- During a call, the user's own picture on the dial returns after 8 seconds. A touch of the dial keeps the call on the screen for another 8 seconds.
+
 ## [0.34.0] - 2026-12-28
 
 ### Added

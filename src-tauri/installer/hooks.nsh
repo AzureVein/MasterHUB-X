@@ -22,4 +22,9 @@
 
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro WaitForTransport
+  ; An update keeps the start with Windows.
+  ${If} $UpdateMode <> 1
+    nsExec::Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --forget-autostart'
+    Pop $R9
+  ${EndIf}
 !macroend

@@ -4,9 +4,10 @@ import { Assistant, useAssistant } from './Assistant';
 import { AutomationPage } from './AutomationPage';
 import type { DialState } from './dialMenu';
 import { BrandMark, IntegrationIcon } from './icons';
-import { ROOT_PAGE, pageName, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
+import { ROOT_PAGE, findPlace, openedElsewhere, pageName, pageRoute, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { alignToBase, turnOf } from './orientation';
-import { actionName, deviceStateLabel, type NameLookup } from './model';
+import { liveNames } from './liveText';
+import { actionName, deviceStateLabel, programName, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
 import { withClaudeSet, withMusicSet, withPlaylists } from './musicSet';
@@ -36,7 +37,7 @@ import { LookPage } from './LookPage';
 import type { EditProfile, Macro, PageId, Profile, Rule, Theme } from './types';
 import { useMenu } from './ui';
 import { lightsNow } from './moduleLights';
-import { hideWindow, inDesktopApp, saveProfilesFile, tidyAnimations } from './lib';
+import { hideWindow, inDesktopApp, saveProfilesFile, subscribeAutoProfiles, tidyAnimations } from './lib';
 import { useActions } from './useActions';
 import { useApi } from './useApi';
 import { useBackground } from './useBackground';
@@ -133,6 +134,8 @@ export default function App() {
   const [opened, setOpened] = useState({ profileId: '', pageId: ROOT_PAGE });
   const [toast, setToast] = useState<Toast | null>(null);
   const [macroId, setMacroId] = useState('');
+  /** The program that the user works with, while a screen shows its name. */
+  const [front, setFront] = useState<string>();
   const [runningMacros, setRunningMacros] = useState<string[]>([]);
   const [dialState, setDialState] = useState<DialState>({ index: 0, active: false });
   const notify = useCallback((text: string) => setToast({ text }), []);
@@ -149,7 +152,11 @@ export default function App() {
   const theme = themeBy(themes, themeId(profile, pageId));
   /** The theme that the lights of the open page come from. */
   const lighting = partOwner(theme, themeBy(themes, profile.theme), 'lights');
-  const names: NameLookup = (type, id) => type === 'page' ? pageName(profile, id) : (type === 'macro' ? macros : profiles).find((item) => item.id === id)?.name;
+  const nameOfPage = (id: string) => {
+    const place = findPlace(profiles, id);
+    return !place ? pageName(profile, id) : profiles.length > 1 ? `${pageRoute(place.profile, place.pageId)} (${place.profile.name})` : pageRoute(place.profile, place.pageId);
+  };
+  const names: NameLookup = (type, id) => type === 'page' ? nameOfPage(id) : (type === 'macro' ? macros : profiles).find((item) => item.id === id)?.name;
 
   const uses = useMemo(() => countUses(profiles, macros, rules), [profiles, macros, rules]);
   const obs = useObs(settings.obs, notify);
@@ -166,6 +173,12 @@ export default function App() {
     else notify(t('Nie ma już profilu wybranego w tej akcji.'));
   }, (target) => {
     if (sheet.onPage(target)) return;
+    const place = findPlace(profiles, target);
+    if (place) {
+      if (place.profile.id !== profile.id) activate(place.profile.id);
+      setOpened({ profileId: place.profile.id, pageId: place.pageId });
+      return;
+    }
     const id = targetPage(profile, pageId, target);
     if (id) openPage(id);
     else notify(t('Nie ma już strony wybranej w tej akcji.'));
@@ -177,7 +190,7 @@ export default function App() {
   const whatsapp = useWhatsAppWatch();
   const { leaving, title: leavingTitle, picker: leavingPicker, stay } = useLeaving(turnOf(screens, 'dial'), notify);
   const { crank, picker: crankPicker } = useCrank(turnOf(screens, 'dial'), notify);
-  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, { leaving, crank, look: useDeskLook(clips, notify) }, notify);
+  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, { leaving, crank, look: useDeskLook(clips, notify) }, front && programName(front), notify);
   useDeskPictures(screens, dialState, displays.dark, notify);
   const unread = displays.computer?.unread ?? null;
   const chats = useMemo(() => ({ unread, watch: whatsapp.watch }), [unread, whatsapp.watch]);
@@ -194,16 +207,24 @@ export default function App() {
   useOutputs(screens, names, dialState, displays, settings.modules, notice, settings.pageMotion, `${profile.id}/${pageId}`, notify);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
+  useEffect(() => {
+    if (!inDesktopApp()) return;
+    const stop = subscribeAutoProfiles((on) => setSettings((old) => { const next = { ...old, autoProfiles: on ?? !old.autoProfiles }; saveSettings(next); return next; }));
+    stop.catch((error) => notify(errorText(error)));
+    return () => { void stop.then((unlisten) => unlisten(), () => {}); };
+  }, [notify]);
+  /** Only a text on a screen needs the name of the program. */
+  const namesFront = useMemo(() => liveNames([...Object.values(screens.looks)].flatMap(({ label, on }) => [label, on?.label])).includes('app'), [screens.looks]);
   useProgramProfiles(profiles, { activeId: profile.id, page: pageId }, (place) => {
     if (place.activeId !== profile.id) activate(place.activeId);
     setOpened({ profileId: place.activeId, pageId: place.page });
-  }, notify);
+  }, !settings.autoProfiles, namesFront ? setFront : undefined, notify);
   const backups = useBackups({ profiles, activeId: profile.id, macros, rules, themes }, notify);
   const updates = useUpdates(settings.checkUpdates, backups, notify);
   // Without anybody at the modules a question goes straight to the window of Claude.
   const works = (id: string) => hardware.devices.some((device) => device.id === id && device.state === 'ready');
   const answers = !displays.dark && !away && (works('dial') || (works('keys') && Object.values(screens.bindings).some((own) => Object.values(own).some((action) => action?.type === 'claudeAnswer'))));
-  useClaudeTools({ profiles, activeId: profile.id, macros, devices: hardware.devices }, { ready: answers, tools: settings.claude.profiles, commands: answers && works('dial') && settings.claude.commands }, ({ message, ...change }) => commit(change, { message, trial: true }), notify);
+  useClaudeTools({ profiles, activeId: profile.id, macros, rules, devices: hardware.devices }, { ready: answers, tools: settings.claude.profiles, commands: answers && works('dial') && settings.claude.commands }, ({ message, ...change }) => commit(change, { message, trial: true }), notify);
   const ruleLive = useRules(rules, names, notify);
 
   useEffect(() => {
@@ -228,7 +249,7 @@ export default function App() {
   const editProfile: EditProfile = (change, options) => commit({ profiles: profiles.map((item) => item.id === profile.id ? change(item) : item), activeId: profile.id, ...(options.macros ? { macros: options.macros } : {}) }, options);
   const editView: EditProfile = (change, options) => {
     const changed = { ...withoutTheme(storePage(shown, pageId, change(view))), orientation: profile.orientation, turns: undefined };
-    const kept = pruneFolders(changed);
+    const kept = pruneFolders(changed, openedElsewhere(profile.id, options.macros ?? macros, rules));
     const removed = changed.pages.find((item) => !kept.pages.includes(item) && !kept.pages.some((other) => other.id === item.id));
     editProfile(() => kept, removed ? { ...options, message: t('Usunięto folder z zawartością: {0}', removed.name || 'Folder') } : options);
   };
@@ -279,7 +300,7 @@ export default function App() {
           const rest = profiles.filter((item) => item.id !== removed.id);
           commit({ profiles: rest, activeId: removed.id === profile.id ? rest[0].id : profile.id }, { message: t('Usunięto profil: {0}', removed.name) });
         }} />
-          <PageTabs profile={profile} profiles={profiles} pageId={pageId} onPage={openPage} edit={editProfile} editable={page === 'studio' && !arranging} /></>
+          <PageTabs profile={profile} profiles={profiles} kept={openedElsewhere(profile.id, macros, rules)} pageId={pageId} onPage={openPage} edit={editProfile} editable={page === 'studio' && !arranging} /></>
           : <h1>{t(nav[1])}</h1>}
         <span className="spacer" />
         {page === 'studio' && (arranging
@@ -299,7 +320,7 @@ export default function App() {
           }}
           macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'look' && <LookPage key={start.count} onGo={go} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
-        {page === 'automation' && <AutomationPage key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
+        {page === 'automation' && <AutomationPage auto={settings.autoProfiles} onAuto={(on) => changeSettings({ ...settings, autoProfiles: on })} key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} onFunction={(action) => go({ page: 'studio', action, search: actionName(action) })} onPlaylists={(lists) => {
           const added = withPlaylists(profile, pageId, `page-${Date.now()}`, lists);
           editProfile(() => added.profile, { message: t('Dodano playlisty na nowej stronie: {0}', t('Playlisty')) });

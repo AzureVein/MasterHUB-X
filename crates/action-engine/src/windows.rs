@@ -74,7 +74,9 @@ fn read_area(text: &str) -> Option<Area> {
 
 /// The screen or the program, and in the second line the part of it.
 pub fn read_part(param: &str) -> Result<(Shape, Area), String> {
-    let (source, area) = param.split_once('\n').ok_or("Wybierz fragment ekranu.")?;
+    // The third line is only for the window: when the key warns that nothing changes.
+    let mut lines = param.split('\n');
+    let (source, area) = (lines.next().unwrap_or_default(), lines.next().ok_or("Wybierz fragment ekranu.")?);
     let shape = match source.trim().parse::<u8>() { Ok(screen) if screen > 0 => Shape::Screen(screen), _ => Shape::Window(WindowRef::read(source)?) };
     Ok((shape, read_area(area.trim()).ok_or("Wybierz fragment ekranu.")?))
 }
@@ -147,6 +149,7 @@ mod tests {
     fn a_part_belongs_to_a_screen_or_a_program() {
         assert_eq!(read_part("1\n0 100 2500 2500"), Ok((Shape::Screen(1), [0, 100, 2500, 2500])));
         assert_eq!(read_part("C:\\x\\OBS64.exe\n0 0 10000 10000"), Ok((Shape::Window(WindowRef::Program("obs64.exe".into())), [0, 0, 10_000, 10_000])));
+        assert_eq!(read_part("1\n0 100 2500 2500\n30"), Ok((Shape::Screen(1), [0, 100, 2500, 2500])));
         for wrong in ["", "1", "1\n0 0 0 5", "0\n0 0 5 5", "x\n0 0 5 5", "1\n0 0 5"] { assert!(read_part(wrong).is_err(), "{wrong}"); }
     }
 }

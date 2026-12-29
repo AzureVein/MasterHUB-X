@@ -24,8 +24,8 @@ test('actions of an integration are only on its own list', () => {
 
 test('every category has pressing and turning together, and the colors of icons stay', () => {
   const list = (name) => ACTION_TYPES.filter((type) => inLibrary(type, name));
-  assert.deepEqual(CATEGORIES.map((name) => list(name).length), [68, 6, 18, 9, 8, 9, 7, 6, 5]);
-  assert.deepEqual(list('Komputer').sort(), ['away', 'brightness', 'lock', 'monitorInput', 'shutdown', 'sleep']);
+  assert.deepEqual(CATEGORIES.map((name) => list(name).length), [74, 6, 19, 9, 9, 9, 9, 7, 6]);
+  assert.deepEqual(list('Komputer').sort(), ['away', 'brightness', 'lock', 'monitorInput', 'shutdown', 'sleep', 'turnInput']);
   const color = (type) => keyColor({ type }, { filled: true });
   assert.deepEqual(['keys', 'crank', 'windows', 'weather'].map(color), Array(4).fill('#5fb4ff'));
   assert.deepEqual(['undo', 'zoomIn', 'play', 'mute', 'volume', 'scroll'].map(color), ['#f5b556', '#f5b556', '#b48cff', '#b48cff', '#5fc78e', '#5fc78e']);

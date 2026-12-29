@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, type MouseEvent } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, FolderOpen, Pencil, Play, Plus, Repeat2, RotateCcw, Trash2 } from 'lucide-react';
-import { ParamField, RunningField, StartField, TimerFields, useProblem } from './ActionFields';
+import { WindowListFields } from './WindowListFields';
+import { GameField, ParamField, RunningField, StartField, TimerFields, useProblem } from './ActionFields';
 import { ActionLibrary } from './ActionLibrary';
 import { Appearance } from './Appearance';
 import { DialSettings } from './DialSettings';
@@ -10,7 +11,7 @@ import { errorText, localize, t } from './i18n';
 import { aboutAction } from './actionHelp';
 import { ActionIcon } from './icons';
 import { withoutSong } from './songTile';
-import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, newFolder, newPage, targetPage, topPages } from './keyPages';
+import { PAGE_TARGETS, PARENT_PAGE, ROOT_PAGE, backKey, macroPage, newFolder, newPage, pageRoute, targetPage, topPages } from './keyPages';
 import { LayoutPanel } from './LayoutPanel';
 import { inDesktopApp, tryAction } from './lib';
 import { LIGHTS } from './light';
@@ -19,6 +20,7 @@ import { newMacro } from './macros';
 import {
   ACTIONS, ACTION_TYPES, MODULE_LABELS, actionName, actionTitle, canAlternate, canStart, goesToRunning, canSpeedUp, controlName, gestureFor, gesturesOf, hasScreen,
   isHeld, isTimer, kindOf, moduleOf, withParam,
+  STEP_SIZES, usualStep,
 } from './model';
 import { freeName } from './names';
 import { homeProblem } from './home';
@@ -97,12 +99,16 @@ export function Studio({ start, profiles, pageId, onPage, arranging, edit, editP
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
   const back = backKey(profile, pageId);
+  /** The page that a key opens. A macro opens it by one of its steps. */
+  const pageOf = (action?: Action): string | null => {
+    if (action?.type === 'macro') return macroPage(profile, macros.find(({ id }) => id === action.param));
+    return action?.param && ['page', 'keyFolder'].includes(action.type) ? targetPage(profile, pageId, action.param) : null;
+  };
   /** Double click goes where the key leads. */
   const follow = (event: MouseEvent) => {
     const control = (event.target as Element).closest('[data-control]')?.getAttribute('data-control');
     const action = control ? profile.bindings[control]?.press : undefined;
-    if (arranging || !action?.param || !['page', 'keyFolder'].includes(action.type)) return;
-    const target = targetPage(profile, pageId, action.param);
+    const target = arranging ? null : pageOf(action);
     if (target) onPage(target);
   };
   const setGesture = (next: Gesture) => { setPart({ place: '' }); setWantedGesture(next); };
@@ -258,6 +264,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
     }, { message: t('Dodano nową stronę przycisków') });
   };
   const macro = action?.type === 'macro' ? macros.find((item) => item.id === action.param) : undefined;
+  const macroOpens = macroPage(profile, macro);
   /** A new macro is assigned here at once. */
   const addMacro = () => {
     const added = newMacro(`macro-${Date.now()}`, freeName(t('Nowe makro'), macros.map((item) => item.name)));
@@ -320,6 +327,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
     <button className="icon-button" title={t('Usuń drugą akcję')} aria-label={t('Usuń drugą akcję')} onClick={dropSecond}><Trash2 size={18} /></button></div>;
   const index = isMenuSlot(gesture) ? functions.indexOf(gesture) : -1;
   // A shortcut started from here would only reach this window.
+  const usual = action && usualStep(action.type);
   const triable = action && !problem && !isHeld(action) && ACTIONS[action.type].kind === 'press' && !['keys', 'text', 'keyFolder', 'crank'].includes(action.type) && !ACTIONS[action.type].display && inDesktopApp();
   const hasLook = hasScreen(control) && (!isMenu || first !== undefined);
   return (
@@ -363,12 +371,16 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
             {macros.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select><ChevronDown size={18} /></div>
           <button className="button field-button" data-field="macro" onClick={() => macro ? onMacro(macro.id) : addMacro()}>{macro ? <Pencil size={18} /> : <Plus size={18} />}{macro ? t('Edytuj') : t('Nowe')}</button>
-        </div></div>
+        </div>
+          {macroOpens && macroOpens !== pageId && <button className="button field-button" data-field="macro-page" onClick={() => onPage(macroOpens)}><FolderOpen size={18} />{t('Pokaż: {0}', pageRoute(profile, macroOpens))}</button>}</div>
         : action.type === 'timer' ? <TimerFields param={action.param} onChange={setParam} />
         : <ParamField key={`${control}:${gesture}:${second}`} action={action} profiles={others} onChange={setParam} notify={notify} />)}
       {action && !second && canStart(action.type) && <StartField key={`start:${control}:${gesture}`} value={action.start ?? ''} onChange={setStart} notify={notify} />}
+      {action?.type === 'windows' && <WindowListFields notify={notify} />}
+      {action && <GameField action={action} onChange={(next) => edit((current) => changeAction(current, () => next), {})} />}
       {action && <RunningField action={action} onKey onScreen={!second && hasScreen(control)} onChange={(next) => edit((current) => changeAction(current, () => next), {})} />}
       {action && ACTIONS[action.type].kind === 'turn' && moduleOf(control) !== 'faders' && <div className="turn-options">
+        {usual !== undefined && <div className="field" data-field="turn-step"><span>{t('Jeden krok obrotu')}</span><Segmented label="" value={action.step ?? usual} options={STEP_SIZES.map((step) => [step, `${step}%`])} onChange={(step) => edit((current) => changeAction(current, ({ step: _, ...rest }) => step === usual ? rest : { ...rest, step }), { group: `step:${control}:${gesture}` })} /></div>}
         {canSpeedUp(action.type) && <div className="setting"><span>{t('Szybki obrót działa mocniej')}</span><Switch label={t('Szybki obrót działa mocniej')} checked={action.fast === true} onChange={(on) => setTurning('fast', on)} /></div>}
         <div className="setting"><span>{t('Odwróć kierunek')}</span><Switch label={t('Odwróć kierunek')} checked={action.reverse === true} onChange={(on) => setTurning('reverse', on)} /></div>
       </div>}

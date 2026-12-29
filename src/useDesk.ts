@@ -6,12 +6,14 @@ import { inDesktopApp, listWindows, subscribeClips, subscribePictures, subscribe
 import { screenContent } from './looks';
 import { hasScreen } from './model';
 import { sheetView, type SheetKind } from './sheet';
+import { readLocal } from './storage';
 import type { Action, Profile } from './types';
-import { sameOrder, type Clip, type OpenWindow } from './windows';
+import { callsUser, listedWindows, readPart, sameOrder, type Clip, type OpenWindow } from './windows';
 
 /** The keys get their own functions back this long after the last page. */
 const SHEET_TIME = 30_000;
 const LOOK_AGAIN = 2000;
+const listed = () => listWindows().then((windows) => listedWindows(windows, readLocal().windows));
 
 const useSubscription = (subscribe: () => Promise<() => void>, notify: (message: string) => void) => useEffect(() => {
   if (!inDesktopApp()) return;
@@ -36,7 +38,7 @@ export function useSheet(view: Profile, place: string, clips: Clip[], notify: (m
   open.current = sheet;
   useSubscription(useCallback(() => subscribeSheet((kind) => {
     if (kind !== 'windows') { setSheet(kind && { kind, page: 0 }); return; }
-    listWindows().then((found) => { setWindows(found); setSheet({ kind, page: 0 }); }, (error) => notify(errorText(error)));
+    listed().then((found) => { setWindows(found); setSheet({ kind, page: 0 }); }, (error) => notify(errorText(error)));
   }), [notify]), notify);
   useEffect(() => setSheet(null), [place]);
   useEffect(() => {
@@ -47,7 +49,7 @@ export function useSheet(view: Profile, place: string, clips: Clip[], notify: (m
   const kind = sheet?.kind;
   useEffect(() => {
     if (kind !== 'windows') return;
-    const interval = window.setInterval(() => void listWindows().then((found) => setWindows((old) => { const next = sameOrder(old, found); return JSON.stringify(next) === JSON.stringify(old) ? old : next; }), () => {}), LOOK_AGAIN);
+    const interval = window.setInterval(() => void listed().then((found) => setWindows((old) => { const next = sameOrder(old, found); return JSON.stringify(next) === JSON.stringify(old) ? old : next; }), () => {}), LOOK_AGAIN);
     return () => window.clearInterval(interval);
   }, [kind]);
   const shown = useMemo(() => sheet ? sheetView(view, sheet.kind, sheet.page, windows, clips) : view, [view, sheet, windows, clips]);
@@ -59,23 +61,36 @@ export function useSheet(view: Profile, place: string, clips: Clip[], notify: (m
   return { view: shown, onPage };
 }
 
-export interface DeskLook { cover?: string; caption?: string; bare?: true; tint?: string }
+export interface DeskLook { cover?: string; caption?: string; bare?: true; tint?: string; calls?: string }
+const CALLS = '#ffb84d';
 const PAPER = '#232031';
 const LINK = '#1c2b45';
 
 /** Live pictures of windows and copied things, as a screen shows them. */
 export function useDeskLook(clips: Clip[], notify: (message: string) => void): (action?: Action) => DeskLook {
   const [pictures, setPictures] = useState<Record<string, string>>({});
-  useSubscription(useCallback(() => subscribePictures((new_) => setPictures((old) => ({ ...old, ...new_ }))), []), notify);
+  /** When each picture has changed. */
+  const changed = useRef<Record<string, number>>({});
+  const [now, setNow] = useState(0);
+  useSubscription(useCallback(() => subscribePictures((new_) => {
+    for (const param of Object.keys(new_)) changed.current[param] = Date.now();
+    setPictures((old) => ({ ...old, ...new_ }));
+  }), []), notify);
+  const waits = Object.keys(pictures).some((param) => pictures[param] && readPart(param).still > 0);
+  useEffect(() => {
+    if (!waits) return;
+    const interval = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(interval);
+  }, [waits]);
   return useCallback((action?: Action): DeskLook => {
     const { type, param = '' } = action ?? {};
-    if (type === 'windowView' || type === 'screenPart') return pictures[param] ? { cover: pictures[param] } : {};
+    if (type === 'windowView' || type === 'screenPart') return pictures[param] ? { cover: pictures[param], ...(type === 'screenPart' && callsUser(readPart(param).still, changed.current[param], Math.max(now, changed.current[param] ?? 0)) ? { calls: CALLS } : {}) } : {};
     const clip = type === 'clips' && param ? clips[Number(param)] : undefined;
     if (!clip) return {};
     if (clip.picture) return { cover: clip.picture, caption: t('Obraz') };
     if (clip.kind === 'text' || clip.kind === 'link') return { caption: clip.kind === 'link' ? clip.title.replace(/^https?:\/\/(www\.)?/, '') : clip.title, bare: true, tint: clip.kind === 'link' ? LINK : PAPER };
     return { caption: clip.title || t('Obraz') };
-  }, [pictures, clips]);
+  }, [pictures, clips, now]);
 }
 
 /** Asks only for the pictures that are on a screen now. */

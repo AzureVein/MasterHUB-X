@@ -1,4 +1,4 @@
-import type { Action, Bindings, KeyLook, KeyPage, Profile } from './types.ts';
+import type { Action, Bindings, KeyLook, KeyPage, Macro, Profile, Rule } from './types.ts';
 import { turnOf } from './orientation.ts';
 import { mapParts, partsOf } from './model.ts';
 import { t } from './i18n.ts';
@@ -78,10 +78,44 @@ export const newFolder = (id: string, name: string, parent: string): KeyPage => 
 
 const opens = (action?: Action) => action?.type === 'page' || action?.type === 'keyFolder' ? action.param : undefined;
 
-/** Removes folders that nothing opens any more, with everything inside. */
-export function pruneFolders(profile: Profile): Profile {
-  const reached = new Set(topPages(profile).map((page) => page.id));
-  const waiting: Record<string, Bindings>[] = [profile.bindings, ...topPages(profile).map((page) => page.bindings)];
+/** A page together with its profile. Macros and rules work in every profile, so a page alone would not be enough for them. */
+export const placeTarget = (profileId: string, pageId: string) => `${profileId}/${pageId}`;
+const placeParts = (target: string): [string, string] | null => { const cut = target.indexOf('/'); return cut < 0 ? null : [target.slice(0, cut), target.slice(cut + 1)]; };
+
+export function findPlace(profiles: Profile[], target: string): { profile: Profile; pageId: string } | null {
+  const [profileId, pageId] = placeParts(target) ?? [];
+  const profile = profiles.find(({ id }) => id === profileId);
+  return profile && pageId && (pageId === ROOT_PAGE || profile.pages.some(({ id }) => id === pageId)) ? { profile, pageId } : null;
+}
+
+/** The same page after its profile has got another id. */
+export function movedTarget(target: string, ids: ReadonlyMap<string, string>): string {
+  const [profileId, pageId] = placeParts(target) ?? [];
+  const id = profileId === undefined ? undefined : ids.get(profileId);
+  return id === undefined ? target : placeTarget(id, pageId!);
+}
+
+/** With the names of the folders that lead to it. */
+export const pageRoute = (profile: Profile, pageId: string) => pagePath(profile, pageId).map((id) => pageName(profile, id) || t('Folder')).join(' › ');
+
+const stepActions = (macros: Macro[]) => macros.flatMap(({ steps }) => steps.flatMap((step) => 'action' in step ? [step.action] : []));
+/** Pages of the profile that a macro or a rule opens. */
+export function openedElsewhere(profileId: string, macros: Macro[], rules: Rule[] = []): string[] {
+  return [...stepActions(macros), ...rules.flatMap(({ action }) => action ? [action] : [])].flatMap((action) => {
+    const [owner, pageId] = (action.type === 'page' && placeParts(action.param ?? '')) || [];
+    return owner === profileId ? [pageId!] : [];
+  });
+}
+
+/** The page of this profile that the macro opens first. */
+export const macroPage = (profile: Profile, macro?: Macro): string | null =>
+  macro ? openedElsewhere(profile.id, [macro]).find((id) => id === ROOT_PAGE || profile.pages.some((page) => page.id === id)) ?? null : null;
+
+/** Removes folders that nothing opens any more, with everything inside. `kept` are opened from outside of the profile. */
+export function pruneFolders(profile: Profile, kept: string[] = []): Profile {
+  const roots = profile.pages.filter((page) => !isFolder(page) || kept.includes(page.id));
+  const reached = new Set(roots.map((page) => page.id));
+  const waiting: Record<string, Bindings>[] = [profile.bindings, ...roots.map((page) => page.bindings)];
   for (let bindings = waiting.pop(); bindings; bindings = waiting.pop()) {
     for (const action of Object.values(bindings).flatMap((item) => Object.values(item)).flatMap(partsOf)) {
       const page = profile.pages.find((item) => item.id === opens(action));
@@ -96,7 +130,7 @@ export function pruneFolders(profile: Profile): Profile {
 }
 
 /** Removes the page together with the actions that open it and the folders inside. */
-export function removePage(profile: Profile, pageId: string): Profile {
+export function removePage(profile: Profile, pageId: string, kept: string[] = []): Profile {
   const clean = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [
     control, Object.fromEntries(Object.entries(bindings).flatMap(([gesture, action]) => {
       const left = mapParts(action!, (part) => opens(part) === pageId ? undefined : part);
@@ -106,7 +140,7 @@ export function removePage(profile: Profile, pageId: string): Profile {
   return pruneFolders({
     ...profile, bindings: clean(profile.bindings),
     pages: profile.pages.filter((page) => page.id !== pageId).map((page) => ({ ...page, bindings: clean(page.bindings) })),
-  });
+  }, kept);
 }
 
 /** The page an action leads to, or null when it does not exist any more. */

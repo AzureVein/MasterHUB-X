@@ -15,14 +15,15 @@ import { PlacingField } from './PlacingField';
 import { DEFAULT_FONT, ScreenFace, captionMiddle } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
 import { NO_BACKDROP, backToTheme, changedStyle, themeName, type StyleName } from './themes';
-import type { EditProfile, Gesture, KeyLook, Placing, Profile, Show, SongDetail, Theme } from './types';
+import type { Action, EditProfile, Gesture, KeyLook, Placing, Profile, Show, SongDetail, Theme } from './types';
 import { ColorSwatches, Fold, Segmented, Slider, Switch, useMenu } from './ui';
 import { SONG_DETAILS, hiddenDetails, sizedShow, tileOf } from './songTile';
 import { SongTilePicker } from './SongTilePicker';
 import type { Displays } from './useDisplays';
 import { isFeed } from './feeds';
 import { ZoneField } from './FeedFields';
-import { CLOCK_STYLES, GAUGE_FORMATS, METRICS, type GaugeFormat, type Metric } from './widgets';
+import { LIVE_NAMES } from './liveText';
+import { CLOCK_STYLES, GAUGE_FORMATS, GAUGE_SET, METRICS, type GaugeFormat, type Metric } from './widgets';
 
 /** Used until the list of installed fonts arrives. */
 const COMMON_FONTS = ['Arial', 'Calibri', 'Consolas', 'Georgia', 'Impact', 'Segoe UI', 'Verdana'];
@@ -183,7 +184,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   const isGauge = show?.type === 'gauge';
   const isSong = show?.type === 'song';
   const tiled = isSong && !dial && !covering && Boolean(tile);
-  const isWidget = isSong || isGauge || show?.type === 'clock' || show?.type === 'timer' || action?.type === 'screen' || (!show && (isTimer(action) || isFeed(action)));
+  const isWidget = isSong || isGauge || show?.type === 'clock' || show?.type === 'timer' || action?.type === 'screen' || (!show && (action?.type === 'gauges' || isTimer(action) || isFeed(action)));
   const hasOwnIcon = Boolean(displays.pictureOf(action));
   const hasIcon = show?.type === 'icon' || (!show && !isWidget && action && !look.image);
 
@@ -206,6 +207,16 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
       return { ...current, looks, ...(adds ? { bindings: { ...current.bindings, [control]: { ...own, press: { type: 'timer', param: ACTIONS.timer.param!.initial } } } } : {}) };
     }, { message: `${name}: ${controlName(control)}` });
   };
+
+  const labelField = useRef<HTMLTextAreaElement>(null);
+  /** Where the cursor was in the text, because the menu has taken it. */
+  const insertLive = (id: string) => {
+    const text = look.label ?? '';
+    const at = labelField.current?.selectionStart ?? text.length;
+    change({ label: `${text.slice(0, at)}{${id}}${text.slice(at)}` }, 'live-name');
+  };
+  /** A gauge that a press moves is another function, so what was on this press goes away with it. */
+  const pressGauge = (next: Action, message: string) => edit((current) => ({ ...current, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [isMenu ? gesture : 'press']: next } }, ...(next.type === 'gauges' ? { looks: { ...current.looks, [key]: changeLook(current.looks[key], { show: undefined }) } } : {}) }), { message });
 
   const caption = isWidget ? t('Domyślny') : !action || look.image || show?.type === 'none' ? t('Bez tekstu') : dial ? actionTitle(action) : defaultCaption(action, names);
   const dialSong = isSong && dial;
@@ -243,7 +254,11 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         {changed.length > 0 ? <button className="button small" data-field="back-to-theme" onClick={() => edit((current) => ({ ...current, looks: { ...current.looks, [key]: backToTheme(current.looks[key] ?? {}) } }), { message: t('Przywrócono wygląd z motywu: {0}', controlName(control)) })}><RotateCcw size={16} />{t('Wróć do motywu')}</button>
           : <button className="button small" data-field="theme" onClick={onTheme}>{t('Otwórz')}</button>}</div>
 
-      {!isSong && <label className="field"><span>{isWidget ? t('Nazwa') : t('Tekst')}</span><textarea className="input caption-input" data-field="label" rows={2} maxLength={160} value={look.label ?? ''} placeholder={caption} disabled={!hasText} title={isWidget ? undefined : t('Enter zaczyna nową linię. Na ekranie mieści się {0} linii razem z zawijaniem.', MOST_LINES)} onChange={(event) => change({ label: event.target.value || undefined }, 'label')} /></label>}
+      {!isSong && <label className="field"><span>{isWidget ? t('Nazwa') : t('Tekst')}</span><textarea className="input caption-input" data-field="label" rows={2} maxLength={160} value={look.label ?? ''} ref={labelField} placeholder={caption} disabled={!hasText} title={isWidget ? undefined : t('Enter zaczyna nową linię. Na ekranie mieści się {0} linii razem z zawijaniem.', MOST_LINES)} onChange={(event) => change({ label: event.target.value || undefined }, 'label')} /></label>}
+      {!isSong && hasText && <div className="select live-names"><select className="input" data-field="live-name" aria-label={t('Wstaw wartość, która zmienia się na żywo')} value="" onChange={(event) => insertLive(event.target.value)}>
+        <option value="">{t('+ Wartość na żywo')}</option>
+        {LIVE_NAMES.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
+      </select><ChevronDown size={18} /></div>}
       <div className="field"><span>{t('Ikona lub wskaźnik')}</span><div className="menu-anchor content-picker" ref={menu.ref}>
         <button className="input content-button" data-field="content" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}>
           {show?.type === 'icon' ? <svg viewBox={`0 0 ${show.width} ${show.height}`} width="20" height="20" aria-hidden><path d={show.path} fill="currentColor" /></svg> : !show && action ? <ActionIcon action={action} /> : <ContentIcon size={20} />}
@@ -251,13 +266,17 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         {menu.open && <div className="menu"><ContentList current={show} onPick={pickContent} /></div>}
       </div></div>
       {isGauge && GAUGE_FORMATS[show.metric] && <div className="field"><span>{t('Wartość')}</span><Segmented label="" value={show.format ?? GAUGE_FORMATS[show.metric]!} options={FORMAT_NAMES.map(([id, name]) => [id, t(name)])} onChange={(format) => change({ show: { ...show, format } }, 'show')} /></div>}
+      {isGauge && !(isMenu ? action !== undefined && action.type !== 'screen' : Boolean(bindings.press)) && <div className="field"><span>{t('Co zrobi naciśnięcie')}</span><div className="field-row">
+        <button className="button field-button" data-field="gauge-manager" onClick={() => pressGauge({ type: 'app', param: 'taskmgr.exe', name: t('Menedżer zadań') }, t('Naciśnięcie otwiera Menedżer zadań'))}>{t('Menedżer zadań')}</button>
+        <button className="button field-button" data-field="gauge-next" onClick={() => pressGauge({ type: 'gauges', param: [...new Set([show.metric, ...GAUGE_SET])].join(' ') }, t('Naciśnięcie pokazuje następny wskaźnik'))}>{t('Następny wskaźnik')}</button></div></div>}
       {isGauge && displays.isMissing(show.metric) && <p className="problem" role="status">{show.metric === 'cpuTemp'
         ? t('Windows nie udostępnia tej temperatury. Zainstaluj bezpłatny LibreHardwareMonitor i włącz w nim Options > Remote Web Server > Run.')
         : t('Ten komputer nie podaje tej wartości.')}</p>}
       {show?.type === 'clock' && <label className="field"><span>{t('Zegar')}</span><div className="select"><select className="input" data-field="clock" value={show.style ?? CLOCK_STYLES[0]} onChange={(event) => change({ show: { ...show, style: event.target.value } }, 'show')}>
         {CLOCK_STYLES.map((name) => <option key={name} value={name}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>}
-      {show?.type === 'clock' && <ZoneField value={show.zone} onChange={(zone) => change({ show: { type: 'clock', ...(show.style ? { style: show.style } : {}), ...(zone ? { zone } : {}) } }, 'show')} />}
+      {show?.type === 'clock' && <ZoneField value={show.zone} onChange={(zone) => change({ show: { type: 'clock', ...(show.style ? { style: show.style } : {}), ...(zone ? { zone } : {}), ...(show.zone2 ? { zone2: show.zone2 } : {}) } }, 'show')} />}
+      {show?.type === 'clock' && <ZoneField label="Drugie miejsce" empty="Bez drugiego miejsca" value={show.zone2} onChange={(zone2) => { const { zone2: _, ...rest } = show; change({ show: zone2 ? { ...rest, zone2 } : rest }, 'show'); }} />}
       {show?.type === 'timer' && !hasTimer && <p className="problem" role="status">{t('Przypisz akcję Minutnik, Stoper albo Pomodoro, na przykład do dwukliku.')}</p>}
       {covering && <p className="hint">{t('Gdy gra muzyka, ten ekran jest częścią utworu z elementu: {0}. Akcja przycisku działa dalej.', controlName(covering))}</p>}
       {isSong && !dial && !covering && <SongTilePicker profile={profile} control={control} names={names} song={displays.song} onPick={(cols, rows) => change({ show: sizedShow(cols, rows) }, 'show')} />}

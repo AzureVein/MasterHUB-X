@@ -2,6 +2,8 @@
 
 use crate::actions::Recorder;
 use crate::journal;
+use action_executor_windows as executor;
+use executor::SignInStart;
 use local_api::Named;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -19,6 +21,10 @@ const OPEN: &str = "open";
 const QUIT: &str = "quit";
 const PROFILE_PREFIX: &str = "profile:";
 
+/// The uninstaller starts the application with it.
+const FORGET_ARGUMENT: &str = "--forget-autostart";
+
+/// Used until 0.35, and now only when the Task Scheduler refuses. Windows starts the programs from this list one after another, long after signing in.
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager keeps its own list of programs that the user turned off.
 const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
@@ -104,7 +110,8 @@ pub fn start(app: &App) -> tauri::Result<()> {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event { show(tray.app_handle()); }
         })
         .build(app)?;
-    if !cfg!(debug_assertions) { keep_autostart(handle); }
+    // The Task Scheduler answers slowly right after signing in.
+    if !cfg!(debug_assertions) { let handle = handle.clone(); std::thread::spawn(move || keep_autostart(&handle)); }
     if !runs_in_background() { show(handle); }
     Ok(())
 }
@@ -188,7 +195,7 @@ pub struct Startup {
     autostart: Option<bool>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_startup() -> Startup {
     Startup { background: runs_in_background(), autostart: (!cfg!(debug_assertions)).then(autostart) }
 }
@@ -199,8 +206,22 @@ fn is_disabled(mark: &[u8]) -> bool {
 }
 
 fn autostart() -> bool {
-    let disabled = CURRENT_USER.open(APPROVED_KEY).and_then(|key| key.get_value(RUN_VALUE)).is_ok_and(|mark| is_disabled(&mark));
-    is_registered() && !disabled
+    in_run_key() == Some(true) || task().is_some_and(|task| task.enabled)
+}
+
+/// The value in the registry, and whether Task Manager lets it start the application.
+fn in_run_key() -> Option<bool> {
+    CURRENT_USER.open(RUN_KEY).and_then(|key| key.get_string(RUN_VALUE)).ok()?;
+    Some(!CURRENT_USER.open(APPROVED_KEY).and_then(|key| key.get_value(RUN_VALUE)).is_ok_and(|mark| is_disabled(&mark)))
+}
+
+fn program() -> PathBuf { std::env::current_exe().unwrap_or_default() }
+
+fn task() -> Option<SignInStart> { executor::sign_in_start(&program(), BACKGROUND_ARGUMENT) }
+
+/// The task has to be made: the application starts from the registry, or the task starts a program from another folder.
+fn needs_task(run: Option<bool>, task: Option<SignInStart>) -> bool {
+    match task { Some(task) => task.enabled && !task.current, None => run == Some(true) }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,23 +257,47 @@ fn write_choice(file: &Path, choice: Choice) -> std::io::Result<()> {
     std::fs::write(file, serde_json::to_vec(&choice)?)
 }
 
-fn is_registered() -> bool {
-    CURRENT_USER.open(RUN_KEY).and_then(|key| key.get_string(RUN_VALUE)).is_ok()
+fn is_registered() -> bool { in_run_key().is_some() || task().is_some() }
+
+fn leave_run_key() -> windows_registry::Result<()> {
+    if in_run_key().is_some() { CURRENT_USER.create(RUN_KEY)?.remove_value(RUN_VALUE)?; }
+    Ok(())
 }
 
-fn register() -> windows_registry::Result<()> {
-    let program = std::env::current_exe().unwrap_or_default();
-    CURRENT_USER.create(RUN_KEY)?.set_string(RUN_VALUE, format!("\"{}\" {BACKGROUND_ARGUMENT}", program.display()))
+/// Never both ways at once, because the second start would open the window.
+fn register(app: &AppHandle) -> windows_registry::Result<()> {
+    match executor::start_at_sign_in(&program(), BACKGROUND_ARGUMENT) {
+        Ok(()) => leave_run_key(),
+        Err(error) => {
+            journal::write(app, &format!("[AUTOSTART] The Task Scheduler refused: {error}"));
+            CURRENT_USER.create(RUN_KEY)?.set_string(RUN_VALUE, format!("\"{}\" {BACKGROUND_ARGUMENT}", program().display()))?;
+            // An older choice from Task Manager no longer counts.
+            if let Ok(approved) = CURRENT_USER.options().read().write().open(APPROVED_KEY) { let _ = approved.remove_value(RUN_VALUE); }
+            Ok(())
+        }
+    }
 }
 
-/// Brings the start with Windows back after an installation that has removed it.
+/// For the uninstaller. Tells whether this was the reason of the start.
+pub fn forget() -> bool {
+    let wanted = std::env::args().any(|argument| argument == FORGET_ARGUMENT);
+    if wanted { executor::forget_all_sign_in_starts(); }
+    wanted
+}
+
+/// Brings the start with Windows back after an installation that has removed it, and moves it from the registry to the Task Scheduler.
 fn keep_autostart(app: &AppHandle) {
     let (Some(installation), Some(file)) = (installation(), choice_file(app)) else { return };
     let before = read_choice(&file);
-    if before.is_some_and(|choice| choice.is_lost(installation, is_registered())) {
+    let (run, task) = (in_run_key(), task());
+    if before.is_some_and(|choice| choice.is_lost(installation, run.is_some() || task.is_some())) {
         // Without a change of the file the next start tries again.
-        if let Err(error) = register() { return journal::write(app, &format!("[AUTOSTART-ERROR] {error}")); }
+        if let Err(error) = register(app) { return journal::write(app, &format!("[AUTOSTART-ERROR] {error}")); }
         journal::write(app, "[AUTOSTART] Brought back after an installation.");
+    } else if needs_task(run, task) {
+        if let Err(error) = register(app) { journal::write(app, &format!("[AUTOSTART-ERROR] {error}")); }
+    } else if task.is_some_and(|task| task.enabled) {
+        if let Err(error) = leave_run_key() { journal::write(app, &format!("[AUTOSTART-ERROR] {error}")); }
     }
     let now = Choice { on: is_registered(), installation };
     if before == Some(now) { return; }
@@ -260,15 +305,12 @@ fn keep_autostart(app: &AppHandle) {
 }
 
 /// Returns the state after the change.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_autostart(app: AppHandle, on: bool) -> Result<bool, String> {
-    let change = || -> windows_registry::Result<()> {
-        if on {
-            register()?;
-            // The user has just asked for it, so an older choice from Task Manager no longer counts.
-            if let Ok(approved) = CURRENT_USER.options().read().write().open(APPROVED_KEY) { let _ = approved.remove_value(RUN_VALUE); }
-        } else if is_registered() { CURRENT_USER.create(RUN_KEY)?.remove_value(RUN_VALUE)?; }
-        Ok(())
+    let change = || -> Result<(), String> {
+        if on { return register(&app).map_err(|error| error.message()); }
+        executor::forget_sign_in_start()?;
+        leave_run_key().map_err(|error| error.message())
     };
     if cfg!(debug_assertions) { return Err("Start z Windows działa tylko w zainstalowanej aplikacji.".into()); }
     change().map_err(|error| format!("Windows nie pozwolił zmienić listy programów startowych: {error}"))?;
@@ -298,6 +340,17 @@ mod tests {
         assert!(!on.is_lost(1, false), "removed by the user");
         assert!(!on.is_lost(2, true), "kept by the update");
         assert!(!Choice { on: false, ..on }.is_lost(2, false), "never wanted");
+    }
+
+    #[test]
+    fn the_start_moves_to_the_task_scheduler_once() {
+        let task = |enabled, current| Some(SignInStart { enabled, current });
+        assert!(needs_task(Some(true), None));
+        assert!(!needs_task(Some(false), None), "turned off in Task Manager");
+        assert!(!needs_task(None, None));
+        assert!(!needs_task(Some(true), task(true, true)));
+        assert!(needs_task(None, task(true, false)), "installed in another folder");
+        assert!(!needs_task(None, task(false, false)), "turned off in the Task Scheduler");
     }
 
     #[test]

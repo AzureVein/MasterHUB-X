@@ -8,6 +8,11 @@ import { faObjectGroup } from '@fortawesome/free-solid-svg-icons/faObjectGroup';
 import { faWindowRestore } from '@fortawesome/free-solid-svg-icons/faWindowRestore';
 import { faBinoculars } from '@fortawesome/free-solid-svg-icons/faBinoculars';
 import { faCropSimple } from '@fortawesome/free-solid-svg-icons/faCropSimple';
+import { faBellSlash } from '@fortawesome/free-solid-svg-icons/faBellSlash';
+import { faFileCode } from '@fortawesome/free-solid-svg-icons/faFileCode';
+import { faGaugeHigh } from '@fortawesome/free-solid-svg-icons/faGaugeHigh';
+import { faRoute } from '@fortawesome/free-solid-svg-icons/faRoute';
+import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
 import { faClipboardList } from '@fortawesome/free-solid-svg-icons/faClipboardList';
 import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons/faArrowsRotate';
 import { faAnglesDown } from '@fortawesome/free-solid-svg-icons/faAnglesDown';
@@ -101,6 +106,7 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   app: shape(faWindowMaximize),
   keys: shape(faKeyboard),
   text: shape(faICursor),
+  copyText: shape(faClipboard),
   macro: shape(faListOl),
   folder: shape(faHardDrive),
   keyFolder: shape(faFolder),
@@ -113,6 +119,9 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   previous: shape(faBackwardStep),
   next: shape(faForwardStep),
   sound: shape(faMusic),
+  stopSounds: shape(faBellSlash),
+  autoProfiles: shape(faRoute),
+  turnInput: shape(faDisplay),
   mute: shape(faMicrophoneSlash),
   muteProgram: shape(faVolumeXmark),
   soundDevice: shape(faHeadphones),
@@ -156,7 +165,7 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   screen: shape(faDisplay),
   timer: shape(faClock),
   stopwatch: shape(faStopwatch),
-  pomodoro: shape(faHourglassHalf), weather: shape(faCloudSun), calendar: shape(faCalendarDays), webValue: shape(faSquarePollVertical),
+  pomodoro: shape(faHourglassHalf), weather: shape(faCloudSun), calendar: shape(faCalendarDays), webValue: shape(faSquarePollVertical), scriptValue: shape(faFileCode), gauges: shape(faGaugeHigh),
   volume: shape(faVolumeHigh),
   appVolume: shape(faVolumeHigh),
   otherVolume: shape(faVolumeLow),

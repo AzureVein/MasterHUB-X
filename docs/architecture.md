@@ -59,7 +59,7 @@ The keys may disconnect under a heavy load, although no cause has been proved. W
 
 Until the UI has started, closing the window ends the application, so a broken UI cannot keep it running.
 
-Start with Windows is a value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the `--background` argument. The window is created hidden and is shown only without this argument. The setting is read from Windows, including a program turned off in Task Manager. The uninstaller removes the value, also when an installer runs it before a new version. The choice is therefore kept in `autostart.json`, together with the time of the installation, and the value comes back at the first start after a new installation. A value removed without a new installation does not come back.
+Start with Windows is a task of Task Scheduler, made by `crates/action-executor-windows/src/sign_in.rs` for the current user, with the `--background` argument and a delay of 2 seconds. Programs in the `Run` key of the registry start one after another and can wait for more than a minute. An entry of an older version in this key moves to the task at the first start. The window is created hidden and is shown only without this argument. The setting is read from Windows, including a task that the user has turned off. The uninstaller removes the task, but not during an update. The choice is also kept in `autostart.json`, together with the time of the installation, and the task comes back at the first start after a new installation. A task removed without a new installation does not come back.
 
 ## Macros
 
@@ -215,6 +215,7 @@ Readings use performance counters and other documented Windows interfaces, witho
 - `src/weather.ts` builds the requests to Open-Meteo and reads its answers. The position is rounded to two decimal places.
 - `src/calendar.ts` reads the iCal format. Times are kept as they stand on the clock of their zone until the repeating is done, so a meeting stays at its hour when the clocks change. The supported rules are DAILY, WEEKLY, MONTHLY and YEARLY with INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYMONTH and BYSETPOS. Anyone can send an invitation, so only `https` links to known services for calls are opened.
 - `src/webValue.ts` finds a value in a JSON answer, or takes a short answer as it is.
+- `crates/action-executor-windows/src/command.rs` runs the command of the user without a window, for up to 20 seconds, and ends everything that it has started. Accepted commands are kept in the data file `computer`, which is never a part of an exported profile or of a backup, so a file from somebody else cannot run its commands.
 
 A press reaches the window as `action-feed`, because only the window knows what is shown. Addresses of calendars and values are not given to Claude.
 

@@ -2,7 +2,7 @@
 
 [English version](features.md)
 
-Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 103. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
+Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 109. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
 
 [Programy i pliki](#programy-i-pliki) · [Edycja i tekst](#edycja-i-tekst) · [Multimedia](#multimedia) · [Dźwięk i mikrofon](#dźwięk-i-mikrofon) · [Okna i ekran](#okna-i-ekran) · [Czas i informacje](#czas-i-informacje) · [Komputer](#komputer) · [Moduły i strony](#moduły-i-strony) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [Same z siebie](#same-z-siebie)
 
@@ -37,6 +37,10 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
     <td width="50%" valign="top"><b>Skrót klawiszowy</b><br>Naciska za Ciebie skrót klawiszowy, na przykład Ctrl + Z. Trafia on do programu, który jest właśnie aktywny.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><img src="images/clips/clipboard.webp" width="100%" alt="Dodaj do schowka"></td>
+    <td width="50%" valign="top"><b>Dodaj do schowka</b><br>Kopiuje przygotowany tekst do schowka, a wklejasz go sam, gdzie chcesz. W makrze może to być jeden z kroków.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><img src="images/clips/text.webp" width="100%" alt="Wpisz tekst"></td>
     <td width="50%" valign="top"><b>Wpisz tekst</b><br>Wpisuje przygotowany tekst tam, gdzie stoi kursor. Przydaje się do adresu, podpisu albo gotowej odpowiedzi.</td>
   </tr>
@@ -62,7 +66,7 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/turn-scroll.webp" width="100%" alt="Przewijanie"></td>
-    <td width="50%" valign="top"><b>Przewijanie</b> <i>(obrót)</i><br>Przewija to, co jest pod kursorem, jak kółko myszy.<br><br><b>Powiększenie</b> <i>(obrót)</i><br>Przybliża i oddala widok w aktywnym programie, jak Ctrl i kółko myszy.<br><br><b>Dwa skróty</b> <i>(obrót)</i><br>Obrót w lewo i w prawo naciska dwa różne skróty klawiszowe, które wybierzesz.</td>
+    <td width="50%" valign="top"><b>Przewijanie</b> <i>(obrót)</i><br>Przewija to, co jest pod kursorem, jak kółko myszy: w górę i w dół albo na boki.<br><br><b>Powiększenie</b> <i>(obrót)</i><br>Przybliża i oddala widok w aktywnym programie, jak Ctrl i kółko myszy.<br><br><b>Dwa skróty</b> <i>(obrót)</i><br>Obrót w lewo i w prawo naciska dwa różne skróty klawiszowe, które wybierzesz.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/timeline.webp" width="100%" alt="Oś czasu"></td>
@@ -108,7 +112,7 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/sound.webp" width="100%" alt="Odtwórz dźwięk"></td>
-    <td width="50%" valign="top"><b>Odtwórz dźwięk</b><br>Odtwarza plik dźwiękowy z dysku, na przykład fanfary. Następne naciśnięcie go zatrzymuje.</td>
+    <td width="50%" valign="top"><b>Odtwórz dźwięk</b><br>Odtwarza plik dźwiękowy z dysku, na przykład fanfary, z własną głośnością i na wybranych głośnikach. Następne naciśnięcie go zatrzymuje albo gra jeszcze raz.<br><br><b>Zatrzymaj dźwięki</b><br>Ucisza wszystkie dźwięki, które uruchomiły przyciski. Muzyka w innych programach gra dalej.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/volume.webp" width="100%" alt="Głośność"></td>
@@ -141,11 +145,11 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/windows.webp" width="100%" alt="Otwarte okna"></td>
-    <td width="50%" valign="top"><b>Otwarte okna</b><br>Pokazuje na przyciskach wszystkie otwarte okna z żywym obrazem. Naciśnięcie przechodzi do okna, a przytrzymanie tylko je podgląda.<br><br><b>Okno programu</b><br>Pokazuje na przycisku żywy obraz okna wybranego programu. Naciśnięcie przechodzi do tego okna, a kolejne do następnego okna programu.<br><br><b>Podejrzyj okno</b><br>Dopóki trzymasz przycisk, widzisz na ekranie duży obraz okna wybranego programu. Po puszczeniu znika, a okna zostają na swoich miejscach.</td>
+    <td width="50%" valign="top"><b>Otwarte okna</b><br>Pokazuje na przyciskach wszystkie otwarte okna z żywym obrazem. Naciśnięcie przechodzi do okna, a przytrzymanie je podgląda. Wybrane programy można ukryć.<br><br><b>Okno programu</b><br>Pokazuje na przycisku żywy obraz okna wybranego programu. Naciśnięcie przechodzi do tego okna, a kolejne do następnego okna programu.<br><br><b>Podejrzyj okno</b><br>Dopóki trzymasz przycisk, widzisz na ekranie duży obraz okna wybranego programu. Po puszczeniu znika, a okna zostają na swoich miejscach.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/screen-part.webp" width="100%" alt="Wycinek ekranu"></td>
-    <td width="50%" valign="top"><b>Wycinek ekranu</b><br>Pokazuje na żywo wybrany fragment ekranu albo okna, na przykład licznik lub pasek postępu. Naciśnięcie przechodzi do tego okna.</td>
+    <td width="50%" valign="top"><b>Wycinek ekranu</b><br>Pokazuje na żywo wybrany fragment ekranu albo okna, na przykład licznik lub pasek postępu. Naciśnięcie przechodzi do tego okna. Może też mrugać, gdy obraz przestanie się zmieniać.</td>
   </tr>
 </table>
 
@@ -173,8 +177,16 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
     <td width="50%" valign="top"><b>Kalendarz</b><br>Pokazuje najbliższe spotkanie z kalendarza i czas do niego. Naciśnięcie otwiera link do rozmowy, jeśli spotkanie go ma.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><img src="images/clips/gauges.webp" width="100%" alt="Wskaźniki na zmianę"></td>
+    <td width="50%" valign="top"><b>Wskaźniki na zmianę</b><br>Pokazuje stan komputera, na przykład użycie procesora. Naciśnięcie przechodzi do następnego wskaźnika z Twojej listy.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/command.webp" width="100%" alt="Wartość z polecenia"></td>
+    <td width="50%" valign="top"><b>Wartość z polecenia</b><br>Uruchamia co jakiś czas Twoje polecenie i pokazuje jego wynik, na przykład wartość z własnego skryptu. Naciśnięcie uruchamia je od razu.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><img src="images/clips/value.webp" width="100%" alt="Wartość z adresu"></td>
-    <td width="50%" valign="top"><b>Wartość z adresu</b><br>Pokazuje liczbę lub krótki tekst spod adresu w internecie albo w sieci domowej. Naciśnięcie odczytuje je od nowa.</td>
+    <td width="50%" valign="top"><b>Wartość z adresu</b><br>Pokazuje liczbę lub krótki tekst spod adresu w internecie albo w sieci domowej. Naciśnięcie odczytuje je od nowa albo otwiera stronę.</td>
   </tr>
 </table>
 
@@ -187,7 +199,7 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/monitor-input.webp" width="100%" alt="Wejście monitora"></td>
-    <td width="50%" valign="top"><b>Wejście monitora</b><br>Zmienia źródło obrazu w monitorze, na przykład z komputera na konsolę. Monitor musi mieć włączone sterowanie DDC/CI.</td>
+    <td width="50%" valign="top"><b>Wejście monitora</b><br>Zmienia źródło obrazu w monitorze, na przykład z komputera na konsolę. Monitor musi mieć włączone sterowanie DDC/CI.<br><br><b>Wejście monitora obrotem</b> <i>(obrót)</i><br>Obrót przechodzi po wybranych źródłach obrazu monitora, a monitor zmienia je, gdy przestaniesz obracać. Monitor musi mieć włączone sterowanie DDC/CI.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/shutdown.webp" width="100%" alt="Wyłącz komputer"></td>
@@ -212,11 +224,11 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/profile.webp" width="100%" alt="Zmień profil"></td>
-    <td width="50%" valign="top"><b>Zmień profil</b><br>Przełącza wszystkie moduły na inny profil, czyli inny zestaw funkcji.</td>
+    <td width="50%" valign="top"><b>Zmień profil</b><br>Przełącza wszystkie moduły na inny profil, czyli inny zestaw funkcji.<br><br><b>Automatyczna zmiana profili</b><br>Wstrzymuje i wznawia zmianę profilu razem z programem, na przykład gdy chcesz na chwilę zostać przy jednym profilu.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/folder.webp" width="100%" alt="Folder przycisków"></td>
-    <td width="50%" valign="top"><b>Folder przycisków</b><br>Zamienia przyciski na zawartość folderu, a jeden z nich wraca wyżej. Może też uruchomić program.<br><br><b>Strona przycisków</b><br>Pokazuje inną stronę przycisków tego samego profilu: wybraną, następną albo poprzednią.</td>
+    <td width="50%" valign="top"><b>Folder przycisków</b><br>Zamienia przyciski na zawartość folderu, a jeden z nich wraca wyżej. Może też uruchomić program.<br><br><b>Strona przycisków</b><br>Pokazuje inną stronę przycisków: wybraną, następną albo poprzednią. W makrze i w regule może to być też folder.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/module-brightness.webp" width="100%" alt="Jasność modułów"></td>

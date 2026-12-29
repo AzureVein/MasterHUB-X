@@ -113,6 +113,9 @@ pub fn choose(input: bool, first: &str, second: &str) -> Result<(), String> {
     set_default(&chosen.id).map_err(|error| format!("Windows nie zmienił urządzenia dźwięku: {}", error.message()))
 }
 
+/// The id of a connected speaker with this name.
+pub(crate) fn speaker(wanted: &str) -> Result<String, String> { Ok(pick(&list_devices(false)?, wanted, "")?.id.clone()) }
+
 /// The first one, or the second while the first is in use. Without any name it is the next one on the list.
 fn pick<'a>(devices: &'a [SoundDevice], first: &str, second: &str) -> Result<&'a SoundDevice, String> {
     let known = |wanted: &str| find(devices, wanted).ok_or_else(|| format!("To urządzenie nie jest teraz podłączone: {}", wanted.split(ID_MARK).next().unwrap_or(wanted)));

@@ -9,7 +9,10 @@ use std::time::Duration;
 const PART: usize = 40;
 const PART_GAP: Duration = Duration::from_millis(12);
 
-pub fn type_text(text: &str) -> Result<(), String> { type_plain(&fill(text, &date(), &time()).replace("\r\n", "\n")) }
+pub fn type_text(text: &str) -> Result<(), String> { type_plain(&filled(text).replace("\r\n", "\n")) }
+
+/// With today's date and the current time in the place of their names.
+pub fn filled(text: &str) -> String { fill(text, &date(), &time()) }
 
 /// Without the date and the time in the place of their names.
 pub fn type_plain(text: &str) -> Result<(), String> {

@@ -1,13 +1,16 @@
 import type { Action, ActionType } from './types.ts';
 
 /** Actions that show something from the internet. */
-const FEEDS: ActionType[] = ['weather', 'calendar', 'webValue'];
+const FEEDS: ActionType[] = ['weather', 'calendar', 'webValue', 'scriptValue'];
 export const isFeed = (action?: Action): action is Action => action !== undefined && FEEDS.includes(action.type);
 
 /** One address that is read again and again. */
 export interface Source { address: string; /** Minutes between two readings. */ every: number }
 export interface Feed { /** Time of the last good answer. */ at: number; text: string }
 export type Feeds = Record<string, Feed>;
+
+/** Marks a source that is a command of the user and not an address. */
+export const COMMAND = 'command:';
 
 /** After an error the next try comes sooner than usual. */
 const RETRY = 2;

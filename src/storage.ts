@@ -4,11 +4,11 @@ import { PAGE_MOTIONS, type PageMotion } from './pageMotion.ts';
 import { ZOOM } from './placing.ts';
 import { SONG_DETAILS, TILE_LIMIT, sizedShow } from './songTile.ts';
 import { isOrientation } from './orientation.ts';
-import { ACTIONS, DEFAULT_ORDER, canAlternate, canStart, gestureFor, gesturesOf, mapParts } from './model.ts';
+import { ACTIONS, DEFAULT_ORDER, canAlternate, canStart, gestureFor, gesturesOf, mapParts, pressesKeys, STEP_SIZES, usualStep } from './model.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
 import { INFO_MIN, SEEN, SIZE_RANGE } from './looks.ts';
 import { GAUGE_FORMATS, isMetric, isZone } from './widgets.ts';
-import { ROOT_PAGE } from './keyPages.ts';
+import { ROOT_PAGE, movedTarget } from './keyPages.ts';
 import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.ts';
 import { WARNING_IDS, type ModuleLevels, type Warning } from './moduleLights.ts';
 import { HELP_IDS, type Help } from './moments.ts';
@@ -27,6 +27,7 @@ const MACROS_KEY = 'masterhubx.macros.v1';
 const RULES_KEY = 'masterhubx.rules.v1';
 const THEMES_KEY = 'masterhubx.themes.v1';
 const ACTIVE_KEY = 'masterhubx.activeProfile.v1';
+const LOCAL_KEY = 'masterhubx.computer.v1';
 const SETTINGS_KEY = 'masterhubx.settings.v1';
 // Written by 0.6 and older. Only read here, never changed, so going back to 0.6 stays possible.
 /** Set once the data has moved from the storage of the window to files. The old copy stays there and is never read again. */
@@ -69,6 +70,8 @@ export interface Settings {
   help: Help;
   /** How the dial shows what has just happened. */
   momentStyle: MomentStyle;
+  /** Programs choose the profile and the page. */
+  autoProfiles: boolean;
   /** The modules go dark after so many minutes without anybody. 0 means never. */
   darkAfter: number;
   /** The modules go dark while the computer is locked. */
@@ -132,7 +135,7 @@ function readShow(raw: unknown): Show | null {
       const size = (value: unknown) => Number.isInteger(value) ? Math.min(TILE_LIMIT, Math.max(1, Number(value))) : 1;
       return sizedShow(size(raw.cols), size(raw.rows));
     }
-    case 'clock': return { type: 'clock', ...(typeof raw.style === 'string' ? { style: raw.style } : {}), ...(typeof raw.zone === 'string' && raw.zone && isZone(raw.zone) ? { zone: raw.zone } : {}) };
+    case 'clock': return { type: 'clock', ...(typeof raw.style === 'string' ? { style: raw.style } : {}), ...(typeof raw.zone === 'string' && raw.zone && isZone(raw.zone) ? { zone: raw.zone } : {}), ...(typeof raw.zone2 === 'string' && raw.zone2 && isZone(raw.zone2) ? { zone2: raw.zone2 } : {}) };
     case 'gauge': {
       const metric = String(raw.metric);
       if (!isMetric(metric)) return null;
@@ -246,7 +249,7 @@ function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 
         continue;
       }
       if (!isRecord(action) || !Object.hasOwn(ACTIONS, String(action.type))) continue;
-      bindings[gesture] = { type: action.type as ActionType, ...texts(action), ...(action.fast === true ? { fast: true } : {}), ...(action.reverse === true ? { reverse: true } : {}), ...(canStart(action.type as ActionType) && typeof action.start === 'string' && action.start.trim() ? { start: action.start } : {}), ...readSecond(action) };
+      bindings[gesture] = { type: action.type as ActionType, ...texts(action), ...(action.fast === true ? { fast: true } : {}), ...(action.reverse === true ? { reverse: true } : {}), ...(usualStep(action.type as ActionType) && STEP_SIZES.includes(Number(action.step)) ? { step: Number(action.step) } : {}), ...(canStart(action.type as ActionType) && typeof action.start === 'string' && action.start.trim() ? { start: action.start } : {}), ...readSecond(action) };
     }
     result.bindings[control] = bindings;
   }
@@ -340,7 +343,7 @@ function readWork(raw: unknown): MacroStep | null {
 function readMacros(raw: unknown): Macro[] {
   return (Array.isArray(raw) ? raw : []).filter((item) => isRecord(item) && typeof item.id === 'string' && typeof item.name === 'string').map((item): Macro => ({
     ...newMacro(item.id, item.name), onError: item.onError === 'continue' ? 'continue' : 'stop', repeat: item.repeat === 'stop' ? 'stop' : 'ignore',
-    times: typeof item.times === 'number' && Number.isInteger(item.times) && item.times >= 0 && item.times <= TIMES_RANGE.max ? item.times : 1,
+    times: typeof item.times === 'number' && Number.isInteger(item.times) && item.times >= 0 && item.times <= TIMES_RANGE.max ? item.times : 1, ...(item.game === true ? { game: true } : {}),
     steps: (Array.isArray(item.steps) ? item.steps : []).map(readStep).filter((step: MacroStep | null): step is MacroStep => step !== null).slice(0, STEP_LIMIT),
   }));
 }
@@ -444,7 +447,8 @@ export function importProfiles(text: string, existing: Profile[], existingMacros
   const macroIds = new Map<string, string>();
   const macros: Macro[] = [];
   for (const read of readMacros(raw.macros)) {
-    const steps = read.steps.map((step) => 'action' in step && step.action.type === 'profile' && step.action.param ? { ...step, action: { ...step.action, param: ids.get(step.action.param) ?? step.action.param } } : step);
+    const steps = read.steps.map((step) => 'action' in step && step.action.param && (step.action.type === 'profile' || step.action.type === 'page')
+      ? { ...step, action: { ...step.action, param: step.action.type === 'page' ? movedTarget(step.action.param, ids) : ids.get(step.action.param) ?? step.action.param } } : step);
     const macro = { ...read, id: `macro-${Date.now()}-${macros.length}`, name: freeName(read.name, macroNames), steps };
     // Loading the same file again does not repeat the macros.
     const same = existingMacros.find((item) => content(item) === content({ ...macro, name: read.name }));
@@ -454,7 +458,7 @@ export function importProfiles(text: string, existing: Profile[], existingMacros
     macros.push(macro);
   }
   const targets: Partial<Record<ActionType, Map<string, string>>> = { profile: ids, macro: macroIds };
-  const retarget = (action: Action): Action => mapParts(action, (part) => part.param ? { ...part, param: targets[part.type]?.get(part.param) ?? part.param } : part)!;
+  const retarget = (action: Action): Action => mapParts(action, (part) => part.param ? { ...part, param: part.type === 'page' ? movedTarget(part.param, ids) : targets[part.type]?.get(part.param) ?? part.param } : part)!;
   const redirect = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [control, Object.fromEntries(Object.entries(bindings).map(([gesture, action]) => [gesture, retarget(action!)])) as Bindings]));
   const rules = readRules(raw.rules).map((rule, index): Rule => ({ ...rule, id: `rule-${Date.now()}-${index}`, enabled: false, ...(rule.action ? { action: retarget(rule.action) } : {}) }))
     .filter((rule) => !existingRules.some((item) => sameRule(item, rule))).slice(0, Math.max(0, RULE_LIMIT - existingRules.length));
@@ -510,7 +514,7 @@ export function migrateOldProfiles(rawProfiles: unknown, rawLabels: unknown): { 
 /** Null in a browser, where the storage of the window is used. */
 let data: DataFiles | null = null;
 const ORDER = 'order';
-const FILES: Record<string, string> = { [MACROS_KEY]: 'macros', [RULES_KEY]: 'rules', [THEMES_KEY]: 'themes', [SETTINGS_KEY]: 'settings' };
+const FILES: Record<string, string> = { [MACROS_KEY]: 'macros', [RULES_KEY]: 'rules', [THEMES_KEY]: 'themes', [SETTINGS_KEY]: 'settings', [LOCAL_KEY]: 'computer' };
 
 const parse = (text: string | null): unknown => { try { return JSON.parse(text ?? 'null'); } catch { return null; } };
 /** A person may want to read the file. */
@@ -651,7 +655,28 @@ export const loadRules = () => readRules(read(RULES_KEY));
 export const saveRules = (rules: Rule[]) => write(RULES_KEY, rules);
 
 /** What an action needs besides its type. */
-const texts = ({ type, param, name, icon, running, shows }: Record<string, unknown>) => ({ ...(shows === true && type === 'app' ? { shows: true as const } : {}), ...(running === true && (type === 'app' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
+const texts = ({ type, param, name, icon, running, shows, game }: Record<string, unknown>) => ({ ...(game === true && pressesKeys(type as ActionType) ? { game: true as const } : {}), ...(shows === true && type === 'app' ? { shows: true as const } : {}), ...(running === true && (type === 'app' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
+
+/** What belongs to this computer. It never goes to a file with profiles, so a file from someone else cannot allow its own commands. */
+export interface Local { /** Commands that the user has typed or accepted here. */ commands: string[]; /** Which windows the keys show. */ windows: { only: boolean; programs: string[] } }
+const COMMAND_LIMIT = 200;
+let local: Local | null = null;
+const localListeners = new Set<() => void>();
+export function readLocal(): Local {
+  if (local) return local;
+  const raw = read(LOCAL_KEY);
+  const texts = (value: unknown) => (Array.isArray(value) ? value : []).filter((item): item is string => typeof item === 'string' && item !== '');
+  const windows = isRecord(raw) && isRecord(raw.windows) ? raw.windows : {};
+  local = { commands: isRecord(raw) ? texts(raw.commands) : [], windows: { only: windows.only === true, programs: texts(windows.programs) } };
+  return local;
+}
+export function changeLocal(part: Partial<Local>) {
+  local = { ...readLocal(), ...part };
+  write(LOCAL_KEY, local);
+  localListeners.forEach((listener) => listener());
+}
+export const allowCommand = (command: string) => { const { commands } = readLocal(); if (command && !commands.includes(command)) changeLocal({ commands: [...commands, command].slice(-COMMAND_LIMIT) }); };
+export const onLocalChange = (listener: () => void) => { localListeners.add(listener); return () => { localListeners.delete(listener); }; };
 
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);
@@ -673,6 +698,7 @@ export function loadSettings(): Settings {
     warnings: Object.fromEntries(WARNING_IDS.map((id) => [id, warnings[id] === true])) as Settings['warnings'],
     momentStyle: MOMENT_STYLES.find(([id]) => id === settings.momentStyle)?.[0] ?? 'ring',
     help: Object.fromEntries(HELP_IDS.map((id) => [id, help[id] === true])) as Help,
+    autoProfiles: settings.autoProfiles !== false,
     darkAfter: DARK_AFTER.find((minutes) => minutes === settings.darkAfter) ?? 0, darkLocked: settings.darkLocked === true, halfDayClock: settings.halfDayClock === true,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
     obs: {

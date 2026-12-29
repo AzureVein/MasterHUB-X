@@ -16,7 +16,7 @@ pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
 pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramState, Rule, RuleEngine, When};
 pub use windows::{read_part, Area, KeptWindow, Place, Shape, WindowRef, WHOLE};
-pub use plan::{plan, Leave, Sheet, Adjust, ClaudeTask, WhatsAppTask, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
+pub use plan::{plan, Again, Leave, Sheet, Adjust, ClaudeTask, WhatsAppTask, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
 use help::{caught, lends, Grip, Guest, MEANT_BEFORE};
@@ -48,7 +48,7 @@ impl Timing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
-    App, Keys, Text, Macro, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
+    App, Keys, Text, CopyText, Macro, StopSounds, AutoProfiles, TurnInput, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, Shutdown, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay, SpotifyQueue, SpotifyDevice, SpotifyVolume, SpotifyPick, SpotifyBrowse,
     ClaudeSession, ClaudeAnswer, ClaudeBrowse, ClaudePrompt, ClaudePick, ClaudeStop, ClaudeNew, ClaudeLimit,
@@ -61,7 +61,7 @@ pub enum ActionType {
     Screen, HaShow,
     Timer, Stopwatch, Pomodoro,
     /// Shows something from the internet.
-    Weather, Calendar, WebValue,
+    Weather, Calendar, WebValue, ScriptValue, Gauges,
     Volume, AppVolume, OtherVolume, Microphone, Brightness, ModuleBrightness, Scroll, Zoom, Timeline,
     /// Two opposite actions, one for each direction.
     TurnTrack, TurnUndo, TurnDesktop, TurnKeys,
@@ -101,6 +101,12 @@ pub struct Action {
     /// Shows the window of the program when it already runs, instead of starting it again.
     #[serde(default, skip_serializing_if = "is_off")]
     pub running: bool,
+    /// Shortcuts go as the codes of a physical keyboard and are held for a moment, as games expect.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub game: bool,
+    /// Percent for one step of a knob, instead of the usual change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<u8>,
 }
 
 fn is_off(value: &bool) -> bool { !value }
@@ -110,7 +116,7 @@ pub(crate) const TALK_WHILE_HELD: &str = "Mów, gdy trzymasz";
 pub(crate) const MUTE_WHILE_HELD: &str = "Wycisz, gdy trzymasz";
 
 impl Action {
-    pub fn new(kind: ActionType, param: &str) -> Self { Self { kind, param: Some(param.into()), fast: false, reverse: false, second: None, start: None, running: false } }
+    pub fn new(kind: ActionType, param: &str) -> Self { Self { kind, param: Some(param.into()), fast: false, reverse: false, second: None, start: None, running: false, game: false, step: None } }
 
     /// Works from the press to the release, instead of once.
     pub fn is_held(&self) -> bool { self.kind == ActionType::PeekWindow || (self.kind == ActionType::Mute && matches!(self.param.as_deref(), Some(TALK_WHILE_HELD | MUTE_WHILE_HELD))) }

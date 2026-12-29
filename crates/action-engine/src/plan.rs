@@ -5,6 +5,7 @@ use crate::{parse_shortcut, Action, ActionType, Motion, MUTE_WHILE_HELD, TALK_WH
 const VOLUME_STEP: i32 = 2;
 /// Small changes of the brightness are hard to see, and a monitor needs a moment for each of them.
 const BRIGHTNESS_STEP: i32 = 5;
+const SIDEWAYS: &str = "W poziomie";
 /// A fader sends up to 100 steps for a full slide, so its relative actions are slowed down.
 const FADER_UNITS_PER_STEP: i32 = 4;
 const ONLY_HELD: &str = "Ta akcja działa tylko wtedy, gdy trzymasz przycisk.";
@@ -123,6 +124,10 @@ const USAGE_PAGE: &str = "https://claude.ai/settings/usage";
 const ANSWERS: [&str; 5] = ["Pierwsza", "Druga", "Trzecia", "Czwarta", "W oknie Claude"];
 
 /// What the executor has to do. Everything the user typed is already checked here.
+/// What another press does while the sound still plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Again { Stop, Restart, Together }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
     Open { target: String, arguments: String },
@@ -133,8 +138,12 @@ pub enum Task {
     /// Headers as `Name: value`.
     Http { method: String, headers: Vec<String>, address: String, body: String },
     Shortcut(Vec<u16>),
+    /// The same, as a physical keyboard does it.
+    GameShortcut(Vec<u16>),
     WhatsApp(WhatsAppTask),
     Text(String),
+    /// Puts the text on the clipboard.
+    CopyText(String),
     PlayPause,
     StopMedia,
     PreviousTrack,
@@ -146,7 +155,8 @@ pub enum Task {
     /// By seconds, or to a percent of the song.
     Seek(Adjust),
     /// Plays a file, or stops it when it is still playing.
-    Sound(String),
+    Sound { path: String, /** Percent. */ volume: u8, again: Again, /** Empty means the one that Windows uses. */ device: String },
+    StopSounds,
     /// On means that nobody can hear the user.
     MuteMicrophone(Switch),
     /// Makes a device the default one: the first, or the second while the first is in use. Without names it is the next one on the list.
@@ -160,6 +170,10 @@ pub enum Task {
     MuteProgram(String, Switch),
     Brightness(Screens, Adjust),
     /// Input of an external monitor, counted from 1. With two inputs they take turns.
+    /// Another input of the same monitor, once the turning stops.
+    TurnInput { monitor: usize, inputs: Vec<u8>, steps: i32 },
+    /// Whether programs choose the profile.
+    AutoProfiles(Switch),
     MonitorInput { monitor: usize, first: u8, second: Option<u8> },
     /// Screens and lights of the modules. The window knows how they are set.
     ModuleBrightness { screens: bool, lights: bool, adjust: Adjust },
@@ -195,6 +209,8 @@ pub enum Task {
     Crank,
     /// Up is positive.
     Scroll(i32),
+    /// To the right when positive.
+    ScrollSideways(i32),
     /// Closer is positive.
     Zoom(i32),
     /// Right arrow is positive.
@@ -235,12 +251,19 @@ fn timer_seconds(param: &str) -> Option<u32> {
 
 /// `Ok(None)` means that this movement has no effect yet.
 pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
+    let task = usual(action, motion)?;
+    Ok(match task { Some(Task::Shortcut(keys)) if action.game => Some(Task::GameShortcut(keys)), task => task })
+}
+
+fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
     let param = action.param.as_deref().unwrap_or_default().trim();
     // Names from OBS may have spaces at the ends. Several settings are kept in lines.
     let line = |index| action.param.as_deref().unwrap_or_default().split('\n').nth(index).filter(|text| !text.is_empty()).map(String::from);
     let required = |message: &str| if param.is_empty() { Err(message.to_string()) } else { Ok(param.to_string()) };
+    // Zero would turn the knob off, and much more than this cannot be controlled.
+    let step = |usual: i32| action.step.map_or(usual, |step| i32::from(step.clamp(1, 25)));
     let adjust = match motion {
-        Motion::Steps(steps) => Some(Adjust::By(steps * VOLUME_STEP)),
+        Motion::Steps(steps) => Some(Adjust::By(steps * step(VOLUME_STEP))),
         Motion::Level { value, .. } => Some(Adjust::To(value.min(100))),
         Motion::Once | Motion::Reset | Motion::Held(_) => None,
     };
@@ -270,6 +293,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             Some(if file.to_lowercase().ends_with(".ps1") { Task::PowerShell(file) } else { Task::Open { target: file, arguments: String::new() } })
         }
         ActionType::Text => { required("Wpisz tekst.")?; action.param.clone().map(Task::Text) }
+        ActionType::CopyText => { required("Wpisz tekst.")?; action.param.clone().map(Task::CopyText) }
         ActionType::Keys => Some(Task::Shortcut(parse_shortcut(param)?)),
         ActionType::Play | ActionType::Song => Some(Task::PlayPause),
         ActionType::Stop => Some(Task::StopMedia),
@@ -282,7 +306,14 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * step)) } else { adjust };
             adjust.map(Task::Seek)
         }
-        ActionType::Sound => Some(Task::Sound(unquote(&required("Wybierz plik dźwięku.")?))),
+        ActionType::Sound => Some(Task::Sound {
+            path: unquote(line(0).as_deref().map(str::trim).filter(|path| !path.is_empty()).ok_or("Wybierz plik dźwięku.")?),
+            volume: line(1).and_then(|text| text.trim().parse().ok()).filter(|volume| *volume <= 100).unwrap_or(100),
+            again: match line(2).as_deref() { Some("Gra od początku") => Again::Restart, Some("Gra razem z poprzednim") => Again::Together, _ => Again::Stop },
+            device: line(3).unwrap_or_default(),
+        }),
+        ActionType::StopSounds => Some(Task::StopSounds),
+        ActionType::AutoProfiles => Some(Task::AutoProfiles(switch(param))),
         ActionType::Undo => shortcut("Ctrl + Z")?,
         // Graphics programs use the other one.
         ActionType::Redo => shortcut(if param == "Ctrl + Shift + Z" { param } else { "Ctrl + Y" })?,
@@ -313,8 +344,10 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Weather if line(2).is_none() => return Err("Wyszukaj i wybierz miejscowość.".into()),
         ActionType::Calendar if !is_address(param) => return Err("Wklej adres kalendarza w formacie iCal.".into()),
         ActionType::WebValue if !is_address(&line(0).unwrap_or_default()) => return Err("Wpisz adres, który zaczyna się od https:// lub http://.".into()),
-        ActionType::Weather | ActionType::Calendar | ActionType::WebValue => Some(Task::Feed),
-        ActionType::Timer | ActionType::Stopwatch | ActionType::Pomodoro => Some(Task::Timer { reset: motion == Motion::Reset }),
+        ActionType::ScriptValue if line(0).is_none_or(|command| command.trim().is_empty()) => return Err("Wpisz polecenie.".into()),
+        ActionType::Weather | ActionType::Calendar | ActionType::WebValue | ActionType::ScriptValue => Some(Task::Feed),
+        // The window knows which gauge this key shows, as with timers.
+        ActionType::Gauges | ActionType::Timer | ActionType::Stopwatch | ActionType::Pomodoro => Some(Task::Timer { reset: motion == Motion::Reset }),
         ActionType::AppVolume => {
             let name = program_file(&required("Wybierz program.")?)?;
             adjust.map(|adjust| Task::ProgramVolume(name, adjust))
@@ -326,11 +359,11 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Microphone => volume(VolumeTarget::Microphone),
         ActionType::Brightness => {
             let screens = match param { "Główny ekran" => Screens::Main, "Ekran z kursorem" => Screens::Pointer, _ => Screens::All };
-            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * BRIGHTNESS_STEP)) } else { adjust };
+            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * step(BRIGHTNESS_STEP))) } else { adjust };
             adjust.map(|adjust| Task::Brightness(screens, adjust))
         }
         ActionType::ModuleBrightness => {
-            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * BRIGHTNESS_STEP)) } else { adjust };
+            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * step(BRIGHTNESS_STEP))) } else { adjust };
             adjust.map(|adjust| Task::ModuleBrightness { screens: param != "Podświetlenie", lights: param != "Ekrany", adjust })
         }
         ActionType::ModuleLight => Some(Task::ModuleLight(param.into())),
@@ -338,6 +371,12 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let number = |index| line(index).and_then(|text| text.trim().parse::<u8>().ok()).filter(|number| *number > 0);
             let second = match line(2) { None => None, Some(_) => Some(number(2).ok_or("Wybierz wejście monitora.")?) };
             Some(Task::MonitorInput { monitor: number(0).unwrap_or(1).into(), first: number(1).ok_or("Wybierz wejście monitora.")?, second })
+        }
+        ActionType::TurnInput => {
+            let inputs: Vec<u8> = param.lines().skip(1).filter_map(|text| text.trim().parse().ok()).filter(|number| *number > 0).collect();
+            if inputs.len() < 2 { return Err("Wybierz przynajmniej dwa wejścia monitora.".into()); }
+            let monitor = line(0).and_then(|text| text.trim().parse::<usize>().ok()).filter(|number| *number > 0).unwrap_or(1);
+            (moved != 0).then_some(Task::TurnInput { monitor, inputs, steps: moved.signum() })
         }
         ActionType::Lock => Some(Task::Lock),
         ActionType::Sleep => Some(Task::Suspend { hibernate: param == "Hibernuj" }),
@@ -361,6 +400,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             }
         },
         ActionType::Crank => Some(Task::Crank),
+        ActionType::Scroll if param == SIDEWAYS => steps(Task::ScrollSideways),
         ActionType::Scroll => steps(|steps| Task::Scroll(-steps)),
         ActionType::Zoom => steps(Task::Zoom),
         ActionType::Timeline => steps(Task::Arrow),
@@ -393,7 +433,7 @@ pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::HaRun => Some(Task::Home(HomeTask::Run(entity(line(0))?))),
         ActionType::HaLevel => {
             let entity = entity(line(0))?;
-            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * BRIGHTNESS_STEP)) } else { adjust };
+            let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * step(BRIGHTNESS_STEP))) } else { adjust };
             adjust.map(|adjust| Task::Home(HomeTask::Level { entity, adjust }))
         }
         ActionType::HaService => {
@@ -765,7 +805,8 @@ mod tests {
             (ActionType::Stop, Task::StopMedia), (ActionType::Previous, Task::PreviousTrack)] {
             assert_eq!(task(kind, "", Motion::Once), Ok(Some(expected)));
         }
-        assert_eq!(task(ActionType::Sound, r#""C:\a b\x.mp3""#, Motion::Once), Ok(Some(Task::Sound(r"C:\a b\x.mp3".into()))));
+        assert_eq!(task(ActionType::Sound, r#""C:\a b\x.mp3""#, Motion::Once), Ok(Some(Task::Sound { path: r"C:\a b\x.mp3".into(), volume: 100, again: Again::Stop, device: String::new() })));
+        assert_eq!(task(ActionType::Sound, "C:\\x.mp3\n40\nGra razem z poprzednim\nSłuchawki\tid", Motion::Once), Ok(Some(Task::Sound { path: r"C:\x.mp3".into(), volume: 40, again: Again::Together, device: "Słuchawki\tid".into() })));
         assert_eq!(task(ActionType::Sound, "", Motion::Once), Err("Wybierz plik dźwięku.".into()));
     }
 
@@ -859,5 +900,19 @@ mod tests {
         assert_eq!(obs(ActionType::ObsMute, "Mikrofon\nWycisz", Motion::Once), Ok(ObsTask::Mute { input: "Mikrofon".into(), muted: Switch::On }));
         assert_eq!(obs(ActionType::ObsVolume, "Mikrofon", Motion::Level { value: 30, change: 1 }), Ok(ObsTask::Volume { input: "Mikrofon".into(), adjust: Adjust::To(30) }));
         for (kind, param) in [(ActionType::Scene, ""), (ActionType::SourceVisibility, "Kamera"), (ActionType::ObsMute, "\nWycisz"), (ActionType::ObsVolume, "")] { assert!(task(kind, param, Motion::Once).is_err()); }
+    }
+
+    #[test]
+    fn a_knob_has_its_own_step_and_direction() {
+        let with = |kind, param: &str, step, motion| plan(&Action { step, ..Action::new(kind, param) }, motion);
+        assert_eq!(with(ActionType::Volume, "", Some(1), Motion::Steps(-3)), Ok(Some(Task::Volume(VolumeTarget::System, Adjust::By(-3)))));
+        assert_eq!(with(ActionType::Brightness, "", Some(10), Motion::Steps(2)), Ok(Some(Task::Brightness(Screens::All, Adjust::By(20)))));
+        assert_eq!(with(ActionType::Volume, "", Some(0), Motion::Steps(1)), Ok(Some(Task::Volume(VolumeTarget::System, Adjust::By(1)))));
+        assert_eq!(with(ActionType::Volume, "", Some(9), Motion::Level { value: 40, change: 1 }), Ok(Some(Task::Volume(VolumeTarget::System, Adjust::To(40)))));
+        assert_eq!(with(ActionType::Scroll, "W poziomie", None, Motion::Steps(2)), Ok(Some(Task::ScrollSideways(2))));
+        assert_eq!(with(ActionType::TurnInput, "2\n17\n15", None, Motion::Steps(-4)), Ok(Some(Task::TurnInput { monitor: 2, inputs: vec![17, 15], steps: -1 })));
+        assert!(with(ActionType::TurnInput, "2\n17", None, Motion::Steps(1)).is_err());
+        assert_eq!(with(ActionType::ScriptValue, "Get-Date\n\n5", None, Motion::Once), Ok(Some(Task::Feed)));
+        assert!(with(ActionType::ScriptValue, "\n\n5", None, Motion::Once).is_err());
     }
 }

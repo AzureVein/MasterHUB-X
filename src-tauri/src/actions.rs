@@ -274,10 +274,10 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         for step in session.macros.due(Instant::now(), |condition| condition.holds(&Computer(app))) {
             let (action, level) = match step.work {
                 Work::Action { action, level } => (action, level),
-                Work::Play { events, gap, times, cancelled } => {
+                Work::Play { events, gap, times, game, cancelled } => {
                     let app = app.clone();
                     thread::spawn(move || {
-                        let result = executor::play(&events, gap, times, &cancelled);
+                        let result = executor::play(&events, gap, times, game, &cancelled);
                         app.state::<ActionRunner>().send(Message::StepDone { run: step.run, control: step.control, result });
                     });
                     continue;
@@ -339,6 +339,7 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
             let (by, to) = match adjust { Adjust::By(points) => (Some(points), None), Adjust::To(level) => (None, Some(level)) };
             app.emit("action-module-brightness", serde_json::json!({ "screens": screens, "lights": lights, "by": by, "to": to })).map_err(|error| error.to_string())
         }
+        Task::AutoProfiles(on) => app.emit("action-auto-profiles", match on { action_engine::Switch::On => Some(true), action_engine::Switch::Off => Some(false), action_engine::Switch::Toggle => None }).map_err(|error| error.to_string()),
         Task::ModuleLight(change) => app.emit("action-module-light", change).map_err(|error| error.to_string()),
         Task::Leave(way) => { session.switch_leaving(app, way); Ok(()) }
         Task::OpenSheet(sheet) => app.emit(SHEET, Some(sheet)).map_err(|error| error.to_string()),

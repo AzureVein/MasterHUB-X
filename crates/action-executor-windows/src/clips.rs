@@ -118,6 +118,18 @@ pub(crate) fn paste(place: usize) -> Result<(), String> {
     done.recv_timeout(Duration::from_secs(3)).map_err(|_| BUSY.to_string())??;
     input::press(&parse_shortcut("Ctrl + V")?)
 }
+/// Puts a text on the clipboard. Works also when nothing listens to the clipboard.
+pub(crate) fn copy(text: &str) -> Result<(), String> {
+    // Windows notepads and old programs expect both signs at the end of a line.
+    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    // SAFETY: a window only for messages, which owns the clipboard for this one change. It is made and destroyed by this thread.
+    unsafe {
+        let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("MasterHUB X clipboard"), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).map_err(|error| error.message())?;
+        let result = write(window, &Content::Text { text, html: None, rtf: None });
+        let _ = DestroyWindow(window);
+        result
+    }
+}
 const GONE: &str = "Nie ma już tej skopiowanej rzeczy.";
 const BUSY: &str = "Inny program zajmuje teraz schowek. Spróbuj jeszcze raz.";
 
@@ -268,7 +280,7 @@ fn write(window: HWND, content: &Content) -> Result<(), String> {
         Content::Files(list) => vec![(CF_HDROP, list.clone())],
         Content::Bitmap(bitmap) => vec![(CF_DIB, bitmap.clone())],
     };
-    let failed = |error: windows::core::Error| format!("Nie udało się wkleić: {}", error.message());
+    let failed = |error: windows::core::Error| format!("Nie udało się użyć schowka: {}", error.message());
     let _clipboard = Clipboard::open(window).ok_or(BUSY)?;
     // SAFETY: the clipboard is open and belongs to our window. Windows takes each block, and one that it has not taken is released here.
     unsafe {

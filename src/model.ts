@@ -1,5 +1,7 @@
 import { weatherParts } from './weather.ts';
-import { valueName } from './webValue.ts';
+import { valueName, valueParts } from './webValue.ts';
+import { soundParts } from './soundFile.ts';
+import { GAUGE_SET, METRICS, gaugeSet } from './widgets.ts';
 import type { Action, ActionType, DeviceStatus, Gesture, HardwareEventPayload, KeyLook, ModuleId } from './types.ts';
 import { LEAVE_WAYS, PLACES, isScreen, keptWindow, placeOnKey, programOfWindow, readPart, readSet } from './windows.ts';
 import { entityName, homeParts } from './home.ts';
@@ -10,7 +12,7 @@ import { chatParts, numberEnd, WHATSAPP_KEYS } from './whatsapp.ts';
 import { ANSWER_PLACES, LIMITS, newSessionParts, promptParts, SESSION_PLACES, STOP_PLACES } from './claude.ts';
 import { MUTE_SWITCH, OUTPUT_SWITCH, obsParts } from './obs.ts';
 import { LIGHT_CHANGES } from './moduleLights.ts';
-import { inputNames, monitorParts, inputName } from './monitorInput.ts';
+import { inputNames, monitorParts, inputName, turnInputs } from './monitorInput.ts';
 import { DEVICE_KINDS, deviceCaption, deviceParts, plainName } from './soundDevice.ts';
 
 export const MODULE_LABELS: Record<ModuleId, string> = {
@@ -49,6 +51,7 @@ export const withoutHeld = (options: string[]) => options.filter((name) => !HELD
 export const ACTIONS: Record<ActionType, ActionDefinition> = {
   app: { name: 'Uruchom program', kind: 'press', category: 'Programy i pliki', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
   keys: { name: 'Skrót klawiszowy', kind: 'press', category: 'Edycja i tekst', short: 'Skrót', param: { label: 'Skrót', placeholder: 'np. Ctrl + Z' } },
+  copyText: { name: 'Dodaj do schowka', kind: 'press', category: 'Edycja i tekst', short: 'Do schowka', param: { label: 'Tekst' } },
   text: { name: 'Wpisz tekst', kind: 'press', category: 'Edycja i tekst', short: 'Tekst', param: { label: 'Tekst' } },
   macro: { name: 'Makro', kind: 'press', category: 'Programy i pliki', short: 'Makro', param: { label: 'Makro' } },
   folder: { name: 'Folder na komputerze', kind: 'press', category: 'Programy i pliki', short: 'Folder', param: { label: 'Folder', placeholder: 'np. D:\\Materiały' } },
@@ -67,6 +70,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   soundDevice: { name: 'Zmień głośniki lub mikrofon', kind: 'press', category: 'Dźwięk i mikrofon', short: 'Dźwięk', param: { label: 'Urządzenie', initial: DEVICE_KINDS[0] } },
   sound: { name: 'Odtwórz dźwięk', kind: 'press', category: 'Dźwięk i mikrofon', short: 'Dźwięk', param: { label: 'Plik dźwięku', placeholder: 'np. C:\\Dźwięki\\fanfary.mp3' } },
   record: { name: 'Nagraj w OBS', kind: 'press', integration: 'obs', short: 'REC', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  stopSounds: { name: 'Zatrzymaj dźwięki', kind: 'press', category: 'Dźwięk i mikrofon', short: 'Cisza' },
   recordPause: { name: 'Wstrzymaj nagrywanie', kind: 'press', integration: 'obs', short: 'Pauza' },
   stream: { name: 'Stream w OBS', kind: 'press', integration: 'obs', short: 'LIVE', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
   virtualCamera: { name: 'Wirtualna kamera OBS', kind: 'press', integration: 'obs', short: 'Kamera', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
@@ -121,6 +125,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   clips: { name: 'Ostatnio skopiowane', kind: 'press', category: 'Edycja i tekst', short: 'Schowek' },
   crank: { name: 'Korba', kind: 'press', category: 'Edycja i tekst', short: 'Korba' },
   away: { name: 'Ktoś przyszedł', kind: 'press', category: 'Komputer', short: 'Przerwa' },
+  autoProfiles: { name: 'Automatyczna zmiana profili', kind: 'press', category: 'Moduły i strony', short: 'Auto', param: { label: 'Co zrobić', options: ['Przełącz', 'Włącz', 'Wyłącz'] } },
   profile: { name: 'Zmień profil', kind: 'press', category: 'Moduły i strony', short: 'Profil', param: { label: 'Profil' } },
   keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'Moduły i strony', short: 'Folder', param: { label: 'Nazwa folderu' } },
   page: { name: 'Strona przycisków', kind: 'press', category: 'Moduły i strony', short: 'Strona', param: { label: 'Strona' } },
@@ -131,6 +136,8 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   weather: { name: 'Pogoda', display: true, kind: 'press', category: 'Czas i informacje', param: { label: 'Miejscowość' } },
   calendar: { name: 'Kalendarz', display: true, kind: 'press', category: 'Czas i informacje', param: { label: 'Adres kalendarza' } },
   webValue: { name: 'Wartość z adresu', display: true, kind: 'press', category: 'Czas i informacje', short: 'Wartość', param: { label: 'Adres' } },
+  scriptValue: { name: 'Wartość z polecenia', display: true, kind: 'press', category: 'Czas i informacje', short: 'Wartość', param: { label: 'Polecenie PowerShell' } },
+  gauges: { name: 'Wskaźniki na zmianę', display: true, kind: 'press', category: 'Czas i informacje', short: 'Wskaźniki', param: { label: 'Wskaźniki', initial: GAUGE_SET.join(' ') } },
   volume: { name: 'Głośność', kind: 'turn', category: 'Dźwięk i mikrofon', param: { label: 'Co regulować', options: ['Cały system', 'Aktywny program'] } },
   appVolume: { name: 'Głośność programu', kind: 'turn', category: 'Dźwięk i mikrofon', param: { label: 'Program' } },
   otherVolume: { name: 'Głośność pozostałych', kind: 'turn', category: 'Dźwięk i mikrofon', short: 'Pozostałe' },
@@ -143,7 +150,8 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   spotifyBrowse: { name: 'Przeglądaj playlisty', kind: 'turn', integration: 'spotify', short: 'Playlisty' },
   claudeBrowse: { name: 'Przeglądaj sesje Claude', kind: 'turn', integration: 'claude', short: 'Sesje' },
   seek: { name: 'Przewijanie utworu', kind: 'turn', category: 'Multimedia', short: 'Czas', param: { label: 'Jeden krok obrotu', options: ['5 s', '10 s', '30 s'] } },
-  scroll: { name: 'Przewijanie', kind: 'turn', category: 'Edycja i tekst' },
+  turnInput: { name: 'Wejście monitora obrotem', kind: 'turn', category: 'Komputer', short: 'Wejście', param: { label: 'Wejścia', initial: '1\n17\n15' } },
+  scroll: { name: 'Przewijanie', kind: 'turn', category: 'Edycja i tekst', param: { label: 'Kierunek', options: ['W pionie', 'W poziomie'] } },
   zoom: { name: 'Powiększenie', kind: 'turn', category: 'Edycja i tekst' },
   timeline: { name: 'Oś czasu', kind: 'turn', category: 'Edycja i tekst' },
   turnTrack: { name: 'Zmiana utworu', kind: 'turn', category: 'Multimedia', short: 'Utwór' },
@@ -284,7 +292,13 @@ export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press'
 
 /** Where one step more or less makes a difference. */
 const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'haLevel', 'spotifyVolume', 'seek', 'scroll', 'zoom', 'timeline'];
+/** Percent that one step changes at first, where the user can choose another one. The same numbers are in crates/action-engine. */
+const USUAL_STEPS: Partial<Record<ActionType, number>> = { volume: 2, appVolume: 2, otherVolume: 2, microphone: 2, obsVolume: 2, spotifyVolume: 2, brightness: 5, moduleBrightness: 5, haLevel: 5 };
+export const usualStep = (type: ActionType) => USUAL_STEPS[type];
+export const STEP_SIZES = [1, 2, 3, 5, 10];
 export const canSpeedUp = (type: ActionType) => BY_STEPS.includes(type);
+
+export const pressesKeys = (type: ActionType) => type === 'keys' || type === 'turnKeys';
 
 /** What `param` is the id of. */
 const NAMED: Partial<Record<ActionType, Parameters<NameLookup>[0]>> = { profile: 'profile', page: 'page', keyFolder: 'page', macro: 'macro' };
@@ -295,7 +309,10 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (named) return names(named, action.param);
   if (action.name) return action.name;
   if (action.type === 'appVolume' || action.type === 'muteProgram') return programName(action.param);
-  if (action.type === 'sound') return soundName(action.param);
+  if (action.type === 'sound') return soundName(soundParts(action.param).file);
+  if (action.type === 'scriptValue') return valueParts(action.param).address.slice(0, 60);
+  if (action.type === 'gauges') return gaugeSet(action.param).map((metric) => t(METRICS[metric][1])).join(', ');
+  if (action.type === 'turnInput') return turnInputs(action.param).inputs.map(inputName).join(' / ');
   if (action.type === 'windowView' || action.type === 'peekWindow') return programName(programOfWindow(action.param) ?? '');
   if (action.type === 'windowSet') return readSet(action.param).lines.map((line) => programName(keptWindow(line).program)).join(', ') || undefined;
   if (action.type === 'screenPart') { const { source } = readPart(action.param); return isScreen(source) ? t('Ekran {0}', source) : programName(source); }
@@ -304,7 +321,7 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   // The address of a calendar is private.
   if (action.type === 'calendar') return undefined;
   if (action.type === 'webValue') return valueName(action.param);
-  if (action.type === 'text') return action.param.trim().split('\n')[0].slice(0, 60);
+  if (action.type === 'text' || action.type === 'copyText') return action.param.trim().split('\n')[0].slice(0, 60);
   if (action.type === 'http') return requestServer(action.param) || undefined;
   if (action.type === 'whatsappChat') return numberEnd(chatParts(action.param).number);
   if (action.type === 'soundDevice') { const { first, second } = deviceParts(action.param); return [first, second].filter(Boolean).map(plainName).join(' / ') || undefined; }
@@ -322,7 +339,7 @@ const COMMON_COLOR = '#5fb4ff';
 const TURN_COLOR = '#5fc78e';
 const CATEGORY_COLORS: Partial<Record<NonNullable<ActionDefinition['category']>, string>> = { 'Edycja i tekst': '#f5b556', Multimedia: '#b48cff', 'Dźwięk i mikrofon': '#b48cff' };
 /** Their icons keep the color that they had before these actions were moved to editing. */
-const COMMON: ActionType[] = ['keys', 'text', 'clips', 'crank'];
+const COMMON: ActionType[] = ['keys', 'text', 'copyText', 'clips', 'crank'];
 const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760', claude: '#e58a5f', whatsapp: '#25d366' };
 const kindColor = (type: ActionType) => {
   const { integration, category, kind } = ACTIONS[type];
@@ -333,7 +350,7 @@ const kindColor = (type: ActionType) => {
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(action.type) : KEY_COLORS[0][0]);
 
 /** Actions that show whether they are on. */
-const WITH_STATE: ActionType[] = ['crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];
+const WITH_STATE: ActionType[] = ['autoProfiles', 'crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];
 export const hasState = (action?: Action) => action !== undefined && (WITH_STATE.includes(action.type) || action.shows === true);
 
 /** Caption shown on a key when the user has not typed one. */
@@ -362,7 +379,8 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (action.type === 'claudeNew') return soundName(newSessionParts(param).folder.replace(/[\\/]+$/, '')) || short;
   const target = obsTarget(action);
   if (target) return target;
-  if (action.type === 'sound') return soundName(param) || short;
+  if (action.type === 'sound') return soundName(soundParts(param).file) || short;
+  if (action.type === 'scriptValue' || action.type === 'gauges' || action.type === 'turnInput') return short;
   return short;
 }
 

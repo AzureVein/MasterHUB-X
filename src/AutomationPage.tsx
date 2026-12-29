@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronUp, Circle, GitBranch, Hourglass, Keyboard, Play, Plus, Square, Trash2, Workflow, X } from 'lucide-react';
-import { PageField, ParamField, RunningField, useProblems } from './ActionFields';
+import { GameField, GameSwitch, PageField, ParamField, RunningField, useProblems } from './ActionFields';
 import { errorText, locale, localize, t } from './i18n';
 import { ActionLibrary } from './ActionLibrary';
 import { ABOUT_WAIT, aboutAction } from './actionHelp';
@@ -8,7 +8,7 @@ import { ActionIcon } from './icons';
 import { ProgramRules } from './ProgramRules';
 import { inDesktopApp, setRecordingArea, startRecording, stopMacro, stopRecording, subscribeRecording, tryAction, type ClickArea } from './lib';
 import { FACTS, aboutProgram, DEFAULT_GAP, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro, endsRounds } from './macros';
-import { ACTIONS, actionTitle, controlName, paramText, programName, withParam, type NameLookup } from './model';
+import { ACTIONS, actionTitle, controlName, paramText, pressesKeys, programName, withParam, type NameLookup } from './model';
 import { freeName } from './names';
 import { OPEN_PROGRAMS, ProgramSelect } from './ProgramPicker';
 import { entries, withGap, withKey, withoutPress } from './recording';
@@ -33,12 +33,15 @@ interface AutomationPageProps {
   ruleLive: RuleLive;
   names: NameLookup;
   commit: (change: { macros?: Macro[]; profiles?: Profile[]; rules?: Rule[] }, options?: { message?: string; group?: string }) => void;
+  /** Whether programs choose the profile. */
+  auto: boolean;
+  onAuto: (on: boolean) => void;
   notify: (message: string) => void;
 }
 
 const TABS = [['macros', 'Makra'], ['programs', 'Profile i strony'], ['rules', 'Reguły']] as const;
 
-export function AutomationPage({ start, profiles, activeId, commit, notify, ruleLive, names, ...macros }: AutomationPageProps) {
+export function AutomationPage({ start, profiles, activeId, commit, notify, ruleLive, names, auto, onAuto, ...macros }: AutomationPageProps) {
   const [tab, setTab] = useState<typeof TABS[number][0]>(start?.automation ?? 'macros');
   return (
     <div className="with-strip">
@@ -47,12 +50,12 @@ export function AutomationPage({ start, profiles, activeId, commit, notify, rule
       </div></div>
       {tab === 'macros' ? <Macros profiles={profiles} names={names} commit={commit} notify={notify} {...macros} />
         : tab === 'rules' ? <RulesTab startId={start?.ruleId} rules={macros.rules} live={ruleLive} names={names} profiles={profiles} macros={macros.macros} notify={notify} onChange={(rules, options) => commit({ rules }, options)} />
-        : <ProgramRules profiles={profiles} activeId={activeId} notify={notify} onChange={(next, message) => commit({ profiles: next }, { message })} />}
+        : <ProgramRules auto={auto} onAuto={onAuto} profiles={profiles} activeId={activeId} notify={notify} onChange={(next, message) => commit({ profiles: next }, { message })} />}
     </div>
   );
 }
 
-function Macros({ profiles, macros, rules, running, chosenId, onChoose, names, commit, notify }: Omit<AutomationPageProps, 'start' | 'activeId' | 'ruleLive'>) {
+function Macros({ profiles, macros, rules, running, chosenId, onChoose, names, commit, notify }: Omit<AutomationPageProps, 'start' | 'activeId' | 'ruleLive' | 'auto' | 'onAuto'>) {
   const chosen = macros.find((item) => item.id === chosenId) ?? macros[0];
   const add = () => {
     const added = newMacro(`macro-${Date.now()}`, freeName(t('Nowe makro'), macros.map((item) => item.name)));
@@ -207,11 +210,12 @@ function MacroEditor({ macro, taken, profiles, names, rules, running, onChange, 
           <Segmented label="" value={Math.min(macro.times, 2)} options={[[1, t('Raz')], [2, t('Kilka razy')], [0, t('Bez końca')]]} onChange={(mode) => { if (mode !== Math.min(macro.times, 2)) onChange({ times: mode }); }} /></Option>
         {macro.times !== 0 && <Option title={t('Ponowne naciśnięcie w trakcie')} text={t('Makro nigdy nie uruchomi się drugi raz naraz.')}>
           <Segmented label="" value={macro.repeat} options={[['ignore', t('Nic nie robi')], ['stop', t('Zatrzymuje makro')]]} onChange={(repeat) => onChange({ repeat })} /></Option>}
+            {steps.some((step) => 'recording' in step || ('action' in step && typesKeys(step.action.type))) && <GameSwitch on={macro.game === true} onChange={(on) => onChange({ game: on || undefined })} />}
             <hr />
             <button className="button danger" data-field="delete-macro" onClick={onRemove}><Trash2 size={18} />{t('Usuń makro')}</button>
           </div>
             : <div className="side-scroll" key={`${chosen}:${stepKind(step)}`}>
-              <StepFields step={step} number={chosen + 1} last={chosen === steps.length - 1} problem={problems[chosen]} profiles={profiles} notify={notify}
+              <StepFields step={step} game={macro.game === true} number={chosen + 1} last={chosen === steps.length - 1} problem={problems[chosen]} profiles={profiles} notify={notify}
                 onChange={(next, options) => setStep(chosen, next, options)} onRecord={() => setRecorded(chosen)} onMove={move}
                 onRemove={() => setSteps(steps.filter((_, at) => at !== chosen), { message: t('Usunięto krok {0}', chosen + 1) })} />
             </div>}
@@ -231,6 +235,8 @@ const conditionText = ({ type, program }: Condition) => [t(FACTS[type]), program
 
 interface StepFieldsProps {
   step: MacroStep;
+  /** The whole macro works as a physical keyboard. */
+  game: boolean;
   number: number;
   last: boolean;
   problem?: string | null;
@@ -242,7 +248,7 @@ interface StepFieldsProps {
   notify: (message: string) => void;
 }
 
-function StepFields({ step, number, last, problem, profiles, onChange, onRecord, onMove, onRemove, notify }: StepFieldsProps) {
+function StepFields({ step, game, number, last, problem, profiles, onChange, onRecord, onMove, onRemove, notify }: StepFieldsProps) {
   const button = (label: string, Icon: typeof ChevronUp, disabled: boolean, onClick: () => void) =>
     <button className="icon-button" title={label} aria-label={label} disabled={disabled} onClick={onClick}><Icon size={18} /></button>;
   const { when } = step;
@@ -259,9 +265,10 @@ function StepFields({ step, number, last, problem, profiles, onChange, onRecord,
       {'wait' in step ? <p className="hint about">{t(ABOUT_WAIT)}</p> : 'action' in step && !(step.action.icon && step.action.name) && <p className="hint about">{aboutAction(step.action.type)}</p>}
       {'wait' in step ? <WaitField wait={step.wait} onChange={(wait) => onChange({ ...step, wait })} />
         : 'recording' in step ? <RecordingFields step={step} onChange={onChange} onRecord={onRecord} notify={notify} />
-        : step.action.type === 'page' ? <PageField target={step.action.param ?? ''} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} />
+        : step.action.type === 'page' ? <PageField target={step.action.param ?? ''} profiles={profiles} onChange={(param) => onChange({ ...step, action: { ...step.action, param } })} />
           : <ParamField inMacro action={step.action} profiles={profiles} onChange={(param, name) => onChange({ ...step, action: withParam(step.action, param, name) })} notify={notify} />}
       {'action' in step && <RunningField action={step.action} onChange={(action) => onChange({ ...step, action })} />}
+      {'action' in step && (game ? pressesKeys(step.action.type) && <p className="hint">{t('Tryb gier jest włączony dla całego makra.')}</p> : <GameField action={step.action} onChange={(action) => onChange({ ...step, action })} />)}
       {'level' in step && <div className="field"><span>{t('Poziom')}</span><Slider label="" name={t('Poziom')} value={step.level!} onChange={(level) => onChange({ ...step, level })} /></div>}
       {problem && <p className="problem" role="status">{localize(problem)}</p>}
       <section className="part">{when ? <ConditionFields when={when} onChange={setWhen} notify={notify} />

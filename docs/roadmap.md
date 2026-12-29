@@ -40,6 +40,7 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.32.0 | Windows: open windows on the keys with live pictures, placing a window by pressing a key, sets of windows, a live part of the screen on a key, the last copied things, a look at another window while a key is held. Repeating with the dial: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it. Turning the computer off, restarting it or signing out of Windows, with a countdown of 10 seconds that a second press cancels, and without closing programs by force |
 | 0.33.0 | Screens for every day: weather, calendar, Pomodoro, time zones, a value from an address, the state of programs. Pinning copied things |
 | 0.34.0 | Functions in eight groups, a page with all functions and their animations, start with Windows that survives an installation |
+| 0.35.0 | Game mode, copying to the clipboard, a chosen page in macros and rules, a value from a command, colors and a bar for values, gauges in turn, live values in labels, two places on one clock, the size of a step, more options for sounds, open windows and the part of the screen, a pause of automatic profiles, a faster start with Windows |
 
 Version 1.0 follows after more tests by users on their own hardware.
 
@@ -59,11 +60,10 @@ The connection uses the WebSocket server built into OBS Studio.
 - **Screens**: a graph or a clock on all keys, a dial pet, small games
 - **Appearance**: looks that depend on a condition, ready looks of the dial, Stream Deck icon packs
 - **Profiles**: a profile for calls, a day mode, fitting a profile to the owned modules, a shared folder, a gallery, profiles made for installed programs, suggestions of actions, light on the key that is usually pressed next
-- **Game mode (emulated keyboard)**: an option at a keyboard shortcut and in a macro. Keys are sent as the codes of a physical keyboard and held for a moment, for games and programs that ignore ordinary shortcuts. Off by default, so existing shortcuts and macros work as before
 - **Games**: ready profiles, a list of installed games, a virtual joystick
 - **Streaming**: the rest of OBS Studio, Streamlabs Desktop, Twitch (needs an account of the user)
 - **Other AI providers**: ChatGPT (Codex), Gemini (Antigravity) and Muse (Muse Code) next to Claude, both for notifications of their sessions and as the assistant. Each uses the official program of the provider and the account of the user
-- **Controls and sound**: several functions on a knob, seeking in a player, more options for sounds, volume of a monitor
+- **Controls and sound**: several functions on a knob, seeking in a player, volume of a monitor
 - **Hardware**: a guided test of a module, two modules of the same kind, starting again after a failure
 - MIDI, OSC and MQTT, a wider local API, a command line
 - macOS and Linux

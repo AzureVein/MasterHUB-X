@@ -412,6 +412,9 @@ fn get_hardware_status(state: State<'_, AppState>) -> Vec<DeviceStatus> {
         .unwrap_or_else(|_| initial_device_statuses())
 }
 
+/// True when the uninstaller has started the application only to remove its start with Windows.
+pub fn forget_autostart() -> bool { background::forget() }
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -558,6 +561,7 @@ pub fn run() {
             displays::set_alarm,
             displays::list_fonts,
             displays::read_feed,
+            displays::read_command,
             surroundings::watch_surroundings,
             surroundings::get_song_cover,
             surroundings::take_screenshot,

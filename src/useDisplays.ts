@@ -26,15 +26,17 @@ import { calendarMeeting, calendarSources, calendarWidget } from './calendar';
 import { isFeed, type Source } from './feeds';
 import { useFeeds } from './useFeeds';
 import { nextView, weatherParts, weatherSource, weatherWidget, type WeatherView } from './weather';
-import { valueSource, valueWidget } from './webValue';
-import { clock, gauge, isMetric, isOver, nextPhase, phaseEnd, pressTimer, timer, timerLength, timerParam, timerSeconds, type Metric, type Readings, type TimerState, type Widget } from './widgets';
+import { commandSource, valueParts, valueSource, valueWidget } from './webValue';
+import { fillText, liveNames, type LiveValues } from './liveText';
+import { useLocal } from './useLocal';
+import { clock, gauge, gaugeSet, twoClocks, isMetric, isOver, nextPhase, phaseEnd, pressTimer, timer, timerLength, timerParam, timerSeconds, type Metric, type Readings, type TimerState, type Widget } from './widgets';
 import { currentLanguage, errorText, t } from './i18n';
 
 /** Asks this many times before saying that the computer does not provide a value. */
 const PATIENCE = 4;
 /** Another view of the weather goes back to the chosen one after this time. */
 const VIEW_TIME = 20_000;
-const sourcesOf = ({ type, param }: Action): Source[] => type === 'calendar' ? calendarSources(param) : [type === 'weather' ? weatherSource(param) : valueSource(param)].flatMap((source) => source ?? []);
+const sourcesOf = ({ type, param }: Action, commands: readonly string[]): Source[] => type === 'scriptValue' ? [commandSource(param, commands)].flatMap((source) => source ?? []) : type === 'calendar' ? calendarSources(param) : [type === 'weather' ? weatherSource(param) : valueSource(param)].flatMap((source) => source ?? []);
 const KEYS = Array.from({ length: 15 }, (_, index) => `button-${index + 1}`);
 
 export interface Displays {
@@ -57,6 +59,8 @@ export interface Displays {
   addMinute: (id: string) => void;
   /** The dial itself has the song on its screen. */
   dialShowsSong: boolean;
+  /** The user has put a picture on the dial. */
+  dialHasPicture: boolean;
 }
 
 export interface Desk { leaving: Leaving | null; crank: CrankState | null; /** Live pictures of windows, and copied things. */ look: (action?: Action) => DeskLook }
@@ -76,13 +80,17 @@ function useNews({ sessions }: ClaudeState, state: ClaudeSessionState, stays: nu
   return ends > Date.now();
 }
 
-export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, watchesWhatsApp: boolean, { leaving, crank, look: deskLook }: Desk, notify: (message: string) => void): Displays {
+export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, watchesWhatsApp: boolean, { leaving, crank, look: deskLook }: Desk, front: string | undefined, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
   const [readings, setReadings] = useState<Readings>({});
   const [misses, setMisses] = useState<Partial<Record<Metric, number>>>({});
   const [timers, setTimers] = useState<Record<string, TimerState>>({});
   const [views, setViews] = useState<Record<string, { view: WeatherView; until: number }>>({});
+  /** Which gauge each set shows now. */
+  const [turned, setTurned] = useState<Record<string, number>>({});
+  const { commands } = useLocal();
+  const gaugeOf = ({ param = '' }: Action) => { const set = gaugeSet(param); return set[(turned[param] ?? 0) % set.length]; };
   const [running, setRunning] = useState<string[]>([]);
   /** The first news comes at once, so somebody has to listen before the programs are watched. */
   const [hearing, setHearing] = useState(false);
@@ -128,7 +136,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   };
 
   const onPress = useRef((_control: string, _action: Action, _reset: boolean) => {});
-  onPress.current = (control, action, reset) => press(control, slotOf(control, action), reset);
+  onPress.current = (control, action, reset) => action.type === 'gauges' ? setTurned((all) => ({ ...all, [action.param ?? '']: (all[action.param ?? ''] ?? 0) + 1 })) : press(control, slotOf(control, action), reset);
   useEffect(() => {
     if (!desktop) return;
     const stop = subscribeDisplays((new_) => {
@@ -159,15 +167,17 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   // All functions of the dial, so that turning to a gauge shows its value at once.
   const states = view.dialMenu ? dialFunctions(view).map((_, index) => ({ index, active: false })) : [dialState];
   const shown = [...states.map((state) => screenContent(view, 'dial', state)), ...KEYS.map((key) => screenContent(view, key, dialState))];
-  const metrics = [...new Set(shown.flatMap(({ show }) => show?.type === 'gauge' ? [show.metric] : []))].sort().join();
-  const ticks = shown.some(({ show, action }) => show?.type === 'clock' || (!show && countsTime(action, obs))) || Object.values(timers).some((state) => state.since !== undefined);
+  const inTexts = liveNames(shown.flatMap(({ look }) => [look.label, look.on?.label]));
+  const metrics = [...new Set([...inTexts.filter(isMetric), ...shown.flatMap(({ show, action }) => show?.type === 'gauge' ? [show.metric] : !show && action?.type === 'gauges' ? [gaugeOf(action)] : [])])].sort().join();
+  const ticks = inTexts.includes('time') || inTexts.includes('date') || shown.some(({ show, action }) => show?.type === 'clock' || (!show && countsTime(action, obs))) || Object.values(timers).some((state) => state.since !== undefined);
   // Nobody sees the screens, so nothing is read for them.
   const asleep = useRef(false);
-  const sources = asleep.current ? [] : shown.flatMap(({ show, action }) => !show && isFeed(action) ? sourcesOf(action) : []);
+  const sources = asleep.current ? [] : shown.flatMap(({ show, action }) => !show && isFeed(action) ? sourcesOf(action, commands) : []);
   const { feeds, problems, refresh } = useFeeds(sources, now);
   const slow = sources.length > 0;
   const programs = JSON.stringify([...new Set(shown.flatMap(({ show, action }) => (!show || show.type === 'icon' || show.type === 'none') && action?.type === 'app' && action.shows && action.param ? [action.param] : []))].sort());
   const { warnings, help } = settings;
+  const dialHasPicture = Boolean(screenContent(view, 'dial', dialState).look.image);
   const dialShowsSong = screenContent(view, 'dial', dialState).show?.type === 'song';
   /** The icon of one of these actions is on a screen. */
   const showsAction = (...types: ActionType[]) => shown.some(({ show, action }) => (!show || show.type === 'icon') && action && types.includes(action.type));
@@ -178,7 +188,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const wanted = JSON.stringify({ like: connected && (showsSong || showsAction('spotifyLike')), queue: connected && showsAction('spotifyQueue'), device: connected && (showsAction('spotifyDevice') || turns('spotifyVolume')), playlist: connected && (showsAction('spotifyPlay') || picksPlaylist) } satisfies SpotifyWanted);
   const asksSpotify = wanted.includes('true');
   const { song: heard, devices, computer } = useSurroundings({
-    song: help.song || asksSpotify || showsSong || showsAction('shuffle', 'repeat') || turns('seek'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
+    song: inTexts.includes('song') || inTexts.includes('artist') || help.song || asksSpotify || showsSong || showsAction('shuffle', 'repeat') || turns('seek'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
     microphone: warnings.microphone || help.call || shown.some(({ show, action }) => !show && action?.type === 'mute'), call: warnings.call || help.call, screenshots: help.screenshot, downloads: help.download,
     whatsapp: watchesWhatsApp || showsAction('whatsappUnread'),
     blank: { minutes: settings.darkAfter, locked: settings.darkLocked },
@@ -206,8 +216,12 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     } else if (action.type === 'calendar') {
       const link = calendarMeeting(calendarSources(action.param).map(({ address }) => feeds[address]), Date.now())?.link;
       if (link) tryAction({ type: 'web', param: link }).catch((error) => notify(errorText(error)));
-      else { refresh(sourcesOf(action).map(({ address }) => address)); notify(t('To spotkanie nie ma linku do rozmowy. Kalendarz odczytuje się od nowa.')); }
-    } else refresh(sourcesOf(action).map(({ address }) => address));
+      else { refresh(sourcesOf(action, commands).map(({ address }) => address)); notify(t('To spotkanie nie ma linku do rozmowy. Kalendarz odczytuje się od nowa.')); }
+    } else {
+      const { page } = valueParts(action.param);
+      if (page) tryAction({ type: 'web', param: page }).catch((error) => notify(errorText(error)));
+      else refresh(sourcesOf(action, commands).map(({ address }) => address));
+    }
   };
   useEffect(() => {
     if (!desktop) return;
@@ -231,19 +245,27 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
 
   const feedWidget = (action?: Action): Widget | undefined => {
     if (!isFeed(action)) return undefined;
-    const addresses = sourcesOf(action).map(({ address }) => address);
+    const addresses = sourcesOf(action, commands).map(({ address }) => address);
     const { param = '' } = action;
+    if (action.type === 'scriptValue' && !addresses.length) return { label: t('Wartość'), value: '–', ...(valueParts(param).address ? { detail: t('Bez zgody') } : {}) };
     const result = action.type === 'calendar' ? calendarWidget(addresses.map((address) => feeds[address]), now, settings.halfDayClock)
-      : action.type === 'weather' ? weatherWidget(param, feeds[addresses[0]], now, views[param]?.view) : valueWidget(param, feeds[addresses[0]], now);
+      : action.type === 'weather' ? weatherWidget(param, feeds[addresses[0]], now, views[param]?.view) : valueWidget(param, feeds[addresses[0]], now, action.type === 'scriptValue' ? t('Wartość') : undefined);
     return result.value === '–' && !result.detail && addresses.some((address) => problems[address]) ? { ...result, detail: t('Brak danych') } : result;
   };
+  const values: LiveValues = { now, half: settings.halfDayClock, song, app: front, readings };
+  const fill = (text: string) => fillText(text, values);
   const widget = (control: string, state = dialState): Widget | undefined => {
     const { look, show, action, timer: slot } = screenContent(view, control, state);
     const named = (result: Widget) => {
       if (result.state) return result;
-      return look.place === 'none' ? { ...result, label: '' } : look.label ? { ...result, label: look.label } : result;
+      return look.place === 'none' ? { ...result, label: '' } : look.label ? { ...result, label: fill(look.label) } : result;
     };
     if (show?.type === 'gauge') return named(gauge(show.metric, readings[show.metric], show.format));
+    if (!show && action?.type === 'gauges') { const metric = gaugeOf(action); return named(gauge(metric, readings[metric])); }
+    if (show?.type === 'clock' && show.zone2) {
+      const two = twoClocks(now, show.style, settings.halfDayClock, show.zone, show.zone2);
+      return look.label && look.place !== 'none' ? { ...two, rows: [[fill(look.label), two.rows![0][1]], two.rows![1]] } : two;
+    }
     if (show?.type === 'clock') return named(clock(now, show.style, settings.halfDayClock, show.zone));
     if (slot) return named(timer(view.bindings[control][slot]!, timers[idOf(control, slot)], now));
     if (leaving && action?.type === 'shutdown') return { label: t('Anuluj'), value: String(leaving.left), fraction: leaving.left / 10, state: true, alert: true };
@@ -261,6 +283,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const status = (control: string, state = dialState): ObsStatus | undefined => {
     const { show, action } = screenContent(view, control, state);
     if (action?.type === 'app' && action.shows && (!show || show.type === 'icon' || show.type === 'none')) return running.includes(action.param ?? '') ? 'on' : 'off';
+    if (!show && action?.type === 'autoProfiles') return settings.autoProfiles ? 'on' : 'off';
     if (!show && action?.type === 'away') return away ? 'on' : 'off';
     if (!show && action?.type === 'crank') return crank ? 'on' : 'off';
     if (!show && action?.type === 'mute' && computer) return computer.microphoneMuted ? 'on' : 'off';
@@ -274,8 +297,9 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     const note = show && show.type !== 'icon' ? undefined : homeNote(action, home) ?? texts.note;
     const { tint, bare, caption: words } = show ? {} as ClaudeLook : action?.type === 'whatsappUnread' ? whatsappLook(action, computer?.unread) : action?.type === 'clips' ? deskLook(action) : action?.type === 'crank' && crank ? { caption: crank.ready ? t('Obracaj') : t('Nagrywam') } : claudeLook(action, claude);
     const caption = words ?? texts.caption ?? (!show && action?.type === 'soundDevice' ? deviceCaption(action, devices) : repeatCaption(action, song));
-    return { ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) ?? deskLook(action).cover }), failed: failed.has(control) };
+    const calls = show ? undefined : deskLook(action).calls;
+    return { fill, ...(calls ? { calls } : {}), ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) ?? deskLook(action).cover }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong }), [now, away, song, devices, computer, warning, dark, obs, home, spotify, claude, readings, timers, feeds, problems, views, running, view, pageId, dialState, isMissing, pictureOf, coverOf, leaving, crank, deskLook, failed, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong, dialHasPicture }), [now, away, front, turned, commands, dialHasPicture, settings.autoProfiles, settings.halfDayClock, song, devices, computer, warning, dark, obs, home, spotify, claude, readings, timers, feeds, problems, views, running, view, pageId, dialState, isMissing, pictureOf, coverOf, leaving, crank, deskLook, failed, currentLanguage()]);
 }

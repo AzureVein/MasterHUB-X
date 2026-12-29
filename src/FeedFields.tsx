@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { calendarMeeting, calendarSources } from './calendar';
 import { errorText, locale, t } from './i18n';
-import { inDesktopApp, readFeed } from './lib';
-import { Segmented, Switch } from './ui';
+import { inDesktopApp, readCommand, readFeed } from './lib';
+import { allowCommand } from './storage';
+import { useLocal } from './useLocal';
+import { Fold, Segmented, Switch } from './ui';
 import { WEATHER_VIEWS, readPlaces, searchAddress, weatherParts, weatherText, type Place, type WeatherSettings } from './weather';
 import { VALUE_PAUSES, readValue, valueParts, valueText, type ValueSettings } from './webValue';
-import { POMODORO_LIMITS, pomodoroParts, zoneCity } from './widgets';
+import { METRICS, POMODORO_LIMITS, gaugeSet, pomodoroParts, zoneCity, type Metric } from './widgets';
 
 interface Props { param?: string; onChange: (text: string, name?: string) => void }
 
@@ -82,28 +84,62 @@ export function CalendarFields({ param = '', onChange }: Props) {
   );
 }
 
-export function ValueFields({ param, onChange }: Props) {
+/** Colors, the bar and what a press does. */
+function ValueMore({ settings, change }: { settings: ValueSettings; change: (part: Partial<ValueSettings>) => void }) {
+  const { warn, alert, below, most, page } = settings;
+  const number = (text: string) => text.trim().slice(0, 12);
+  return (
+    <Fold title={t('Kolory, pasek i naciśnięcie')} open={Boolean(warn || alert || most || page)}>
+      <div className="field-row">
+        <div className="field"><span>{t(below ? 'Żółty od tej wartości w dół' : 'Żółty od')}</span><LateInput data-field="value-warn" aria-label={t('Żółty od')} value={warn} placeholder={t('np. 70')} onSave={(text) => change({ warn: number(text) })} /></div>
+        <div className="field"><span>{t(below ? 'Czerwony od tej wartości w dół' : 'Czerwony od')}</span><LateInput data-field="value-alert" aria-label={t('Czerwony od')} value={alert} placeholder={t('np. 90')} onSave={(text) => change({ alert: number(text) })} /></div>
+      </div>
+      <div className="setting"><span>{t('Im mniej, tym gorzej')}</span><Switch label={t('Im mniej, tym gorzej')} checked={below} onChange={(on) => change({ below: on })} /></div>
+      <div className="field"><span>{t('Pełny pasek przy')}</span><LateInput data-field="value-most" aria-label={t('Pełny pasek przy')} value={most} placeholder={t('puste: bez paska')} onSave={(text) => change({ most: number(text) })} /></div>
+      <div className="field"><span>{t('Naciśnięcie otwiera stronę')}</span><LateInput data-field="value-page" aria-label={t('Naciśnięcie otwiera stronę')} value={page} placeholder={t('puste: odczytuje od nowa')} onSave={(text) => change({ page: text.trim() })} /></div>
+    </Fold>
+  );
+}
+
+/** The value from an address, or with `command` from what a command writes. */
+export function ValueFields({ param, command = false, onChange }: Props & { command?: boolean }) {
   const settings = valueParts(param);
+  const { commands } = useLocal();
   const change = (part: Partial<ValueSettings>) => onChange(valueText({ ...settings, ...part }));
+  /** Typing it here is the consent. */
+  const saveCommand = (text: string) => { const address = text.trim(); allowCommand(address); change({ address }); };
+  const allowed = !command || !settings.address || commands.includes(settings.address);
   const read = async () => {
-    const text = await readFeed(settings.address);
+    const text = await (command ? readCommand : readFeed)(settings.address);
     const value = readValue(text, settings.path);
     if (value !== undefined) return t('Wartość: {0}', `${value} ${settings.unit}`.trim());
     throw new Error(`${t('Nie ma tu krótkiej wartości. Początek odpowiedzi:')} ${text.trim().slice(0, 200)}`);
   };
   return (
     <>
-      <div className="field"><span>{t('Adres')}</span><LateInput data-field="value-address" aria-label={t('Adres')} value={settings.address} placeholder={t('np. http://192.168.1.10/stan')} onSave={(address) => change({ address: address.trim() })} /></div>
+      {command ? <div className="field"><span>{t('Polecenie PowerShell')}</span><LateInput data-field="value-command" aria-label={t('Polecenie PowerShell')} value={settings.address} placeholder={t('np. & "C:\\Skrypty\\stan.ps1"')} onSave={saveCommand} />
+        {!allowed && <><p className="problem" role="status">{t('To polecenie przyszło z pliku albo z kopii, więc na razie nie działa. Zezwól na nie tylko wtedy, gdy wiesz, co robi.')}</p><button className="button field-button" data-field="allow-command" onClick={() => allowCommand(settings.address)}>{t('Zezwól na to polecenie')}</button></>}
+        <p className="hint field-hint">{t('Polecenie działa z Twoimi uprawnieniami, bez okna i najwyżej 20 sekund. Na ekranie widać krótki tekst, który wypisze.')}</p></div>
+      : <div className="field"><span>{t('Adres')}</span><LateInput data-field="value-address" aria-label={t('Adres')} value={settings.address} placeholder={t('np. http://192.168.1.10/stan')} onSave={(address) => change({ address: address.trim() })} /></div>}
       <div className="field"><span>{t('Miejsce w odpowiedzi JSON (niewymagane)')}</span><LateInput data-field="value-path" aria-label={t('Miejsce w odpowiedzi JSON (niewymagane)')} value={settings.path} placeholder={t('np. main.temp albo items[0].name')} onSave={(path) => change({ path: path.trim() })} /></div>
       <div className="field-row">
         <div className="field"><span>{t('Jednostka')}</span><LateInput data-field="value-unit" aria-label={t('Jednostka')} value={settings.unit} placeholder="°C" onSave={(unit) => change({ unit: unit.trim().slice(0, 12) })} /></div>
         <label className="field"><span>{t('Odczytuj co')}</span><div className="select"><select className="input" value={settings.every} onChange={(event) => change({ every: Number(event.target.value) })}>
-          {VALUE_PAUSES.map((pause) => <option key={pause} value={pause}>{pause === 60 ? t('1 godz.') : `${pause} min`}</option>)}
+          {VALUE_PAUSES.map((pause) => <option key={pause} value={pause}>{pause === 60 ? t('1 godz.') : pause < 1 ? `${pause * 60} s` : `${pause} min`}</option>)}
         </select><ChevronDown size={18} /></div></label>
       </div>
-      <Check key={param} disabled={!settings.address} read={read} />
+      <ValueMore settings={settings} change={change} />
+      <Check key={param} disabled={!settings.address || !allowed} read={read} />
     </>
   );
+}
+
+/** The gauges that one key goes through, in the order in which they were chosen. */
+export function GaugeSetFields({ param, onChange }: Props) {
+  const chosen = gaugeSet(param);
+  const toggle = (id: Metric) => { const next = chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id]; if (next.length) onChange(next.join(' ')); };
+  return <div className="field"><span>{t('Wskaźniki')}</span><div className="group-chips" data-field="gauge-set" role="group" aria-label={t('Wskaźniki')}>{(Object.keys(METRICS) as Metric[]).map((id) => <button key={id} className="chip" aria-pressed={chosen.includes(id)} onClick={() => toggle(id)}>{t(METRICS[id][0])}</button>)}</div>
+    <p className="hint field-hint">{t('Na początku widać pierwszy z zaznaczonych. Kolejność jest taka, w jakiej je zaznaczasz.')}</p></div>;
 }
 
 const POMODORO_NAMES = ['Praca (min)', 'Przerwa (min)', 'Długa przerwa (min)', 'Rundy do długiej'];
@@ -120,10 +156,10 @@ export function PomodoroFields({ param, onChange }: Props) {
 /** Names of the zones as Windows and the browser know them, by the part of the world. */
 const ZONES = (Intl as unknown as { supportedValuesOf: (key: string) => string[] }).supportedValuesOf('timeZone').filter((zone) => zone.includes('/') && !zone.startsWith('Etc/'));
 const REGIONS: [string, string][] = [['Europe', 'Europa'], ['America', 'Ameryka'], ['Asia', 'Azja'], ['Africa', 'Afryka'], ['Australia', 'Australia'], ['Pacific', 'Pacyfik'], ['Atlantic', 'Atlantyk'], ['Indian', 'Ocean Indyjski'], ['Antarctica', 'Antarktyda'], ['Arctic', 'Arktyka']];
-export function ZoneField({ value = '', onChange }: { value?: string; onChange: (zone: string) => void }) {
+export function ZoneField({ value = '', label = 'Strefa czasowa', empty = 'Jak w komputerze', onChange }: { value?: string; label?: string; empty?: string; onChange: (zone: string) => void }) {
   return (
-    <label className="field"><span>{t('Strefa czasowa')}</span><div className="select"><select className="input" data-field="zone" value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="">{t('Jak w komputerze')}</option>
+    <label className="field"><span>{t(label)}</span><div className="select"><select className="input" data-field={label === 'Strefa czasowa' ? 'zone' : 'zone2'} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{t(empty)}</option>
       <option value="UTC">UTC</option>
       {value && value !== 'UTC' && !ZONES.includes(value) && <option value={value}>{zoneCity(value)}</option>}
       {REGIONS.map(([region, name]) => <optgroup key={region} label={t(name)}>{ZONES.filter((zone) => zone.startsWith(`${region}/`)).map((zone) => <option key={zone} value={zone}>{zoneCity(zone)}</option>)}</optgroup>)}

@@ -7,6 +7,7 @@ mod away;
 mod brightness;
 mod claude;
 mod clips;
+mod command;
 mod console;
 mod crank;
 mod devices;
@@ -29,6 +30,7 @@ mod record;
 mod screenshot;
 mod secret;
 mod shell;
+mod sign_in;
 mod sound;
 mod text;
 mod web;
@@ -42,6 +44,7 @@ pub use brightness::BrightnessControl;
 pub use claude::{claude_process, is_running, new_session, new_session_in_terminal, session_in_front, show_session, write_in_application};
 pub use console::{interrupt_console, type_into_console};
 pub use clips::{ClipKeeper, ClipKind, Clip};
+pub use command::read_command;
 pub use crank::{front_window, repeat_in, short_round, undo_in};
 pub use pictures::{still, LivePictures, Picture, View};
 pub use pipe::{ask_pipe, serve_pipe, Answerer};
@@ -59,6 +62,7 @@ pub use dialog::{pick, PickKind};
 pub use media::{MediaWatcher, SeekControl, Song};
 pub use programs::{front, front_and_title, open_programs, running_programs, Front};
 pub use whatsapp::{is_installed as whatsapp_installed, UnreadWatcher};
+pub use sign_in::{forget_all_sign_in_starts, forget_sign_in_start, sign_in_start, start_at_sign_in, SignInStart};
 pub use secret::{random_token, read_secret, store_secret};
 pub use sound::{audio_programs, heard, CallWatcher, Heard, microphone_muted, set_other_volume, set_program_volume};
 
@@ -91,7 +95,7 @@ pub fn problem(task: &Task) -> Option<String> {
 
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
-    matches!(task, Task::PlaceWindow(_) | Task::WindowSet { .. } | Task::ShowWindow(_) | Task::PasteClip(_) | Task::Open { .. } | Task::Show { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound(_) | Task::Http { .. } | Task::Text(_) | Task::Suspend { .. }
+    matches!(task, Task::PlaceWindow(_) | Task::WindowSet { .. } | Task::ShowWindow(_) | Task::PasteClip(_) | Task::Open { .. } | Task::Show { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound { .. } | Task::TurnInput { .. } | Task::Http { .. } | Task::Text(_) | Task::CopyText(_) | Task::Suspend { .. }
         | Task::PlayPause | Task::PreviousTrack | Task::NextTrack | Task::Shuffle | Task::Repeat | Task::SoundDevice { .. } | Task::MonitorInput { .. } | Task::WhatsApp(_))
 }
 
@@ -103,18 +107,23 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::PowerShell(path) => shell::run_powershell(path),
         Task::Http { method, headers, address, body } => web::send(method, headers, address, body),
         Task::Shortcut(keys) => input::press(keys),
+        Task::GameShortcut(keys) => input::press_as_keyboard(keys),
         Task::WhatsApp(task) => whatsapp::perform(task),
         Task::Text(text) => text::type_text(text),
+        Task::CopyText(text) => clips::copy(&text::filled(text)),
         Task::PlayPause => media::command(media::Command::PlayPause),
         Task::StopMedia => input::press(&[input::MEDIA_STOP]),
         Task::PreviousTrack => media::command(media::Command::Previous),
-        Task::Sound(path) => player::toggle(path),
+        Task::Sound { path, volume, again, device } => player::press(path, *volume, *again, device),
+        Task::StopSounds => { player::stop_all(); Ok(()) }
         Task::NextTrack => media::command(media::Command::Next),
         Task::Shuffle => media::shuffle(),
         Task::Repeat => media::repeat(),
         Task::Seek(_) => Err("Utwór przewija osobny wątek.".into()),
         Task::Arrow(steps) => input::repeat(if *steps > 0 { input::RIGHT } else { input::LEFT }, steps.unsigned_abs()),
         Task::Scroll(steps) => input::wheel(*steps, false),
+        Task::ScrollSideways(steps) => input::wheel_sideways(*steps),
+        Task::TurnInput { monitor, inputs, steps } => monitor_input::turn(*monitor, inputs, *steps),
         Task::Zoom(steps) => input::wheel(*steps, true),
         Task::Lock => power::lock(),
         Task::Leave(way) => power::leave(*way),
@@ -135,6 +144,6 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::OtherPrograms { except, adjust } => set_other_volume(except, *adjust),
         Task::Brightness(..) => Err("Jasność zmienia osobny wątek.".into()),
         Task::Obs(_) | Task::Home(_) | Task::Spotify(_) | Task::Claude(_) => Err("Polecenia dla innych programów idą przez połączenia z nimi.".into()),
-        Task::OpenSheet(_) | Task::Crank | Task::Feed | Task::SwitchProfile(_) | Task::OpenPage { .. } | Task::Prompts(_) | Task::Playlists(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
+        Task::OpenSheet(_) | Task::Crank | Task::Feed | Task::SwitchProfile(_) | Task::OpenPage { .. } | Task::Prompts(_) | Task::Playlists(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::AutoProfiles(_) | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
     }
 }

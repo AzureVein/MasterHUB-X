@@ -5,8 +5,11 @@ import { ROOT_PAGE, pageName, pagePath } from './keyPages';
 import { OPEN_PROGRAMS, ProgramDialog, ProgramIcon } from './ProgramPicker';
 import { TITLE_LIMIT, listRules, removeRule, ruleName, sameKey, setRule, titleKey, titleOf, type ProgramRule } from './programProfiles';
 import type { Profile } from './types';
+import { Switch } from './ui';
 
 interface ProgramRulesProps {
+  auto: boolean;
+  onAuto: (on: boolean) => void;
   profiles: Profile[];
   activeId: string;
   onChange: (profiles: Profile[], message?: string) => void;
@@ -14,7 +17,7 @@ interface ProgramRulesProps {
 }
 
 /** Programs that activate a profile or open a page of the keys. */
-export function ProgramRules({ profiles, activeId, onChange, notify }: ProgramRulesProps) {
+export function ProgramRules({ auto, onAuto, profiles, activeId, onChange, notify }: ProgramRulesProps) {
   const [choosing, setChoosing] = useState(false);
   const rules = listRules(profiles);
   const isUsed = (program: string) => rules.some((rule) => sameKey(rule.program, program));
@@ -29,6 +32,7 @@ export function ProgramRules({ profiles, activeId, onChange, notify }: ProgramRu
     <div className="work"><div className="work-content program-rules">
       <div className="work-head"><p className="hint">{profiles.some((item) => item.isDefault) ? t('Gdy przejdziesz do programu z listy, włączy się wybrany profil i strona przycisków. Gdy przejdziesz do innego, wróci profil domyślny.') : t('Gdy przejdziesz do programu z listy, włączy się wybrany profil i strona przycisków. Gdy przejdziesz do innego, wróci to, co było wcześniej.')}</p>
         <button className="button primary" data-field="add-program" onClick={() => setChoosing(true)}><Plus size={18} />{t('Dodaj program')}</button></div>
+      {rules.length > 0 && <div className="setting" data-field="auto-profiles"><span>{t('Zmieniaj profil razem z programem')}{!auto && <small className="hint"> {t('Wstrzymane. Lista zostaje.')}</small>}</span><Switch label={t('Zmieniaj profil razem z programem')} checked={auto} onChange={onAuto} /></div>}
       {rules.length > 0 && <div className="group">
         {rules.map((rule) => <Rule key={rule.program} rule={rule} profiles={profiles} onChange={set}
           onRemove={() => onChange(removeRule(profiles, rule.program), t('Usunięto z listy: {0}', ruleName(rule.program)))} />)}

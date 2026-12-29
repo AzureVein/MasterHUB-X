@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
+    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY, VK_PACKET,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
@@ -27,6 +27,31 @@ pub fn press(keys: &[u16]) -> Result<(), String> {
     send(&press_sequence(keys))
 }
 
+/// Games read the keyboard once for every frame, so a shorter press could be missed.
+const GAME_HOLD: Duration = Duration::from_millis(30);
+
+/// The same with the codes of a physical keyboard, and held for a moment. For games and other programs that ignore usual shortcuts.
+pub fn press_as_keyboard(keys: &[u16]) -> Result<(), String> {
+    let sequence: Vec<INPUT> = press_sequence(keys).into_iter().map(as_keyboard).collect();
+    let (down, up) = sequence.split_at(keys.len());
+    let pressed = send(down);
+    if pressed.is_ok() { std::thread::sleep(GAME_HOLD); }
+    // Also after a failure, because some of the keys may be down.
+    let released = send(up);
+    // The next press has to be a new one for the game.
+    std::thread::sleep(GAME_HOLD / 2);
+    pressed.and(released)
+}
+
+/// A physical keyboard sends only its codes. Characters and keys without a code stay as they are.
+fn as_keyboard(input: INPUT) -> INPUT {
+    if input.r#type != INPUT_KEYBOARD { return input; }
+    // SAFETY: the type says that this is the keyboard variant.
+    let key = unsafe { input.Anonymous.ki };
+    if key.wScan == 0 || key.dwFlags.contains(KEYEVENTF_UNICODE) { return input; }
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0), dwFlags: key.dwFlags | KEYEVENTF_SCANCODE, ..key } } }
+}
+
 pub fn repeat(key: u16, times: u32) -> Result<(), String> {
     send(&press_sequence(&[key]).repeat(times as usize))
 }
@@ -36,6 +61,8 @@ pub fn wheel(steps: i32, with_ctrl: bool) -> Result<(), String> {
     let wheel = mouse_input(MOUSEEVENTF_WHEEL, steps * WHEEL_STEP);
     if with_ctrl { send(&[key_input(CTRL, false), wheel, key_input(CTRL, true)]) } else { send(&[wheel]) }
 }
+
+pub fn wheel_sideways(steps: i32) -> Result<(), String> { send(&[mouse_input(MOUSEEVENTF_HWHEEL, steps * WHEEL_STEP)]) }
 
 /// Letters go as they are, whatever the keyboard layout is. Only a new line and a tab are real keys.
 pub fn write(text: &str) -> Result<(), String> {
@@ -91,25 +118,26 @@ const CANCEL_CHECK: Duration = Duration::from_millis(20);
 /// Between two rounds of a recording with its own times.
 const ROUND_GAP: Duration = Duration::from_millis(50);
 
-/// Plays recorded keys and clicks. `gap` replaces the recorded times, and zero `times` means without an end.
+/// Plays recorded keys and clicks, with `game` as a physical keyboard. `gap` replaces the recorded times, and zero `times` means without an end.
 /// Always releases what it holds down, also when it is stopped or fails.
-pub fn play(events: &[InputEvent], gap: Option<u64>, times: u32, cancelled: &AtomicBool) -> Result<(), String> {
-    play_until(events, gap, times, &|| cancelled.load(Ordering::Relaxed))
+pub fn play(events: &[InputEvent], gap: Option<u64>, times: u32, game: bool, cancelled: &AtomicBool) -> Result<(), String> {
+    play_until(events, gap, times, game, &|| cancelled.load(Ordering::Relaxed))
 }
 
 /// The same, with a question before every event.
-pub(crate) fn play_until(events: &[InputEvent], gap: Option<u64>, times: u32, is_over: &dyn Fn() -> bool) -> Result<(), String> {
+pub(crate) fn play_until(events: &[InputEvent], gap: Option<u64>, times: u32, game: bool, is_over: &dyn Fn() -> bool) -> Result<(), String> {
+    let sent = if game { as_keyboard } else { |input| input };
     let mut held: Vec<Held> = Vec::new();
-    let result = play_rounds(events, gap.map(Duration::from_millis), times, is_over, &mut held);
-    let releases: Vec<INPUT> = held.iter().rev().map(|held| match *held {
+    let result = play_rounds(events, gap.map(Duration::from_millis), times, sent, is_over, &mut held);
+    let releases: Vec<INPUT> = held.iter().rev().map(|held| sent(match *held {
         Held::Key { key, extended } => recorded_key(key, scan_code(key), extended, true),
         Held::Button(button) => button_input(button, true),
-    }).collect();
+    })).collect();
     if !releases.is_empty() { send(&releases)?; }
     result
 }
 
-fn play_rounds(events: &[InputEvent], gap: Option<Duration>, times: u32, is_over: &dyn Fn() -> bool, held: &mut Vec<Held>) -> Result<(), String> {
+fn play_rounds(events: &[InputEvent], gap: Option<Duration>, times: u32, sent: fn(INPUT) -> INPUT, is_over: &dyn Fn() -> bool, held: &mut Vec<Held>) -> Result<(), String> {
     let mut due = Instant::now();
     let mut round = 0u32;
     while !events.is_empty() && (times == 0 || round < times) {
@@ -124,7 +152,7 @@ fn play_rounds(events: &[InputEvent], gap: Option<Duration>, times: u32, is_over
             }
             // After a pause of the computer the delayed events must not come all at once.
             if due.elapsed() > ROUND_GAP { due = Instant::now(); }
-            send(&[recorded_input(event)])?;
+            send(&[sent(recorded_input(event))])?;
             match event.held() {
                 Some((key, true)) => if !held.contains(&key) { held.push(key); },
                 Some((key, false)) => held.retain(|other| *other != key),
@@ -188,6 +216,18 @@ mod tests {
     }
 
     #[test]
+    fn a_game_gets_only_the_codes_of_the_keyboard() {
+        let key = |input: INPUT| unsafe { input.Anonymous.ki };
+        let arrow = key(as_keyboard(key_input(LEFT, true)));
+        assert_eq!((arrow.wVk.0, arrow.wScan), (0, 0x4B));
+        assert!(arrow.dwFlags.contains(KEYEVENTF_SCANCODE) && arrow.dwFlags.contains(KEYEVENTF_EXTENDEDKEY) && arrow.dwFlags.contains(KEYEVENTF_KEYUP));
+        assert_eq!(arrow.dwExtraInfo, OWN_INPUT);
+        assert_eq!(key(as_keyboard(letter_input(0x105, false))).wScan, 0x105);
+        assert!(!key(as_keyboard(letter_input(0x105, false))).dwFlags.contains(KEYEVENTF_SCANCODE));
+        assert_eq!(as_keyboard(mouse_input(MOUSEEVENTF_WHEEL, 120)).r#type, INPUT_MOUSE);
+    }
+
+    #[test]
     fn arrows_are_extended_and_letters_are_not() {
         assert!(is_extended(LEFT) && is_extended(RIGHT) && is_extended(MEDIA_PLAY_PAUSE));
         assert!(!is_extended(0x5A) && !is_extended(CTRL));
@@ -199,10 +239,12 @@ mod tests {
         use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
         const F24: i32 = 0x87;
         unsafe { GetAsyncKeyState(F24) };
-        press(&[F24 as u16]).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        let state = unsafe { GetAsyncKeyState(F24) };
-        assert_eq!(state & 1, 1, "the key was not pressed");
-        assert!(state >= 0, "the key is stuck");
+        for send in [press, press_as_keyboard] {
+            send(&[F24 as u16]).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let state = unsafe { GetAsyncKeyState(F24) };
+            assert_eq!(state & 1, 1, "the key was not pressed");
+            assert!(state >= 0, "the key is stuck");
+        }
     }
 }

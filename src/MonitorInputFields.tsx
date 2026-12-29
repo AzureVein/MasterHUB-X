@@ -1,7 +1,7 @@
 import { ChevronDown, ScanSearch } from 'lucide-react';
 import { errorText, t } from './i18n';
 import { inDesktopApp, readMonitorInput } from './lib';
-import { MONITORS, MONITOR_INPUTS, inputName, monitorParam, monitorParts } from './monitorInput';
+import { MONITORS, turnInputs, turnInputText, MONITOR_INPUTS, inputName, monitorParam, monitorParts } from './monitorInput';
 
 interface ChoiceProps { label: string; empty?: string; value: string; onChange: (value: string) => void }
 function InputChoice({ label, empty, value, onChange }: ChoiceProps) {
@@ -12,6 +12,25 @@ function InputChoice({ label, empty, value, onChange }: ChoiceProps) {
       {MONITOR_INPUTS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       {!known && <option value={value}>{inputName(value)}</option>}
     </select><ChevronDown size={18} /></div></label>
+  );
+}
+
+/** The inputs that turning goes through, in the order in which they were chosen. */
+export function TurnInputFields({ param, onChange, notify }: { param?: string; onChange: (text: string) => void; notify: (message: string) => void }) {
+  const parts = turnInputs(param);
+  const change = (next: Partial<typeof parts>) => onChange(turnInputText({ ...parts, ...next }));
+  const codes = [...new Set([...MONITOR_INPUTS.map(([code]) => String(code)), ...parts.inputs])];
+  const toggle = (code: string) => change({ inputs: parts.inputs.includes(code) ? parts.inputs.filter((item) => item !== code) : [...parts.inputs, code] });
+  const readNow = () => { readMonitorInput(parts.monitor).then((code) => { if (!parts.inputs.includes(String(code))) toggle(String(code)); notify(t('Monitor pokazuje teraz: {0}', inputName(String(code)))); }, (error) => notify(errorText(error))); };
+  return (
+    <>
+      <label className="field"><span>{t('Który monitor')}</span><div className="select"><select className="input" value={parts.monitor} onChange={(event) => change({ monitor: Number(event.target.value) })}>
+        {MONITORS.map((id) => <option key={id} value={id}>{t('Monitor {0}', id)}</option>)}
+      </select><ChevronDown size={18} /></div></label>
+      <div className="field"><span>{t('Wejścia')}</span><div className="group-chips" data-field="turn-inputs" role="group" aria-label={t('Wejścia')}>{codes.map((code) => <button key={code} className="chip" aria-pressed={parts.inputs.includes(code)} onClick={() => toggle(code)}>{inputName(code)}</button>)}</div></div>
+      {inDesktopApp() && <button className="button field-button" onClick={readNow}><ScanSearch size={18} />{t('Dodaj obecne wejście')}</button>}
+      <p className="hint">{t('Zaznacz tylko te wejścia, do których coś jest podłączone. Obrót przechodzi po nich w kolejności zaznaczania.')}</p>
+    </>
   );
 }
 

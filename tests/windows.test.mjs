@@ -43,8 +43,8 @@ test('windows keep their keys while others open and close', () => {
 });
 
 test('a part of the screen keeps its place', () => {
-  assert.deepEqual(readPart('2\n0 100 5000 2500'), { source: '2', area: [0, 100, 5000, 2500] });
-  assert.deepEqual(readPart('obs64.exe'), { source: 'obs64.exe', area: FULL });
+  assert.deepEqual(readPart('2\n0 100 5000 2500'), { source: '2', area: [0, 100, 5000, 2500], still: 0 });
+  assert.deepEqual(readPart('obs64.exe'), { source: 'obs64.exe', area: FULL, still: 0 });
   assert.equal(partText(readPart('2\n0 100 5000 2500')), '2\n0 100 5000 2500');
   assert.deepEqual(between([0.75, 1.2], [0.25, 0.5]), [2500, 5000, 5000, 5000]);
   assert.equal(between([0.5, 0.5], [0.505, 0.9]), null);

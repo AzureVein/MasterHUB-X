@@ -5,7 +5,7 @@ import type { Face } from './ScreenFace.tsx';
 
 /** What the dial may show for a while instead of its own screen, and what the modules do on their own. The rules and the times come from HubDeck (see THIRD_PARTY_NOTICES.md). */
 export const MOMENTS = {
-  call: { name: 'Trwająca rozmowa', detail: 'Czas i stan mikrofonu. Naciśnięcie wycisza mikrofon, obrót zmienia głośność rozmowy.' },
+  call: { name: 'Trwająca rozmowa', detail: 'Czas i stan mikrofonu. Naciśnięcie wycisza mikrofon, obrót zmienia głośność rozmowy. Twój obrazek na Dialu wraca po 8 sekundach.' },
   screenshot: { name: 'Zrzut ekranu', detail: 'Miniatura przez 20 sekund. Naciśnięcie wkleja zrzut.' },
   download: { name: 'Pobrany plik', detail: 'Naciśnięcie otwiera dokument, a przy innych plikach folder.' },
   timer: { name: 'Koniec minutnika', detail: 'Naciśnięcie wyłącza dźwięk, obrót dodaje minutę.' },
@@ -24,12 +24,16 @@ export interface Moment {
   came: number;
   /** Data URL. */
   picture?: string;
+  /** It goes away at this time also when it would usually stay. */
+  until?: number;
   /** A downloaded file that can be opened. */
   document?: boolean;
 }
 
 /** Milliseconds. A call and a timer stay until they end. */
 const STAYS: Partial<Record<MomentKind, number>> = { screenshot: 20_000, download: 20_000, claude: 20_000, song: 6000 };
+/** A call covers a picture that the user has put on the dial only for this long after the last touch. */
+export const BRIEF = 8000;
 /** What the user did just after it came was still meant for the usual screen of the dial. */
 export const MEANT_BEFORE = 600;
 /** Pressing the dial this long puts the moment away. */
@@ -44,7 +48,7 @@ export const shownMoment = ({ list, at }: Moments): Moment | undefined => list[a
 /** A new moment, or new texts of one that is already there. */
 export function happen({ list, at }: Moments, moment: Moment): Moments {
   const known = list.findIndex(({ kind, id }) => kind === moment.kind && id === moment.id);
-  if (known >= 0) return { list: list.map((item, index) => index === known ? { ...moment, came: item.came } : item), at };
+  if (known >= 0) return { list: list.map((item, index) => index === known ? { ...moment, came: item.came, ...(item.until === undefined ? {} : { until: item.until }) } : item), at };
   // Only the newest screenshot, file and song matter.
   const others = list.filter(({ kind }) => !(STAYS[kind] && kind === moment.kind));
   const call = moment.kind === 'call' ? -1 : others.findIndex(({ kind }) => kind === 'call');
@@ -61,7 +65,10 @@ export function keep(moments: Moments, stays: (moment: Moment) => boolean): Mome
   return { list, at: Math.min(before, Math.max(0, list.length - 1)) };
 }
 
-export const expire = (moments: Moments, now: number): Moments => keep(moments, ({ kind, came }) => now - came < (STAYS[kind] ?? Infinity));
+export const expire = (moments: Moments, now: number): Moments => keep(moments, (moment) => now < endOf(moment));
+const endOf = ({ kind, came, until }: Moment) => until ?? came + (STAYS[kind] ?? Infinity);
+/** The dial was just used, so what it shows for a short time stays a bit longer. */
+export const prolong = (moments: Moments, now: number): Moments => ({ ...moments, list: moments.list.map((moment, index) => index === moments.at && moment.until !== undefined ? { ...moment, until: now + BRIEF } : moment) });
 /** Turning goes through them when there are several. */
 export const nextMoment = ({ list, at }: Moments, steps: number): Moments => ({ list, at: (at + Math.sign(steps) + list.length) % list.length });
 
@@ -70,14 +77,15 @@ export const takesDial = ({ list }: Moments): boolean => list.some(({ kind }) =>
 
 /** The time that a moment has got, in milliseconds. */
 export interface Countdown { came: number; stays: number }
-export function countdownOf({ kind, came }: Moment): Countdown | undefined {
+export function countdownOf({ kind, came, until }: Moment): Countdown | undefined {
+  if (until !== undefined) return { came: until - BRIEF, stays: BRIEF };
   const stays = STAYS[kind];
   return stays ? { came, stays } : undefined;
 }
 /** Part of the time that is left. */
 export const timeLeft = ({ came, stays }: Countdown, now: number): number => Math.min(1, Math.max(0, 1 - (now - came) / stays));
 /** When the next moment ends. */
-export const nextEnd = ({ list }: Moments): number => Math.min(...list.map((moment) => moment.came + (STAYS[moment.kind] ?? Infinity)));
+export const nextEnd = ({ list }: Moments): number => Math.min(...list.map(endOf));
 
 const COLORS: Record<MomentKind, string> = { call: '#37d67a', screenshot: '#4fb4ff', download: '#8ee0d0', timer: '#ffd23d', claude: '#f0a07a', song: '#ff8f3a' };
 const MUTED = '#ff6a00';

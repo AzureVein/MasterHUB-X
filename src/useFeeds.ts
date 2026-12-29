@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { dueSources, mergeSources, type Feeds, type Source } from './feeds';
+import { COMMAND, dueSources, mergeSources, type Feeds, type Source } from './feeds';
 import { errorText } from './i18n';
-import { inDesktopApp, readFeed } from './lib';
+import { inDesktopApp, readCommand, readFeed } from './lib';
 
 export interface FeedReader {
   feeds: Feeds;
@@ -22,7 +22,7 @@ export function useFeeds(sources: Source[], now: number): FeedReader {
     if (busy.current.has(address)) return;
     busy.current.add(address);
     tried.current[address] = Date.now();
-    readFeed(address).then((text) => {
+    (address.startsWith(COMMAND) ? readCommand(address.slice(COMMAND.length)) : readFeed(address)).then((text) => {
       setFeeds((all) => ({ ...all, [address]: { at: Date.now(), text } }));
       setProblems(({ [address]: _, ...rest }) => rest);
     }, (error) => setProblems((all) => ({ ...all, [address]: errorText(error) }))).finally(() => busy.current.delete(address));

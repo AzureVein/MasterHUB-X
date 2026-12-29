@@ -27,7 +27,7 @@ They may be resting. The modules go dark when nobody uses the computer or when i
 
 Check **Start with Windows** in **Settings**. Version 0.33.0 and older lose this setting when a new version is installed from a downloaded file and the installer removes the previous version first. Turn it on again. An update from inside the application keeps it.
 
-If the setting is on, look at the list of startup programs in Task Manager. Windows starts these programs one after another, so it can take a minute after signing in. The application starts without a window, as an icon next to the clock.
+Version 0.35.0 and newer start from Task Scheduler, about 2 seconds after signing in. Look for the task in the folder `MasterHUB X` of Task Scheduler and check that it is turned on. Older versions wait in the list of startup programs, where Windows starts one program after another, so it can take a minute or more. The application starts without a window, as an icon next to the clock.
 
 ## A key does nothing in one program
 

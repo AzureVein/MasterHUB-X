@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STEP_ACTIONS, macroUses, moveStep, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro } from '../src/macros.ts';
+import { STEP_ACTIONS, macroUses, moveStep, newMacro, newStep, readEvents, readWait, readWhole, recordingTime, withoutMacro } from '../src/macros.ts';
 import { defaultCaption } from '../src/model.ts';
 import { entries, withGap, withKey, withoutPress } from '../src/recording.ts';
-import { newProfile } from '../src/storage.ts';
+import { exportProfiles, importProfiles, newProfile } from '../src/storage.ts';
 
 test('a macro contains only actions that make sense without a control', () => {
   for (const type of ['app', 'keys', 'web', 'profile', 'page', 'volume', 'appVolume', 'microphone', 'brightness', 'lock', 'sleep']) assert.ok(STEP_ACTIONS.includes(type), type);
@@ -90,4 +90,25 @@ test('a key shows the name of its macro', () => {
   const names = (type, id) => type === 'macro' && id === 'm' ? 'Start dnia' : undefined;
   assert.equal(defaultCaption({ type: 'macro', param: 'm' }, names), 'Start dnia');
   assert.equal(defaultCaption({ type: 'macro', param: 'old name' }, names), 'Makro');
+});
+
+test('a macro from a file opens the page of the profile from the same file', () => {
+  const step = (param) => ({ action: { type: 'page', param } });
+  const macro = { ...newMacro('m', 'M'), steps: [step('a/f'), step('next'), step('other/p')] };
+  const profile = { ...newProfile('a', 'A'), bindings: { 'button-1': { press: { type: 'macro', param: 'm' } } }, pages: [{ id: 'f', name: 'F', parent: 'root', bindings: {}, looks: {} }] };
+  const { profiles, macros } = importProfiles(exportProfiles([profile], [macro], []), [newProfile('a', 'A')], [], []);
+  assert.notEqual(profiles[0].id, 'a');
+  assert.deepEqual(macros[0].steps.map(({ action }) => action.param), [`${profiles[0].id}/f`, 'next', 'other/p']);
+});
+
+test('game mode and a text for the clipboard stay in a file', () => {
+  const steps = [{ action: { type: 'keys', param: 'W', game: true } }, { action: { type: 'copyText', param: 'Dzień dobry' } }];
+  const macro = { ...newMacro('m', 'M'), steps, game: true };
+  const profile = { ...newProfile('a', 'A'), bindings: { 'button-1': { press: { type: 'keys', param: 'W', game: true } }, 'button-2': { press: { type: 'play', game: true } }, 'knob-1': { turn: { type: 'turnKeys', param: 'A | D', game: true } } } };
+  const { profiles, macros } = importProfiles(exportProfiles([profile], [macro], []), [], [], []);
+  assert.deepEqual([macros[0].steps, macros[0].game], [steps, true]);
+  const { bindings } = profiles[0];
+  assert.deepEqual([bindings['button-1'].press.game, bindings['button-2'].press.game, bindings['knob-1'].turn.game], [true, undefined, true]);
+  assert.ok(!('game' in importProfiles(exportProfiles([profile], [newMacro('n', 'N')], []), [], [], []).macros[0]));
+  assert.ok(STEP_ACTIONS.includes('copyText'));
 });

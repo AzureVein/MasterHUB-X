@@ -96,7 +96,7 @@ test('the ready set takes whole rows of a new folder', () => {
 
 const programs = [{ name: 'Edytor', start: '"C:\\Edytor\\edytor.exe"', program: 'C:\\Edytor\\edytor.exe' }];
 const own = { ...newProfile('one', 'Pierwszy'), bindings: { 'button-1': { press: { type: 'text', param: 'tajne hasło' } }, 'button-2': { press: { type: 'copy' } } }, looks: { 'button-2': { label: 'Kopia' } } };
-const context = (more = {}) => ({ profiles: [own], activeId: 'one', macros: [{ id: 'm', name: 'Makro' }], devices: [{ id: 'dial', state: 'ready' }], programs: async () => programs, check: async ({ type, param }) => type === 'keys' && !param.includes('+') ? 'zły skrót' : null, now: 5, ...more });
+const context = (more = {}) => ({ profiles: [own], activeId: 'one', macros: [{ id: 'm', name: 'Makro', steps: [] }], devices: [{ id: 'dial', state: 'ready' }], programs: async () => programs, check: async ({ type, param }) => type === 'keys' && !param.includes('+') ? 'zły skrót' : null, now: 5, ...more });
 const run = (tool, args, more) => runTool(tool, args, context(more));
 
 test('Claude sees profiles without private texts', async () => {

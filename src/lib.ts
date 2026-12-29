@@ -111,6 +111,10 @@ export const pickPath = (kind: ActionType) => invoke<string | null>('pick_path',
 /** Tells which readings the screens need, and whether something counts time. */
 /** The text at an address, read by the application and not by this window. */
 export const readFeed = (address: string) => invoke<string>('read_feed', { address });
+/** What a command writes. Only for commands that the user has accepted here. */
+export const readCommand = (command: string) => invoke<string>('read_command', { command });
+/** Programs choose the profile: on, off, or the other way round. */
+export const subscribeAutoProfiles = (onChange: (on: boolean | null) => void): Promise<UnlistenFn> => listen<boolean | null>('action-auto-profiles', (event) => onChange(event.payload));
 export const subscribeFeeds = (onPress: (action: Action) => void): Promise<UnlistenFn> => listen<Action>('action-feed', (event) => onPress(event.payload));
 /** Commands of the programs that run now, out of the watched ones. */
 export const subscribePrograms = (onChange: (commands: string[]) => void): Promise<UnlistenFn> => listen<string[]>('programs-running', (event) => onChange(event.payload));

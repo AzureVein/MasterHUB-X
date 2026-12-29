@@ -10,6 +10,8 @@ import { t } from './i18n';
 interface PageTabsProps {
   profile: Profile;
   profiles: Profile[];
+  /** Folders that a macro or a rule opens. */
+  kept: string[];
   pageId: string;
   onPage: (id: string) => void;
   edit: EditProfile;
@@ -18,7 +20,7 @@ interface PageTabsProps {
 }
 
 /** Pages of the keys. Opening one here also opens it on the hardware. A folder has a tab only while it is open. */
-export function PageTabs({ profile, profiles, pageId, onPage, edit, editable }: PageTabsProps) {
+export function PageTabs({ profile, profiles, kept, pageId, onPage, edit, editable }: PageTabsProps) {
   const menu = useMenu();
   const adding = useMenu();
   const [copying, setCopying] = useState(false);
@@ -46,7 +48,7 @@ export function PageTabs({ profile, profiles, pageId, onPage, edit, editable }: 
   const remove = () => {
     menu.setOpen(false);
     onPage(targetPage(profile, pageId, PARENT_PAGE) ?? ROOT_PAGE);
-    edit((current) => removePage(current, pageId), { message: t(page!.parent ? 'Usunięto folder: {0}' : 'Usunięto stronę: {0}', page!.name) });
+    edit((current) => removePage(current, pageId, kept), { message: t(page!.parent ? 'Usunięto folder: {0}' : 'Usunięto stronę: {0}', page!.name) });
   };
   return (
     <div className="page-tabs" role="group" aria-label={t('Strony przycisków')}>

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
-import { PageField, ParamField, RunningField, useProblems } from './ActionFields';
+import { GameField, PageField, ParamField, RunningField, useProblems } from './ActionFields';
 import { ActionLibrary } from './ActionLibrary';
 import { errorText, locale, localize, t } from './i18n';
 import { aboutAction } from './actionHelp';
@@ -115,9 +115,10 @@ function RuleEditor({ rule, live, names, profiles, macros, onChange, onRemove, n
           <option value="">{macros.length ? t('Wybierz makro') : t('Najpierw dodaj makro w zakładce Makra')}</option>
           {macros.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select><ChevronDown size={18} /></div></label>
-          : action.type === 'page' ? <PageField target={action.param ?? ''} onChange={setParam} />
+          : action.type === 'page' ? <PageField target={action.param ?? ''} profiles={profiles} onChange={setParam} />
             : <ParamField inMacro action={action} profiles={profiles} onChange={setParam} notify={notify} />}
         <RunningField action={action} onChange={(next) => onChange({ action: next })} />
+        <GameField action={action} onChange={(next) => onChange({ action: next })} />
         {hasLevel(action.type) && <div className="field"><span>{t('Poziom')}</span><Slider label="" name={t('Poziom')} value={level ?? 50} onChange={(next) => onChange({ level: next })} /></div>}
         {typesKeys(action.type) && <p className="hint field-hint">{t('Skrót klawiszowy trafia do programu, który jest wtedy aktywny.')}</p>}
         {problem && <p className="problem" role="status">{localize(problem)}</p>}

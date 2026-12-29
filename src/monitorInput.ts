@@ -11,5 +11,12 @@ export function monitorParts(param = ''): { monitor: number; first: string; seco
 }
 export const monitorParam = ({ monitor, first, second }: ReturnType<typeof monitorParts>) => [monitor, first, second].join('\n');
 
+/** For turning: the monitor and all inputs that it goes through. */
+export function turnInputs(param = ''): { monitor: number; inputs: string[] } {
+  const [monitor, ...inputs] = param.split('\n');
+  return { monitor: MONITORS.includes(Number(monitor)) ? Number(monitor) : 1, inputs: inputs.filter((code) => Number(code) > 0) };
+}
+export const turnInputText = ({ monitor, inputs }: ReturnType<typeof turnInputs>) => [monitor, ...inputs].join('\n');
+
 export const inputName = (code: string) => MONITOR_INPUTS.find(([id]) => String(id) === code)?.[1] ?? t('Wejście {0}', code);
 export const inputNames = (param?: string) => { const { first, second } = monitorParts(param); return [first, second].filter(Boolean).map(inputName).join(' / '); };

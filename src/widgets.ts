@@ -15,6 +15,10 @@ export interface Widget {
   state?: boolean;
   /** Too high, or time is up. */
   alert?: boolean;
+  /** Not too high yet, but close. */
+  warn?: boolean;
+  /** Names and values one under another, instead of one value. */
+  rows?: [string, string][];
   /** The dark half of blinking. */
   dim?: boolean;
   /** One more line, only for the dial. */
@@ -39,6 +43,13 @@ export const METRICS = {
 } as const satisfies Record<string, [string, string]>;
 export type Metric = keyof typeof METRICS;
 export const isMetric = (value?: string): value is Metric => value !== undefined && Object.hasOwn(METRICS, value);
+
+/** What a key with several gauges goes through at first. */
+export const GAUGE_SET: Metric[] = ['cpu', 'gpu', 'ram'];
+export function gaugeSet(param = ''): Metric[] {
+  const chosen = [...new Set(param.split(/\s+/))].filter(isMetric);
+  return chosen.length ? chosen : GAUGE_SET;
+}
 
 const HOT = 90;
 const FULL = 0.9;
@@ -102,6 +113,15 @@ export function clock(now: number, style?: string, half = false, zone?: string):
   const day = date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
   if (zone) return { label: city, value: time, detail: `${date.toLocaleDateString(locale(), { weekday: 'short' })}${half ? `, ${part.detail}` : ` ${date.getDate()}`}`, oneLine: true };
   return { label: date.toLocaleDateString(locale(), { weekday: 'short' }), value: time, detail: half ? `${day}, ${part.detail}` : day };
+}
+
+/** Two places at once. `name` replaces the name of the first one. */
+export function twoClocks(now: number, style: string | undefined, half: boolean, zone: string | undefined, zone2: string): Widget {
+  const at = (place?: string) => { const { value, detail } = clock(now, style === CLOCK_STYLES[1] ? style : CLOCK_STYLES[2], half, place); return detail ? `${value} ${detail}` : value; };
+  const day = (place?: string) => { const date = place ? timeIn(place, now) : new Date(now); return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()); };
+  const apart = Math.round((day(zone2) - day(zone)) / 86_400_000);
+  const first = at(zone);
+  return { label: '', value: first, rows: [[zone ? zoneCity(zone) : t('Tutaj'), first], [`${zoneCity(zone2)}${apart ? ` ${apart > 0 ? '+' : '−'}${Math.abs(apart)}` : ''}`, at(zone2)]] };
 }
 
 /** The clock of another place, as a date with the hours of that place. */

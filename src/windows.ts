@@ -23,13 +23,25 @@ export function programOfWindow(param = ''): string | undefined {
   return (first.startsWith('#') ? second : first)?.trim() || undefined;
 }
 
-export interface Part { /** Number of a screen, or a program. */ source: string; area: Area }
+export interface Part { /** Number of a screen, or a program. */ source: string; area: Area; /** After so many seconds without a change the key calls the user. 0 means never. */ still: number }
+export const STILL_TIMES = [0, 5, 15, 30, 60, 300];
 export function readPart(param = ''): Part {
-  const [source, numbers = ''] = param.split('\n');
+  const [source, numbers = '', seconds] = param.split('\n');
   const area = numbers.split(' ').map(Number);
-  return { source: source.trim(), area: area.length === 4 && area.every(Number.isInteger) ? area as Area : FULL };
+  return { source: source.trim(), area: area.length === 4 && area.every(Number.isInteger) ? area as Area : FULL, still: STILL_TIMES.find((time) => time === Number(seconds)) ?? 0 };
 }
-export const partText = ({ source, area }: Part) => `${source}\n${area.join(' ')}`;
+export const partText = ({ source, area, still }: Part) => `${source}\n${area.join(' ')}${still ? `\n${still}` : ''}`;
+
+/** The frame blinks for a while and then stays until something changes. */
+const BLINKS = 30_000;
+export function callsUser(still: number, changed: number | undefined, now: number): boolean {
+  if (!still || changed === undefined) return false;
+  const over = now - changed - still * 1000;
+  return over >= 0 && (over >= BLINKS || Math.floor(over / 500) % 2 === 0);
+}
+
+/** An empty list of the only ones would hide everything, so it hides nothing. */
+export const listedWindows = (windows: OpenWindow[], { only, programs }: { only: boolean; programs: string[] }) => only && !programs.length ? windows : windows.filter(({ program }) => programs.includes(program.toLowerCase()) === only);
 export const isScreen = (source: string) => /^\d+$/.test(source);
 
 /** The area between two points, given as parts of the picture from 0 to 1. */

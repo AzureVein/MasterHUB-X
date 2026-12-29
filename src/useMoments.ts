@@ -4,7 +4,7 @@ import { songCover } from './faces';
 import { errorText, t } from './i18n';
 import { inDesktopApp, isClaudeSessionSeen, openDownload, readProgramLevel, setDialGuest, showClaudeSession, subscribeMoments, takeScreenshot, tryAction, type GuestInput } from './lib';
 import { programName } from './model';
-import { MEANT_BEFORE, MOMENT_KINDS, NO_MOMENTS, PUT_AWAY, expire, happen, keep, momentFace, nextEnd, nextMoment, shownMoment, takesDial, type Help, type Moment, type MomentKind, type Moments } from './moments';
+import { BRIEF, MEANT_BEFORE, MOMENT_KINDS, NO_MOMENTS, PUT_AWAY, expire, happen, keep, momentFace, nextEnd, nextMoment, prolong, shownMoment, takesDial, type Help, type Moment, type MomentKind, type Moments } from './moments';
 import { onTryMoment } from './momentTrial';
 import type { MomentStyle } from './momentStyles';
 import type { Face } from './ScreenFace';
@@ -20,7 +20,7 @@ const LEVEL_DELAY = 80;
 const START = 3000;
 
 /** For a while replaces the screen of the dial with what has just happened. Returns that screen. */
-export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong }: Displays, claude: ClaudeState, turn: number, picker: PlaylistPicker, notify: (message: string) => void): Face | undefined {
+export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong, dialHasPicture }: Displays, claude: ClaudeState, turn: number, picker: PlaylistPicker, notify: (message: string) => void): Face | undefined {
   const desktop = inDesktopApp();
   const [moments, setMoments] = useState<Moments>(NO_MOMENTS);
   const [now, setNow] = useState(Date.now);
@@ -35,10 +35,12 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
 
   const call = help.call ? computer?.call ?? undefined : undefined;
   const callStart = useRef(0);
+  const hasPicture = useRef(dialHasPicture);
+  hasPicture.current = dialHasPicture;
   useEffect(() => {
     if (!call) return;
     callStart.current = Date.now();
-    add({ kind: 'call', id: call, title: programName(call), detail: '' });
+    add({ kind: 'call', id: call, title: programName(call), detail: '', ...(hasPicture.current ? { until: Date.now() + BRIEF } : {}) });
     return () => end('call');
   }, [call]);
 
@@ -131,6 +133,7 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
     const moment = shownMoment(moments);
     const fail = (error: unknown) => notify(errorText(error));
     const drop = () => { if (moment) setMoments((old) => keep(old, (item) => item.kind !== moment.kind || item.id !== moment.id)); };
+    if (moment?.until !== undefined) setMoments((old) => prolong(old, Date.now()));
     if (input.type === 'down') { pressed.current = { at: Date.now(), timeout: window.setTimeout(() => { pressed.current = null; drop(); }, PUT_AWAY) }; return; }
     if (input.type === 'up') {
       const press = pressed.current;

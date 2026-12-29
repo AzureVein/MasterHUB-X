@@ -70,7 +70,7 @@ fn is_there(window: isize) -> bool {
 /// `false` when another window has come to the front, or when it was stopped. What was held down is released.
 pub fn repeat_in(window: isize, events: &[InputEvent], is_stopped: impl Fn() -> bool) -> Result<bool, String> {
     let left = Cell::new(false);
-    input::play_until(events, None, 1, &|| { if is_stopped() || !is_there(window) { left.set(true); } left.get() })?;
+    input::play_until(events, None, 1, false, &|| { if is_stopped() || !is_there(window) { left.set(true); } left.get() })?;
     Ok(!left.get())
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PARENT_PAGE, backKey, newFolder, newPage, pagePath, pruneFolders, removePage, storePage, targetPage, topPages, viewPage } from '../src/keyPages.ts';
+import { PARENT_PAGE, backKey, findPlace, macroPage, movedTarget, openedElsewhere, pageRoute, placeTarget, newFolder, newPage, pagePath, pruneFolders, removePage, storePage, targetPage, topPages, viewPage } from '../src/keyPages.ts';
 import { newProfile } from '../src/storage.ts';
 
 const play = { press: { type: 'play' } };
@@ -90,4 +90,30 @@ test('a folder that nothing opens is removed with everything inside', () => {
   const rest = removePage(nested(), 'a');
   assert.deepEqual(rest.pages.map((page) => page.id), ['p']);
   assert.deepEqual(rest.bindings['button-2'], {});
+});
+
+const opening = (param) => ({ id: 'm', name: 'M', steps: [{ action: { type: 'keys', param: 'Ctrl + S' } }, { action: { type: 'page', param } }], onError: 'stop', repeat: 'ignore', times: 1 });
+
+test('a macro opens a chosen page or folder of any profile', () => {
+  const profiles = [newProfile('x', 'X'), nested()];
+  const { id } = nested();
+  assert.equal(findPlace(profiles, placeTarget(id, 'b'))?.pageId, 'b');
+  assert.equal(findPlace(profiles, placeTarget('x', 'root'))?.profile.name, 'X');
+  for (const wrong of ['next', 'b', placeTarget('x', 'b'), placeTarget('gone', 'b')]) assert.equal(findPlace(profiles, wrong), null);
+  assert.equal(pageRoute(nested(), 'b').split(' › ').length, 3);
+  assert.equal(movedTarget(placeTarget('x', 'b'), new Map([['x', 'y']])), placeTarget('y', 'b'));
+  assert.equal(movedTarget('next', new Map([['x', 'y']])), 'next');
+});
+
+test('a folder stays when only a macro or a rule opens it', () => {
+  const profile = { ...nested(), bindings: {} };
+  const macro = opening(placeTarget(profile.id, 'a'));
+  assert.deepEqual(openedElsewhere(profile.id, [macro]), ['a']);
+  assert.deepEqual(openedElsewhere('other', [macro]), []);
+  assert.deepEqual(openedElsewhere(profile.id, [], [{ id: 'r', enabled: true, when: {}, action: { type: 'page', param: placeTarget(profile.id, 'b') } }]), ['b']);
+  // With everything inside it.
+  assert.equal(pruneFolders(profile, ['a']).pages.length, 3);
+  assert.equal(macroPage(profile, macro), 'a');
+  assert.equal(macroPage(profile, opening('next')), null);
+  assert.equal(macroPage(profile, opening(placeTarget(profile.id, 'gone'))), null);
 });

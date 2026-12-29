@@ -82,7 +82,7 @@
   </tr>
 </table>
 
-<p align="center"><b><a href="docs/features.md">See all 103 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
+<p align="center"><b><a href="docs/features.md">See all 109 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
 
 <details>
 <summary><b>Everything it does</b></summary>

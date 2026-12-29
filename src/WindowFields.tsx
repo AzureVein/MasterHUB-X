@@ -5,7 +5,7 @@ import { countScreens, getStill, inDesktopApp, listOpenPrograms, rememberWindows
 import { programName } from './model';
 import { ProgramSelect } from './ProgramPicker';
 import type { Action } from './types';
-import { FULL, OTHERS, WHOLE, between, isScreen, keptWindow, partText, programOfWindow, readPart, readSet, setText, type Area } from './windows';
+import { FULL, OTHERS, STILL_TIMES, WHOLE, between, isScreen, keptWindow, partText, programOfWindow, readPart, readSet, setText, type Area } from './windows';
 
 interface Props { action: Action; onChange: (text: string, name?: string) => void; notify: (message: string) => void }
 
@@ -73,13 +73,13 @@ export function ScreenPartFields({ action, onChange, notify }: Props) {
       <label className="field"><span>{t('Skąd')}</span><div className="select"><select className="input" data-field="part-source" value={byProgram ? PROGRAM : source} onChange={(event) => {
         const next = event.target.value;
         setByProgram(next === PROGRAM);
-        onChange(next === PROGRAM || !next ? '' : partText({ source: next, area: FULL }));
+        onChange(next === PROGRAM || !next ? '' : partText({ ...part, source: next, area: FULL }));
       }}>
         <option value="">{t('Wybierz')}</option>
         {Array.from({ length: Math.max(screens, isScreen(source) ? Number(source) : 0) }, (_, index) => <option key={index} value={String(index + 1)}>{t('Ekran {0}', index + 1)}</option>)}
         <option value={PROGRAM}>{t('Okno programu')}</option>
       </select><ChevronDown size={18} /></div></label>
-      {byProgram && <div className="field"><span>Program</span><ProgramSelect value={source} name={action.name} first={OPEN_PROGRAMS} onChange={(program, name) => onChange(partText({ source: program, area: FULL }), name)} notify={notify} /></div>}
+      {byProgram && <div className="field"><span>Program</span><ProgramSelect value={source} name={action.name} first={OPEN_PROGRAMS} onChange={(program, name) => onChange(partText({ ...part, source: program, area: FULL }), name)} notify={notify} /></div>}
       {source && <div className="field"><span>{t('Fragment')}</span>
         {still && <div className="part-picker" data-field="part" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); start.current = point(event); }}
           onPointerMove={(event) => { if (start.current) setDrawn(between(start.current, point(event))); }}
@@ -87,11 +87,14 @@ export function ScreenPartFields({ action, onChange, notify }: Props) {
             const area = start.current && between(start.current, point(event));
             start.current = null;
             setDrawn(null);
-            if (area) onChange(partText({ source, area }), action.name);
+            if (area) onChange(partText({ ...part, area }), action.name);
           }} onPointerCancel={() => { start.current = null; setDrawn(null); }}>
           <img src={still} alt="" draggable={false} /><i style={{ left: percent(x), top: percent(y), width: percent(width), height: percent(height) }} />
         </div>}
         {problem && <p className="problem" role="status">{problem}</p>}
+        <label className="field"><span>{t('Mrugaj, gdy obraz stoi')}</span><div className="select"><select className="input" data-field="part-still" value={part.still} onChange={(event) => onChange(partText({ ...part, still: Number(event.target.value) }), action.name)}>
+          {STILL_TIMES.map((time) => <option key={time} value={time}>{time === 0 ? t('Nigdy') : time < 60 ? t('Po {0} s', time) : t('Po {0} min', time / 60)}</option>)}
+        </select><ChevronDown size={18} /></div></label>
         <button className="button field-button" onClick={load}><RefreshCw size={18} />{t('Odśwież obraz')}</button>
         <p className="hint field-hint">{t('Zaznacz myszą fragment na obrazie. Na przycisku najczytelniejszy jest mały, prawie kwadratowy. Obraz nigdzie się nie zapisuje.')}</p></div>}
     </>

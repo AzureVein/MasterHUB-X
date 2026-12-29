@@ -47,7 +47,7 @@ export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'text' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
+  | 'app' | 'keys' | 'text' | 'copyText' | 'scriptValue' | 'gauges' | 'stopSounds' | 'autoProfiles' | 'turnInput' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away' | 'shutdown' | 'placeWindow' | 'windowSet' | 'windows' | 'windowView' | 'peekWindow' | 'screenPart' | 'clips' | 'crank'
   | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume' | 'spotifyPick' | 'spotifyBrowse' | 'claudeSession' | 'claudeAnswer' | 'claudeBrowse' | 'claudePrompt' | 'claudePick' | 'claudeStop' | 'claudeNew' | 'claudeLimit' | 'whatsappChat' | 'whatsappKeys' | 'whatsappUnread'
   | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'seek' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
@@ -68,6 +68,10 @@ export interface Action {
   running?: true;
   /** Only for a program on a key: the key tells whether it runs. */
   shows?: true;
+  /** Only for shortcuts: keys go as from a physical keyboard, for games. */
+  game?: true;
+  /** Percent for one step of a knob, when the usual one does not fit. */
+  step?: number;
   /** What every other press does instead. */
   second?: Action;
 }
@@ -96,6 +100,8 @@ export interface Macro {
   repeat: 'ignore' | 'stop';
   /** How many times the steps run. Zero means until the macro is stopped. */
   times: number;
+  /** Every key goes as from a physical keyboard, for games. */
+  game?: true;
 }
 
 /** What a rule waits for. The unit of a limit is in `LIMITS` in src/rules.ts. */
@@ -126,7 +132,7 @@ export type Show =
   | { type: 'none' }
   | { type: 'icon' } & IconShape
   | { type: 'gauge'; metric: Metric; format?: GaugeFormat }
-  | { type: 'clock'; style?: string; /** Another place, for example `America/New_York`. */ zone?: string }
+  | { type: 'clock'; style?: string; /** Another place, for example `America/New_York`. */ zone?: string; /** One more place under the first one. */ zone2?: string }
   /** The timer or the stopwatch assigned to this control. */
   | { type: 'timer' }
   /** The song that plays now, with its cover. It may take several keys: this one is the first, at the top on the left. */

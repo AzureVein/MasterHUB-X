@@ -142,7 +142,7 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
       {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={screen === 'dial' ? side / 2 : withImage ? corner : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
       {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} fillOpacity={veil(face.seen ?? SEEN_UNDER_ICON)} /> : <rect width={side} height={side} rx={withImage ? corner : 0} fill={SHADE} fillOpacity={veil(face.seen ?? SEEN_UNDER_ICON)} />)}
       {face.round && !withImage && (!blank || face.wall) && screen === 'key' && <path d={CORNERS} fill="#07060b" />}
-      <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.part ? <SongPartBody face={face} part={face.part} /> : face.song ? <SongBody face={face} song={face.song} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
+      <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.part ? <SongPartBody face={face} part={face.part} /> : face.song ? <SongBody face={face} song={face.song} /> : widget?.rows ? <RowsBody face={face} rows={widget.rows} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
       {face.frame && !blank ? <Frame screen={screen} color={face.frame} /> : face.status === 'on' && !face.chosen && <Frame screen={screen} />}
       {menu && <Menu {...menu} />}
       {face.failed && <Failure screen={screen} />}
@@ -522,6 +522,25 @@ const Paused = ({ x, y, size }: { x: number; y: number; size: number }) => (
 
 const RING = 'M46.5 193.5A104 104 0 1 1 193.5 193.5';
 
+const WARN = '#ffb84d';
+
+/** The same room for each value, with its name over it. */
+function RowsBody({ face, rows }: { face: Face; rows: [string, string][] }) {
+  const dial = face.screen === 'dial';
+  const family = familyOf(face);
+  const [middle, room, name, value] = dial ? [120, 168, 20, 50] : [36, 66, 11, 21];
+  const all = dial ? [44, 196] : [3, 69];
+  const part = (all[1] - all[0]) / rows.length;
+  return <>{rows.map(([label, text], index) => {
+    const top = all[0] + part * index;
+    const labelSize = label && face.place !== 'none' ? scaled(name, Math.min(130, face.textSize ?? 100)) : 0;
+    const size = Math.max(8, Math.min(scaled(value, face.mainSize), room / widthOf(text, family, 700), part - labelSize * 1.2));
+    const from = top + (part - labelSize * 1.2 - size) / 2;
+    return <g key={index}>{labelSize > 0 && <Text x={middle} y={from + labelSize * 0.6} size={labelSize} family={family} fill={face.textColor ?? QUIET}>{clip(label, labelSize, room, family, 600)}</Text>}
+      <Text x={middle} y={from + labelSize * 1.2 + size / 2} size={size} weight={700} family={family} fill={face.gaugeColor ?? '#ffffff'}>{text}</Text></g>;
+  })}</>;
+}
+
 /** Room for the icon before the value, in the size of the value. */
 const ICON_ROOM = 1.12;
 
@@ -532,8 +551,8 @@ function WidgetBody({ face, widget }: { face: Face; widget: Widget }) {
   const family = familyOf(face);
   const middle = dial ? 120 : 36;
   const quiet = face.textColor ?? QUIET;
-  const main = alert ? ALERT : face.gaugeColor ?? '#ffffff';
-  const accent = alert ? ALERT : face.gaugeColor ?? ACCENT;
+  const main = alert ? ALERT : widget.warn ? WARN : face.gaugeColor ?? '#ffffff';
+  const accent = alert ? ALERT : widget.warn ? WARN : face.gaugeColor ?? ACCENT;
   const filled = Math.min(1, Math.max(0, fraction ?? 0));
   let [top, bottom] = dial ? [48, fraction === undefined ? 196 : 190] : [5, fraction === undefined ? 67 : 58];
   const room = dial ? 166 : 64;

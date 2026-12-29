@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withCaught } from '../src/freeKnobs.ts';
 import { EFFECT } from '../src/light.ts';
-import { NO_MOMENTS, countdownOf, expire, happen, keep, momentFace, nextEnd, nextMoment, shownMoment, takesDial, timeLeft } from '../src/moments.ts';
+import { BRIEF, NO_MOMENTS, countdownOf, expire, happen, keep, momentFace, nextEnd, nextMoment, prolong, shownMoment, takesDial, timeLeft } from '../src/moments.ts';
 import { loadSettings, newProfile } from '../src/storage.ts';
 
 const moment = (kind, id, came = 0) => ({ kind, id, title: id, detail: '', came });
@@ -60,4 +60,16 @@ test('nothing helps until the user turns it on', () => {
   const stored = new Map([['masterhubx.settings.v1', JSON.stringify({ help: { lend: true, call: 'yes', other: true } })]]);
   globalThis.localStorage = { getItem: (key) => stored.get(key) ?? null, setItem: () => {} };
   assert.deepEqual(loadSettings().help, { freeKnob: false, lend: true, call: false, screenshot: false, download: false, timer: false, claude: false, song: false });
+});
+
+test('a call gives the picture of the user back, and a touch keeps it a bit longer', () => {
+  const call = { kind: 'call', came: 1000, title: 'Chat', detail: '', until: 1000 + BRIEF };
+  const moments = happen(NO_MOMENTS, call);
+  assert.equal(nextEnd(moments), 9000);
+  assert.deepEqual(countdownOf(call), { came: 1000, stays: BRIEF });
+  const touched = prolong(moments, 5000);
+  assert.equal(shownMoment(expire(touched, 9500)).kind, 'call');
+  assert.equal(shownMoment(expire(touched, 13_000)), undefined);
+  const long = happen(NO_MOMENTS, { kind: 'call', came: 1000, title: 'Chat', detail: '' });
+  assert.equal(shownMoment(expire(prolong(long, 5000), 9_999_999)).kind, 'call');
 });

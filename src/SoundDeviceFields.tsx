@@ -7,7 +7,7 @@ import { DEVICE_KINDS, deviceChoices, deviceOf, deviceParam, deviceParts, plainN
 interface ChoiceProps { label: string; empty: string; value: string; devices: SoundDevice[]; without?: string; onChange: (value: string) => void }
 
 /** The chosen device stays on the list also when it is not connected. */
-function Choice({ label, empty, value, devices, without = '', onChange }: ChoiceProps) {
+export function DeviceChoice({ label, empty, value, devices, without = '', onChange }: ChoiceProps) {
   const left = without ? deviceOf(devices, without) : undefined;
   const choices = deviceChoices(devices).filter(({ device }) => device !== left);
   const chosen = value ? deviceOf(devices, value) : undefined;
@@ -33,8 +33,8 @@ export function SoundDeviceFields({ param, onChange, notify }: { param?: string;
       <label className="field"><span>{t('Co zmienić')}</span><div className="select"><select className="input" value={parts.kind} onChange={(event) => change({ kind: event.target.value, first: '', second: '' })}>
         {DEVICE_KINDS.map((kind) => <option key={kind} value={kind}>{t(kind)}</option>)}
       </select><ChevronDown size={18} /></div></label>
-      <Choice label={t('Urządzenie')} empty={t('Następne z listy')} value={parts.first} devices={list} onChange={(first) => change({ first })} />
-      {parts.first && <Choice label={t('Na zmianę z')} empty={t('Bez drugiego urządzenia')} value={parts.second} devices={list} without={parts.first} onChange={(second) => change({ second })} />}
+      <DeviceChoice label={t('Urządzenie')} empty={t('Następne z listy')} value={parts.first} devices={list} onChange={(first) => change({ first })} />
+      {parts.first && <DeviceChoice label={t('Na zmianę z')} empty={t('Bez drugiego urządzenia')} value={parts.second} devices={list} without={parts.first} onChange={(second) => change({ second })} />}
     </>
   );
 }

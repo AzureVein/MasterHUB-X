@@ -108,6 +108,10 @@ pub fn watch_displays(clock: State<'_, DisplayClock>, watched: Watched) {
 #[tauri::command(async)]
 pub fn read_feed(address: String) -> Result<String, String> { executor::read_text(&address, FEED_LIMIT) }
 
+/// What a command of the user writes. The window asks only for commands that the user has accepted on this computer.
+#[tauri::command(async)]
+pub fn read_command(command: String) -> Result<String, String> { executor::read_command(&command) }
+
 /// The sound at the end of a timer.
 #[tauri::command]
 pub fn set_alarm(on: bool) {

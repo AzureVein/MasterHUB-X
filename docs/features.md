@@ -2,7 +2,7 @@
 
 [Wersja polska](features.pl.md)
 
-Every function of MasterHUB X, in the same groups as in the application. There are 103 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
+Every function of MasterHUB X, in the same groups as in the application. There are 109 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
 
 [Programs and files](#programs-and-files) · [Editing and text](#editing-and-text) · [Media](#media) · [Sound and microphone](#sound-and-microphone) · [Windows and screen](#windows-and-screen) · [Time and information](#time-and-information) · [Computer](#computer) · [Modules and pages](#modules-and-pages) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [On their own](#on-their-own)
 
@@ -37,6 +37,10 @@ The animations are recorded from the interface of the application with sample da
     <td width="50%" valign="top"><b>Keyboard shortcut</b><br>Presses a keyboard shortcut for you, for example Ctrl + Z. It goes to the program that is active at that moment.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><img src="images/clips/clipboard.webp" width="100%" alt="Copy to clipboard"></td>
+    <td width="50%" valign="top"><b>Copy to clipboard</b><br>Copies a prepared text to the clipboard, and you paste it where you want. In a macro it can be one of the steps.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><img src="images/clips/text.webp" width="100%" alt="Type text"></td>
     <td width="50%" valign="top"><b>Type text</b><br>Types a prepared text where the cursor is. Useful for an address, a signature or a ready reply.</td>
   </tr>
@@ -62,7 +66,7 @@ The animations are recorded from the interface of the application with sample da
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/turn-scroll.webp" width="100%" alt="Scrolling"></td>
-    <td width="50%" valign="top"><b>Scrolling</b> <i>(turned)</i><br>Scrolls what is under the pointer, like the mouse wheel.<br><br><b>Zoom</b> <i>(turned)</i><br>Zooms in and out in the active program, like Ctrl and the mouse wheel.<br><br><b>Two shortcuts</b> <i>(turned)</i><br>Turning left and right presses two different keyboard shortcuts of your choice.</td>
+    <td width="50%" valign="top"><b>Scrolling</b> <i>(turned)</i><br>Scrolls what is under the pointer, like the mouse wheel: up and down, or sideways.<br><br><b>Zoom</b> <i>(turned)</i><br>Zooms in and out in the active program, like Ctrl and the mouse wheel.<br><br><b>Two shortcuts</b> <i>(turned)</i><br>Turning left and right presses two different keyboard shortcuts of your choice.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/timeline.webp" width="100%" alt="Timeline"></td>
@@ -108,7 +112,7 @@ The animations are recorded from the interface of the application with sample da
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/sound.webp" width="100%" alt="Play a sound"></td>
-    <td width="50%" valign="top"><b>Play a sound</b><br>Plays a sound file from the disk, for example a fanfare. The next press stops it.</td>
+    <td width="50%" valign="top"><b>Play a sound</b><br>Plays a sound file from the disk, for example a fanfare, with its own volume and on the chosen speakers. The next press stops it or plays it again.<br><br><b>Stop sounds</b><br>Silences all sounds that the keys have started. Music in other programs goes on.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/volume.webp" width="100%" alt="Volume"></td>
@@ -141,11 +145,11 @@ The animations are recorded from the interface of the application with sample da
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/windows.webp" width="100%" alt="Open windows"></td>
-    <td width="50%" valign="top"><b>Open windows</b><br>Shows all open windows on the keys with a live picture. A press goes to the window, and holding only looks at it.<br><br><b>Window of a program</b><br>Shows a live picture of the window of the chosen program. A press goes to that window, and the next one to the next window of the program.<br><br><b>Look at a window</b><br>While you hold the key, a large picture of the window of the chosen program is on the screen. Then it goes away, and all windows stay in their places.</td>
+    <td width="50%" valign="top"><b>Open windows</b><br>Shows all open windows on the keys, with live pictures. A press goes to the window, and holding shows a preview. Chosen programs can be hidden.<br><br><b>Window of a program</b><br>Shows a live picture of the window of the chosen program. A press goes to that window, and the next one to the next window of the program.<br><br><b>Look at a window</b><br>While you hold the key, a large picture of the window of the chosen program is on the screen. Then it goes away, and all windows stay in their places.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/screen-part.webp" width="100%" alt="Part of the screen"></td>
-    <td width="50%" valign="top"><b>Part of the screen</b><br>Shows a chosen part of the screen or of a window live, for example a counter or a progress bar. A press goes to that window.</td>
+    <td width="50%" valign="top"><b>Part of the screen</b><br>Shows a chosen part of the screen or of a window live, for example a counter or a progress bar. A press goes to that window. It can also blink when the picture stops changing.</td>
   </tr>
 </table>
 
@@ -173,8 +177,16 @@ The animations are recorded from the interface of the application with sample da
     <td width="50%" valign="top"><b>Calendar</b><br>Shows the next meeting from a calendar and the time left. A press opens the link to the call, if the meeting has one.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><img src="images/clips/gauges.webp" width="100%" alt="Gauges in turn"></td>
+    <td width="50%" valign="top"><b>Gauges in turn</b><br>Shows the state of the computer, for example processor usage. A press goes to the next gauge on your list.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/command.webp" width="100%" alt="Value from a command"></td>
+    <td width="50%" valign="top"><b>Value from a command</b><br>Runs your command from time to time and shows its result, for example a value from your own script. A press runs it at once.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><img src="images/clips/value.webp" width="100%" alt="Value from an address"></td>
-    <td width="50%" valign="top"><b>Value from an address</b><br>Shows a number or a short text from an address on the internet or in the home network. A press reads it again.</td>
+    <td width="50%" valign="top"><b>Value from an address</b><br>Shows a number or a short text from an address on the internet or in the home network. A press reads it again or opens a page.</td>
   </tr>
 </table>
 
@@ -187,7 +199,7 @@ The animations are recorded from the interface of the application with sample da
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/monitor-input.webp" width="100%" alt="Monitor input"></td>
-    <td width="50%" valign="top"><b>Monitor input</b><br>Changes the picture source of a monitor, for example from the computer to a console. DDC/CI control has to be on in the monitor.</td>
+    <td width="50%" valign="top"><b>Monitor input</b><br>Changes the picture source of a monitor, for example from the computer to a console. DDC/CI control has to be on in the monitor.<br><br><b>Monitor input by turning</b> <i>(turned)</i><br>Turning goes through the chosen inputs of a monitor, which changes when you stop turning. The monitor needs DDC/CI control turned on.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/shutdown.webp" width="100%" alt="Turn off the computer"></td>
@@ -212,11 +224,11 @@ The animations are recorded from the interface of the application with sample da
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/profile.webp" width="100%" alt="Switch profile"></td>
-    <td width="50%" valign="top"><b>Switch profile</b><br>Switches all modules to another profile, which is another set of functions.</td>
+    <td width="50%" valign="top"><b>Switch profile</b><br>Switches all modules to another profile, which is another set of functions.<br><br><b>Automatic change of profiles</b><br>Pauses and resumes changing the profile together with the program, for example when you want to stay with one profile for a while.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/folder.webp" width="100%" alt="Button folder"></td>
-    <td width="50%" valign="top"><b>Button folder</b><br>Replaces the keys with the contents of a folder, and one of them goes back up. It can also start a program.<br><br><b>Button page</b><br>Shows another page of keys of the same profile: a chosen one, the next one or the previous one.</td>
+    <td width="50%" valign="top"><b>Button folder</b><br>Replaces the keys with the contents of a folder, and one of them goes back up. It can also start a program.<br><br><b>Button page</b><br>Shows another page of keys: a chosen one, the next one or the previous one. In a macro and in a rule it can also be a folder.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/module-brightness.webp" width="100%" alt="Module brightness"></td>

@@ -74,7 +74,7 @@ export function useClaude(notify: (message: string) => void): Claude {
 }
 
 /** Does what Claude asks for with its tools, one call after another. */
-export function useClaudeTools(context: Pick<ToolContext, 'profiles' | 'activeId' | 'macros' | 'devices'>, { ready, tools, commands }: { /** A question can be answered on the modules. */ ready: boolean; tools: boolean; /** A command can be read on the dial. */ commands: boolean }, apply: (change: NonNullable<ToolResult['change']>) => void, notify: (message: string) => void) {
+export function useClaudeTools(context: Pick<ToolContext, 'profiles' | 'activeId' | 'macros' | 'rules' | 'devices'>, { ready, tools, commands }: { /** A question can be answered on the modules. */ ready: boolean; tools: boolean; /** A command can be read on the dial. */ commands: boolean }, apply: (change: NonNullable<ToolResult['change']>) => void, notify: (message: string) => void) {
   const latest = useRef({ context, apply });
   latest.current = { context, apply };
   useEffect(() => { if (inDesktopApp()) setClaude(ready, tools, commands).catch((error) => notify(errorText(error))); }, [ready, tools, commands, notify]);

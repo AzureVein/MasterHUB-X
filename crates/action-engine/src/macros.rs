@@ -69,6 +69,9 @@ pub struct Macro {
     /// How many times the steps run. Zero means until it is stopped.
     #[serde(default = "once")]
     pub times: u32,
+    /// Keys go as the codes of a physical keyboard, in every step.
+    #[serde(default)]
+    pub game: bool,
 }
 
 fn once() -> u32 { 1 }
@@ -85,7 +88,7 @@ pub struct DueStep {
 pub enum Work {
     Action { action: Action, level: Option<u8> },
     /// Takes long. Has to end soon after `cancelled` becomes true.
-    Play { events: Vec<InputEvent>, gap: Option<u64>, times: u32, cancelled: Arc<AtomicBool> },
+    Play { events: Vec<InputEvent>, gap: Option<u64>, times: u32, game: bool, cancelled: Arc<AtomicBool> },
 }
 
 struct Run {
@@ -155,14 +158,14 @@ impl MacroRunner {
                     Some(Step::Wait { wait, .. }) => run.at = Some(now + Duration::from_millis((*wait).clamp(1, LONGEST_WAIT_MS))),
                     Some(Step::Action { action, level, .. }) => {
                         run.at = None;
-                        due.push(DueStep { run: run.number, control: run.control.clone(), work: Work::Action { action: action.clone(), level: *level } });
+                        due.push(DueStep { run: run.number, control: run.control.clone(), work: Work::Action { action: Action { game: action.game || run.steps.game, ..action.clone() }, level: *level } });
                     }
                     Some(Step::Recording { recording, gap, .. }) => {
                         run.at = None;
                         // A recording alone repeats by itself, because this thread is not exact enough for short times.
                         let times = if run.steps.steps.len() == 1 { run.left.replace(0).map_or(0, |left| left.saturating_add(1)) } else { 1 };
                         let gap = gap.map(|gap| gap.clamp(GAP_RANGE_MS.0, GAP_RANGE_MS.1));
-                        due.push(DueStep { run: run.number, control: run.control.clone(), work: Work::Play { events: recording.clone(), gap, times, cancelled: run.cancelled.clone() } });
+                        due.push(DueStep { run: run.number, control: run.control.clone(), work: Work::Play { events: recording.clone(), gap, times, game: run.steps.game, cancelled: run.cancelled.clone() } });
                     }
                     None if run.left == Some(0) => break,
                     None => {
@@ -199,7 +202,7 @@ pub fn plan_step(action: &Action, level: Option<u8>) -> Result<Option<Task>, Str
     let motion = match action.kind {
         ActionType::Volume | ActionType::AppVolume | ActionType::OtherVolume | ActionType::Microphone | ActionType::Brightness | ActionType::ModuleBrightness | ActionType::ObsVolume => Motion::Level { value: level.ok_or("Ustaw poziom.")?, change: 0 },
         // A macro inside a macro could run forever. The others belong to a control.
-        ActionType::Macro | ActionType::Timer | ActionType::Stopwatch | ActionType::Pomodoro | ActionType::Weather | ActionType::Calendar | ActionType::WebValue | ActionType::Screen | ActionType::KeyFolder
+        ActionType::Macro | ActionType::Timer | ActionType::Stopwatch | ActionType::Pomodoro | ActionType::Weather | ActionType::Calendar | ActionType::WebValue | ActionType::ScriptValue | ActionType::Gauges | ActionType::Screen | ActionType::KeyFolder
             | ActionType::Windows | ActionType::PeekWindow | ActionType::ScreenPart | ActionType::Clips | ActionType::Crank => return Err("Ta akcja nie działa w makrze.".into()),
         kind if kind.is_continuous() => return Err("Ta akcja nie działa w makrze.".into()),
         _ => Motion::Once,
@@ -413,5 +416,25 @@ mod tests {
         let action: Action = serde_json::from_str(r#"{"type": "brightness"}"#).unwrap();
         assert_eq!(plan_step(&action, Some(30)), Ok(Some(Task::Brightness(crate::Screens::All, Adjust::To(30)))));
         assert!(plan_step(&action, None).is_err());
+    }
+
+    #[test]
+    fn game_mode_of_a_macro_covers_every_step() {
+        let steps = r#"[{"action":{"type":"keys","param":"W"}},{"recording":[{"after":0,"key":87,"scan":17}],"gap":null}]"#;
+        for game in [false, true] {
+            let text = format!(r#"{{"name":"M","steps":{steps},"onError":"stop","repeat":"ignore","game":{game}}}"#);
+            let mut runner = MacroRunner::default();
+            let mut now = Instant::now();
+            runner.set_macros(HashMap::from([("m".into(), serde_json::from_str(&text).unwrap())]));
+            runner.start("m", None, now).unwrap();
+            let step = runner.due(now, |_| true).remove(0);
+            let Work::Action { action, level } = step.work else { panic!("an action was expected") };
+            let expected = if game { Task::GameShortcut(vec![0x57]) } else { Task::Shortcut(vec![0x57]) };
+            assert_eq!(plan_step(&action, level), Ok(Some(expected)));
+            runner.done(step.run, Ok(()), now);
+            now += Duration::from_secs(1);
+            let Work::Play { game: played, .. } = runner.due(now, |_| true).remove(0).work else { panic!("a recording was expected") };
+            assert_eq!(played, game);
+        }
     }
 }
