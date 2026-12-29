@@ -43,6 +43,7 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.35.0 | Game mode, copying to the clipboard, a chosen page in macros and rules, a value from a command, colors and a bar for values, gauges in turn, live values in labels, two places on one clock, the size of a step, more options for sounds, open windows and the part of the screen, a pause of automatic profiles, a faster start with Windows |
 | 0.36.0 | Living backgrounds that react to a press and to music, twelve new themes, a screen saver, lights in time with music, several functions on a knob, volume of a monitor, a guided test of the modules, icons of the original programs in the integrations |
 | 0.37.0 | The rest of OBS Studio, thirteen realistic backgrounds, backgrounds with live data, sixteen new themes, looks that depend on a condition |
+| 0.38.0 | Starting games with their covers, ready profiles for games, a ready set for OBS Studio, looks that depend on Home Assistant, copying a look, five realistic backgrounds, themes of the season |
 
 Version 1.0 follows after more tests by users on their own hardware.
 
@@ -61,7 +62,7 @@ The connection uses the WebSocket server built into OBS Studio.
 - **Screens**: a dial pet, small games
 - **Appearance**: ready looks of the dial, Stream Deck icon packs
 - **Profiles**: a profile for calls, a day mode, fitting a profile to the owned modules, a shared folder, a gallery, profiles made for installed programs, suggestions of actions, light on the key that is usually pressed next
-- **Games**: ready profiles, a list of installed games, a virtual joystick
+- **Games**: more ready profiles and stores, a virtual joystick
 - **Streaming**: Streamlabs Desktop, Twitch (needs an account of the user)
 - **Other AI providers**: ChatGPT (Codex), Gemini (Antigravity) and Muse (Muse Code) next to Claude, both for notifications of their sessions and as the assistant. Each uses the official program of the provider and the account of the user
 - **Hardware**: two modules of the same kind, starting again after a failure

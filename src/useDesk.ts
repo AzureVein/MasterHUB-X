@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DialState } from './dialMenu';
 import { errorText, t } from './i18n';
 import { PARENT_PAGE } from './keyPages';
-import { inDesktopApp, listWindows, subscribeClips, subscribePictures, subscribeSheet, watchClips, watchPictures } from './lib';
+import { inOrderOfPlay } from './games';
+import { inDesktopApp, listGames, listWindows, subscribeClips, subscribePictures, subscribeSheet, watchClips, watchPictures, type InstalledGame } from './lib';
 import { screenContent } from './looks';
 import { hasScreen } from './model';
 import { sheetView, type SheetKind } from './sheet';
@@ -30,13 +31,20 @@ export function useClips(on: boolean, notify: (message: string) => void): Clip[]
   return clips;
 }
 
-/** Open windows or copied things on all keys. `onPage` tells whether the change of the page belonged to the sheet. */
+/** Open windows, copied things or games on all keys. `onPage` tells whether the change of the page belonged to the sheet. */
 export function useSheet(view: Profile, place: string, clips: Clip[], notify: (message: string) => void): { view: Profile; onPage: (target: string) => boolean } {
   const [sheet, setSheet] = useState<{ kind: SheetKind; page: number } | null>(null);
   const [windows, setWindows] = useState<OpenWindow[]>([]);
+  const [games, setGames] = useState<InstalledGame[]>([]);
   const open = useRef(sheet);
   open.current = sheet;
   useSubscription(useCallback(() => subscribeSheet((kind) => {
+    if (kind === 'games') {
+      const show = (again: boolean) => listGames(again).then((found) => setGames(inOrderOfPlay(found)));
+      // A game may have been installed since the last search, which takes a moment.
+      show(false).then(() => { setSheet({ kind, page: 0 }); return show(true); }).catch((error) => notify(errorText(error)));
+      return;
+    }
     if (kind !== 'windows') { setSheet(kind && { kind, page: 0 }); return; }
     listed().then((found) => { setWindows(found); setSheet({ kind, page: 0 }); }, (error) => notify(errorText(error)));
   }), [notify]), notify);
@@ -52,7 +60,7 @@ export function useSheet(view: Profile, place: string, clips: Clip[], notify: (m
     const interval = window.setInterval(() => void listed().then((found) => setWindows((old) => { const next = sameOrder(old, found); return JSON.stringify(next) === JSON.stringify(old) ? old : next; }), () => {}), LOOK_AGAIN);
     return () => window.clearInterval(interval);
   }, [kind]);
-  const shown = useMemo(() => sheet ? sheetView(view, sheet.kind, sheet.page, windows, clips) : view, [view, sheet, windows, clips]);
+  const shown = useMemo(() => sheet ? sheetView(view, sheet.kind, sheet.page, { windows, clips, games }) : view, [view, sheet, windows, clips, games]);
   const onPage = useCallback((target: string) => {
     if (!open.current || (target !== PARENT_PAGE && target !== 'next')) return false;
     setSheet(target === 'next' ? { ...open.current, page: open.current.page + 1 } : null);

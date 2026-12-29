@@ -6,6 +6,7 @@ export const SCENES: Record<SceneId, [name: string, color: string, color2: strin
   garage: ['Ciemne studio', '#ff4a26', '#4f86ff'], metro: ['Zatopiony peron', '#ffd08a', '#35d6c0'], station: ['Stacja orbitalna', '#ffb45a', '#4fa8ff'], clock: ['Mechanizm zegara', '#ffc06a', '#5a8cff'],
   hearth: ['Kominek', '#ff8a1e', '#ff3214'], hole: ['Czarna dziura', '#ff9b3a', '#8b5bff'], sakura: ['Kwitnąca wiśnia', '#ff9ecb', '#6a4a9a'], koi: ['Staw koi', '#ff6a2a', '#1f8f8a'], lamp: ['Lampa lawowa', '#ff5a24', '#7a1c78'],
   tokyo: ['Tokio nocą', '#ff3f9a', '#2fd8ff'], north: ['Zorza nad chatą', '#2bff9a', '#9b5bff'], ice: ['Zamarznięta szyba', '#ffb060', '#8fc4ff'], summer: ['Letnia noc', '#d6ff5a', '#3f6fd0'],
+  storm: ['Burza', '#6f8cff', '#dfe9ff'], reef: ['Rafa', '#2fe0d0', '#1b6bff'], grove: ['Zaczarowany las', '#5affb0', '#9b6bff'], dunes: ['Wydmy', '#ffb03a', '#ff4f8a'], frost: ['Mroźny szczyt', '#cfe8ff', '#3f9bff'],
   spectrum: ['Widmo muzyki', '#8b66f6', '#3fc8ff'], time: ['Duży zegar', '#8b66f6', '#3fc8ff'], graph: ['Obciążenie komputera', '#8b66f6', '#3fc8ff'],
   drive: ['Nocna jazda', '#ff4fae', '#3fc8ff'], warp: ['Nadświetlna', '#8b66f6', '#3fc8ff'], plasma: ['Plazma', '#e0457b', '#5b4bff'],
   digits: ['Cyfrowy deszcz', '#39e06b', '#b6ffd0'], waves: ['Fala dźwięku', '#a98bff', '#3fc8ff'], sparks: ['Iskry', '#ff8a2a', '#ff3b45'],
@@ -14,7 +15,7 @@ export const SCENES: Record<SceneId, [name: string, color: string, color2: strin
 };
 export const SCENE_IDS = Object.keys(SCENES) as SceneId[];
 export const SCENE_GROUPS: [name: string, ids: SceneId[]][] = [
-  ['Realistyczne', ['garage', 'metro', 'station', 'clock', 'hearth', 'hole', 'sakura', 'koi', 'lamp', 'tokyo', 'north', 'ice', 'summer']],
+  ['Realistyczne', ['garage', 'metro', 'station', 'clock', 'hearth', 'hole', 'sakura', 'koi', 'lamp', 'tokyo', 'north', 'ice', 'summer', 'storm', 'reef', 'grove', 'dunes', 'frost']],
   ['Dane na żywo', ['spectrum', 'time', 'graph']],
   ['Rysowane', ['drive', 'warp', 'plasma', 'digits', 'waves', 'sparks', 'circuit', 'deep', 'aurora', 'snow', 'lava', 'pond']],
 ];

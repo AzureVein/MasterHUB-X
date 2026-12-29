@@ -1,4 +1,4 @@
-use crate::{claude, installed, programs};
+use crate::{claude, games, installed, programs};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::core::{w, HSTRING, PCWSTR, PWSTR};
@@ -28,7 +28,19 @@ pub fn open(target: &str, arguments: &str) -> Result<(), String> {
 /// With `again`, a program that is already in front shows its next window, or puts its only one away.
 pub fn show_or_open(target: &str, arguments: &str, again: bool) -> Result<(), String> {
     let windows = installed::program_file(target, arguments).map(|file| programs::windows_of(&file)).unwrap_or_default();
-    let Some(nearest) = windows.first().copied() else { return open(target, arguments) };
+    if windows.is_empty() { open(target, arguments) } else { show(&windows, again) }
+}
+
+/// Goes to a game that already runs, or starts it. A game has only one window worth showing, so another press never hides it.
+pub fn show_or_start_game(start: &str) -> Result<(), String> {
+    let windows = games::find(start).map(|game| programs::windows_with(|file| games::is_part(&game, file))).unwrap_or_default();
+    if !windows.is_empty() { return show(&windows, false); }
+    if Path::new(start).is_absolute() || !start.contains("://") { return open(start, ""); }
+    execute(start, "", None).map_err(|error| if error.is_empty() { "Nie udało się uruchomić gry. Sprawdź, czy jej sklep jest zainstalowany.".into() } else { error })
+}
+
+fn show(windows: &[HWND], again: bool) -> Result<(), String> {
+    let nearest = windows[0];
     // SAFETY: plain calls. A dialog counts as the window that it belongs to.
     let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) };
     // A window that has just been put away stays in front for a moment.

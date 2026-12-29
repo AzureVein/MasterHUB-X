@@ -71,6 +71,7 @@ pub fn command_file(command: &str) -> Option<String> {
 
 /// The file that runs after this command: a full path, or only a name when the place is not known. In lower case.
 pub(crate) fn program_file(target: &str, arguments: &str) -> Option<String> {
+    if target.contains("://") { return crate::games::find(target)?.program; }
     let file = if target.starts_with(STORE_PREFIX) {
         installed_programs(false).ok()?.into_iter().find(|item| item.start.eq_ignore_ascii_case(target))?.program?
     } else if target.to_lowercase().ends_with(".lnk") {
@@ -157,7 +158,7 @@ fn executable_of(manifest: &str, application: &str) -> Option<String> {
     file.ends_with(".exe").then_some(file)
 }
 
-fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let start = tag.match_indices(name).find(|(at, _)| (*at == 0 || tag.as_bytes()[at - 1].is_ascii_whitespace()) && tag[at + name.len()..].starts_with("=\""))?.0 + name.len() + 2;
     tag[start..].split('"').next()
 }

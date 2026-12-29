@@ -20,7 +20,7 @@ test('the keys are read from the upper left one in every position', () => {
 
 test('windows take the keys and leave the other controls', () => {
   const profile = { ...newProfile('p', 'P'), bindings: { 'button-1': { press: { type: 'play' } }, dial: { turn: { type: 'volume' } } } };
-  const view = sheetView(profile, 'windows', 0, [window(5, 'obs64.exe', 'OBS'), window(6, 'notepad.exe', 'a.txt'), window(7, 'notepad.exe', 'b.txt')], []);
+  const view = sheetView(profile, 'windows', 0, { windows: [window(5, 'obs64.exe', 'OBS'), window(6, 'notepad.exe', 'a.txt'), window(7, 'notepad.exe', 'b.txt')], clips: [], games: [] });
   assert.deepEqual(view.bindings['button-1'], { press: { type: 'page', param: 'parent' } });
   assert.deepEqual(view.bindings.dial, profile.bindings.dial);
   assert.deepEqual(['button-2', 'button-3', 'button-4'].map((key) => defaultCaption(view.bindings[key].press, names)), ['Obs64', 'a.txt', 'b.txt']);
@@ -32,7 +32,7 @@ test('windows take the keys and leave the other controls', () => {
 test('more than fourteen things have pages', () => {
   assert.deepEqual([0, 14, 15, 26, 27].map(sheetPages), [1, 1, 2, 2, 3]);
   const windows = Array.from({ length: 20 }, (_, index) => window(index, `p${index}.exe`));
-  const pages = [0, 1, 2].map((page) => sheetView(newProfile('p', 'P'), 'windows', page, windows, []));
+  const pages = [0, 1, 2].map((page) => sheetView(newProfile('p', 'P'), 'windows', page, { windows: windows, clips: [], games: [] }));
   assert.deepEqual(pages.map((view) => Object.values(view.bindings).filter(({ hold }) => hold).length), [13, 7, 13]);
   assert.equal(pages[1].looks['button-15'].label, '2 / 2');
 });

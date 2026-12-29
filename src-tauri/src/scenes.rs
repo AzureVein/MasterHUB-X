@@ -20,9 +20,10 @@ static HALF_DAY: AtomicBool = AtomicBool::new(false);
 /// The other screens wait no longer for the graphics card.
 const PATIENCE: Duration = Duration::from_millis(30);
 /// Drawn instead of a realistic scene on a computer whose graphics card cannot do it.
-const INSTEAD: [(&str, &str); 13] = [
+const INSTEAD: [(&str, &str); 18] = [
     ("garage", "drive"), ("metro", "deep"), ("station", "warp"), ("clock", "circuit"), ("hearth", "sparks"), ("hole", "warp"), ("sakura", "snow"),
     ("koi", "pond"), ("lamp", "lava"), ("tokyo", "digits"), ("north", "aurora"), ("ice", "snow"), ("summer", "sparks"),
+    ("storm", "waves"), ("reef", "pond"), ("grove", "aurora"), ("dunes", "lava"), ("frost", "snow"),
 ];
 
 /// A scene as the user has set it, on a picture of this size.

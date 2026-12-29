@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.38.0] - 2026-12-29
+
+### Added
+
+- **Starting games.** A key starts a game from Steam, Epic Games, GOG or Xbox, or shows its window when it already runs. The key shows the cover of the game and whether it runs. Without a chosen game the key shows all of them on the keys, with the last played ones first.
+- **Ready profiles for games**, made in the menu of profiles: one with common keys for any installed game, and seven with the default keys of Baldur's Gate 3, Counter-Strike 2, Diablo IV, Fortnite, League of Legends, Minecraft and VALORANT. Such a profile switches on together with its game and sends the keys in game mode.
+- **Ready set for OBS Studio.** One button makes a folder of keys with the scenes, the sound and the sources that OBS has at the moment, next to recording and streaming.
+- **Looks that depend on Home Assistant**: a device is on or off, or a sensor is above or below a limit.
+- **Copying a look** from one key to others, with its looks for conditions. Texts, icons and pictures can stay or be copied too.
+- **Five new realistic backgrounds with themes**: a storm over a lake, a coral reef, an enchanted forest, dunes at sunset and a frozen peak.
+- **Themes of the season** stand at the beginning of the list of themes.
+
+### Fixed
+
+- Thin steps in the clouds and the fog of some realistic backgrounds on some graphics cards.
+
+### Known limitations
+
+- The ready keys are the default ones of each game. After a change of the keys in the game, the profile has to be changed too.
+- A game with protection against cheating may ignore keys that a program sends.
+- Games of other stores, such as Riot Client or Battle.net, are not on the list. The function `Start a program` starts them.
+- When a store does not say which file starts a game, the application cannot tell that it runs, and its profile is switched on by hand.
+
 ## [0.37.0] - 2026-12-29
 
 ### Added

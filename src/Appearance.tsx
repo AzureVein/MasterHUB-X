@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, CircleSlash, Clock, Disc3, Gauge, ImagePlus, Palette, Plus, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
+import { ChevronDown, CircleSlash, Clock, CopyCheck, Disc3, Gauge, ImagePlus, Palette, Plus, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
 import { keepAnimation } from './animations';
 import { MOST_LINES } from './caption';
 import { lookKey, type DialState } from './dialMenu';
@@ -160,11 +160,13 @@ interface AppearanceProps {
   theme: Theme;
   onTheme: () => void;
   onNewTheme: (look: KeyLook) => void;
+  /** Opens the choice of the keys that take over this look. */
+  onCopyLook: (control: string) => void;
   notify: (message: string) => void;
 }
 
 /** Everything about the screen of one key or of the dial. What is not changed here comes from the theme. */
-export function Appearance({ control, gesture, profile, names, displays, state, shared, edit, theme, onTheme, onNewTheme, notify }: AppearanceProps) {
+export function Appearance({ control, gesture, profile, names, displays, state, shared, edit, theme, onTheme, onNewTheme, onCopyLook, notify }: AppearanceProps) {
   const key = lookKey(control, gesture);
   const look = profile.looks[key] ?? {};
   const style = themeStyle(profile, control);
@@ -338,6 +340,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         {!dial && changed.length > 0 && <button className="button" data-field="new-theme" onClick={() => onNewTheme(look)}><Palette size={18} />{t('Zrób z tego motyw')}</button>}
       </Fold>}
       {!isSong && rules.length < LOOK_RULES && <button className="button quiet" data-field="add-when" onClick={addRule}><Plus size={18} />{t('Inny wygląd, gdy…')}</button>}
+      {!dial && Object.keys(look).length > 0 && <button className="button quiet" data-field="copy-look" onClick={() => onCopyLook(control)}><CopyCheck size={18} />{t('Skopiuj wygląd na inne')}</button>}
     </section>
   );
 }

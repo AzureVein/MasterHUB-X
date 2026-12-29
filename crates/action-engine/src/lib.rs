@@ -48,7 +48,7 @@ impl Timing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionType {
-    App, Keys, Text, CopyText, Macro, StopSounds, AutoProfiles, TurnInput, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
+    App, Game, Keys, Text, CopyText, Macro, StopSounds, AutoProfiles, TurnInput, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, Shutdown, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
     ObsStudio, ObsPreview, ObsTransition, ObsScenes, ObsFilter, ObsCollection, ObsProfile, ObsMedia, ObsScreenshot, ObsSplit, ObsChapter, ObsRefresh, ObsHotkey, ObsText, ObsProjector,
     /// Only shows how OBS is doing.

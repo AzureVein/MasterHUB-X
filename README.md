@@ -82,7 +82,7 @@
   </tr>
 </table>
 
-<p align="center"><b><a href="docs/features.md">See all 127 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
+<p align="center"><b><a href="docs/features.md">See all 128 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
 
 <details>
 <summary><b>Everything it does</b></summary>
@@ -120,12 +120,12 @@ All of it is optional and off until it is turned on.
 
 ### Screens and lights
 
-- **Appearance** of every screen, independent of the action: still and animated pictures, about 2000 icons, colors, backgrounds, frames and captions with several lines. An active function can have a look of its own, and so can a condition, for example a hot processor or a program that runs.
-- **Themes**: the background, the style of the keys, the dial and the light in one. Thirty-seven are ready, and others can be made and shared as files. Every page and folder can have its own, and the modules show a theme before it is used.
+- **Appearance** of every screen, independent of the action: still and animated pictures, about 2000 icons, colors, backgrounds, frames and captions with several lines. An active function can have a look of its own, and so can a condition, for example a hot processor, a program that runs or a lamp that is on. A look can be copied to other keys.
+- **Themes**: the background, the style of the keys, the dial and the light in one. Forty-two are ready, those of the season first, and others can be made and shared as files. Every page and folder can have its own, and the modules show a theme before it is used.
 - **Weather, calendar and Pomodoro** on the keys and on the dial, with clocks of other time zones and values from any address.
 - **Gauges, clock, timer and stopwatch**: processor, graphics card, memory, disks, network and battery.
 - **Lighting** of the base and of each knob and fader, different on every page, with a live preview. The base can warn about a recording, a call or a muted microphone.
-- **Living backgrounds**: twenty-eight moving scenes across the keys and on the dial. Some are realistic and drawn by the graphics card, and others show the music, the time or the load of the computer. A press sends a wave through the scene, and the scene can move with the music. They stop during a full-screen game or film and on battery power.
+- **Living backgrounds**: thirty-three moving scenes across the keys and on the dial. Some are realistic and drawn by the graphics card, and others show the music, the time or the load of the computer. A press sends a wave through the scene, and the scene can move with the music. They stop during a full-screen game or film and on battery power.
 - **Lights in time with music**, from whatever the speakers play.
 - **Resting**: the modules show a screen saver with a clock, and go dark later. The first press can only wake them.
 
@@ -143,9 +143,15 @@ All of it is optional and off until it is turned on.
 - **Rules**: an action or a macro started by a program, a time, a reading of the computer or an event in OBS Studio.
 - **Profiles** that change with the program in use or the title of its window.
 
+### Games
+
+- **Installed games on the keys** with their covers, from Steam, Epic Games, GOG and Xbox. A press starts a game or shows its window.
+- **Ready profiles** for popular games, and one for any other. They switch on together with the game.
+- **Game mode** sends keys as the codes of a physical keyboard, for games that ignore ordinary shortcuts.
+
 ### Integrations
 
-- **OBS Studio**: recording, streaming, replay buffer, virtual camera, studio mode, scenes, transitions, filters, sources and their volume, screenshots and lost frames. The keys show the real state.
+- **OBS Studio**: recording, streaming, replay buffer, virtual camera, studio mode, scenes, transitions, filters, sources and their volume, screenshots and lost frames. The keys show the real state, and a ready set fits the scenes and sources that you have.
 - **Home Assistant**: devices, scenes, scripts and sensors on the keys, the knobs, the faders and the dial. The keys follow the state of the devices.
 - **Spotify**: liking the playing track, playlists with their covers on keys and chosen with the dial, the next track in the queue, and choosing the device that plays together with its volume.
 - **Claude**: the state of all open Claude Code sessions on the screens, answering questions from the keys and the dial, ready prompts, new sessions and interrupting on keys, the limit of the subscription, building profiles with Claude, and an assistant in the window. Off by default, and it needs Claude Code on the same computer.

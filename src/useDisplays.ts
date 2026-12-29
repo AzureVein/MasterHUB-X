@@ -7,6 +7,7 @@ import { metLook } from './whenLook';
 import { homeNote, homeStatus, homeWidget, type HomeState } from './home';
 import { countsTime, obsStatus, obsWidget, type ObsState } from './obs';
 import { isTimer, programName } from './model';
+import { useGameCovers } from './gameCovers';
 import { usePlaylistCovers } from './usePlaylists';
 import { useProgramIcons } from './useProgramIcons';
 import { WARNING_IDS } from './moduleLights';
@@ -184,7 +185,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const sources = asleep.current ? [] : shown.flatMap(({ show, action }) => !show && isFeed(action) ? sourcesOf(action, commands) : []);
   const { feeds, problems, refresh } = useFeeds(sources, now);
   const slow = sources.length > 0 || waitsFor('time');
-  const programs = JSON.stringify([...new Set([...conditions.flatMap((item) => item.type === 'running' && item.program ? [item.program] : []), ...shown.flatMap(({ show, action }) => (!show || show.type === 'icon' || show.type === 'none') && action?.type === 'app' && action.shows && action.param ? [action.param] : [])])].sort());
+  const programs = JSON.stringify([...new Set([...conditions.flatMap((item) => item.type === 'running' && item.program ? [item.program] : []), ...shown.flatMap(({ show, action }) => (!show || show.type === 'icon' || show.type === 'none') && (action?.type === 'app' || action?.type === 'game') && action.shows && action.param ? [action.param] : [])])].sort());
   const { warnings, help } = settings;
   const dialHasPicture = Boolean(screenContent(view, 'dial', dialState).look.image);
   const dialShowsSong = screenContent(view, 'dial', dialState).show?.type === 'song';
@@ -297,7 +298,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   /** A gauge or a clock chosen for the screen has nothing to do with the action. */
   const status = (control: string, state = dialState): ObsStatus | undefined => {
     const { show, action } = screenContent(view, control, state);
-    if (action?.type === 'app' && action.shows && (!show || show.type === 'icon' || show.type === 'none')) return running.includes(action.param ?? '') ? 'on' : 'off';
+    if ((action?.type === 'app' || action?.type === 'game') && action.shows && (!show || show.type === 'icon' || show.type === 'none')) return running.includes(action.param ?? '') ? 'on' : 'off';
     if (!show && action?.type === 'autoProfiles') return settings.autoProfiles ? 'on' : 'off';
     if (!show && action?.type === 'away') return away ? 'on' : 'off';
     if (!show && action?.type === 'crank') return crank ? 'on' : 'off';
@@ -305,10 +306,12 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     return show && show.type !== 'icon' ? undefined : obsStatus(action, obs) ?? homeStatus(action, home) ?? spotifyStatus(action, spotify) ?? claudeLook(action, claude).status ?? deviceStatus(action, devices) ?? playerStatus(action, song);
   };
   const pictureOf = useProgramIcons(view, settings.siteIcons);
-  const coverOf = usePlaylistCovers(view, connected);
+  const playlistOf = usePlaylistCovers(view, connected);
+  const gameOf = useGameCovers(view);
+  const coverOf = (action?: Action) => playlistOf(action) ?? gameOf(action);
   const live = (control: string, state: DialState = dialState): Live => {
     const { look, show, action } = screenContent(view, control, state);
-    const met = metLook(look, { now, running, front, readings, muted: Boolean(computer?.microphoneMuted), call: Boolean(computer?.call), playing: Boolean(song?.playing), obs }, held.current);
+    const met = metLook(look, { now, running, front, readings, muted: Boolean(computer?.microphoneMuted), call: Boolean(computer?.call), playing: Boolean(song?.playing), obs, home }, held.current);
     const texts = show && show.type !== 'icon' ? {} : spotifyTexts(action, spotify);
     const note = show && show.type !== 'icon' ? undefined : homeNote(action, home) ?? texts.note;
     const { tint, bare, caption: words } = show ? {} as ClaudeLook : action?.type === 'whatsappUnread' ? whatsappLook(action, computer?.unread) : action?.type === 'clips' ? deskLook(action) : action?.type === 'crank' && crank ? { caption: crank.ready ? t('Obracaj') : t('Nagrywam') } : claudeLook(action, claude);

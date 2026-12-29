@@ -2,11 +2,13 @@ import { t } from './i18n.ts';
 import { PARENT_PAGE } from './keyPages.ts';
 import { programName } from './model.ts';
 import { turnOf } from './orientation.ts';
+import type { InstalledGame } from './lib.ts';
 import type { Bindings, KeyLook, Profile } from './types.ts';
 import type { Clip, OpenWindow } from './windows.ts';
 
 /** What takes all keys for a while. */
-export type SheetKind = 'windows' | 'clips';
+export type SheetKind = 'windows' | 'clips' | 'games';
+export interface SheetThings { windows: OpenWindow[]; clips: Clip[]; games: InstalledGame[] }
 const [COLUMNS, ROWS] = [5, 3];
 
 /** The keys as they are read, from the upper left one, for each turn of the module. */
@@ -35,14 +37,16 @@ function windowEntries(windows: OpenWindow[]): Entry[] {
 const PINNED = '#a98bff';
 const clipEntries = (clips: Clip[]): Entry[] => clips.map(({ pinned }, index) => ({ bindings: { press: { type: 'clips', param: String(index) }, hold: { type: 'clips', param: `${index}\npin` } }, ...(pinned ? { look: { frame: PINNED } } : {}) }));
 
+const gameEntries = (games: InstalledGame[]): Entry[] => games.map(({ start, name }) => ({ bindings: { press: { type: 'game', param: start, name } } }));
+
 /** How many pages of keys there are. The first key leads back, and with more pages the last one leads on. */
 export function sheetPages(count: number): number { return count <= 14 ? 1 : Math.ceil(count / 13); }
 
 /** The profile with the sheet on its keys. Everything else works as before. */
-export function sheetView(profile: Profile, kind: SheetKind, page: number, windows: OpenWindow[], clips: Clip[]): Profile {
+export function sheetView(profile: Profile, kind: SheetKind, page: number, { windows, clips, games }: SheetThings): Profile {
   const isKey = (control: string) => control.startsWith('button-');
   const others = <T>(items: Record<string, T>) => Object.fromEntries(Object.entries(items).filter(([control]) => !isKey(control)));
-  const entries = kind === 'windows' ? windowEntries(windows) : clipEntries(clips);
+  const entries = kind === 'windows' ? windowEntries(windows) : kind === 'games' ? gameEntries(games) : clipEntries(clips);
   const pages = sheetPages(entries.length);
   const [back, ...free] = keysInOrder(turnOf(profile, 'keys'));
   const forward = pages > 1 ? free.pop() : undefined;
@@ -52,6 +56,6 @@ export function sheetView(profile: Profile, kind: SheetKind, page: number, windo
   const looks: Record<string, KeyLook> = others(profile.looks);
   shown.forEach((entry, index) => { bindings[free[index]] = entry.bindings; if (entry.look) looks[free[index]] = entry.look; });
   if (forward) { bindings[forward] = { press: { type: 'page', param: 'next' } }; looks[forward] = { label: `${at + 1} / ${pages}` }; }
-  if (!shown.length) looks[free[6]] = { label: kind === 'windows' ? t('Brak okien') : t('Jeszcze nic'), place: 'middle' };
+  if (!shown.length) looks[free[6]] = { label: kind === 'windows' ? t('Brak okien') : kind === 'games' ? t('Brak gier') : t('Jeszcze nic'), place: 'middle' };
   return { ...profile, bindings, looks };
 }

@@ -13,7 +13,7 @@ const ROWS = 200;
 
 interface FieldsProps { action: Action; onChange: (text: string, name?: string) => void }
 
-function EntityDialog({ action, onPick, onClose }: { action: Action; onPick: (id: string, name: string) => void; onClose: () => void }) {
+export function EntityDialog({ action, onPick, onClose }: { action: Action; onPick: (id: string, name: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { entities } = useContext(HomeContext);
   const [search, setSearch] = useState('');
@@ -41,6 +41,22 @@ function EntityDialog({ action, onPick, onClose }: { action: Action; onPick: (id
       </div>
       <div className="dialog-buttons"><button className="button field-button" onClick={onClose}>{t('Anuluj')}</button></div>
     </dialog>
+  );
+}
+
+/** A device for a condition, chosen from the list or typed while there is no connection. */
+export function EntityField({ entity, name, onChange }: { entity: string; name?: string; onChange: (entity: string, name?: string) => void }) {
+  const { phase, devices } = useContext(HomeContext);
+  const [open, setOpen] = useState(false);
+  const action: Action = { type: 'haShow', param: entity };
+  const label = t('Urządzenie');
+  return (
+    <div className="field"><span>{label}</span>
+      {phase === 'connected' ? <button className="input program-select" data-field="when-entity" aria-label={label} onClick={() => setOpen(true)}>
+        {entity ? <><ActionIcon action={action} /><span>{name || devices[entity]?.name || entityName(entity)}</span></> : <span className="hint">{t('Wybierz z listy')}</span>}<ChevronDown size={18} />
+      </button> : <input className="input" data-field="when-entity-id" aria-label={label} spellCheck={false} defaultValue={entity} placeholder={t('np. light.biurko')} onBlur={(event) => onChange(event.target.value.trim())} />}
+      {phase !== 'connected' && <p className="hint field-hint">{t('Po połączeniu z Home Assistant wybierzesz nazwę z listy.')}</p>}
+      {open && <EntityDialog action={action} onPick={onChange} onClose={() => setOpen(false)} />}</div>
   );
 }
 

@@ -1,5 +1,5 @@
 import {
-  Bot, BotMessageSquare, ChartPie, CircleStop, MessageCircle, MessageCircleMore, MessageCircleReply, MessageSquareText, MessagesSquare,
+  Bot, Gamepad2, BotMessageSquare, ChartPie, CircleStop, MessageCircle, MessageCircleMore, MessageCircleReply, MessageSquareText, MessagesSquare,
   Blinds, Braces, CirclePlay, DoorOpen, Fan, Gauge, Heart, House, ListMinus, ListPlus, Power, SlidersHorizontal, Sparkles, Thermometer, User, VolumeOff,
   AlarmClock, Blend, AppWindow, ArrowLeftRight, AudioLines, Camera, CirclePause, Eye, EyeOff, Radio, SlidersVertical, Video, VolumeX, ChevronsDown, ChevronsUp, Clapperboard, ClipboardPaste, Copy, CornerLeftUp, Film, Folder, GalleryHorizontalEnd, Globe, HardDrive, History, Keyboard, Layers, ListMusic, ListOrdered, Mic, MicOff, Monitor, Mouse, Music, PanelsTopLeft, Play,
   Redo2, TextCursorInput, Scissors, Send, SkipBack, SkipForward, Square, SquareTerminal, Speaker, Rewind, Save, Cable, Lightbulb, SunDim, Lock, Moon, Sun, Timer, Undo2, Volume2, Webhook, ZoomIn, ZoomOut, type LucideIcon,
@@ -22,7 +22,7 @@ import type { ObsStatus } from './obs';
 import type { Action, ActionType } from './types';
 
 const ICONS: Record<Exclude<ActionType, 'record'>, LucideIcon> = {
-  app: AppWindow, keys: Keyboard, text: TextCursorInput, copyText: ClipboardPen, macro: ListOrdered, folder: HardDrive, keyFolder: Folder, web: Globe, http: Send, script: SquareTerminal,
+  app: AppWindow, game: Gamepad2, keys: Keyboard, text: TextCursorInput, copyText: ClipboardPen, macro: ListOrdered, folder: HardDrive, keyFolder: Folder, web: Globe, http: Send, script: SquareTerminal,
   obsStudio: Columns2, obsPreview: MonitorPlay, obsTransition: Blend, obsScenes: GalleryHorizontal, obsFilter: WandSparkles, obsCollection: LibraryBig, obsProfile: CircleUser, obsMedia: Film, obsScreenshot: ImageDown, obsSplit: SquareSplitHorizontal, obsChapter: Bookmark, obsRefresh: RefreshCw, obsHotkey: Command, obsText: CaseSensitive, obsProjector: Projector, obsStats: Activity,
   play: Play, song: Disc3, stop: Square, previous: SkipBack, next: SkipForward, shuffle: Shuffle, repeat: Repeat, sound: Music, stopSounds: BellOff, mute: MicOff, muteProgram: VolumeOff, soundDevice: Speaker, recordPause: CirclePause, stream: Radio, virtualCamera: Video, replayBuffer: Rewind, replaySave: Save, monitorInput: Cable, moduleLight: Lightbulb, away: DoorOpen, moduleBrightness: SunDim, scene: Clapperboard, sourceVisibility: Eye, obsMute: VolumeX, obsVolume: SlidersVertical, profile: Layers, autoProfiles: Workflow, page: PanelsTopLeft,
   undo: Undo2, redo: Redo2, copy: Copy, cut: Scissors, paste: ClipboardPaste, zoomIn: ZoomIn, zoomOut: ZoomOut, scrollUp: ChevronsUp, scrollDown: ChevronsDown,

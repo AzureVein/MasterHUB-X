@@ -79,7 +79,7 @@
     get_spotify_state: { ...NOTHING, liked: null, device: null, upcoming: null },
     get_claude_state: { limits: { hours: null, week: null }, sessions: [], front: null, question: null },
     get_claude_setup: { found: true, on: true, answers: true, elsewhere: false, limits: true, otherLine: false, tools: false },
-    get_startup: { background: false, autostart: false }, list_backups: [], create_backup: [], list_windows: [], list_fonts: [], list_audio_programs: [], list_open_programs: [], list_installed_programs: [],
+    get_startup: { background: false, autostart: false }, list_backups: [], create_backup: [], list_windows: [], list_games: () => window.__games(), get_game_cover: (asked) => window.__game_cover(asked), list_fonts: [], list_audio_programs: [], list_open_programs: [], list_installed_programs: [],
     has_obs_password: true, has_home_token: true, is_whatsapp_installed: true, count_screens: 1, list_sound_devices: { output: [], input: [] },
     get_song_cover: () => window.__cover, spotify_playlists: () => window.__playlists ?? [], get_spotify_cover: () => window.__cover, answer_claude: true, play_animation: true, claude_question_read: null,
     get_program_icon: () => new ArrayBuffer(0), get_site_icon: () => new ArrayBuffer(0), get_still: () => new ArrayBuffer(0), read_animation: () => new ArrayBuffer(0),

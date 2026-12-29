@@ -98,7 +98,7 @@ function textFace(profile: Profile, control: string, { look, action }: ScreenCon
 const filledLook = (look: KeyLook, fill: (text: string) => string): KeyLook => look.label || look.on?.label || look.when ? { ...look, ...(look.when ? { when: look.when.map((item) => item.look.label ? { ...item, look: { ...item.look, label: fill(item.look.label) } } : item) } : {}), ...(look.label ? { label: fill(look.label) } : {}), ...(look.on?.label ? { on: { ...look.on, label: fill(look.on.label) } } : {}) } : look;
 
 /** Their picture comes from outside and takes the whole screen. */
-const WITH_COVER: Action['type'][] = ['spotifyPlay', 'windowView', 'screenPart', 'clips'];
+const WITH_COVER: Action['type'][] = ['spotifyPlay', 'windowView', 'screenPart', 'clips', 'game'];
 
 export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song, cover: playlist, tint, bare, fill: fillIn, calls, met }: Live = {}): Face {
   const tile = song && control !== 'dial' ? tileFace(profile, control, song, failed) : undefined;
@@ -129,8 +129,8 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const cover = described && !icon && !widget && WITH_COVER.includes(described.type) ? playlist : undefined;
   const hidden = dial && playing ? hiddenDetails(look) : [];
   const shows = (detail: SongDetail) => !hidden.includes(detail);
-  // Words would cover what the part is for.
-  const captioned = !widget && !playing && look.place !== 'none' && !(cover && described?.type === 'screenPart' && !look.label);
+  // Words would cover what the part is for, and a cover of a game has its title.
+  const captioned = !widget && !playing && look.place !== 'none' && !(cover && (described?.type === 'screenPart' || described?.type === 'game') && !look.label);
   const name = captioned ? look.label || ((silent && !resting) || (action?.type === 'song' && !dial) ? t('Nic nie gra') : described && (dial && !cover && !(caption && described.type === 'spotifyQueue') ? actionTitle(described) : caption ?? defaultCaption(described, names))) : undefined;
   const noted = Boolean(name && note && described && !dial);
   const title = noted ? `${name}\n${note}` : name;

@@ -21,6 +21,11 @@ export const computer = {
   programs: scene(['app', 'folder', 'web'], { actions: [on('app', 'mail.exe', 'Mail'), on('folder', 'D:\\Photos', 'Photos'), on('web', 'https://example.com', 'News'), on('app', 'notes.exe', 'Notes')],
     screen: win('left:20px;top:24px;width:250px;height:180px', 'Mail', lines(5), '#e0634a').replace('class="w', 'data-in="1" class="w') + win('left:90px;top:104px;width:250px;height:180px', 'Photos', '<div class="row" style="gap:14px;font-size:34px">📁 📁 📁</div><div class="row" style="gap:14px;font-size:34px">🖼️ 🖼️</div>', '#e0a52f').replace('class="w', 'data-in="2" class="w') + win('left:48px;top:190px;width:290px;height:180px', 'example.com', `<b style="font-size:21px">Morning news</b>${lines(3)}`, '#4f7cff').replace('class="w', 'data-in="3" class="w') },
   async (s) => { for (const [key, at] of [[A, 1], [B, 2], [C, 3]]) { await s.press(key, () => s.into(`[data-in="${at}"]`)); await s.wait(650); } }),
+  game: scene(['game'], { actions: [on('game'), on('game', 'steam://rungameid/1', 'Star Farm'), on('game', 'steam://rungameid/2', 'Red Rally')], screen: win('left:36px;top:50px;width:310px;height:250px', 'Desktop', '<div class="soft">Good evening</div>') + '<img data-in class="cover" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' },
+  async (s) => {
+    await s.press(A, () => s.emit('action-sheet', 'games')); await s.wait(1700);
+    await s.press(C, async () => { await s.emit('action-sheet', null); await s.change("show.querySelector('.cover').src=__samples.games[1].picture"); await s.into('[data-in]'); }); await s.wait(1300);
+  }),
   macro: scene(['macro'], { actions: [on('macro', 'm1', 'Report'), on('copy'), on('paste')], screen: win(NOTE, 'Report', '<span data-text></span><div data-more></div>', '#7a55e8') + `<div style="position:absolute;left:0;right:0;bottom:22px;display:grid;place-items:center"><div data-caps></div></div>` },
   async (s) => {
     await s.press(A, () => s.emit('macros-running', ['m1']));

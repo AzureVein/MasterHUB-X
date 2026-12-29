@@ -2,7 +2,7 @@
 
 [English version](features.md)
 
-Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 127. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
+Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 128. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
 
 [Programy i pliki](#programy-i-pliki) · [Edycja i tekst](#edycja-i-tekst) · [Multimedia](#multimedia) · [Dźwięk i mikrofon](#dźwięk-i-mikrofon) · [Okna i ekran](#okna-i-ekran) · [Czas i informacje](#czas-i-informacje) · [Komputer](#komputer) · [Moduły i strony](#moduły-i-strony) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [Same z siebie](#same-z-siebie)
 
@@ -14,6 +14,10 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   <tr>
     <td width="50%" valign="top"><img src="images/clips/programs.webp" width="100%" alt="Uruchom program"></td>
     <td width="50%" valign="top"><b>Uruchom program</b><br>Otwiera wybrany program, plik albo skrót, tak jak podwójne kliknięcie. Po nazwie programu możesz dopisać jego parametry.<br><br><b>Folder na komputerze</b><br>Otwiera wybrany folder z dysku w Eksploratorze Windows.<br><br><b>Strona internetowa</b><br>Otwiera stronę w domyślnej przeglądarce. Przycisk może pokazywać ikonę tej strony.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/game.webp" width="100%" alt="Uruchom grę"></td>
+    <td width="50%" valign="top"><b>Uruchom grę</b><br>Uruchamia grę ze Steam, Epic Games, GOG lub Xbox albo pokazuje jej okno. Bez wybranej gry pokazuje na przyciskach wszystkie z okładkami.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/macro.webp" width="100%" alt="Makro"></td>

@@ -36,7 +36,7 @@ pub enum Leave { TurnOff, Restart, SignOut }
 /// What takes all keys for a while.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Sheet { Windows, Clips }
+pub enum Sheet { Windows, Clips, Games }
 
 /// For OBS Studio. Scenes and sources are known by their names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -231,6 +231,8 @@ pub enum Task {
     /// A large picture of a window for as long as the control is held. Without a window it goes away.
     PeekWindow(Option<WindowRef>),
     OpenSheet(Sheet),
+    /// Goes to a game that runs, or starts it: a link of its store, a file or an entry of the Start menu.
+    Game(String),
     /// Puts a copied thing back and pastes it. The newest one is the first.
     PasteClip(usize),
     /// Keeps a copied thing on the list, or lets it go again.
@@ -317,6 +319,7 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
 
     Ok(match action.kind {
         ActionType::App => Some(program(&required("Wybierz program.")?, action.running, true)?),
+        ActionType::Game => Some(if param.is_empty() { Task::OpenSheet(Sheet::Games) } else { Task::Game(game_start(param)?) }),
         ActionType::Folder => Some(Task::OpenFolder(unquote(&required("Wybierz folder.")?))),
         ActionType::Web => Some(Task::Open { target: web_address(&required("Wpisz adres strony.")?)?, arguments: String::new() }),
         ActionType::Http => Some(http_request(action.param.as_deref().unwrap_or_default())?),
@@ -627,6 +630,18 @@ fn program_file(path: &str) -> Result<String, String> {
     if name.to_lowercase().ends_with(".exe") { Ok(name.to_string()) } else { Err("Wybierz plik programu z końcówką .exe.".into()) }
 }
 
+/// Only links that the stores make for their games, files of programs and entries of the Start menu.
+fn game_start(text: &str) -> Result<String, String> {
+    let lower = text.to_lowercase();
+    let known = match lower.split_once("://") {
+        Some(("steam", rest)) => rest.strip_prefix("rungameid/").is_some_and(|id| !id.is_empty() && id.chars().all(|digit| digit.is_ascii_digit())),
+        Some(("com.epicgames.launcher", rest)) => rest.starts_with("apps/") && rest.chars().all(|letter| letter.is_ascii_alphanumeric() || "/%?=&_.-".contains(letter)),
+        Some(_) => false,
+        None => lower.starts_with(r"shell:appsfolder\") || (lower.as_bytes().get(1) == Some(&b':') && lower.ends_with(".exe")),
+    };
+    if known { Ok(text.to_string()) } else { Err("Wybierz grę z listy.".into()) }
+}
+
 /// Only web pages: other schemes could start programs.
 fn web_address(text: &str) -> Result<String, String> {
     let wrong = || format!("To nie jest adres strony: „{text}”.");
@@ -892,6 +907,11 @@ mod tests {
         assert_eq!([true, false].map(|down| task(ActionType::PeekWindow, "#77", Motion::Held(down))), [Some(WindowRef::Id(77)), None].map(|window| Ok(Some(Task::PeekWindow(window)))));
         assert!(task(ActionType::PeekWindow, "#77", Motion::Once).is_err() && task(ActionType::PeekWindow, "", Motion::Held(true)).is_err());
         assert!(Action::new(ActionType::PeekWindow, "a.exe").is_held());
+        assert_eq!(task(ActionType::Game, "", Motion::Once), Ok(Some(Task::OpenSheet(Sheet::Games))));
+        for start in ["steam://rungameid/42", "com.epicgames.launcher://apps/n%3Ai%3Aabc?action=launch&silent=true", r"shell:AppsFolder\Maker.Farm_1!Game", r"D:\Gry\Farm.exe"] {
+            assert_eq!(task(ActionType::Game, start, Motion::Once), Ok(Some(Task::Game(start.into()))));
+        }
+        for wrong in ["steam://uninstall/42", "steam://rungameid/42/x", "https://example.com", "file:///c:/x.exe", "cmd /c x", r"\\server\x.exe"] { assert!(task(ActionType::Game, wrong, Motion::Once).is_err(), "{wrong}"); }
         assert_eq!(["", "3"].map(|param| task(ActionType::Clips, param, Motion::Once)), [Ok(Some(Task::OpenSheet(Sheet::Clips))), Ok(Some(Task::PasteClip(3)))]);
         assert_eq!(task(ActionType::ScreenPart, "2\n0 0 5000 5000", Motion::Once), Ok(None));
         assert_eq!(task(ActionType::ScreenPart, "obs64.exe\n0 0 5000 5000", Motion::Once), Ok(Some(Task::ShowWindow(WindowRef::Program("obs64.exe".into())))));

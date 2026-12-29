@@ -52,6 +52,7 @@ export const withoutHeld = (options: string[]) => options.filter((name) => !HELD
 
 export const ACTIONS: Record<ActionType, ActionDefinition> = {
   app: { name: 'Uruchom program', kind: 'press', category: 'Programy i pliki', short: 'Program', param: { label: 'Program', placeholder: 'np. C:\\Program Files\\OBS\\obs64.exe' } },
+  game: { name: 'Uruchom grę', kind: 'press', category: 'Programy i pliki', short: 'Gry', param: { label: 'Gra' } },
   keys: { name: 'Skrót klawiszowy', kind: 'press', category: 'Edycja i tekst', short: 'Skrót', param: { label: 'Skrót', placeholder: 'np. Ctrl + Z' } },
   copyText: { name: 'Dodaj do schowka', kind: 'press', category: 'Edycja i tekst', short: 'Do schowka', param: { label: 'Tekst' } },
   text: { name: 'Wpisz tekst', kind: 'press', category: 'Edycja i tekst', short: 'Tekst', param: { label: 'Tekst' } },
@@ -284,7 +285,7 @@ export const startsProgram = ({ type, start }: Action) => type === 'app' || (can
 export const goesToRunning = (type: ActionType): Pick<Action, 'running'> => type === 'app' ? { running: true } : {};
 
 /** The program whose icon belongs to the action. */
-export const programOf = (action?: Action): string | undefined => action && (action.type === 'windowView' || action.type === 'peekWindow') ? programOfWindow(action.param) : action && canStart(action.type) ? (action.start && commandFile(action.start)) || undefined : action && (action.type === 'app' || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
+export const programOf = (action?: Action): string | undefined => action && (action.type === 'windowView' || action.type === 'peekWindow') ? programOfWindow(action.param) : action && canStart(action.type) ? (action.start && commandFile(action.start)) || undefined : action && (action.type === 'app' || (action.type === 'game' && !action.param?.includes('://')) || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
 
 /** The home page of the website that the action opens. While the address is being typed, there may be none yet. */
 export function siteOf(action?: Action): string | undefined {

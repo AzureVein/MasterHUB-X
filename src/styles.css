@@ -628,3 +628,11 @@ main:has(+ .assistant) .page { margin-right: 400px; }
 .places button:hover { background: var(--panel-raised, var(--hover)); outline: 1px solid var(--accent); }
 .places small { color: var(--muted); }
 .pomodoro-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.game-cover { flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: var(--hover); }
+.game-cover img { object-fit: cover; }
+.copy-keys { display: grid; gap: 8px; margin: 12px 0 4px; }
+.copy-keys button { padding: 5px; display: grid; place-items: center; border-radius: 12px; border: 2px solid transparent; background: var(--hover); }
+.copy-keys button:hover:enabled { border-color: var(--edge-strong); }
+.copy-keys button[aria-pressed=true] { border-color: var(--accent); background: var(--selected); }
+.copy-keys button:disabled { opacity: .35; }
+.copy-keys button.source { opacity: 1; border-style: dashed; border-color: var(--edge-strong); }

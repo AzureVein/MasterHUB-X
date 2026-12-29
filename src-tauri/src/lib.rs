@@ -546,6 +546,8 @@ pub fn run() {
             actions::list_audio_programs,
             actions::list_open_programs,
             actions::list_installed_programs,
+            actions::list_games,
+            actions::get_game_cover,
             actions::get_program_icon,
             actions::get_site_icon,
             actions::save_profiles_file,

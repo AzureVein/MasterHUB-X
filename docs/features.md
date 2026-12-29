@@ -2,7 +2,7 @@
 
 [Wersja polska](features.pl.md)
 
-Every function of MasterHUB X, in the same groups as in the application. There are 127 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
+Every function of MasterHUB X, in the same groups as in the application. There are 128 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
 
 [Programs and files](#programs-and-files) · [Editing and text](#editing-and-text) · [Media](#media) · [Sound and microphone](#sound-and-microphone) · [Windows and screen](#windows-and-screen) · [Time and information](#time-and-information) · [Computer](#computer) · [Modules and pages](#modules-and-pages) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [On their own](#on-their-own)
 
@@ -14,6 +14,10 @@ The animations are recorded from the interface of the application with sample da
   <tr>
     <td width="50%" valign="top"><img src="images/clips/programs.webp" width="100%" alt="Start a program"></td>
     <td width="50%" valign="top"><b>Start a program</b><br>Opens the chosen program, file or shortcut, as a double click would. You can add its parameters after the name of the program.<br><br><b>Folder on the computer</b><br>Opens the chosen folder of the disk in Windows Explorer.<br><br><b>Website</b><br>Opens a page in the default browser. The key can show the icon of that page.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/game.webp" width="100%" alt="Start a game"></td>
+    <td width="50%" valign="top"><b>Start a game</b><br>Starts a game from Steam, Epic Games, GOG or Xbox, or shows its window. Without a chosen game it shows all of them on the keys with covers.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/macro.webp" width="100%" alt="Macro"></td>

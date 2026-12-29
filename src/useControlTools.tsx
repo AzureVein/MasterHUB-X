@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { ClipboardPaste, Copy, Paintbrush, Trash2 } from 'lucide-react';
+import { ClipboardPaste, Copy, CopyCheck, Paintbrush, Trash2 } from 'lucide-react';
 import { canSwap, clearControl, isEmptyControl, pasteControl, pasteLook, swapControls, type Clip } from './controls';
+import { copyLook } from './copyLook';
+import { CopyLookDialog } from './CopyLookDialog';
+import { turnOf } from './orientation';
 import { lookKey, menuSlots } from './dialMenu';
 import { t } from './i18n';
 import { controlName, hasScreen } from './model';
@@ -36,6 +39,8 @@ interface ControlToolsOptions {
 export function useControlTools({ profile, pageId, enabled, selected, gesture, back, onSelect, edit, notify, drawing }: ControlToolsOptions) {
   const [menu, setMenu] = useState<{ control: string; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ from: string; over: string | null; x: number; y: number } | null>(null);
+  /** The key whose look goes to others. */
+  const [copying, setCopying] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const locked = (control: string) => {
@@ -130,7 +135,7 @@ export function useControlTools({ profile, pageId, enabled, selected, gesture, b
     if (!control) return;
     event.preventDefault();
     if (control !== selected) onSelect(control);
-    if (control !== back) setMenu({ control, x: Math.min(event.clientX, window.innerWidth - 290), y: Math.min(event.clientY, window.innerHeight - 190) });
+    if (control !== back) setMenu({ control, x: Math.min(event.clientX, window.innerWidth - 290), y: Math.min(event.clientY, window.innerHeight - 236) });
   };
 
   const item = (name: string, keys: string, Icon: typeof Copy, disabled: boolean, onClick: () => void) =>
@@ -140,10 +145,13 @@ export function useControlTools({ profile, pageId, enabled, selected, gesture, b
       {item(t('Kopiuj'), 'Ctrl + C', Copy, isEmptyControl(profile, menu.control), () => copy(menu.control))}
       {item(t('Wklej'), 'Ctrl + V', ClipboardPaste, !clip, () => paste(menu.control, false))}
       {hasScreen(menu.control) && item(t('Wklej sam wygląd'), 'Ctrl + Shift + V', Paintbrush, !clip || !hasScreen(clip.control), () => paste(menu.control, true))}
+      {menu.control.startsWith('button-') && item(t('Skopiuj wygląd na inne'), '', CopyCheck, false, () => setCopying(menu.control))}
       <hr />
       {item(t('Wyczyść'), 'Delete', Trash2, isEmptyControl(profile, menu.control), () => clear(menu.control))}
     </div>}
+    {copying && <CopyLookDialog from={copying} turn={turnOf(profile, 'keys')} back={back} drawing={drawing} onClose={() => setCopying(null)}
+      onAccept={(targets, whole) => edit((current) => copyLook(current, copying, targets, whole), { message: t('Skopiowano wygląd. Przyciski: {0}', targets.length) })} />}
     {drag && <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>{drawing(drag.from)}</div>}
   </>;
-  return { onPointerDown, onContextMenu, overlay, over: drag?.over ?? null, from: drag?.from ?? null };
+  return { copyLookOf: setCopying, onPointerDown, onContextMenu, overlay, over: drag?.over ?? null, from: drag?.from ?? null };
 }

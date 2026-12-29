@@ -186,7 +186,7 @@ export function Studio({ start, profiles, pageId, onPage, arranging, edit, editP
         onDrop={(control) => { if (dragged) assign(control, dragged.type, control === selected && !isMenuSlot(gesture) ? gesture : undefined, dragged.ready); setDragged(null); setDropTarget(null); }}
         overlay={tools.overlay} onPointerDown={tools.onPointerDown} onContextMenu={tools.onContextMenu} onDoubleClick={follow} />
       {arranging ? <LayoutPanel profile={profiles.find((item) => item.id === profile.id) ?? profile} edit={editProfile} upright={hardware.upright} placed={hardware.devices.some((device) => device.place)} settings={settings} onSettings={onSettings} />
-        : <Inspector {...{ second, listing, library, settingDial, dialState, gesture, profile, profiles, names, pageId, onPage, displays, edit, theme, onTheme, onNewTheme, macros, onMacro, settings, onSettings, notify }} control={selected} isBack={selected === back} value={hardware.live[selected]?.value}
+        : <Inspector {...{ onCopyLook: tools.copyLookOf, second, listing, library, settingDial, dialState, gesture, profile, profiles, names, pageId, onPage, displays, edit, theme, onTheme, onNewTheme, macros, onMacro, settings, onSettings, notify }} control={selected} isBack={selected === back} value={hardware.live[selected]?.value}
           onSecond={(on) => setPart({ place, second: on })} onListing={(on) => setPart({ place, second: on ? second : second && assigned !== undefined, listing: on })} onSettingDial={setSettingDial} onGesture={setGesture} />}
     </div>
   );
@@ -202,6 +202,7 @@ interface InspectorProps extends Pick<StudioProps, 'profile' | 'profiles' | 'nam
   library: React.ReactNode;
   /** What the dial does in every profile is shown instead of its functions. */
   settingDial: boolean;
+  onCopyLook: (control: string) => void;
   onSettingDial: (on: boolean) => void;
   control: string;
   gesture: Gesture;
@@ -225,7 +226,7 @@ function TimerHelp({ press, restarts, onPress }: { press: boolean; restarts: boo
 }
 
 /** Everything about the selected control: first what it does, then what it looks like. */
-function Inspector({ second, onSecond, listing, onListing, library, settingDial, onSettingDial, control, gesture, onGesture, isBack, value, profile, profiles, names, pageId, onPage, displays, edit, dialState, theme, onTheme, onNewTheme, macros, onMacro, settings, onSettings, notify }: InspectorProps) {
+function Inspector({ onCopyLook, second, onSecond, listing, onListing, library, settingDial, onSettingDial, control, gesture, onGesture, isBack, value, profile, profiles, names, pageId, onPage, displays, edit, dialState, theme, onTheme, onNewTheme, macros, onMacro, settings, onSettings, notify }: InspectorProps) {
   const bindings = profile.bindings[control] ?? {};
   const first = bindings[gesture];
   const action = second ? first?.second : first;
@@ -407,7 +408,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
           {index >= 0 && index < functions.length - 1 && <button className="icon-button" title={t('Przesuń niżej')} aria-label={t('Przesuń niżej')} onClick={() => move(gesture as MenuSlot, 1)}><ChevronDown size={18} /></button>}
           {!second && <button className="icon-button danger" title={t('Usuń akcję')} aria-label={t('Usuń akcję')} onClick={() => remove(gesture)}><Trash2 size={18} /></button>}
         </div>}
-        {hasLook && <Appearance {...{ control, gesture, profile, names, displays, state, edit, theme, notify, onNewTheme }} onTheme={() => onTheme()} shared={!isMenu && !isDial} />}
+        {hasLook && <Appearance {...{ control, gesture, profile, names, displays, state, edit, theme, notify, onNewTheme, onCopyLook }} onTheme={() => onTheme()} shared={!isMenu && !isDial} />}
         {control in LIGHTS && !hasScreen(control) && <section className="part"><h2>{t('Światło')}</h2>
           <div className="from-theme"><span>{t('Z motywu')} <b>{themeName(theme)}</b></span><button className="button small" data-field="theme-light" onClick={() => onTheme(control)}>{t('Zmień')}</button></div></section>}
       </div>}

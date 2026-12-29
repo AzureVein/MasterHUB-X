@@ -103,14 +103,19 @@ fn is_same(running: &str, wanted: &str, system: &str) -> bool {
 /// Windows of a program from the front to the back. The program is given as `installed::program_file` tells.
 pub(crate) fn windows_of(wanted: &str) -> Vec<HWND> {
     let system = format!("{}\\", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).to_lowercase();
+    // Only the name of a program inside the frame is known.
+    windows_with(|file| if file.contains('\\') { is_same(file, wanted, &system) } else { file == file_name(wanted) })
+}
+
+/// The same for programs whose files, in lower case, are the wanted ones.
+pub(crate) fn windows_with(wanted: impl Fn(&str) -> bool) -> Vec<HWND> {
     windows_of_programs().into_iter().filter(|window| {
         let class = class_of(*window);
         !PASSING.contains(&class.as_str()) && !DESKTOP.contains(&class.as_str()) && can_be_shown(*window)
     }).filter(|window| {
         let Some(file) = process_file(process_of(*window)) else { return false };
         let file = if file_name(&file) == STORE_FRAME { program_of(*window).unwrap_or_default() } else { file };
-        // Only the name of a program inside the frame is known.
-        if file.contains('\\') { is_same(&file, wanted, &system) } else { file == file_name(wanted) }
+        wanted(&file)
     }).collect()
 }
 

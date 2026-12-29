@@ -252,6 +252,11 @@ export const renewApiToken = () => invoke<void>('renew_api_token');
 export interface InstalledProgram { name: string; start: string; program: string | null }
 /** Programs of the Start menu. `again` searches for them once more. */
 export const listInstalledPrograms = (again: boolean) => invoke<InstalledProgram[]>('list_installed_programs', { again });
+/** `start` is what the action needs. `played` is in seconds since 1970, or 0. */
+export interface InstalledGame { name: string; start: string; store: string; program: string | null; played: number }
+export const listGames = (again: boolean) => invoke<InstalledGame[]>('list_games', { again });
+/** A picture as the store keeps it, or nothing. */
+export const getGameCover = (start: string) => invoke<ArrayBuffer>('get_game_cover', { start });
 /** Width, height and RGBA pixels, or nothing. */
 export const getProgramIcon = (source: string) => invoke<ArrayBuffer>('get_program_icon', { source });
 /** Asks only the home page of the site. Empty when it has no icon. */

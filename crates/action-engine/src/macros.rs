@@ -46,7 +46,7 @@ impl Step {
     }
 
     fn opens(&self) -> bool {
-        matches!(self, Self::Action { action, .. } if matches!(action.kind, ActionType::App | ActionType::Folder | ActionType::Web | ActionType::Script))
+        matches!(self, Self::Action { action, .. } if matches!(action.kind, ActionType::App | ActionType::Game | ActionType::Folder | ActionType::Web | ActionType::Script))
     }
 }
 

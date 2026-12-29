@@ -1,6 +1,6 @@
 [package]
 name = "action-executor-windows"
-version = "0.37.0"
+version = "0.38.0"
 edition = "2021"
 license = "MIT"
 description = "Performs actions in Windows: programs, keys, sound"
@@ -9,6 +9,7 @@ description = "Performs actions in Windows: programs, keys, sound"
 action-engine = { path = "../action-engine" }
 url = "2"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Devices_Enumeration",

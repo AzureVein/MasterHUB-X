@@ -26,6 +26,13 @@
     rings: cover((g) => { g.fillStyle = '#17131f'; g.fillRect(0, 0, 400, 400); ['#ffd166', '#ef7b45', '#e4456b', '#8b5cf6', '#3bb2e6'].forEach((color, i) => { g.strokeStyle = color; g.lineWidth = 20; g.beginPath(); g.arc(200, 200, 160 - i * 30, 0, 7); g.stroke(); }); }),
     leaves: cover((g) => { g.fillStyle = shade(g, 400, 400, '#143d2a', '#6bbf59'); g.fillRect(0, 0, 400, 400); for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#e8f5c8cc' : '#2f7d4fcc'; g.beginPath(); g.ellipse(60 + (i % 3) * 140, 70 + Math.floor(i / 3) * 130, 58, 24, i, 0, 7); g.fill(); } }),
   };
+  /** Covers of games that do not exist. */
+  const title = (g, text) => { g.fillStyle = '#fff'; g.font = '700 58px Segoe UI'; g.textAlign = 'center'; g.fillText(text, 200, 350); };
+  const hills = (g, y, color, step) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, 400); for (let x = 0; x <= 400; x += 8) g.lineTo(x, y + Math.sin(x / step) * 26 + Math.sin(x / 19) * 7); g.lineTo(400, 400); g.fill(); };
+  const games = [
+    ['Star Farm', '#1c1450', '#7a3fd1', '#ffd166', '#123b3a'], ['Red Rally', '#5b1020', '#ff7a45', '#ffe9c9', '#2a0b12'], ['Deep Blue', '#04283f', '#1597b8', '#c9f4ff', '#02141f'],
+    ['Frost Keep', '#26406b', '#a9d4ff', '#ffffff', '#16243d'], ['Moss Tale', '#0f3a2a', '#7cc46a', '#f6ffd9', '#0a2119'], ['Neon Run', '#150a2e', '#e4358f', '#5cf2ff', '#0b0518'], ['Sand King', '#6b3410', '#ffb24d', '#fff1cf', '#33180a'],
+  ].map(([name, top, low, sun, land], id) => ({ name, start: `steam://rungameid/${id + 1}`, store: 'Steam', program: `game${id + 1}.exe`, played: 9 - id, picture: cover((g) => { g.fillStyle = shade(g, 0, 400, top, low); g.fillRect(0, 0, 400, 400); dot(g, 110 + id * 30, 130, 52, sun); hills(g, 210, `${land}99`, 47); hills(g, 262, land, 71); title(g, name); }) }));
   const day = Math.floor(Date.now() / 86_400_000) * 86_400;
   const hour = Math.floor(Date.now() / 3_600_000) * 3600;
   /** Texts that come from the internet: the weather, a calendar and a value. */
@@ -39,5 +46,7 @@
     return JSON.stringify({ bitcoin: { usd: 98240 }, visitors: 1284, power: 3.4 });
   };
   window.__cover = bytes(sunset);
-  window.__samples = { windows: windows.map(([id, program, title]) => ({ id, program, title })), pictures: Object.fromEntries(windows.flatMap(([id, program, , picture]) => [[`#${id}`, picture], [`#${id}\n${program}`, picture], [program, picture]])), covers };
+  window.__samples = { windows: windows.map(([id, program, title]) => ({ id, program, title })), pictures: Object.fromEntries(windows.flatMap(([id, program, , picture]) => [[`#${id}`, picture], [`#${id}\n${program}`, picture], [program, picture]])), covers, games };
+  window.__games = () => games.map(({ picture: _picture, ...game }) => game);
+  window.__game_cover = ({ start }) => bytes(games.find((game) => game.start === start).picture);
 })();

@@ -403,8 +403,8 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         }
         task if executor::is_slow(&task) => {
             println!("[ACTION] control={control:?} kind={:?}", action.kind);
-            // Only the keys of a sheet choose one window or one copied thing, and then the sheet has done its work.
-            if matches!(task, Task::ShowWindow(WindowRef::Id(_)) | Task::PasteClip(_)) { let _ = app.emit(SHEET, None::<action_engine::Sheet>); }
+            // A chosen window, copied thing or game means that the sheet has done its work.
+            if matches!(task, Task::ShowWindow(WindowRef::Id(_)) | Task::PasteClip(_) | Task::Game(_)) { let _ = app.emit(SHEET, None::<action_engine::Sheet>); }
             let app = app.clone();
             thread::spawn(move || {
                 let result = executor::perform(&task);
@@ -611,6 +611,19 @@ pub struct InstalledProgram { name: String, start: String, program: Option<Strin
 pub fn list_installed_programs(again: bool) -> Result<Vec<InstalledProgram>, String> {
     Ok(executor::installed_programs(again)?.into_iter().map(|executor::Installed { name, start, program }| InstalledProgram { name, start, program }).collect())
 }
+
+#[derive(Serialize)]
+pub struct InstalledGame { name: String, start: String, store: &'static str, program: Option<String>, played: u64 }
+
+/// Games of the stores on this computer. The first call and every call with `again` search for them.
+#[tauri::command(async)]
+pub fn list_games(again: bool) -> Vec<InstalledGame> {
+    executor::installed_games(again).into_iter().map(|game| InstalledGame { name: game.name, start: game.start, store: game.store, program: game.program, played: game.played }).collect()
+}
+
+/// The file as the store keeps it. Empty when the game has no cover.
+#[tauri::command(async)]
+pub fn get_game_cover(start: String) -> tauri::ipc::Response { tauri::ipc::Response::new(executor::game_cover(&start).unwrap_or_default()) }
 
 /// Width and height as 32-bit numbers, then RGBA pixels. Empty when there is no icon.
 #[tauri::command(async)]

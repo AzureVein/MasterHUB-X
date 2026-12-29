@@ -11,6 +11,7 @@ import type { NameLookup } from './model';
 import { freeName } from './names';
 import { ScreenFace } from './ScreenFace';
 import { BASIC, allBackToTheme, dropTheme, handMade, newTheme, ownTheme, pageTree, readyTheme, sameTheme, skinOf, themeBy, themeGroups, themeId, themeName, themesOf } from './themes';
+import { seasonOf } from './seasons';
 import type { EditProfile, KeyLook, Light, Profile, Theme } from './types';
 import { useMenu } from './ui';
 
@@ -89,7 +90,7 @@ export function ThemeList({ themes, profile, profiles, pageId, names, onThemes, 
           <button className="button small" data-field="add-theme" onClick={() => onEdit(add(newTheme(id(), nameFor(t('Nowy motyw')), { lights: general.lights })))}><Plus size={16} />{t('Nowy motyw')}</button></div>
         {manual > 0 && <div className="from-theme"><span>{t('Ręcznie zmienione przyciski: {0}', manual)}<small>{t('Motyw nie zmienia tego, co ustawiono ręcznie.')}</small></span>
           <button className="button small" data-field="all-back" onClick={() => editView((view) => ({ ...view, looks: allBackToTheme(view.looks) }), { message: t('Przyciski mają znów wygląd z motywu') })}>{t('Wróć do motywu')}</button></div>}
-        {themeGroups(themes).map(([group, list]) => <section key={group} className="scene-group">{group && <h3>{t(group)}</h3>}<div className="themes">
+        {themeGroups(themes, seasonOf(new Date())).map(([group, list]) => <section key={group} className="scene-group">{group && <h3>{t(group)}</h3>}<div className="themes">
           {list.map((theme) => <button key={theme.id} className="theme" data-theme={theme.id} aria-pressed={theme.id === chosen.id} onClick={() => onChoose(theme.id)} onDoubleClick={() => onEdit(theme)}>
             <ThemeSample {...{ theme, general, profile, names }} /><b className="clip">{themeName(theme)}</b><small>{noteOf(theme)}</small></button>)}
         </div></section>)}

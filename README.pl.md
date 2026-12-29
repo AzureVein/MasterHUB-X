@@ -118,7 +118,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 ### Ekrany i światła
 
 - **Wygląd** każdego ekranu niezależny od akcji: obrazki, także animowane, około 2000 ikon, kolory, tła, ramki i napisy w wielu liniach. Włączona funkcja może mieć własny wygląd.
-- **Motywy**: tło, styl przycisków, Dial i światło w jednym. Dziewięć jest gotowych, a własne można tworzyć i przekazywać w plikach. Każda strona i każdy folder może mieć swój, a moduły pokazują motyw, zanim go użyjesz.
+- **Motywy**: tło, styl przycisków, Dial i światło w jednym. Czterdzieści dwa są gotowe, a własne można tworzyć i przekazywać w plikach. Każda strona i każdy folder może mieć swój, a moduły pokazują motyw, zanim go użyjesz.
 - **Pogoda, kalendarz i Pomodoro** na przyciskach i na Dialu, a do tego zegary innych stref czasowych i wartości spod dowolnego adresu.
 - **Wskaźniki, zegar, minutnik i stoper**: procesor, karta graficzna, pamięć, dyski, sieć i bateria.
 - **Oświetlenie** bazy oraz każdego pokrętła i fadera, z podglądem na żywo. Baza może ostrzegać o nagrywaniu, rozmowie lub wyciszonym mikrofonie.
@@ -140,6 +140,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 
 ### Integracje
 
+- **Gry**: zainstalowane gry z okładkami na przyciskach (Steam, Epic Games, GOG i Xbox) oraz gotowe profile, które włączają się razem z grą.
 - **OBS Studio**: nagrywanie, stream, bufor powtórek, wirtualna kamera, sceny, źródła i ich głośność. Przyciski pokazują rzeczywisty stan.
 - **Home Assistant**: urządzenia, sceny, skrypty i czujniki na przyciskach, pokrętłach, suwakach i Dialu.
 - **Spotify**: polubienia, playlisty z okładkami, kolejka i urządzenia.

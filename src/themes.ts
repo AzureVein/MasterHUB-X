@@ -7,6 +7,7 @@ import { freeName } from './names.ts';
 import { t } from './i18n.ts';
 import { isMenuSlot, lookKey } from './dialMenu.ts';
 import { SCENES, SCENE_GROUPS, SCENE_IDS, newScene } from './scenes.ts';
+import { SEASON_SCENES, SEASON_TITLES, type Season } from './seasons.ts';
 import type { Backdrop, Gesture, KeyLook, KeyPage, KeyStyle, Light, Profile, Scene, SceneId, Skin, Theme, ThemePart } from './types.ts';
 
 /**
@@ -25,7 +26,7 @@ const flow = (color: string, color2: string): Partial<Light> => ({ effect: EFFEC
 const two = (color: string, color2: string): Partial<Backdrop> => ({ kind: 'gradient', color, color2 });
 
 /** Percent of black that keeps the icons readable. Bright scenes need more. */
-const SHADES: Partial<Record<SceneId, number>> = { garage: 24, metro: 14, station: 14, clock: 40, hearth: 22, hole: 34, sakura: 30, koi: 26, lamp: 26, tokyo: 30, north: 28, ice: 34, summer: 26, time: 0, graph: 10 };
+const SHADES: Partial<Record<SceneId, number>> = { garage: 24, metro: 14, station: 14, clock: 40, hearth: 22, hole: 34, sakura: 30, koi: 26, lamp: 26, tokyo: 30, north: 28, ice: 34, summer: 26, storm: 16, reef: 26, grove: 24, dunes: 30, frost: 34, time: 0, graph: 10 };
 /** The basic theme changes nothing: the modules keep their own light. Colors of the gradients come from HubDeck (THIRD_PARTY_NOTICES.md). */
 export const READY_THEMES: Theme[] = [
   ready(BASIC, 'Podstawowy', {}, {}),
@@ -40,14 +41,18 @@ export const READY_THEMES: Theme[] = [
   ...SCENE_IDS.map((id) => { const scene = newScene(id); return { ...ready(`scene-${id}`, SCENES[id][0], { round: true, color: '#ffffff', textColor: '#ffffff' }, { kind: 'scene', shade: SHADES[id] ?? 20, scene }), lights: allLights({ effect: scene.music ? EFFECT.music : EFFECT.gradient, color: scene.color, color2: scene.color2 }) }; }),
 ];
 /** Raised when ready themes come with a new version, so that they are added once and may be removed for good. */
-export const THEME_SET = 2;
+export const THEME_SET = 3;
 const FIRST_SCENES = SCENE_GROUPS[2][1];
+const THIRD_SCENES: SceneId[] = ['storm', 'reef', 'grove', 'dunes', 'frost'];
+const setOfScene = (id: SceneId) => FIRST_SCENES.includes(id) ? 1 : THIRD_SCENES.includes(id) ? 3 : 2;
 /** `had` is the number of the set that the user already has. */
-export const addedThemes = (themes: Theme[], had = 0): Theme[] => [...themes, ...READY_THEMES.filter(({ id, background: { kind, scene } }) => kind === 'scene' && scene && had < (FIRST_SCENES.includes(scene.id) ? 1 : 2) && !themes.some((theme) => theme.id === id))];
-/** Ready moving themes stand in groups. The first group has the other ones. */
-export const themeGroups = (themes: Theme[]): [name: string, themes: Theme[]][] => {
+export const addedThemes = (themes: Theme[], had = 0): Theme[] => [...themes, ...READY_THEMES.filter(({ id, background: { kind, scene } }) => kind === 'scene' && scene && had < setOfScene(scene.id) && !themes.some((theme) => theme.id === id))];
+/** Themes that suit the season stand first, then the ones without a moving scene, then the scenes in their groups. */
+export const themeGroups = (all: Theme[], season?: Season): [name: string, themes: Theme[]][] => {
+  const now = season ? SEASON_SCENES[season].flatMap((scene) => all.find(({ id }) => id === `scene-${scene}`) ?? []) : [];
+  const themes = all.filter((theme) => !now.includes(theme));
   const groupOf = ({ id }: Theme) => SCENE_GROUPS.findIndex(([, ids]) => ids.some((scene) => id === `scene-${scene}`));
-  return [-1, 0, 1, 2].map((group): [string, Theme[]] => [group < 0 ? '' : SCENE_GROUPS[group][0], themes.filter((theme) => groupOf(theme) === group)]).filter(([, list]) => list.length);
+  return [...(now.length ? [[SEASON_TITLES[season!], now] as [string, Theme[]]] : []), ...[-1, 0, 1, 2].map((group): [string, Theme[]] => [group < 0 ? '' : SCENE_GROUPS[group][0], themes.filter((theme) => groupOf(theme) === group)]).filter(([, list]) => list.length)];
 };
 /** The lights in the colors of the scene. With music they beat together with it. */
 export const lightsOfScene = ({ color, color2, music }: Scene): Theme['lights'] => allLights({ ...flow(color, color2), ...(music ? { effect: EFFECT.music } : {}) });

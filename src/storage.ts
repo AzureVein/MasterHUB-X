@@ -686,7 +686,7 @@ export const loadRules = () => readRules(read(RULES_KEY));
 export const saveRules = (rules: Rule[]) => write(RULES_KEY, rules);
 
 /** What an action needs besides its type. */
-const texts = ({ type, param, name, icon, running, shows, game }: Record<string, unknown>) => ({ ...(game === true && pressesKeys(type as ActionType) ? { game: true as const } : {}), ...(shows === true && type === 'app' ? { shows: true as const } : {}), ...(running === true && (type === 'app' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
+const texts = ({ type, param, name, icon, running, shows, game }: Record<string, unknown>) => ({ ...(game === true && pressesKeys(type as ActionType) ? { game: true as const } : {}), ...(shows === true && (type === 'app' || type === 'game') ? { shows: true as const } : {}), ...(running === true && (type === 'app' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
 
 /** What belongs to this computer. It never goes to a file with profiles, so a file from someone else cannot allow its own commands. */
 export interface Local { /** Commands that the user has typed or accepted here. */ commands: string[]; /** Which windows the keys show. */ windows: { only: boolean; programs: string[] } }

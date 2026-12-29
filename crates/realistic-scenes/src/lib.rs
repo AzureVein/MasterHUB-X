@@ -28,7 +28,7 @@ struct Sight { name: &'static str, code: &'static str, maps: &'static [&'static 
 macro_rules! sights {
     ($($name:literal, [$($map:literal),*], $dial:expr;)*) => { [$(Sight { name: $name, code: include_str!(concat!("../shaders/", $name, ".glsl")), maps: &[$(include_bytes!(concat!("../maps/", $map, ".jpg"))),*], dial: $dial }),*] };
 }
-static SIGHTS: [Sight; 13] = sights! {
+static SIGHTS: [Sight; 18] = sights! {
     "garage", ["garage-0", "garage-1", "garage-2"], [0.17, -0.03, 0.62];
     "metro", ["metro-0", "metro-1", "metro-2", "metro-3", "metro-4"], [0.20, -0.06, 0.72];
     "station", ["station-0", "station-1", "station-2"], [0.17, 0.02, 0.80];
@@ -42,6 +42,11 @@ static SIGHTS: [Sight; 13] = sights! {
     "north", ["north-0", "north-1", "north-2"], [0.10, 0.03, 0.86];
     "ice", ["ice-0", "ice-1", "ice-2"], [0.03, -0.02, 0.80];
     "summer", ["summer-0", "summer-1"], [-0.08, 0.0, 0.84];
+    "storm", [], [0.0, 0.0, 0.86];
+    "reef", [], [0.0, -0.06, 0.80];
+    "grove", [], [0.04, 0.0, 0.84];
+    "dunes", [], [-0.22, 0.0, 0.84];
+    "frost", [], [0.06, 0.05, 0.80];
 };
 const NOISE: &str = include_str!("../shaders/noise.glsl");
 const SIGHT: &str = include_str!("../shaders/sight.glsl");
@@ -196,7 +201,18 @@ impl Studio {
 mod tests {
     use super::*;
 
-    fn shot(scene: &str, seconds: f32, width: usize, height: usize) -> Shot { Shot { scene: scene.into(), color: [255, 138, 60], color2: [80, 140, 255], speed: 50, amount: 60, pulse: 0.0, seconds, presses: Vec::new(), width, height } }
+    /// The colors that some scenes have at first. The other ones are fine with any.
+    fn colors(scene: &str) -> [[u8; 3]; 2] {
+        match scene {
+            "storm" => [[111, 140, 255], [223, 233, 255]],
+            "reef" => [[47, 224, 208], [27, 107, 255]],
+            "grove" => [[90, 255, 176], [155, 107, 255]],
+            "dunes" => [[255, 176, 58], [255, 79, 138]],
+            "frost" => [[207, 232, 255], [63, 155, 255]],
+            _ => [[255, 138, 60], [80, 140, 255]],
+        }
+    }
+    fn shot(scene: &str, seconds: f32, width: usize, height: usize) -> Shot { let [color, color2] = colors(scene); Shot { scene: scene.into(), color, color2, speed: 50, amount: 60, pulse: 0.0, seconds, presses: Vec::new(), width, height } }
 
     #[test]
     fn names_are_known() {

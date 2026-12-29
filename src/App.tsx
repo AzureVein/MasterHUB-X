@@ -10,7 +10,7 @@ import { liveNames } from './liveText';
 import { actionName, deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
-import { withClaudeSet, withMusicSet, withPlaylists } from './musicSet';
+import { withClaudeSet, withMusicSet, withObsSet, withPlaylists } from './musicSet';
 import { programProfile } from './programSets';
 import { PageTabs } from './PageTabs';
 import { ProfileMenu } from './ProfileMenu';
@@ -301,9 +301,9 @@ export default function App() {
       <header className="topbar">
         {withPages ? <><ProfileMenu profiles={profiles} active={profile} onActivate={activate}
           onAdd={(name) => addProfile({ ...newProfile(`profile-${Date.now()}`, name), theme: profile.theme, homeTheme: profile.homeTheme, screens: profile.screens, group: profile.group }, t('Dodano profil: {0}', name))}
-            onReady={(set, name) => {
-          const added = { ...programProfile(set, `profile-${Date.now()}`, profile, profiles), name };
-          addProfile(added, added.programs.length ? t('Dodano profil: {0}. Włączy się razem z programem.', name) : t('Dodano profil: {0}. Ten program ma już swój profil, więc nowy włączysz ręcznie.', name));
+            notify={notify} onReady={(set, name, game) => {
+          const added = { ...programProfile(set, `profile-${Date.now()}`, profile, profiles, game), name };
+          addProfile(added, added.programs.length ? game ? t('Dodano profil: {0}. Włączy się razem z grą.', name) : t('Dodano profil: {0}. Włączy się razem z programem.', name) : !set.exes.length ? t('Dodano profil: {0}. Nie wiadomo, który plik uruchamia tę grę, więc profil włączysz ręcznie.', name) : t('Dodano profil: {0}. Ten program ma już swój profil, więc nowy włączysz ręcznie.', name));
         }}
         onDuplicate={(source, name) => addProfile({ ...structuredClone(source), id: `profile-${Date.now()}`, name, programs: [], programPages: {}, isDefault: undefined, createdAt: Date.now() }, t('Utworzono kopię: {0}', name))}
         onRename={({ id }, name) => changeProfile(id, { name }, t('Zmieniono nazwę na: {0}', name))}
@@ -343,6 +343,10 @@ export default function App() {
         }} onClaudeSet={() => {
           const added = withClaudeSet(profile, pageId, `page-${Date.now()}`);
           editProfile(() => added.profile, { message: t('Dodano zestaw na nowej stronie: {0}', 'Claude') });
+          go({ page: 'studio', profileId: profile.id, pageId: added.pageId });
+        }} onObsSet={() => {
+          const added = withObsSet(profile, pageId, `page-${Date.now()}`, obs);
+          editProfile(() => added.profile, { message: t('Dodano zestaw na nowej stronie: {0}', 'OBS') });
           go({ page: 'studio', profileId: profile.id, pageId: added.pageId });
         }} onMusicSet={() => {
           const added = withMusicSet(profile, pageId, `page-${Date.now()}`);

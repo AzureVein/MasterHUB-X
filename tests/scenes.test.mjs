@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { currentTurn, freeTurnSlot, withTurns } from '../src/knobTurns.ts';
 import { faceOf } from '../src/looks.ts';
 import { DEFAULT_SAVER, hasTime, keyTexts, saverFaces, saverLights } from '../src/saver.ts';
+import { NO_HOME } from '../src/home.ts';
 import { NO_OBS } from '../src/obs.ts';
 import { isMet, metLook, readCondition } from '../src/whenLook.ts';
 import { SCENE_GROUPS, SCENE_IDS, changeScene, hasOwnColors, newScene, sceneFilm, uses } from '../src/scenes.ts';
@@ -53,7 +54,7 @@ test('a scene that is a clock hides the clock of the saver', () => {
 });
 
 test('a look may depend on a condition', () => {
-  const facts = (more = {}) => ({ now: new Date(2026, 0, 5, 23, 30).getTime(), running: [], readings: {}, muted: false, call: false, playing: false, obs: NO_OBS, ...more });
+  const facts = (more = {}) => ({ now: new Date(2026, 0, 5, 23, 30).getTime(), running: [], readings: {}, muted: false, call: false, playing: false, obs: NO_OBS, home: NO_HOME, ...more });
   const hot = { type: 'reading', metric: 'cpuTemp', above: true, limit: 80 };
   const look = { color: '#ffffff', when: [{ if: hot, look: { color: '#ff0000' } }, { if: { type: 'time', from: 1320, to: 360 }, look: { label: 'Noc' } }] };
   const held = new Set();

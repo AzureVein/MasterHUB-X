@@ -49,7 +49,7 @@ export type TurnSlot = 'turn-2' | 'turn-3' | 'turn-4';
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'text' | 'copyText' | 'scriptValue' | 'gauges' | 'stopSounds' | 'autoProfiles' | 'nextTurn' | 'turnInput' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
+  | 'app' | 'game' | 'keys' | 'text' | 'copyText' | 'scriptValue' | 'gauges' | 'stopSounds' | 'autoProfiles' | 'nextTurn' | 'turnInput' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away' | 'shutdown' | 'placeWindow' | 'windowSet' | 'windows' | 'windowView' | 'peekWindow' | 'screenPart' | 'clips' | 'crank'
   | 'obsStudio' | 'obsPreview' | 'obsTransition' | 'obsScenes' | 'obsFilter' | 'obsCollection' | 'obsProfile' | 'obsMedia' | 'obsScreenshot' | 'obsSplit' | 'obsChapter' | 'obsRefresh' | 'obsHotkey' | 'obsText' | 'obsProjector' | 'obsStats'
   | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume' | 'spotifyPick' | 'spotifyBrowse' | 'claudeSession' | 'claudeAnswer' | 'claudeBrowse' | 'claudePrompt' | 'claudePick' | 'claudeStop' | 'claudeNew' | 'claudeLimit' | 'whatsappChat' | 'whatsappKeys' | 'whatsappUnread'
@@ -212,6 +212,8 @@ export type LookCondition =
   | { type: 'reading'; metric: Metric; above: boolean; /** In the shown unit, see `LIMITS`. */ limit: number }
   /** Minutes from midnight. */
   | { type: 'time'; from: number; to: number }
+  /** A device of Home Assistant. `limit` is only for numbers. */
+  | { type: 'home'; entity: string; name?: string; is: 'on' | 'off' | 'above' | 'below'; limit: number }
   | { type: 'microphone' | 'call' | 'playing' | 'recording' | 'streaming' | 'losing' };
 
 /** The background of all keys or of the dial. */
@@ -233,7 +235,7 @@ export interface Backdrop {
 }
 
 export type SceneId =
-  | 'garage' | 'metro' | 'station' | 'clock' | 'hearth' | 'hole' | 'sakura' | 'koi' | 'lamp' | 'tokyo' | 'north' | 'ice' | 'summer'
+  | 'garage' | 'metro' | 'station' | 'clock' | 'hearth' | 'hole' | 'sakura' | 'koi' | 'lamp' | 'tokyo' | 'north' | 'ice' | 'summer' | 'storm' | 'reef' | 'grove' | 'dunes' | 'frost'
   | 'spectrum' | 'time' | 'graph'
   | 'drive' | 'warp' | 'plasma' | 'digits' | 'waves' | 'sparks' | 'circuit' | 'deep' | 'aurora' | 'snow' | 'lava' | 'pond';
 export interface Scene {

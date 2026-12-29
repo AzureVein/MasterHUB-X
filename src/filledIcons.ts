@@ -1,4 +1,5 @@
 // Each icon has a module of its own, so that the large set stays out of the start of the application.
+import { faGamepad } from '@fortawesome/free-solid-svg-icons/faGamepad';
 import { faCircleHalfStroke } from '@fortawesome/free-solid-svg-icons/faCircleHalfStroke';
 import { faImages } from '@fortawesome/free-solid-svg-icons/faImages';
 import { faImage } from '@fortawesome/free-solid-svg-icons/faImage';
@@ -110,7 +111,7 @@ const shape = ({ iconName, icon: [width, height, , , path] }: Definition): IconS
 
 /** The same meaning as the usual icons, with filled shapes. */
 export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
-  app: shape(faWindowMaximize),
+  app: shape(faWindowMaximize), game: shape(faGamepad),
   keys: shape(faKeyboard),
   text: shape(faICursor),
   copyText: shape(faClipboard),

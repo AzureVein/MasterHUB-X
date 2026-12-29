@@ -1,6 +1,6 @@
 import { locale, t } from './i18n.ts';
 import type { ObsStatus } from './obs.ts';
-import type { Action, ActionType, Macro, Profile, Rule } from './types.ts';
+import type { Action, ActionType, LookCondition, Macro, Profile, Rule } from './types.ts';
 import type { Widget } from './widgets.ts';
 
 /** The same as `Phase` in crates/home-assistant. */
@@ -22,7 +22,7 @@ export const homeParts = (param = '') => { const [first = '', ...rest] = param.s
 export const HOME_SWITCH = ['Przełącz', 'Włącz', 'Wyłącz'];
 
 export const domainOf = (entity: string) => entity.split('.')[0];
-const isEntity = (text: string) => /^[a-z0-9_]+\.[a-z0-9_]+$/.test(text);
+export const isEntity = (text: string) => /^[a-z0-9_]+\.[a-z0-9_]+$/.test(text);
 
 /** What each action can control. Without a list it is anything. */
 export const HOME_DOMAINS: Partial<Record<ActionType, string[]>> = {
@@ -50,7 +50,10 @@ const HOME_ACTIONS: ActionType[] = ['haSwitch', 'haRun', 'haShow', 'haLevel'];
 export function usedEntities(profiles: Profile[], macros: Macro[], rules: Rule[]): string[] {
   const used = new Set<string>();
   const add = (action?: Action) => { for (let item = action; item; item = item.second) { const [id] = homeParts(item.param); if (HOME_ACTIONS.includes(item.type) && isEntity(id)) used.add(id); } };
-  for (const place of profiles.flatMap((profile) => [profile, ...profile.pages])) for (const bindings of Object.values(place.bindings)) Object.values(bindings).forEach(add);
+  for (const place of profiles.flatMap((profile) => [profile, ...profile.pages])) {
+    for (const bindings of Object.values(place.bindings)) Object.values(bindings).forEach(add);
+    for (const { when } of Object.values(place.looks)) for (const { if: condition } of when ?? []) if (condition.type === 'home' && isEntity(condition.entity)) used.add(condition.entity);
+  }
   for (const { steps } of macros) for (const step of steps) if ('action' in step) add(step.action);
   for (const { action } of rules) add(action);
   return [...used].sort();
@@ -63,6 +66,19 @@ const isOn = (id: string, state: string) => domainOf(id) === 'media_player' ? ![
 const isNumber = (text: string) => text.trim() !== '' && Number.isFinite(Number(text));
 /** Things that are only on or off, open or closed, at home or away. */
 const HAS_TWO_STATES = ['light', 'switch', 'input_boolean', 'fan', 'cover', 'valve', 'media_player', 'climate', 'humidifier', 'siren', 'remote', 'group', 'binary_sensor', 'lock', 'person', 'device_tracker', 'script', 'automation', 'vacuum', 'alarm_control_panel'];
+
+/** Whether a look with this condition is on. A device that does not answer is neither on nor off. */
+export function homeMet({ entity, is, limit }: Extract<LookCondition, { type: 'home' }>, home: HomeState, was = false): boolean {
+  const device = home.phase === 'connected' ? home.devices[entity] : undefined;
+  if (!device || GONE.includes(device.state)) return false;
+  if (is === 'on' || is === 'off') return isOn(entity, device.state) === (is === 'on');
+  if (!isNumber(device.state)) return false;
+  // A value near the limit would change the look back and forth.
+  const rest = was ? Math.abs(limit) * 0.02 : 0;
+  return is === 'above' ? Number(device.state) > limit - rest : Number(device.state) < limit + rest;
+}
+/** What usually has a number for its state. */
+export const isMeasured = (entity: string) => ['sensor', 'number', 'input_number', 'counter'].includes(domainOf(entity));
 
 const deviceOf = (action: Action, home: HomeState) => home.phase === 'connected' ? home.devices[homeParts(action.param)[0]] : undefined;
 

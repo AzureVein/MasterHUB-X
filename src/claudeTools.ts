@@ -28,7 +28,7 @@ export interface ToolContext {
 export interface ToolResult { /** For Claude. */ text: string; change?: { profiles: Profile[]; activeId?: string; /** For the user. */ message: string } }
 
 /** They start code or send data, or their settings are too complex for a text, so only the user sets them. */
-const BY_HAND: ActionType[] = ['script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat', 'windowSet', 'screenPart', 'weather', 'calendar', 'webValue', 'scriptValue', 'turnInput'];
+const BY_HAND: ActionType[] = ['game', 'script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat', 'windowSet', 'screenPart', 'weather', 'calendar', 'webValue', 'scriptValue', 'turnInput'];
 /** What may hold something private, or a password. */
 const PRIVATE: ActionType[] = ['windowSet', 'calendar', 'webValue', 'scriptValue', 'text', 'copyText', 'http', 'haService', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat'];
 /** They work without a setting. */

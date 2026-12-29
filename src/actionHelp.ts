@@ -6,6 +6,7 @@ import type { ActionType } from './types.ts';
  * and what it needs. At most two short sentences. The texts are Polish and go through `t` when they are shown.
  */
 export const ABOUT: Record<ActionType, string> = {
+  game: 'Uruchamia grę ze Steam, Epic Games, GOG lub Xbox albo pokazuje jej okno. Bez wybranej gry pokazuje na przyciskach wszystkie z okładkami.',
   app: 'Otwiera wybrany program, plik albo skrót, tak jak podwójne kliknięcie. Po nazwie programu możesz dopisać jego parametry.',
   keys: 'Naciska za Ciebie skrót klawiszowy, na przykład Ctrl + Z. Trafia on do programu, który jest właśnie aktywny.',
   copyText: 'Kopiuje przygotowany tekst do schowka, a wklejasz go sam, gdzie chcesz. W makrze może to być jeden z kroków.',

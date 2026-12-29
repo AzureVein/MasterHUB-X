@@ -253,7 +253,7 @@ A scene has no film. `src-tauri/src/scenes.rs` draws one picture for all keys an
 
 Three scenes show live data. `src-tauri/src/facts.rs` gives them the time, the load of the computer and the tones of the music, which `crates/action-executor-windows/src/tones.rs` finds in the sound of the default speakers. The sound is never stored.
 
-A look can depend on a condition. `src/whenLook.ts` decides which one is on: the first true condition wins, also over the look of an active function. A reading has to go back by 5 percent of its limit before the look changes again, so it does not flicker. `src/useDisplays.ts` asks only for the facts that the shown screens need.
+A look can depend on a condition. `src/whenLook.ts` decides which one is on: the first true condition wins, also over the look of an active function. A reading has to go back by 5 percent of its limit before the look changes again, so it does not flicker. A sensor of Home Assistant works the same with 2 percent, and the devices in conditions are followed like those of actions. `src/useDisplays.ts` asks only for the facts that the shown screens need.
 
 `crates/action-executor-windows/src/music.rs` finds the beat of what the default speakers play. It runs only while a scene or a light follows music, keeps a moment of the sound in memory and passes on one number from 0 to 1. `src-tauri/src/sound.rs` gives this number to the scenes and to the transport, where the light effect 13 uses it.
 

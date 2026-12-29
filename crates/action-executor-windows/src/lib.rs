@@ -13,6 +13,7 @@ mod crank;
 mod devices;
 mod dialog;
 mod downloads;
+mod games;
 mod idle;
 mod input;
 mod installed;
@@ -50,6 +51,7 @@ pub use command::read_command;
 pub use crank::{front_window, repeat_in, short_round, undo_in};
 pub use pictures::{still, LivePictures, Picture, View};
 pub use pipe::{ask_pipe, serve_pipe, Answerer};
+pub use games::{game_cover, installed_games, Game};
 pub use idle::{idle_time, is_locked, on_battery, screen_is_taken};
 pub use music::{hear_music, music_pulse, music_tones, Listener};
 pub use tones::Tones;
@@ -99,7 +101,7 @@ pub fn problem(task: &Task) -> Option<String> {
 
 /// Starting a program may take seconds, so such tasks belong on their own thread.
 pub fn is_slow(task: &Task) -> bool {
-    matches!(task, Task::PlaceWindow(_) | Task::WindowSet { .. } | Task::ShowWindow(_) | Task::PasteClip(_) | Task::Open { .. } | Task::Show { .. } | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound { .. } | Task::TurnInput { .. } | Task::Http { .. } | Task::Text(_) | Task::CopyText(_) | Task::Suspend { .. }
+    matches!(task, Task::PlaceWindow(_) | Task::WindowSet { .. } | Task::ShowWindow(_) | Task::PasteClip(_) | Task::Open { .. } | Task::Show { .. } | Task::Game(_) | Task::OpenFolder(_) | Task::PowerShell(_) | Task::Sound { .. } | Task::TurnInput { .. } | Task::Http { .. } | Task::Text(_) | Task::CopyText(_) | Task::Suspend { .. }
         | Task::PlayPause | Task::PreviousTrack | Task::NextTrack | Task::Shuffle | Task::Repeat | Task::SoundDevice { .. } | Task::MonitorInput { .. } | Task::WhatsApp(_))
 }
 
@@ -107,6 +109,7 @@ pub fn perform(task: &Task) -> Result<(), String> {
     match task {
         Task::Open { target, arguments } => shell::open(target, arguments),
         Task::Show { target, arguments, again } => shell::show_or_open(target, arguments, *again),
+        Task::Game(start) => shell::show_or_start_game(start),
         Task::OpenFolder(path) => shell::open_folder(path),
         Task::PowerShell(path) => shell::run_powershell(path),
         Task::Http { method, headers, address, body } => web::send(method, headers, address, body),

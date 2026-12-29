@@ -12,6 +12,7 @@ import { Switch } from './ui';
 import { ACTIONS, pressesKeys, startsProgram, turnShortcuts, withoutHeld } from './model';
 import { MonitorInputFields, TurnInputFields } from './MonitorInputFields';
 import { ObsFields } from './ObsFields';
+import { GameFields } from './GamePicker';
 import { ProgramDialog, ProgramSelect } from './ProgramPicker';
 import { SoundFields } from './SoundFields';
 import { SoundDeviceFields } from './SoundDeviceFields';
@@ -76,6 +77,7 @@ export function StartField({ value, onChange, notify }: { value: string; onChang
 
 /** What happens to a program that already runs. */
 export function RunningField({ action, onKey = false, onScreen = false, onChange }: { action: Action; onKey?: boolean; /** The key can tell whether the program runs. */ onScreen?: boolean; onChange: (action: Action) => void }) {
+  if (action.type === 'game' && action.param && onScreen) return <div className="setting"><span>{t('Pokazuj, czy gra działa')}</span><Switch label={t('Pokazuj, czy gra działa')} checked={action.shows === true} onChange={(on) => { const { shows: _, ...silent } = action; onChange(on ? { ...silent, shows: true } : silent); }} /></div>;
   if (!startsProgram(action)) return null;
   const { running, ...rest } = action;
   const { shows, ...silent } = action;
@@ -222,6 +224,7 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'monitorInput') return <MonitorInputFields param={action.param} onChange={onChange} notify={notify} />;
   if (type === 'http') return <HttpFields param={action.param} onChange={onChange} />;
   if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
+  if (type === 'game') return <GameFields action={action} onChange={onChange} notify={notify} />;
   if (type === 'app' || type === 'folder' || type === 'script') return <PathField action={action} onChange={onChange} notify={notify} />;
   if (ACTIONS[type].integration === 'home') return <HomeFields action={action} onChange={onChange} />;
   if (type === 'claudePrompt' || type === 'claudePick' || type === 'claudeNew') return <ClaudeFields action={action} onChange={onChange} notify={notify} />;

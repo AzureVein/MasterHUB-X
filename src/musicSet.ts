@@ -1,9 +1,10 @@
 import { ANSWER_PLACES, SESSION_PLACES } from './claude.ts';
 import { backKey, newFolder, newPage } from './keyPages.ts';
+import { OBS_STATS, type ObsState } from './obs.ts';
 import { turnOf } from './orientation.ts';
 import type { Playlist } from './spotify.ts';
 import { keyCell, keyGrid, sizedShow } from './songTile.ts';
-import type { Bindings, KeyLook, KeyPage, Profile } from './types.ts';
+import type { Action, Bindings, KeyLook, KeyPage, Profile } from './types.ts';
 import { t } from './i18n.ts';
 
 const KEYS = Array.from({ length: 15 }, (_, index) => `button-${index + 1}`);
@@ -64,6 +65,27 @@ export function withClaudeSet(profile: Profile, pageId: string, id: string): { p
   const rows = cols >= ANSWER_PLACES.length && free.length % cols ? free.slice(free.length % cols) : free;
   const wanted = [...SESSION_PLACES.slice(1).map((param) => ({ type: 'claudeSession', param }) as const), ...ANSWER_PLACES.map((param) => ({ type: 'claudeAnswer', param }) as const)];
   const bindings = Object.fromEntries(wanted.map((press, index): [string, Bindings] => [rows[index], { press }]));
+  return { pageId: id, profile: replaced(added, { ...page, bindings: { ...page.bindings, ...bindings } }) };
+}
+
+/** At most so many scenes, so that something else fits too. */
+const [OBS_SCENES, OBS_SOUNDS] = [5, 3];
+
+/** What OBS has now, in a folder of its own: scenes, recording and streaming, sound, and the sources of the current scene on the keys that are left. */
+export function withObsSet(profile: Profile, pageId: string, id: string, obs: ObsState): { profile: Profile; pageId: string } {
+  const added = withFolder(profile, pageId, id, 'OBS');
+  const page = added.pages.find((item) => item.id === id)!;
+  const keys = inRows(added, page);
+  const scenes = obs.scenes.filter(({ group }) => !group);
+  const shown = scenes.find(({ name }) => name === obs.scene) ?? scenes[0];
+  const wanted: Action[] = [
+    ...scenes.slice(0, OBS_SCENES).map(({ name }): Action => ({ type: 'scene', param: name })),
+    { type: 'record' }, { type: 'recordPause' }, { type: 'stream' }, ...(obs.replay === null ? [] : [{ type: 'replaySave' } as const]),
+    ...obs.inputs.slice(0, OBS_SOUNDS).map(({ name }): Action => ({ type: 'obsMute', param: name })),
+    { type: 'obsStats', param: OBS_STATS[0] },
+    ...(shown?.sources ?? []).map(({ name }): Action => ({ type: 'sourceVisibility', param: `${shown.name}\n${name}` })),
+  ];
+  const bindings = Object.fromEntries(wanted.slice(0, keys.length).map((press, index): [string, Bindings] => [keys[index], { press }]));
   return { pageId: id, profile: replaced(added, { ...page, bindings: { ...page.bindings, ...bindings } }) };
 }
 
