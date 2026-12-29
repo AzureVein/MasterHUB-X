@@ -4,6 +4,7 @@ import {
   AlarmClock, Blend, AppWindow, ArrowLeftRight, AudioLines, Camera, CirclePause, Eye, EyeOff, Radio, SlidersVertical, Video, VolumeX, ChevronsDown, ChevronsUp, Clapperboard, ClipboardPaste, Copy, CornerLeftUp, Film, Folder, GalleryHorizontalEnd, Globe, HardDrive, History, Keyboard, Layers, ListMusic, ListOrdered, Mic, MicOff, Monitor, Mouse, Music, PanelsTopLeft, Play,
   Redo2, TextCursorInput, Scissors, Send, SkipBack, SkipForward, Square, SquareTerminal, Speaker, Rewind, Save, Cable, Lightbulb, SunDim, Lock, Moon, Sun, Timer, Undo2, Volume2, Webhook, ZoomIn, ZoomOut, type LucideIcon,
   Disc3, ListRestart, Repeat, Shuffle, ListEnd, MonitorSpeaker, FastForward, ListVideo, AppWindowMac, ClipboardList, ClipboardPen, Columns2, CalendarClock, CloudSun, Hourglass, Crop, LayoutDashboard, LayoutGrid, RefreshCw, ScanEye, Activity, BellOff, MonitorCog, SquareCode, Workflow,
+  MonitorPlay, GalleryHorizontal, WandSparkles, LibraryBig, CircleUser, ImageDown, SquareSplitHorizontal, Bookmark, Command, CaseSensitive, Projector,
 } from 'lucide-react';
 import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { faClaude } from '@fortawesome/free-brands-svg-icons/faClaude';
@@ -22,6 +23,7 @@ import type { Action, ActionType } from './types';
 
 const ICONS: Record<Exclude<ActionType, 'record'>, LucideIcon> = {
   app: AppWindow, keys: Keyboard, text: TextCursorInput, copyText: ClipboardPen, macro: ListOrdered, folder: HardDrive, keyFolder: Folder, web: Globe, http: Send, script: SquareTerminal,
+  obsStudio: Columns2, obsPreview: MonitorPlay, obsTransition: Blend, obsScenes: GalleryHorizontal, obsFilter: WandSparkles, obsCollection: LibraryBig, obsProfile: CircleUser, obsMedia: Film, obsScreenshot: ImageDown, obsSplit: SquareSplitHorizontal, obsChapter: Bookmark, obsRefresh: RefreshCw, obsHotkey: Command, obsText: CaseSensitive, obsProjector: Projector, obsStats: Activity,
   play: Play, song: Disc3, stop: Square, previous: SkipBack, next: SkipForward, shuffle: Shuffle, repeat: Repeat, sound: Music, stopSounds: BellOff, mute: MicOff, muteProgram: VolumeOff, soundDevice: Speaker, recordPause: CirclePause, stream: Radio, virtualCamera: Video, replayBuffer: Rewind, replaySave: Save, monitorInput: Cable, moduleLight: Lightbulb, away: DoorOpen, moduleBrightness: SunDim, scene: Clapperboard, sourceVisibility: Eye, obsMute: VolumeX, obsVolume: SlidersVertical, profile: Layers, autoProfiles: Workflow, page: PanelsTopLeft,
   undo: Undo2, redo: Redo2, copy: Copy, cut: Scissors, paste: ClipboardPaste, zoomIn: ZoomIn, zoomOut: ZoomOut, scrollUp: ChevronsUp, scrollDown: ChevronsDown,
   desktop: GalleryHorizontalEnd, screenshot: Camera, lock: Lock, sleep: Moon, shutdown: Power, placeWindow: Columns2, windowSet: LayoutDashboard, windows: LayoutGrid, windowView: AppWindowMac, peekWindow: ScanEye, screenPart: Crop, clips: ClipboardList, crank: RefreshCw, screen: Monitor, timer: AlarmClock, stopwatch: Timer, pomodoro: Hourglass, weather: CloudSun, calendar: CalendarClock, webValue: Gauge, scriptValue: SquareCode, gauges: Activity,

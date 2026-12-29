@@ -32,7 +32,7 @@ const BY_HAND: ActionType[] = ['script', 'http', 'haService', 'soundDevice', 'mo
 /** What may hold something private, or a password. */
 const PRIVATE: ActionType[] = ['windowSet', 'calendar', 'webValue', 'scriptValue', 'text', 'copyText', 'http', 'haService', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat'];
 /** They work without a setting. */
-const OPTIONAL: ActionType[] = ['timer', 'pomodoro', 'gauges', 'spotifyDevice'];
+const OPTIONAL: ActionType[] = ['timer', 'pomodoro', 'gauges', 'spotifyDevice', 'obsTransition', 'obsScreenshot', 'obsChapter', 'obsProjector'];
 const CONTROLS = [...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`), 'dial', 'knob-1', 'knob-2', 'knob-3', 'fader-1', 'fader-2', 'fader-3', 'fader-4', 'fader-5', 'roller-1', 'roller-2'];
 const COLOR = /^#[0-9a-f]{6}$/i;
 const LIST_LIMIT = 40;
@@ -44,6 +44,7 @@ const PARAMS: Partial<Record<ActionType, string>> = {
   gauges: `ids of gauges with spaces between them: ${Object.keys(METRICS).join(', ')}`,
   folder: 'a full path of a folder', sound: 'a full path of a sound file', text: 'the text to type', copyText: 'the text to put on the clipboard',
   scene: 'name of the scene', obsMute: 'name of the source', obsVolume: 'name of the source', sourceVisibility: 'name of the scene, a new line, name of the source',
+  obsPreview: 'name of the scene', obsTransition: 'name of the transition', obsFilter: 'name of the source, a new line, name of the filter', obsMedia: 'name of the source', obsText: 'name of the source, a new line, the text', obsRefresh: 'name of the source', obsCollection: 'name of the scene collection', obsProfile: 'name of the profile', obsScreenshot: 'name of the source, or nothing for the scene on air', obsChapter: 'name of the chapter, or nothing', obsHotkey: 'name of the hotkey',
   haSwitch: 'id of the device, for example light.desk', haRun: 'id, for example scene.evening', haShow: 'id of the device', haLevel: 'id of the device', spotifyPlay: 'link to the playlist', spotifyAdd: 'link to the playlist',
 };
 

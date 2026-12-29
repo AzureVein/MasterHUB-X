@@ -94,6 +94,22 @@ impl Canvas {
         });
     }
 
+    /// Light around a line. The brightest place wins, so lines that meet do not leave a spot.
+    pub fn beams(&mut self, lines: &[((f32, f32), (f32, f32))], reach: f32, color: Color, strength: f32) {
+        let ends = || lines.iter().flat_map(|(from, to)| [*from, *to]);
+        let corner = |pick: fn(f32, f32) -> f32, start: f32| ends().fold((start, start), |(x, y), end| (pick(x, end.0), pick(y, end.1)));
+        let ((left, top), (right, bottom)) = (corner(f32::min, f32::MAX), corner(f32::max, f32::MIN));
+        self.shape((left - reach, top - reach), (right + reach, bottom + reach), color, true, |x, y| {
+            let far = lines.iter().map(|(from, to)| {
+                let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+                let along = (((x - from.0) * dx + (y - from.1) * dy) / (dx * dx + dy * dy).max(0.0001)).clamp(0.0, 1.0);
+                (x - from.0 - dx * along).hypot(y - from.1 - dy * along)
+            }).fold(f32::MAX, f32::min);
+            let left = 1.0 - far / reach;
+            if left > 0.0 { left * left * strength } else { 0.0 }
+        });
+    }
+
     pub fn disc(&mut self, x: f32, y: f32, radius: f32, color: Color, strength: f32) {
         self.shape((x - radius - 1.0, y - radius - 1.0), (x + radius + 1.0, y + radius + 1.0), color, false, |px, py| (radius + 0.5 - (px - x).hypot(py - y)).clamp(0.0, 1.0) * strength);
     }

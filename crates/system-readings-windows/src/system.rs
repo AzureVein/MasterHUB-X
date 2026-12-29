@@ -41,6 +41,13 @@ pub fn local_stamp() -> String {
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds)
 }
 
+/// Hours, minutes and seconds, and the part of the current second that is over.
+pub fn local_clock() -> ([u8; 3], f32) {
+    // SAFETY: no arguments and no failure.
+    let time = unsafe { GetLocalTime() };
+    ([time.wHour as u8, time.wMinute as u8, time.wSecond as u8], f32::from(time.wMilliseconds) / 1000.0)
+}
+
 /// Day of the week from Monday as 1, and minutes from midnight.
 pub fn local_time() -> (u8, u16) {
     // SAFETY: no arguments and no failure.

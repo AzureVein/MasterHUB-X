@@ -329,7 +329,9 @@ export const turnPage = (pixels: Uint8Array, { motion, from, turned, back, fresh
 /** The frames are played by the native part. False when it does not have them yet. */
 export const playAnimation = (screen: string, film: string, cover: Uint8Array) => invoke<boolean>('play_animation', cover, { headers: { screen, film } });
 /** The whole scene as RGBA, as it is on the modules now. */
-export const getScenePicture = (look: SceneLook) => invoke<ArrayBuffer>('scene_picture', { look });
+/** It fails while a realistic scene is still being prepared. An example shows how a scene looks, not what it measures. */
+export const getScenePicture = (look: SceneLook, example = false) => invoke<ArrayBuffer>('scene_picture', { look, example });
+export const setHalfDay = (on: boolean) => invoke<void>('set_half_day', { on });
 export const setSparingMotion = (on: boolean) => invoke<void>('set_sparing_motion', { on });
 /** From 0 to 1. */
 export const getMusicPulse = () => invoke<number>('get_music_pulse');

@@ -229,7 +229,7 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'whatsappChat') return <WhatsAppChatFields action={action} onChange={onChange} />;
   if (type === 'spotifyDevice') return <DeviceField action={action} onChange={onChange} notify={notify} />;
   if (type === 'spotifyAdd' || type === 'spotifyPlay') return <PlaylistField action={action} onChange={onChange} notify={notify} />;
-  if (type === 'scene' || type === 'sourceVisibility' || type === 'obsMute' || type === 'obsVolume') return <ObsFields action={action} onChange={onChange} />;
+  if (type === 'scene' || type === 'sourceVisibility' || type === 'obsMute' || type === 'obsVolume' || (type.startsWith('obs') && !ACTIONS[type].param?.options && type !== 'obsSplit' && type !== 'obsChapter')) return <ObsFields action={action} onChange={onChange} />;
   if (type === 'profile' || param.options) return (
     <label className="field"><span>{t(param.label)}</span>
       <div className="select"><select className="input" value={action.param ?? ''} onChange={(event) => onChange(event.target.value)}>

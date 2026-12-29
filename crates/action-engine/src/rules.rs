@@ -21,7 +21,7 @@ pub enum ProgramState { Front, NotFront, Started, Closed }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum ObsEvent { Connected, Disconnected, RecordStarted, RecordPaused, RecordStopped, StreamStarted, StreamStopped, CameraStarted, CameraStopped, Scene }
+pub enum ObsEvent { Connected, Disconnected, RecordStarted, RecordPaused, RecordStopped, StreamStarted, StreamStopped, CameraStarted, CameraStopped, Scene, Losing }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -54,6 +54,8 @@ pub struct ObsFacts {
     pub streaming: Option<bool>,
     pub camera: Option<bool>,
     pub scene: Option<String>,
+    /// Frames are being lost.
+    pub losing: Option<bool>,
 }
 
 /// What is known about the computer now.
@@ -115,6 +117,7 @@ impl When {
                     ObsEvent::StreamStopped => not(obs.streaming),
                     ObsEvent::CameraStarted => obs.camera,
                     ObsEvent::CameraStopped => not(obs.camera),
+                    ObsEvent::Losing => obs.losing,
                     ObsEvent::Scene => obs.scene.as_ref().map(|now| Some(now) == scene.as_ref()),
                 }
             }

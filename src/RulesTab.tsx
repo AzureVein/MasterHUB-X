@@ -149,7 +149,7 @@ function WhenFields({ when, live, enabled, onChange, notify }: WhenFieldsProps) 
   );
 }
 
-function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
+export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
   return (
     <label className="field"><span>{label}</span><div className="select"><select className="input" value={value} onChange={(event) => onChange(event.target.value as T)}>
       {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -201,7 +201,7 @@ function ReadingFields({ when, live, enabled, onChange }: { when: When<'reading'
 }
 
 /** Keeps the text while it is being typed, because `1,` is not a number yet. */
-function LimitField({ limit, unit, onChange }: { limit: number; unit: string; onChange: (limit: number) => void }) {
+export function LimitField({ limit, unit, onChange }: { limit: number; unit: string; onChange: (limit: number) => void }) {
   const [text, setText] = useState(numberText(limit));
   useEffect(() => setText((current) => readLimit(current) === limit ? current : numberText(limit)), [limit]);
   return (

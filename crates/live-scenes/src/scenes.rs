@@ -1,10 +1,11 @@
 use crate::canvas::{hills, mix, noise, random, Canvas, Color};
+use crate::facts::{graph, spectrum, time};
 use crate::{Look, PRESS_TIME};
 use std::f32::consts::{PI, TAU};
 
 pub(crate) type Scene = fn(&mut Canvas, &Look);
 /// In the order of `NAMES`.
-pub(crate) const SCENES: [Scene; 12] = [drive, warp, plasma, digits, waves, sparks, circuit, deep, aurora, snow, lava, pond];
+pub(crate) const SCENES: [Scene; 15] = [drive, warp, plasma, digits, waves, sparks, circuit, deep, aurora, snow, lava, pond, spectrum, time, graph];
 
 const WHITE: Color = [1.0; 3];
 const fn hex(color: u32) -> Color { [(color >> 16 & 255) as f32 / 255.0, (color >> 8 & 255) as f32 / 255.0, (color & 255) as f32 / 255.0] }

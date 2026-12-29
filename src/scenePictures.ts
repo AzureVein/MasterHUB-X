@@ -12,7 +12,7 @@ let timer = 0;
 async function paint(item: Running): Promise<void> {
   const { width, height } = item.look;
   const context = item.canvas.getContext('2d')!;
-  if (inDesktopApp()) context.putImageData(new ImageData(new Uint8ClampedArray(await getScenePicture(item.look)), width, height), 0, 0);
+  if (inDesktopApp()) context.putImageData(new ImageData(new Uint8ClampedArray(await getScenePicture(item.look, !item.moves)), width, height), 0, 0);
   else {
     // A browser has no scenes, so it shows only their colors.
     const colors = context.createLinearGradient(0, 0, width, height);

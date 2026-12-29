@@ -31,6 +31,7 @@ flowchart LR
 | `crates/claude-link` | Follows the sessions of Claude Code, prepares its hooks, answers its questions, describes the tools for profiles and reads the conversation of the assistant. Independent of Windows and of the UI |
 | `crates/local-api` | Lets other programs on the computer start macros and profiles. Independent of Windows and of the UI |
 | `crates/live-scenes` | Draws the moving backgrounds from their settings and the time. Independent of Windows and of the UI |
+| `crates/realistic-scenes` | Draws the realistic backgrounds with shaders on the graphics card, in OpenGL 3.3 without a window. Its pictures of color, light and depth were computed for this project |
 | `src-tauri` | Supervises the transport and connects events, actions and the UI |
 | `src` | User interface |
 
@@ -249,6 +250,10 @@ An animated picture on all keys is read once and sent as 15 films, one for each 
 ### Living backgrounds
 
 A scene has no film. `src-tauri/src/scenes.rs` draws one picture for all keys and one for the dial with `crates/live-scenes`, 20 times a second or 10 in the sparing mode, and `animations.rs` cuts it and puts the icons of the UI over it. The keys get it as the common picture of the module. A press on a key starts a wave at its place. The preview in the window asks for the same pictures with `scene_picture`, so it shows what the modules show. The motion stops while a program covers the whole screen and on battery power; both can be turned off.
+
+Three scenes show live data. `src-tauri/src/facts.rs` gives them the time, the load of the computer and the tones of the music, which `crates/action-executor-windows/src/tones.rs` finds in the sound of the default speakers. The sound is never stored.
+
+A look can depend on a condition. `src/whenLook.ts` decides which one is on: the first true condition wins, also over the look of an active function. A reading has to go back by 5 percent of its limit before the look changes again, so it does not flicker. `src/useDisplays.ts` asks only for the facts that the shown screens need.
 
 `crates/action-executor-windows/src/music.rs` finds the beat of what the default speakers play. It runs only while a scene or a light follows music, keeps a moment of the sound in memory and passes on one number from 0 to 1. `src-tauri/src/sound.rs` gives this number to the scenes and to the transport, where the light effect 13 uses it.
 

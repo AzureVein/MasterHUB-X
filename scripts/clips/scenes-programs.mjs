@@ -9,9 +9,17 @@ const track = (more = '') => middle(`<img class="cover"><b data-title style="fon
 
 // ---------- OBS ----------
 const OUTPUT = { active: false, paused: false, since: 0, elapsed: 0 };
-const obs = (s, now = {}) => s.page.run(`__emit('obs-state',{...${JSON.stringify({ phase: 'connected', scene: 'Camera', scenes: [{ name: 'Camera', group: false, sources: [{ name: 'Chat', visible: true }] }, { name: 'Screen', group: false, sources: [] }], inputs: [{ name: 'Mic', muted: false, level: 60 }], record: OUTPUT, stream: OUTPUT, virtualCamera: false, replay: true, ...now })}})`);
+const obs = (s, now = {}) => s.page.run(`__emit('obs-state',{...${JSON.stringify({ phase: 'connected', scene: 'Camera', scenes: [{ name: 'Camera', group: false, sources: [{ name: 'Chat', visible: true }] }, { name: 'Screen', group: false, sources: [] }], inputs: [{ name: 'Mic', muted: false, level: 60 }], record: OUTPUT, stream: OUTPUT, virtualCamera: false, replay: true, ...MORE, ...now })}})`);
+const MORE = {
+  studio: false, preview: null, transition: 'Fade', transitions: ['Cut', 'Fade'], collection: 'Podcast', collections: ['Podcast', 'Gaming'], profile: '1080p', profiles: ['1080p', '4K'],
+  filters: [{ source: 'Camera', filters: [{ name: 'Blur', on: false }] }], special: [{ name: 'Intro', kind: 'media', playing: false }, { name: 'Title', kind: 'text', playing: false }, { name: 'Chat', kind: 'browser', playing: false }],
+  hotkeys: ['Zoom in'], monitors: ['Monitor 2'], stats: { fps: 600, cpu: 42, free: 512, rendering: 0, encoding: 0 }, network: { dropped: 0, speed: 0 }, losing: false,
+};
 const running = (s, output) => s.page.run('Date.now()').then((since) => ({ [output]: { active: true, paused: false, since, elapsed: 0 } }));
 const stage = `<div style="position:absolute;inset:0;background:#17161f"><div data-camera class="mid" style="inset:20px 20px 74px;background:linear-gradient(150deg,#3b5b8f,#6b4a8f);border-radius:8px;font-size:92px">🧑‍💻</div><div data-screen style="position:absolute;inset:20px 20px 74px;opacity:0">${win('inset:0', 'main.rs', '<code>fn main() {<br>&nbsp;&nbsp;println!("Hello");<br>}</code>', '#33304a', 'dark')}</div><div data-chat style="position:absolute;right:32px;top:34px;width:112px;padding:9px;border-radius:8px;background:#000a;font-size:13px;line-height:1.7">Mia: hi!<br>Leo: nice<br>Ada: 👏👏</div><div class="chip" data-text style="position:absolute;left:20px;bottom:22px">OBS Studio</div></div>`;
+const pane = (name, at, more) => `<div data-${name} style="position:absolute;top:70px;width:174px;height:150px;${at};border-radius:8px;overflow:hidden;border:2px solid #45405c">${more}</div>`;
+const pictures = (id) => `<div data-${id}-camera class="mid" style="inset:0;background:linear-gradient(150deg,#3b5b8f,#6b4a8f);font-size:58px">🧑‍💻</div><div data-${id}-screen class="mid" style="inset:0;background:#1d2b3f;font-size:58px;opacity:0">📊</div>`;
+const studio = `<div style="position:absolute;inset:0;background:#17161f">${pane('left', 'left:14px', pictures('a'))}${pane('right', 'right:14px', pictures('b'))}<div style="position:absolute;left:14px;top:40px;font-size:14px" class="soft">Preview</div><div style="position:absolute;right:14px;top:40px;width:174px;font-size:14px" class="soft">Program</div><div class="chip" data-text style="position:absolute;left:20px;bottom:22px">Studio mode</div></div>`;
 const red = '<span style="color:#ff5a63">●</span>';
 
 // ---------- Home Assistant ----------
@@ -53,6 +61,42 @@ export const programs = {
       await s.press(B, () => s.html('[data-text]', '<span class="ok">✓ Last 30 seconds saved</span>')); await s.wait(1000);
       await s.press(C, async () => { await obs(s, { replay: true, virtualCamera: true }); await s.text('[data-text]', 'Virtual camera on'); }); await s.wait(700);
     }, { before: (s) => obs(s, { replay: false }) }),
+  'obs-studio': scene(['obsStudio', 'obsPreview', 'obsTransition'], { actions: [on('obsStudio'), on('obsPreview', 'Screen', 'Screen'), on('obsTransition', 'Fade', 'Fade')], screen: studio },
+    async (s) => {
+      await s.press(A, async () => { await obs(s, { studio: true, preview: 'Camera' }); await s.text('[data-text]', 'Studio mode on'); }); await s.wait(800);
+      await s.press(B, async () => { await obs(s, { studio: true, preview: 'Screen' }); await s.into('[data-a-screen]', 'none'); await s.text('[data-text]', 'Next: Screen'); }); await s.wait(900);
+      await s.press(C, async () => { await obs(s, { studio: true, preview: 'Camera', scene: 'Screen' }); await s.into('[data-b-screen]', 'none'); await s.out('[data-a-screen]'); await s.html('[data-text]', `${red} Screen is on air`); }); await s.wait(1000);
+    }, { before: obs }),
+  'obs-scenes': scene(['obsScenes'], { knob: { turn: { type: 'obsScenes', param: 'Na wizji' } }, more: clock, screen: stage },
+    async (s) => {
+      await s.turn('knob-1', 2, async () => { await obs(s, { scene: 'Screen' }); }); await s.into('[data-screen]', 'none'); await s.out('[data-chat]'); await s.text('[data-text]', 'Scene: Screen'); await s.wait(1000);
+      await s.turn('knob-1', -2, async () => { await obs(s); }); await s.out('[data-screen]'); await s.into('[data-chat]', 'none'); await s.text('[data-text]', 'Scene: Camera'); await s.wait(900);
+    }, { before: obs }),
+  'obs-filter': scene(['obsFilter', 'obsText', 'obsMedia'], { actions: [on('obsFilter', 'Camera\nBlur', 'Blur'), on('obsText', 'Title\nBack in 5 min', 'Break'), on('obsMedia', 'Intro', 'Intro')], screen: stage },
+    async (s) => {
+      await s.press(A, async () => { await obs(s, { filters: [{ source: 'Camera', filters: [{ name: 'Blur', on: true }] }] }); await s.change("show.querySelector('[data-camera]').style.filter='blur(7px)'"); }); await s.wait(1000);
+      await s.press(B, () => s.html('[data-text]', '<b>Back in 5 min</b>')); await s.wait(1000);
+      await s.press(C, async () => { await obs(s, { filters: [{ source: 'Camera', filters: [{ name: 'Blur', on: true }] }], special: [{ name: 'Intro', kind: 'media', playing: true }, { name: 'Title', kind: 'text', playing: false }] }); await s.html('[data-text]', '▶ Intro.mp4'); }); await s.wait(900);
+    }, { before: obs }),
+  'obs-save': scene(['obsScreenshot', 'obsSplit', 'obsChapter'], { actions: [on('obsScreenshot'), on('obsSplit'), on('obsChapter')], screen: stage },
+    async (s) => {
+      await s.press(A, () => s.html('[data-text]', '<span class="ok">✓ Picture saved</span>')); await s.wait(1000);
+      await s.press(B, () => s.html('[data-text]', `${red} Recording: part 2`)); await s.wait(1000);
+      await s.press(C, () => s.html('[data-text]', '🔖 Chapter added')); await s.wait(1000);
+    }, { before: async (s) => obs(s, await running(s, 'record')) }),
+  'obs-sets': scene(['obsCollection', 'obsProfile', 'obsHotkey'], { actions: [on('obsCollection', 'Gaming', 'Gaming'), on('obsProfile', '4K', '4K'), on('obsHotkey', 'Zoom in', 'Zoom in')], screen: stage },
+    async (s) => {
+      await s.press(A, async () => { await obs(s, { collection: 'Gaming' }); await s.html('[data-camera]', '🎮'); await s.text('[data-text]', 'Scenes: Gaming'); }); await s.wait(900);
+      await s.press(B, async () => { await obs(s, { collection: 'Gaming', profile: '4K' }); await s.text('[data-text]', 'Profile: 4K'); }); await s.wait(900);
+      await s.press(C, async () => { await s.change("show.querySelector('[data-camera]').style.fontSize='170px'"); await s.text('[data-text]', 'Hotkey: Zoom in'); }); await s.wait(900);
+    }, { before: obs }),
+  'obs-stats': scene(['obsStats', 'obsRefresh', 'obsProjector'], { actions: [on('obsStats', 'Zgubione klatki'), on('obsRefresh', 'Chat', 'Chat'), on('obsProjector', 'Program\nMonitor 2', 'Monitor 2')], screen: stage },
+    async (s) => {
+      const live = await running(s, 'stream');
+      for (const dropped of [4, 11, 19]) { await obs(s, { ...live, losing: true, network: { dropped, speed: 5800 } }); await s.html('[data-text]', `${red} Live, frames are lost`); await s.wait(420); }
+      await s.press(B, async () => { await obs(s, { ...live, network: { dropped: 19, speed: 5800 } }); await s.out('[data-chat]'); await s.into('[data-chat]', 'none'); await s.text('[data-text]', 'Chat loaded again'); }); await s.wait(900);
+      await s.press(C, () => s.text('[data-text]', 'Full screen on monitor 2')); await s.wait(1000);
+    }, { before: async (s) => obs(s, await running(s, 'stream')) }),
   'obs-sound': scene(['obsMute', 'obsVolume'], { knob: { turn: { type: 'obsVolume', param: 'Mic' }, press: { type: 'obsMute', param: 'Mic' } }, more: clock, screen: middle(meter('Mic', 0.6) + meter('Music', 0.35) + '<span class="chip" data-text>OBS mixer</span>') },
     async (s) => {
       const to = async (level, muted = false) => { await obs(s, { inputs: [{ name: 'Mic', muted, level }] }); await s.levels({ 'knob-1': level }); await s.level('Mic', muted ? 0 : level / 100); };

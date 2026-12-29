@@ -55,7 +55,35 @@ pub enum ObsTask {
     Source { scene: String, source: String, shown: Switch },
     Mute { input: String, muted: Switch },
     Volume { input: String, adjust: Adjust },
+    /// The mode in which a scene is prepared before it is shown.
+    Studio(Switch),
+    /// Prepares a scene in the studio mode.
+    Preview(String),
+    /// `None` is the transition that is chosen in OBS. With `run` the prepared scene is shown at once.
+    Transition { name: Option<String>, run: bool },
+    /// Goes through the scenes, on air or in the preview.
+    Scenes { steps: i32, preview: bool },
+    /// The source may also be a scene.
+    Filter { source: String, filter: String, on: Switch },
+    Collection(String),
+    Profile(String),
+    Media { input: String, step: MediaStep },
+    /// A picture of a source, or of the scene on air. The program gives it a name for its file.
+    Shot { source: Option<String>, name: String },
+    Split,
+    Chapter(Option<String>),
+    Refresh(String),
+    Hotkey(String),
+    Text { input: String, text: String },
+    /// `None` opens it in a window.
+    Projector { view: ObsView, monitor: Option<String> },
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaStep { Toggle, Restart, Stop, Next, Previous }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObsView { Program, Preview, All }
 
 /// For Home Assistant. Entities are known by ids such as `light.desk`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -342,7 +370,7 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let start = action.start.as_deref().map(str::trim).filter(|start| !start.is_empty()).map(|start| program(start, action.running, false).map(Box::new)).transpose()?;
             Some(Task::OpenPage { page: required("Wybierz stronę.")?, start })
         }
-        ActionType::Screen | ActionType::HaShow => None,
+        ActionType::Screen | ActionType::HaShow | ActionType::ObsStats => None,
         ActionType::Timer if timer_seconds(param).is_none() => return Err("Ustaw czas od 1 sekundy do 599 minut.".into()),
         ActionType::Pomodoro if !is_pomodoro(param) => return Err("Ustaw czasy pracy i przerw.".into()),
         ActionType::Weather if line(2).is_none() => return Err("Wyszukaj i wybierz miejscowość.".into()),
@@ -438,6 +466,32 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let input = line(0).ok_or("Wybierz źródło dźwięku.")?;
             adjust.map(|adjust| Task::Obs(ObsTask::Volume { input, adjust }))
         }
+        ActionType::ObsStudio => Some(Task::Obs(ObsTask::Studio(switch(param)))),
+        ActionType::ObsPreview => Some(Task::Obs(ObsTask::Preview(line(0).ok_or("Wybierz scenę.")?))),
+        ActionType::ObsTransition => {
+            let (name, run) = (line(0), line(1).as_deref() != Some("Tylko wybierz"));
+            if name.is_none() && !run { return Err("Wybierz przejście.".into()); }
+            Some(Task::Obs(ObsTask::Transition { name, run }))
+        }
+        ActionType::ObsScenes => (moved != 0).then_some(Task::Obs(ObsTask::Scenes { steps: moved.signum(), preview: param == "W podglądzie" })),
+        ActionType::ObsFilter => Some(Task::Obs(ObsTask::Filter { source: line(0).ok_or("Wybierz źródło.")?, filter: line(1).ok_or("Wybierz filtr.")?, on: switch(&line(2).unwrap_or_default()) })),
+        ActionType::ObsCollection => Some(Task::Obs(ObsTask::Collection(line(0).ok_or("Wybierz kolekcję scen.")?))),
+        ActionType::ObsProfile => Some(Task::Obs(ObsTask::Profile(line(0).ok_or("Wybierz profil OBS.")?))),
+        ActionType::ObsMedia => Some(Task::Obs(ObsTask::Media { input: line(0).ok_or("Wybierz źródło.")?, step: match line(1).as_deref() {
+            Some("Od początku") => MediaStep::Restart,
+            Some("Zatrzymaj") => MediaStep::Stop,
+            Some("Następny") => MediaStep::Next,
+            Some("Poprzedni") => MediaStep::Previous,
+            _ => MediaStep::Toggle,
+        } })),
+        ActionType::ObsScreenshot => Some(Task::Obs(ObsTask::Shot { source: line(0), name: String::new() })),
+        ActionType::ObsSplit => Some(Task::Obs(ObsTask::Split)),
+        ActionType::ObsChapter => Some(Task::Obs(ObsTask::Chapter(line(0)))),
+        ActionType::ObsRefresh => Some(Task::Obs(ObsTask::Refresh(line(0).ok_or("Wybierz źródło.")?))),
+        ActionType::ObsHotkey => Some(Task::Obs(ObsTask::Hotkey(line(0).ok_or("Wybierz skrót z OBS.")?))),
+        // The text may be empty, which clears the source, and it may have more lines.
+        ActionType::ObsText => Some(Task::Obs(ObsTask::Text { input: line(0).ok_or("Wybierz źródło.")?, text: action.param.as_deref().unwrap_or_default().split_once('\n').map(|(_, text)| text.into()).unwrap_or_default() })),
+        ActionType::ObsProjector => Some(Task::Obs(ObsTask::Projector { view: match line(0).as_deref() { Some("Podgląd") => ObsView::Preview, Some("Wszystkie sceny") => ObsView::All, _ => ObsView::Program }, monitor: line(1) })),
         ActionType::HaSwitch => Some(Task::Home(HomeTask::Switch { entity: entity(line(0))?, on: switch(&line(1).unwrap_or_default()) })),
         ActionType::HaRun => Some(Task::Home(HomeTask::Run(entity(line(0))?))),
         ActionType::HaLevel => {

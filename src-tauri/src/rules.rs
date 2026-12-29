@@ -46,6 +46,7 @@ fn obs_facts(state: &Snapshot) -> ObsFacts {
         streaming: state.stream.map(|output| output.active),
         camera: state.virtual_camera,
         scene: state.scene.clone(),
+        losing: (state.phase == Phase::Connected).then_some(state.losing),
     }
 }
 

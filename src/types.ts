@@ -51,6 +51,7 @@ export type MenuSlot = `menu-${number}`;
 export type ActionType =
   | 'app' | 'keys' | 'text' | 'copyText' | 'scriptValue' | 'gauges' | 'stopSounds' | 'autoProfiles' | 'nextTurn' | 'turnInput' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away' | 'shutdown' | 'placeWindow' | 'windowSet' | 'windows' | 'windowView' | 'peekWindow' | 'screenPart' | 'clips' | 'crank'
+  | 'obsStudio' | 'obsPreview' | 'obsTransition' | 'obsScenes' | 'obsFilter' | 'obsCollection' | 'obsProfile' | 'obsMedia' | 'obsScreenshot' | 'obsSplit' | 'obsChapter' | 'obsRefresh' | 'obsHotkey' | 'obsText' | 'obsProjector' | 'obsStats'
   | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume' | 'spotifyPick' | 'spotifyBrowse' | 'claudeSession' | 'claudeAnswer' | 'claudeBrowse' | 'claudePrompt' | 'claudePick' | 'claudeStop' | 'claudeNew' | 'claudeLimit' | 'whatsappChat' | 'whatsappKeys' | 'whatsappUnread'
   | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'monitorVolume' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'seek' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
@@ -111,7 +112,7 @@ export type RuleWhen =
   | { type: 'program'; /** A file name in lower case. */ program: string; state: 'front' | 'notFront' | 'started' | 'closed' }
   | { type: 'time'; /** From midnight. */ minute: number; /** Monday is 1. */ days: number[] }
   | { type: 'reading'; metric: Metric; above: boolean; limit: number; /** How long it has to last. */ seconds: number }
-  | { type: 'obs'; event: 'connected' | 'disconnected' | 'recordStarted' | 'recordPaused' | 'recordStopped' | 'streamStarted' | 'streamStopped' | 'cameraStarted' | 'cameraStopped' | 'scene'; scene?: string };
+  | { type: 'obs'; event: 'connected' | 'disconnected' | 'recordStarted' | 'recordPaused' | 'recordStopped' | 'streamStarted' | 'streamStopped' | 'cameraStarted' | 'cameraStopped' | 'scene' | 'losing'; scene?: string };
 
 /** An action that starts by itself. Shared by all profiles. */
 export interface Rule {
@@ -189,7 +190,9 @@ export interface KeyLook {
   /** Icons with filled shapes and colors of their kind. */
   filled?: boolean;
   /** What is different while the function is on. */
-  on?: Omit<KeyLook, 'on'>;
+  on?: OtherLook;
+  /** What is different while something is true. The first one wins, also over `on`. */
+  when?: { if: LookCondition; look: OtherLook }[];
   font?: string;
   /** Percent of the usual size of the caption, and of the icon or the value. */
   textSize?: number;
@@ -201,6 +204,15 @@ export interface KeyLook {
   /** Data URL of a small JPEG, under everything else. */
   image?: string;
 }
+
+export type OtherLook = Omit<KeyLook, 'on' | 'when'>;
+export type LookCondition =
+  /** A file name in lower case. */
+  | { type: 'running' | 'front'; program: string }
+  | { type: 'reading'; metric: Metric; above: boolean; /** In the shown unit, see `LIMITS`. */ limit: number }
+  /** Minutes from midnight. */
+  | { type: 'time'; from: number; to: number }
+  | { type: 'microphone' | 'call' | 'playing' | 'recording' | 'streaming' | 'losing' };
 
 /** The background of all keys or of the dial. */
 export interface Backdrop {
@@ -220,7 +232,10 @@ export interface Backdrop {
   scene?: Scene;
 }
 
-export type SceneId = 'drive' | 'warp' | 'plasma' | 'digits' | 'waves' | 'sparks' | 'circuit' | 'deep' | 'aurora' | 'snow' | 'lava' | 'pond';
+export type SceneId =
+  | 'garage' | 'metro' | 'station' | 'clock' | 'hearth' | 'hole' | 'sakura' | 'koi' | 'lamp' | 'tokyo' | 'north' | 'ice' | 'summer'
+  | 'spectrum' | 'time' | 'graph'
+  | 'drive' | 'warp' | 'plasma' | 'digits' | 'waves' | 'sparks' | 'circuit' | 'deep' | 'aurora' | 'snow' | 'lava' | 'pond';
 export interface Scene {
   id: SceneId;
   color: string;

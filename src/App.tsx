@@ -7,7 +7,7 @@ import { BrandMark, IntegrationIcon } from './icons';
 import { ROOT_PAGE, findPlace, openedElsewhere, pageName, pageRoute, pruneFolders, storePage, targetPage, viewPage } from './keyPages';
 import { alignToBase, turnOf } from './orientation';
 import { liveNames } from './liveText';
-import { actionName, deviceStateLabel, programName, type NameLookup } from './model';
+import { actionName, deviceStateLabel, type NameLookup } from './model';
 import { IntegrationsPage } from './IntegrationsPage';
 import { SettingsPage } from './pages';
 import { withClaudeSet, withMusicSet, withPlaylists } from './musicSet';
@@ -37,7 +37,7 @@ import { LookPage } from './LookPage';
 import type { EditProfile, Macro, PageId, Profile, Rule, Theme } from './types';
 import { useMenu } from './ui';
 import { lightsNow } from './moduleLights';
-import { hideWindow, inDesktopApp, saveProfilesFile, setModuleTest, setSparingMotion, subscribeAutoProfiles, tidyAnimations } from './lib';
+import { hideWindow, inDesktopApp, saveProfilesFile, setHalfDay, setModuleTest, setSparingMotion, subscribeAutoProfiles, tidyAnimations } from './lib';
 import { useActions } from './useActions';
 import { useApi } from './useApi';
 import { useBackground } from './useBackground';
@@ -200,7 +200,7 @@ export default function App() {
   const whatsapp = useWhatsAppWatch();
   const { leaving, title: leavingTitle, picker: leavingPicker, stay } = useLeaving(turnOf(screens, 'dial'), notify);
   const { crank, picker: crankPicker } = useCrank(turnOf(screens, 'dial'), notify);
-  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, { showsSaver, testFaces, leaving, crank, look: useDeskLook(clips, notify) }, front && programName(front), notify);
+  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, { showsSaver, testFaces, leaving, crank, look: useDeskLook(clips, notify) }, front, notify);
   useDeskPictures(screens, dialState, displays.dark, notify);
   const unread = displays.computer?.unread ?? null;
   const chats = useMemo(() => ({ unread, watch: whatsapp.watch }), [unread, whatsapp.watch]);
@@ -219,6 +219,7 @@ export default function App() {
   useEffect(() => { if (inDesktopApp()) void setModuleTest(false); }, []);
   useEffect(() => { if (page !== 'settings') setTesting(false); }, [page]);
   useEffect(() => { if (inDesktopApp()) void setSparingMotion(settings.sparingMotion); }, [settings.sparingMotion]);
+  useEffect(() => { if (inDesktopApp()) void setHalfDay(settings.halfDayClock); }, [settings.halfDayClock]);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
   useEffect(() => {
@@ -228,7 +229,7 @@ export default function App() {
     return () => { void stop.then((unlisten) => unlisten(), () => {}); };
   }, [notify]);
   /** Only a text on a screen needs the name of the program. */
-  const namesFront = useMemo(() => liveNames([...Object.values(screens.looks)].flatMap(({ label, on }) => [label, on?.label])).includes('app'), [screens.looks]);
+  const namesFront = useMemo(() => liveNames([...Object.values(screens.looks)].flatMap(({ label, on, when }) => [label, on?.label, ...(when ?? []).map((item) => item.look.label)])).includes('app') || Object.values(screens.looks).some(({ when }) => when?.some((item) => item.if.type === 'front')), [screens.looks]);
   useProgramProfiles(profiles, { activeId: profile.id, page: pageId }, (place) => {
     if (place.activeId !== profile.id) activate(place.activeId);
     setOpened({ profileId: place.activeId, pageId: place.page });

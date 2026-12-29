@@ -2,7 +2,7 @@
 
 [English version](features.md)
 
-Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 111. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
+Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 127. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
 
 [Programy i pliki](#programy-i-pliki) · [Edycja i tekst](#edycja-i-tekst) · [Multimedia](#multimedia) · [Dźwięk i mikrofon](#dźwięk-i-mikrofon) · [Okna i ekran](#okna-i-ekran) · [Czas i informacje](#czas-i-informacje) · [Komputer](#komputer) · [Moduły i strony](#moduły-i-strony) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [Same z siebie](#same-z-siebie)
 
@@ -260,6 +260,30 @@ Nagrywanie, stream, sceny, źródła i dźwięk na przyciskach, pokrętłach i f
   <tr>
     <td width="50%" valign="top"><img src="images/clips/obs-replay.webp" width="100%" alt="Bufor powtórek"></td>
     <td width="50%" valign="top"><b>Bufor powtórek</b><br>Włącza w OBS stałe zapamiętywanie ostatnich chwil. Bez niego nie zapiszesz powtórki.<br><br><b>Zapisz powtórkę</b><br>Zapisuje do pliku ostatnie chwile z OBS. Bufor powtórek musi być włączony.<br><br><b>Wirtualna kamera OBS</b><br>Udostępnia obraz z OBS jako kamerę, którą wybierzesz w programie do rozmów. Następne naciśnięcie ją wyłącza.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-studio.webp" width="100%" alt="Tryb studia w OBS"></td>
+    <td width="50%" valign="top"><b>Tryb studia w OBS</b><br>Włącza w OBS tryb studia. Widzisz wtedy osobno scenę, którą szykujesz, i tę, którą oglądają widzowie.<br><br><b>Scena w podglądzie OBS</b><br>W trybie studia szykuje wybraną scenę w podglądzie. Widzowie zobaczą ją dopiero po przejściu.<br><br><b>Przejście w OBS</b><br>W trybie studia pokazuje widzom scenę z podglądu. Możesz wybrać do tego przejście, na przykład zanikanie.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-scenes.webp" width="100%" alt="Sceny OBS"></td>
+    <td width="50%" valign="top"><b>Sceny OBS</b> <i>(obrót)</i><br>Obrót przechodzi po scenach OBS w ich kolejności, od razu na wizji albo tylko w podglądzie.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-filter.webp" width="100%" alt="Włącz lub wyłącz filtr w OBS"></td>
+    <td width="50%" valign="top"><b>Włącz lub wyłącz filtr w OBS</b><br>Włącza i wyłącza jeden filtr źródła lub sceny, na przykład rozmycie tła albo korekcję kolorów.<br><br><b>Zmień napis w OBS</b><br>Wpisuje Twój tekst do napisu w OBS, na przykład „Zaraz wracam”. Puste pole czyści napis.<br><br><b>Steruj filmem w OBS</b><br>Odtwarza, wstrzymuje albo przewija od początku film lub dźwięk, który jest źródłem w OBS.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-save.webp" width="100%" alt="Zrzut obrazu z OBS"></td>
+    <td width="50%" valign="top"><b>Zrzut obrazu z OBS</b><br>Zapisuje obraz sceny lub źródła do pliku PNG w folderze nagrań OBS, bez okien i kursora.<br><br><b>Podziel nagranie</b><br>Zamyka obecny plik nagrania i pisze dalej w nowym. W OBS musi być włączony automatyczny podział plików.<br><br><b>Dodaj rozdział do nagrania</b><br>Zaznacza w nagraniu miejsce, które potem łatwo znajdziesz. Działa w formacie Hybrid MP4.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-sets.webp" width="100%" alt="Kolekcja scen w OBS"></td>
+    <td width="50%" valign="top"><b>Kolekcja scen w OBS</b><br>Zmienia w OBS cały zestaw scen, na przykład z podcastu na granie. Nie działa podczas nagrywania.<br><br><b>Profil OBS</b><br>Zmienia profil ustawień OBS, na przykład jakość nagrania. Nie działa podczas nagrywania.<br><br><b>Skrót OBS</b><br>Uruchamia dowolny skrót z ustawień OBS, także z wtyczek, nawet gdy nie ma przypisanych klawiszy.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-stats.webp" width="100%" alt="Stan OBS"></td>
+    <td width="50%" valign="top"><b>Stan OBS</b><br>Pokazuje zgubione klatki, płynność, użycie procesora, szybkość wysyłania albo wolne miejsce. Naciśnięcie nic nie robi.<br><br><b>Odśwież stronę w OBS</b><br>Wczytuje od nowa stronę, która jest źródłem w OBS, na przykład czat lub alerty, gdy się zawieszą.<br><br><b>Otwórz projektor OBS</b><br>Otwiera obraz z OBS w osobnym oknie albo na całym wybranym monitorze.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/obs-sound.webp" width="100%" alt="Wycisz źródło w OBS"></td>

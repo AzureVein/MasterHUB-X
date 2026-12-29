@@ -48,7 +48,7 @@ export function hiddenTimers(profile: Profile, control: string, state: DialState
 }
 
 /** What changes on a screen by itself. */
-export interface Live { widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; /** A state in words, under the caption. */ note?: string; song?: Song; /** Picture of the playlist that the action plays. */ cover?: string; /** Color of a state, behind everything while the user has not chosen a background. */ tint?: string; /** Puts values into a text that the user has typed. */ fill?: (text: string) => string; /** The color of a frame that calls the user. */ calls?: string; /** The caption is all that the screen shows, and it may take several lines. */ bare?: true }
+export interface Live { /** Which look with a condition is on now. */ met?: number; widget?: Widget; status?: ObsStatus; /** Icon of the program that the action starts or controls. */ picture?: string; /** The action has just failed. */ failed?: boolean; /** Shown instead of the usual caption. */ caption?: string; /** A state in words, under the caption. */ note?: string; song?: Song; /** Picture of the playlist that the action plays. */ cover?: string; /** Color of a state, behind everything while the user has not chosen a background. */ tint?: string; /** Puts values into a text that the user has typed. */ fill?: (text: string) => string; /** The color of a frame that calls the user. */ calls?: string; /** The caption is all that the screen shows, and it may take several lines. */ bare?: true }
 
 /** The style and the background that the theme gives to a screen. The place of the picture belongs to the keys, so the dial has it in the middle. */
 function themed({ background, keys, dial }: Skin, onDial: boolean): { style: KeyStyle; backdrop: Backdrop } {
@@ -95,19 +95,19 @@ function textFace(profile: Profile, control: string, { look, action }: ScreenCon
   return { screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'), title: text, own: true, place: 'middle', ...(fill ? { fill } : {}), color: keyColor(action, look), font: style.font, textSize: style.textSize, ...(look.frame && look.frame !== 'none' ? { frame: look.frame } : {}), ...(style.round && !dial ? { round: true } : {}) };
 }
 
-const filledLook = (look: KeyLook, fill: (text: string) => string): KeyLook => look.label || look.on?.label ? { ...look, ...(look.label ? { label: fill(look.label) } : {}), ...(look.on?.label ? { on: { ...look.on, label: fill(look.on.label) } } : {}) } : look;
+const filledLook = (look: KeyLook, fill: (text: string) => string): KeyLook => look.label || look.on?.label || look.when ? { ...look, ...(look.when ? { when: look.when.map((item) => item.look.label ? { ...item, look: { ...item.look, label: fill(item.look.label) } } : item) } : {}), ...(look.label ? { label: fill(look.label) } : {}), ...(look.on?.label ? { on: { ...look.on, label: fill(look.on.label) } } : {}) } : look;
 
 /** Their picture comes from outside and takes the whole screen. */
 const WITH_COVER: Action['type'][] = ['spotifyPlay', 'windowView', 'screenPart', 'clips'];
 
-export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song, cover: playlist, tint, bare, fill: fillIn, calls }: Live = {}): Face {
+export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song, cover: playlist, tint, bare, fill: fillIn, calls, met }: Live = {}): Face {
   const tile = song && control !== 'dial' ? tileFace(profile, control, song, failed) : undefined;
   if (tile) return tile;
   const written = screenContent(profile, control, state);
   const content = fillIn ? { ...written, look: filledLook(written.look, fillIn) } : written;
   if (bare && caption && !content.show) return textFace(profile, control, content, caption, tint);
   // The look of a function that is on lies over the usual one.
-  const chosen = status === 'on' ? content.look.on : undefined;
+  const chosen = (met === undefined ? undefined : content.look.when?.[met]?.look) ?? (status === 'on' ? content.look.on : undefined);
   const dial = control === 'dial';
   const { style, backdrop } = profile.skin ? themed(profile.skin, dial) : { style: {} as KeyStyle, backdrop: undefined };
   const usual: KeyLook = chosen ? { ...content.look, ...chosen, ...(chosen.image ? { animation: chosen.animation, placing: chosen.placing } : {}) } : content.look;
@@ -119,7 +119,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const frame = own.frame ?? (isOn ? undefined : style.frame);
   const playing = content.show?.type === 'song' ? song : undefined;
   // While nothing plays, the screen looks as if nothing had been chosen for it.
-  const show = content.show?.type === 'song' && !playing ? undefined : content.show;
+  const show = chosen?.show?.type === 'icon' && !widget && !playing ? chosen.show : content.show?.type === 'song' && !playing ? undefined : content.show;
   const silent = content.show?.type === 'song' && !playing && (!content.action || content.action.type === 'screen');
   const action = silent ? undefined : content.action;
   const count = dial ? dialFunctions(profile).length : 0;

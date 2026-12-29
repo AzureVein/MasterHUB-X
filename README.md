@@ -82,7 +82,7 @@
   </tr>
 </table>
 
-<p align="center"><b><a href="docs/features.md">See all 111 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
+<p align="center"><b><a href="docs/features.md">See all 127 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
 
 <details>
 <summary><b>Everything it does</b></summary>
@@ -120,12 +120,12 @@ All of it is optional and off until it is turned on.
 
 ### Screens and lights
 
-- **Appearance** of every screen, independent of the action: still and animated pictures, about 2000 icons, colors, backgrounds, frames and captions with several lines. An active function can have a look of its own.
-- **Themes**: the background, the style of the keys, the dial and the light in one. Twenty-one are ready, and others can be made and shared as files. Every page and folder can have its own, and the modules show a theme before it is used.
+- **Appearance** of every screen, independent of the action: still and animated pictures, about 2000 icons, colors, backgrounds, frames and captions with several lines. An active function can have a look of its own, and so can a condition, for example a hot processor or a program that runs.
+- **Themes**: the background, the style of the keys, the dial and the light in one. Thirty-seven are ready, and others can be made and shared as files. Every page and folder can have its own, and the modules show a theme before it is used.
 - **Weather, calendar and Pomodoro** on the keys and on the dial, with clocks of other time zones and values from any address.
 - **Gauges, clock, timer and stopwatch**: processor, graphics card, memory, disks, network and battery.
 - **Lighting** of the base and of each knob and fader, different on every page, with a live preview. The base can warn about a recording, a call or a muted microphone.
-- **Living backgrounds**: twelve moving scenes across the keys and on the dial. A press sends a wave through the scene, and the scene can move with the music. They stop during a full-screen game or film and on battery power.
+- **Living backgrounds**: twenty-eight moving scenes across the keys and on the dial. Some are realistic and drawn by the graphics card, and others show the music, the time or the load of the computer. A press sends a wave through the scene, and the scene can move with the music. They stop during a full-screen game or film and on battery power.
 - **Lights in time with music**, from whatever the speakers play.
 - **Resting**: the modules show a screen saver with a clock, and go dark later. The first press can only wake them.
 
@@ -145,7 +145,7 @@ All of it is optional and off until it is turned on.
 
 ### Integrations
 
-- **OBS Studio**: recording, streaming, replay buffer, virtual camera, scenes, sources and their volume. The keys show the real state.
+- **OBS Studio**: recording, streaming, replay buffer, virtual camera, studio mode, scenes, transitions, filters, sources and their volume, screenshots and lost frames. The keys show the real state.
 - **Home Assistant**: devices, scenes, scripts and sensors on the keys, the knobs, the faders and the dial. The keys follow the state of the devices.
 - **Spotify**: liking the playing track, playlists with their covers on keys and chosen with the dial, the next track in the queue, and choosing the device that plays together with its volume.
 - **Claude**: the state of all open Claude Code sessions on the screens, answering questions from the keys and the dial, ready prompts, new sessions and interrupting on keys, the limit of the subscription, building profiles with Claude, and an assistant in the window. Off by default, and it needs Claude Code on the same computer.
@@ -250,7 +250,7 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 <summary><b>Known limitations</b></summary>
 
 - Icons of websites are loaded from the home page of each site. Sites that need signing in or refuse programs may have no icon.
-- The integration with OBS Studio has its most used functions. See the [roadmap](docs/roadmap.md) for the others.
+- The realistic backgrounds need a graphics card with OpenGL 3.3. Without it a simpler background is shown instead.
 - Home Assistant with a certificate that Windows does not trust can be reached only at an `http://` address.
 - The heart on the current track appears only when Spotify itself plays on this computer, and not for example its page in a browser. The volume of phones usually cannot be changed through Spotify.
 - A like changed in Spotify itself appears on a key within about two minutes, because Spotify limits how often a program may ask. Tracks can be removed only from playlists that the user may edit.

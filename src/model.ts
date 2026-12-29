@@ -10,7 +10,7 @@ import { t } from './i18n.ts';
 import { WORKS_WITH, type IntegrationId } from './integrations.ts';
 import { chatParts, numberEnd, WHATSAPP_KEYS } from './whatsapp.ts';
 import { ANSWER_PLACES, LIMITS, newSessionParts, promptParts, SESSION_PLACES, STOP_PLACES } from './claude.ts';
-import { MUTE_SWITCH, OUTPUT_SWITCH, obsParts } from './obs.ts';
+import { MODE_SWITCH, MUTE_SWITCH, OBS_STATS, OUTPUT_SWITCH, PROJECTORS, SCENE_PLACES, obsParts } from './obs.ts';
 import { LIGHT_CHANGES } from './moduleLights.ts';
 import { inputNames, monitorParts, inputName, turnInputs } from './monitorInput.ts';
 import { DEVICE_KINDS, deviceCaption, deviceParts, plainName } from './soundDevice.ts';
@@ -81,6 +81,21 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   scene: { name: 'Scena w OBS', kind: 'press', integration: 'obs', short: 'Scena', param: { label: 'Scena' } },
   sourceVisibility: { name: 'Pokaż lub ukryj źródło', kind: 'press', integration: 'obs', short: 'Źródło', param: { label: 'Scena' } },
   obsMute: { name: 'Wycisz źródło w OBS', kind: 'press', integration: 'obs', short: 'Wycisz', param: { label: 'Źródło dźwięku' } },
+  obsStudio: { name: 'Tryb studia w OBS', kind: 'press', integration: 'obs', short: 'Studio', param: { label: 'Co zrobić', options: MODE_SWITCH } },
+  obsPreview: { name: 'Scena w podglądzie OBS', kind: 'press', integration: 'obs', short: 'Podgląd', param: { label: 'Scena' } },
+  obsTransition: { name: 'Przejście w OBS', kind: 'press', integration: 'obs', short: 'Przejście', param: { label: 'Przejście' } },
+  obsFilter: { name: 'Włącz lub wyłącz filtr w OBS', kind: 'press', integration: 'obs', short: 'Filtr', param: { label: 'Źródło' } },
+  obsMedia: { name: 'Steruj filmem w OBS', kind: 'press', integration: 'obs', short: 'Film', param: { label: 'Źródło' } },
+  obsText: { name: 'Zmień napis w OBS', kind: 'press', integration: 'obs', short: 'Napis', param: { label: 'Źródło' } },
+  obsRefresh: { name: 'Odśwież stronę w OBS', kind: 'press', integration: 'obs', short: 'Odśwież', param: { label: 'Źródło' } },
+  obsCollection: { name: 'Kolekcja scen w OBS', kind: 'press', integration: 'obs', short: 'Kolekcja', param: { label: 'Kolekcja scen' } },
+  obsProfile: { name: 'Profil OBS', kind: 'press', integration: 'obs', short: 'Profil', param: { label: 'Profil' } },
+  obsScreenshot: { name: 'Zrzut obrazu z OBS', kind: 'press', integration: 'obs', short: 'Zrzut', param: { label: 'Co zapisać' } },
+  obsSplit: { name: 'Podziel nagranie', kind: 'press', integration: 'obs', short: 'Podziel' },
+  obsChapter: { name: 'Dodaj rozdział do nagrania', kind: 'press', integration: 'obs', short: 'Rozdział', param: { label: 'Nazwa rozdziału (niewymagana)' } },
+  obsHotkey: { name: 'Skrót OBS', kind: 'press', integration: 'obs', short: 'Skrót', param: { label: 'Skrót' } },
+  obsProjector: { name: 'Otwórz projektor OBS', kind: 'press', integration: 'obs', short: 'Projektor', param: { label: 'Co pokazać' } },
+  obsStats: { name: 'Stan OBS', display: true, kind: 'press', integration: 'obs', short: 'Stan OBS', param: { label: 'Co pokazać', options: OBS_STATS } },
   haSwitch: { name: 'Włącz lub wyłącz urządzenie', kind: 'press', integration: 'home', short: 'Urządzenie', param: { label: 'Urządzenie' } },
   haRun: { name: 'Uruchom scenę lub skrypt', kind: 'press', integration: 'home', short: 'Scena', param: { label: 'Co uruchomić' } },
   haShow: { name: 'Pokaż stan urządzenia', display: true, kind: 'press', integration: 'home', short: 'Stan', param: { label: 'Co pokazać' } },
@@ -148,6 +163,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   brightness: { name: 'Jasność ekranu', kind: 'turn', category: 'Komputer', short: 'Jasność', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
   monitorVolume: { name: 'Głośność monitora', kind: 'turn', category: 'Dźwięk i mikrofon', short: 'Monitor', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
   moduleBrightness: { name: 'Jasność modułów', kind: 'turn', category: 'Moduły i strony', short: 'Moduły', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
+  obsScenes: { name: 'Sceny OBS', kind: 'turn', integration: 'obs', param: { label: 'Które sceny', options: SCENE_PLACES } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
   haLevel: { name: 'Jasność lub poziom urządzenia', kind: 'turn', integration: 'home', short: 'Poziom', param: { label: 'Urządzenie' } },
   spotifyVolume: { name: 'Głośność urządzenia Spotify', kind: 'turn', integration: 'spotify', short: 'Głośność' },
@@ -245,7 +261,9 @@ const soundName = (file: string) => file.replaceAll('"', '').split(/[\\/]/).pop(
 /** Name of the scene or of the source. */
 function obsTarget({ type, param }: Action): string | undefined {
   const [first, second] = obsParts(param);
-  return type === 'sourceVisibility' ? second : type === 'scene' || type === 'obsMute' || type === 'obsVolume' ? first : undefined;
+  if (type === 'sourceVisibility' || type === 'obsFilter') return second;
+  if (type === 'obsProjector') return t(first || PROJECTORS[0]);
+  return ['scene', 'obsMute', 'obsVolume', 'obsPreview', 'obsTransition', 'obsMedia', 'obsText', 'obsRefresh', 'obsCollection', 'obsProfile', 'obsScreenshot', 'obsChapter', 'obsHotkey'].includes(type) ? first : undefined;
 }
 
 /** From the id, for a device that was typed and not chosen. */
@@ -355,7 +373,7 @@ const kindColor = (type: ActionType) => {
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(action.type) : KEY_COLORS[0][0]);
 
 /** Actions that show whether they are on. */
-const WITH_STATE: ActionType[] = ['autoProfiles', 'crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];
+const WITH_STATE: ActionType[] = ['autoProfiles', 'crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'obsStudio', 'obsPreview', 'obsTransition', 'obsFilter', 'obsMedia', 'obsCollection', 'obsProfile', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];
 export const hasState = (action?: Action) => action !== undefined && (WITH_STATE.includes(action.type) || action.shows === true);
 
 /** Caption shown on a key when the user has not typed one. */

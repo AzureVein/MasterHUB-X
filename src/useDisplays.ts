@@ -3,9 +3,10 @@ import { dialFunctions, dialSlot, lookKey, type DialState } from './dialMenu';
 import { ROOT_PAGE } from './keyPages';
 import { claudeLook, type ClaudeLook, type ClaudeSessionState, type ClaudeState } from './claude';
 import { hiddenTimers, screenContent, type Live } from './looks';
+import { metLook } from './whenLook';
 import { homeNote, homeStatus, homeWidget, type HomeState } from './home';
 import { countsTime, obsStatus, obsWidget, type ObsState } from './obs';
-import { isTimer } from './model';
+import { isTimer, programName } from './model';
 import { usePlaylistCovers } from './usePlaylists';
 import { useProgramIcons } from './useProgramIcons';
 import { WARNING_IDS } from './moduleLights';
@@ -22,7 +23,7 @@ import type { Leaving } from './useLeaving';
 import { whatsappLook } from './whatsapp';
 import type { Warning } from './moduleLights';
 import type { Settings } from './storage';
-import type { Action, ActionType, Gesture, Profile } from './types';
+import type { Action, ActionType, Gesture, LookCondition, Profile } from './types';
 import { playerStatus, repeatCaption, songPlace } from './songTile';
 import { calendarMeeting, calendarSources, calendarWidget } from './calendar';
 import { isFeed, type Source } from './feeds';
@@ -171,15 +172,19 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   // All functions of the dial, so that turning to a gauge shows its value at once.
   const states = view.dialMenu ? dialFunctions(view).map((_, index) => ({ index, active: false })) : [dialState];
   const shown = [...states.map((state) => screenContent(view, 'dial', state)), ...KEYS.map((key) => screenContent(view, key, dialState))];
-  const inTexts = liveNames(shown.flatMap(({ look }) => [look.label, look.on?.label]));
-  const metrics = [...new Set([...inTexts.filter(isMetric), ...shown.flatMap(({ show, action }) => show?.type === 'gauge' ? [show.metric] : !show && action?.type === 'gauges' ? [gaugeOf(action)] : [])])].sort().join();
+  const conditions = shown.flatMap(({ look }) => look.when?.map((item) => item.if) ?? []);
+  const waitsFor = (...types: LookCondition['type'][]) => conditions.some(({ type }) => types.includes(type));
+  const inTexts = liveNames(shown.flatMap(({ look }) => [look.label, look.on?.label, ...(look.when ?? []).map((item) => item.look.label)]));
+  const metrics = [...new Set([...inTexts.filter(isMetric), ...conditions.flatMap((item) => item.type === 'reading' ? [item.metric] : []), ...shown.flatMap(({ show, action }) => show?.type === 'gauge' ? [show.metric] : !show && action?.type === 'gauges' ? [gaugeOf(action)] : [])])].sort().join();
   const ticks = inTexts.includes('time') || inTexts.includes('date') || shown.some(({ show, action }) => show?.type === 'clock' || (!show && countsTime(action, obs))) || Object.values(timers).some((state) => state.since !== undefined);
   // Nobody sees the screens, so nothing is read for them.
   const asleep = useRef(false);
+  /** Conditions of looks that were true with the last look at them. */
+  const held = useRef(new Set<string>());
   const sources = asleep.current ? [] : shown.flatMap(({ show, action }) => !show && isFeed(action) ? sourcesOf(action, commands) : []);
   const { feeds, problems, refresh } = useFeeds(sources, now);
-  const slow = sources.length > 0;
-  const programs = JSON.stringify([...new Set(shown.flatMap(({ show, action }) => (!show || show.type === 'icon' || show.type === 'none') && action?.type === 'app' && action.shows && action.param ? [action.param] : []))].sort());
+  const slow = sources.length > 0 || waitsFor('time');
+  const programs = JSON.stringify([...new Set([...conditions.flatMap((item) => item.type === 'running' && item.program ? [item.program] : []), ...shown.flatMap(({ show, action }) => (!show || show.type === 'icon' || show.type === 'none') && action?.type === 'app' && action.shows && action.param ? [action.param] : [])])].sort());
   const { warnings, help } = settings;
   const dialHasPicture = Boolean(screenContent(view, 'dial', dialState).look.image);
   const dialShowsSong = screenContent(view, 'dial', dialState).show?.type === 'song';
@@ -193,8 +198,8 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const asksSpotify = wanted.includes('true');
   const moves = settings.saver.on || [view.skin?.background, view.skin?.dial.background].some((backdrop) => backdrop?.kind === 'scene' || backdrop?.animation) || shown.some(({ look }) => look.animation);
   const { song: heard, devices, computer } = useSurroundings({
-    song: inTexts.includes('song') || inTexts.includes('artist') || help.song || asksSpotify || showsSong || showsAction('shuffle', 'repeat') || turns('seek'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
-    microphone: warnings.microphone || help.call || shown.some(({ show, action }) => !show && action?.type === 'mute'), call: warnings.call || help.call, screenshots: help.screenshot, downloads: help.download,
+    song: waitsFor('playing') || inTexts.includes('song') || inTexts.includes('artist') || help.song || asksSpotify || showsSong || showsAction('shuffle', 'repeat') || turns('seek'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
+    microphone: waitsFor('microphone') || warnings.microphone || help.call || shown.some(({ show, action }) => !show && action?.type === 'mute'), call: waitsFor('call') || warnings.call || help.call, screenshots: help.screenshot, downloads: help.download,
     whatsapp: watchesWhatsApp || showsAction('whatsappUnread'),
     blank: { minutes: settings.darkAfter, locked: settings.darkLocked, saver: settings.saver.on ? settings.saver.after : 0, busy: settings.saver.busy, call: settings.saver.call, wakes: settings.saver.on && settings.saver.wakes,
       hold: settings.saver.busy && Boolean(obs.record?.active || obs.stream?.active) },
@@ -204,7 +209,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const song = useMemo((): Song | undefined => heard && liked !== null ? { ...heard, liked } : heard, [heard?.title, heard?.artist, heard?.playing, heard?.time?.join(), heard?.picture, heard?.shuffle, heard?.repeat, liked]);
   const rung = Object.keys(timers).filter((id) => timers[id].rung).map((id) => ({ id, name: locate(id).look?.label?.replace(/\s+/g, ' ') ?? (locate(id).action?.type === 'pomodoro' ? phaseEnd(locate(id).action!, timers[id]) : undefined) }));
   const rings = rung.length > 0;
-  const causes: Record<Warning, boolean | undefined> = { timer: rings, claudeAsks: useNews(claude, 'asks', 60_000), claudeDone: useNews(claude, 'done', 20_000), recording: obs.record?.active || obs.stream?.active, microphone: computer?.microphoneMuted, call: Boolean(computer?.call) };
+  const causes: Record<Warning, boolean | undefined> = { timer: rings, claudeAsks: useNews(claude, 'asks', 60_000), claudeDone: useNews(claude, 'done', 20_000), losing: obs.losing, recording: obs.record?.active || obs.stream?.active, microphone: computer?.microphoneMuted, call: Boolean(computer?.call) };
   const warning = WARNING_IDS.find((id) => warnings[id] && causes[id]);
   // The end of a timer has to be seen.
   const dark = Boolean(computer?.dark) && !rings;
@@ -262,7 +267,7 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
       : action.type === 'weather' ? weatherWidget(param, feeds[addresses[0]], now, views[param]?.view) : valueWidget(param, feeds[addresses[0]], now, action.type === 'scriptValue' ? t('Wartość') : undefined);
     return result.value === '–' && !result.detail && addresses.some((address) => problems[address]) ? { ...result, detail: t('Brak danych') } : result;
   };
-  const values: LiveValues = { now, half: settings.halfDayClock, song, app: front, readings };
+  const values: LiveValues = { now, half: settings.halfDayClock, song, app: front && programName(front), readings };
   const fill = (text: string) => fillText(text, values);
   const widget = (control: string, state = dialState): Widget | undefined => {
     const { look, show, action, timer: slot } = screenContent(view, control, state);
@@ -302,13 +307,14 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const pictureOf = useProgramIcons(view, settings.siteIcons);
   const coverOf = usePlaylistCovers(view, connected);
   const live = (control: string, state: DialState = dialState): Live => {
-    const { show, action } = screenContent(view, control, state);
+    const { look, show, action } = screenContent(view, control, state);
+    const met = metLook(look, { now, running, front, readings, muted: Boolean(computer?.microphoneMuted), call: Boolean(computer?.call), playing: Boolean(song?.playing), obs }, held.current);
     const texts = show && show.type !== 'icon' ? {} : spotifyTexts(action, spotify);
     const note = show && show.type !== 'icon' ? undefined : homeNote(action, home) ?? texts.note;
     const { tint, bare, caption: words } = show ? {} as ClaudeLook : action?.type === 'whatsappUnread' ? whatsappLook(action, computer?.unread) : action?.type === 'clips' ? deskLook(action) : action?.type === 'crank' && crank ? { caption: crank.ready ? t('Obracaj') : t('Nagrywam') } : claudeLook(action, claude);
     const caption = words ?? texts.caption ?? (!show && action?.type === 'soundDevice' ? deviceCaption(action, devices) : repeatCaption(action, song));
     const calls = show ? undefined : deskLook(action).calls;
-    return { fill, ...(calls ? { calls } : {}), ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) ?? deskLook(action).cover }), failed: failed.has(control) };
+    return { fill, ...(met === undefined ? {} : { met }), ...(calls ? { calls } : {}), ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) ?? deskLook(action).cover }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
   return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark: dark && !testFaces, cover, song, computer, rung, stopTimer, addMinute, dialShowsSong, dialHasPicture }), [now, away, front, turned, commands, dialHasPicture, settings.autoProfiles, settings.halfDayClock, song, devices, computer, warning, dark, cover, obs, home, spotify, claude, readings, timers, feeds, problems, views, running, view, pageId, dialState, isMissing, pictureOf, coverOf, leaving, crank, deskLook, failed, currentLanguage()]);

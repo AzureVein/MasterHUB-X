@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { BackdropFields, type BackdropKind } from './BackdropFields';
 import { t } from './i18n';
-import { SAVER_AFTER, type Saver } from './saver';
+import { SAVER_AFTER, hasTime, type Saver } from './saver';
 import { isScene } from './scenes';
 import type { Settings } from './storage';
 import { Segmented, Slider, Switch } from './ui';
@@ -38,8 +38,8 @@ export function SaverPanel({ settings, onSettings, onShow, onDarkAfter, onClose,
             <div className="line"><small className="hint">{!darkAfter ? t('Ekrany nie gasną same.') : darkAfter <= saver.after ? t('Ekrany gasną po {0} min, więc wygaszacza nie będzie widać. Ustaw dłuższy czas.', darkAfter) : t('Ekrany gasną po {0} min.', darkAfter)}</small><button className="button small" data-field="dark-after" onClick={onDarkAfter}>{t('Zmień')}</button></div></section>
           <section className="part"><h2>{t('Co widać')}</h2>
             <BackdropFields value={saver.background} size={[PANEL.width, PANEL.height]} kinds={KINDS} onChange={(background) => change({ background })} notify={notify} />
-            {line(t('Godzina'), 'clock', t('Cyfry na przyciskach, wskazówki na Dialu'))}
-            {saver.clock && line(t('Data'), 'date')}
+            {!hasTime(saver) && line(t('Godzina'), 'clock', t('Cyfry na przyciskach, wskazówki na Dialu'))}
+            {!hasTime(saver) && saver.clock && line(t('Data'), 'date')}
             <div className="field"><span>{t('Jasność')}</span><Slider label="" name={t('Jasność')} min={10} value={saver.brightness} onChange={(brightness) => change({ brightness })} /></div>
             <div className="field"><span>{t('Światła modułów')}</span><Segmented label="" value={saver.lights === 'scene' && !scenic ? 'same' : saver.lights} options={[...(scenic ? [['scene', t('Kolory sceny')] as [Saver['lights'], string]] : []), ['same', t('Bez zmian')], ['off', t('Zgaszone')]]} onChange={(lights) => change({ lights })} /></div></section>
           <section className="part"><h2>{t('Budzenie')}</h2>

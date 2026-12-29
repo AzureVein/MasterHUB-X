@@ -9,6 +9,7 @@ members = [
     "crates/hardware-core",
     "crates/hardware-transport-windows",
     "crates/live-scenes",
+    "crates/realistic-scenes",
     "crates/home-assistant",
     "crates/local-api",
     "crates/obs-client",

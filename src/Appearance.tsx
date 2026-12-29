@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, CircleSlash, Clock, Disc3, Gauge, ImagePlus, Palette, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
+import { ChevronDown, CircleSlash, Clock, Disc3, Gauge, ImagePlus, Palette, Plus, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
 import { keepAnimation } from './animations';
 import { MOST_LINES } from './caption';
 import { lookKey, type DialState } from './dialMenu';
@@ -15,12 +15,14 @@ import { PlacingField } from './PlacingField';
 import { DEFAULT_FONT, ScreenFace, captionMiddle } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
 import { NO_BACKDROP, backToTheme, changedStyle, themeName, type StyleName } from './themes';
-import type { Action, EditProfile, Gesture, KeyLook, Placing, Profile, Show, SongDetail, Theme } from './types';
+import type { Action, EditProfile, Gesture, KeyLook, OtherLook, Placing, Profile, Show, SongDetail, Theme } from './types';
 import { ColorSwatches, Fold, Segmented, Slider, Switch, useMenu } from './ui';
 import { SONG_DETAILS, hiddenDetails, sizedShow, tileOf } from './songTile';
 import { SongTilePicker } from './SongTilePicker';
 import type { Displays } from './useDisplays';
 import { isFeed } from './feeds';
+import { ConditionFields } from './ConditionFields';
+import { LOOK_RULES, conditionText, newCondition } from './whenLook';
 import { ZoneField } from './FeedFields';
 import { LIVE_NAMES } from './liveText';
 import { CLOCK_STYLES, GAUGE_FORMATS, GAUGE_SET, METRICS, type GaugeFormat, type Metric } from './widgets';
@@ -45,8 +47,8 @@ type Section = 'contents' | 'icons' | 'brands';
 const SECTIONS: [Section, string][] = [['contents', 'Wskaźniki'], ['icons', 'Ikony'], ['brands', 'Logo programów']];
 
 /** What the chosen screen can show. */
-function ContentList({ current, onPick }: { current?: Show; onPick: (show: Show | undefined, name: string) => void }) {
-  const [section, setSection] = useState<Section>(current?.type === 'icon' ? 'icons' : 'contents');
+function ContentList({ current, onlyIcons, onPick }: { current?: Show; onlyIcons?: boolean; onPick: (show: Show | undefined, name: string) => void }) {
+  const [section, setSection] = useState<Section>(onlyIcons || current?.type === 'icon' ? 'icons' : 'contents');
   const [search, setSearch] = useState('');
   const [sets, setSets] = useState<Record<'icons' | 'brands', IconEntry[]> | null>(null);
   const [limit, setLimit] = useState(ICONS_AT_ONCE);
@@ -62,7 +64,7 @@ function ContentList({ current, onPick }: { current?: Show; onPick: (show: Show 
     <div className="content-list" role="dialog" aria-label={t('Zawartość ekranu')}>
       <label className="search"><Search size={18} /><input className="input" autoFocus value={search} onChange={(event) => { setSearch(event.target.value); start(); }} placeholder={section === 'contents' ? t('Szukaj') : t('np. muzyka')} aria-label={t('Szukaj')} /></label>
       <div className="list-tools chips">
-        {SECTIONS.map(([id, name]) => <button key={id} className="chip" data-section={id} aria-pressed={section === id} onClick={() => { setSection(id); start(); }}>{t(name)}</button>)}
+        {SECTIONS.slice(onlyIcons ? 1 : 0).map(([id, name]) => <button key={id} className="chip" data-section={id} aria-pressed={section === id} onClick={() => { setSection(id); start(); }}>{t(name)}</button>)}
       </div>
       <div key={section} className={section === 'contents' ? 'actions' : 'icon-tiles'} onScroll={({ currentTarget: list }) => { if (list.scrollHeight - list.scrollTop - list.clientHeight < 300 && limit < icons.length) setLimit(limit + ICONS_AT_ONCE); }}>
         {section === 'contents' && contents.map(({ show, name, Icon }) => (
@@ -175,10 +177,11 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   const show: Show | undefined = look.show ?? (action?.type === 'song' ? { type: 'song' } : undefined);
   const tile = dial ? undefined : tileOf(profile, control);
   const covering = tile && tile.anchor !== control ? tile.anchor : undefined;
-  const [wantedFace, setEditing] = useState<'usual' | 'on'>('usual');
+  const [wantedFace, setEditing] = useState<'usual' | 'on' | number>('usual');
   const menu = useMenu();
   const withOn = hasState(action) && (!show || show.type === 'icon' || show.type === 'none');
-  const editing = withOn ? wantedFace : 'usual';
+  const rules = look.when ?? [];
+  const editing = typeof wantedFace === 'number' ? rules[wantedFace] ? wantedFace : 'usual' : withOn ? wantedFace : 'usual';
   const live = displays.live(control, state);
   const face = faceOf(profile, control, state, names, live);
   const isGauge = show?.type === 'gauge';
@@ -189,10 +192,17 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   const hasIcon = show?.type === 'icon' || (!show && !isWidget && action && !look.image);
 
   const change = (part: Partial<KeyLook>, group: string, message?: string) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], part) } }), { group: `${group}:${key}`, message });
-  const { on = {} } = look;
-  const changeOn = (part: Partial<KeyLook>, group: string, message?: string) => {
-    const { on: _, ...next } = changeLook(on, part);
-    change({ on: Object.keys(next).length ? next : undefined }, `on-${group}`, message);
+  /** The look that is edited, when it is not the usual one. */
+  const other: OtherLook = typeof editing === 'number' ? rules[editing].look : look.on ?? {};
+  const changeRules = (next: typeof rules, group: string, message?: string) => change({ when: next.length ? next : undefined }, group, message);
+  const changeOther = (part: Partial<KeyLook>, group: string, message?: string) => {
+    const { on: _, when: __, ...next } = changeLook(other, part);
+    if (typeof editing === 'number') changeRules(rules.map((item, index) => index === editing ? { ...item, look: next } : item), `when-${editing}-${group}`, message);
+    else change({ on: Object.keys(next).length ? next : undefined }, `on-${group}`, message);
+  };
+  const addRule = () => {
+    changeRules([...rules, { if: newCondition('running'), look: { frame: DEFAULT_FRAME } }], 'when-add', t('Dodano wygląd zależny od warunku: {0}', controlName(control)));
+    setEditing(rules.length);
   };
   const pictureMessage = ({ image }: Pick<KeyLook, 'image'>) => image ? t('Ustawiono obrazek: {0}', controlName(control)) : t('Usunięto obrazek: {0}', controlName(control));
   const setImage = ({ image, ...rest }: Pick<KeyLook, 'image' | 'animation' | 'placing'>) => edit((current) => ({ ...current, looks: { ...current.looks, [key]: changeLook(current.looks[key], { image, ...rest, smooth: undefined }) } }), { message: pictureMessage({ image }) });
@@ -229,21 +239,32 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   const { Icon: ContentIcon, name: contentName } = CONTENTS.find((item) => sameShow(item.show, show)) ?? CONTENTS[0];
   const frame = look.frame ?? style.frame;
   const hasFrame = frame !== undefined && frame !== 'none';
-  const faces = withOn && <div className="faces" role="group" aria-label={t('Stan funkcji')}>
-    {([['usual', t('Zwykły'), 'off'], ['on', t('Włączone'), 'on']] as const).map(([id, name, status]) => <button key={id} data-face={id} aria-pressed={editing === id} onClick={() => setEditing(id)}><ScreenFace face={faceOf(profile, control, state, names, { ...live, widget: undefined, status })} size={48} withImage />{name}</button>)}
+  const faces = (withOn || rules.length > 0) && <div className="faces" role="group" aria-label={t('Stan funkcji')}>
+    {([['usual', t('Zwykły'), 'off'], ...(withOn ? [['on', t('Włączone'), 'on']] as const : [])] as const).map(([id, name, status]) => <button key={id} data-face={id} aria-pressed={editing === id} onClick={() => setEditing(id)}><ScreenFace face={faceOf(profile, control, state, names, { ...live, met: undefined, ...(withOn ? { widget: undefined, status } : {}) })} size={48} withImage /><span>{name}</span></button>)}
+    {rules.map((rule, index) => <button key={index} data-face={`when-${index}`} title={conditionText(rule.if)} aria-pressed={editing === index} onClick={() => setEditing(index)}><ScreenFace face={faceOf(profile, control, state, names, { ...live, met: index })} size={48} withImage /><span>{conditionText(rule.if)}</span></button>)}
   </div>;
-  if (editing === 'on') return (
+  if (editing !== 'usual') return (
     <section className="part"><h2>{t('Wygląd')}</h2>
       {faces}
-      <p className="hint">{t('Czego tu nie zmienisz, zostaje ze zwykłego wyglądu.')}</p>
-      <label className="field"><span>{t('Tekst')}</span><textarea className="input caption-input" data-field="on-label" rows={2} maxLength={160} value={on.label ?? ''} placeholder={look.label ?? caption} onChange={(event) => changeOn({ label: event.target.value || undefined }, 'label')} /></label>
-      <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={on.color ?? keyColor(action, { ...style, ...look })} onChange={(color) => changeOn({ color }, 'color')} /></div>
-      <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={on.textColor ?? look.textColor ?? style.textColor} onChange={(textColor) => changeOn({ textColor }, 'textColor')} /></div>
-      <BackgroundFields look={on} base={t('Zwykłe')} onChange={changeOn} />
-      <div className="line"><span>{t('Ramka')}</span><Switch label={t('Ramka')} checked={Boolean(on.frame)} onChange={(wanted) => changeOn({ frame: wanted ? DEFAULT_FRAME : undefined }, 'frame')} /></div>
-      {on.frame && <div className="field"><span>{t('Kolor ramki')}</span><ColorSwatches label={t('Kolor ramki')} colors={KEY_COLORS} value={on.frame} onChange={(frame) => changeOn({ frame }, 'frame')} /></div>}
-      <PictureField screen={dial ? 'dial' : 'key'} image={on.image} placing={on.placing} onPlace={(placing, group) => changeOn({ placing }, `placing-${group}`)} onChange={(picture) => changeOn(picture, 'image', pictureMessage(picture))} notify={notify} />
-      {look.on && <button className="button" data-field="reset-on" onClick={() => change({ on: undefined }, 'on-reset', t('Usunięto wygląd włączonej funkcji: {0}', controlName(control)))}><RotateCcw size={18} />{t('Jak zwykły wygląd')}</button>}
+      {typeof editing === 'number' && <ConditionFields condition={rules[editing].if} isMissing={displays.isMissing} onChange={(condition) => changeRules(rules.map((item, index) => index === editing ? { ...item, if: condition } : item), `when-${editing}-if`)} notify={notify} />}
+      <p className="hint">{t('Czego tu nie zmienisz, zostaje ze zwykłego wyglądu.')}{editing !== 'on' && rules.length > 1 && ` ${t('Gdy spełnionych jest kilka warunków, liczy się pierwszy.')}`}</p>
+      <label className="field"><span>{t('Tekst')}</span><textarea className="input caption-input" data-field="on-label" rows={2} maxLength={160} value={other.label ?? ''} placeholder={look.label ?? caption} onChange={(event) => changeOther({ label: event.target.value || undefined }, 'label')} /></label>
+      {isWidget ? <div className="field"><span>{t('Kolor wskaźnika')}</span><ColorSwatches label={t('Kolor wskaźnika')} colors={KEY_COLORS} value={other.gaugeColor ?? look.gaugeColor ?? style.color} onChange={(gaugeColor) => changeOther({ gaugeColor }, 'gaugeColor')} /></div> : <>
+        <div className="field"><span>{t('Ikona')}</span><div className="field-row"><div className="menu-anchor content-picker" ref={menu.ref}>
+          <button className="input content-button" data-field="other-icon" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}>
+            {other.show?.type === 'icon' ? <svg viewBox={`0 0 ${other.show.width} ${other.show.height}`} width="20" height="20" aria-hidden><path d={other.show.path} fill="currentColor" /></svg> : action ? <ActionIcon action={action} /> : <ContentIcon size={20} />}
+            <span>{other.show?.type === 'icon' ? t('Ikona {0}', other.show.name) : t('Bez zmian')}</span><ChevronDown size={18} /></button>
+          {menu.open && <div className="menu"><ContentList onlyIcons current={other.show} onPick={(next, name) => { menu.setOpen(false); changeOther({ show: next }, 'show', `${name}: ${controlName(control)}`); }} /></div>}
+        </div>{other.show && <button className="button field-button" data-field="other-icon-reset" aria-label={t('Bez zmian')} title={t('Bez zmian')} onClick={() => changeOther({ show: undefined }, 'show')}><RotateCcw size={18} /></button>}</div></div>
+        <div className="field"><span>{t('Kolor ikony')}</span><ColorSwatches label={t('Kolor ikony')} colors={KEY_COLORS} value={other.color ?? keyColor(action, { ...style, ...look })} onChange={(color) => changeOther({ color }, 'color')} /></div>
+      </>}
+      <div className="field"><span>{t('Kolor tekstu')}</span><ColorSwatches label={t('Kolor tekstu')} colors={KEY_COLORS} value={other.textColor ?? look.textColor ?? style.textColor} onChange={(textColor) => changeOther({ textColor }, 'textColor')} /></div>
+      <BackgroundFields look={other} base={t('Zwykłe')} onChange={changeOther} />
+      <div className="line"><span>{t('Ramka')}</span><Switch label={t('Ramka')} checked={Boolean(other.frame)} onChange={(wanted) => changeOther({ frame: wanted ? DEFAULT_FRAME : undefined }, 'frame')} /></div>
+      {other.frame && <div className="field"><span>{t('Kolor ramki')}</span><ColorSwatches label={t('Kolor ramki')} colors={KEY_COLORS} value={other.frame} onChange={(frame) => changeOther({ frame }, 'frame')} /></div>}
+      <PictureField screen={dial ? 'dial' : 'key'} image={other.image} placing={other.placing} onPlace={(placing, group) => changeOther({ placing }, `placing-${group}`)} onChange={(picture) => changeOther(picture, 'image', pictureMessage(picture))} notify={notify} />
+      {typeof editing === 'number' && <button className="button" data-field="remove-when" onClick={() => { changeRules(rules.filter((_, index) => index !== editing), 'when-remove', t('Usunięto wygląd zależny od warunku: {0}', controlName(control))); setEditing('usual'); }}><Trash2 size={18} />{t('Usuń ten wygląd')}</button>}
+      {editing === 'on' && look.on && <button className="button" data-field="reset-on" onClick={() => change({ on: undefined }, 'on-reset', t('Usunięto wygląd włączonej funkcji: {0}', controlName(control)))}><RotateCcw size={18} />{t('Jak zwykły wygląd')}</button>}
     </section>
   );
   return (
@@ -316,6 +337,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         {action && !show && !isWidget && !hasOwnIcon && action.type !== 'record' && !look.image && <div className="line"><span>{t('Wypełniona ikona')}</span><Switch label={t('Wypełniona ikona')} checked={Boolean(look.filled ?? style.filled)} onChange={(filled) => onSwitch('filled', filled)} /></div>}
         {!dial && changed.length > 0 && <button className="button" data-field="new-theme" onClick={() => onNewTheme(look)}><Palette size={18} />{t('Zrób z tego motyw')}</button>}
       </Fold>}
+      {!isSong && rules.length < LOOK_RULES && <button className="button quiet" data-field="add-when" onClick={addRule}><Plus size={18} />{t('Inny wygląd, gdy…')}</button>}
     </section>
   );
 }

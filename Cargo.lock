@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "action-engine"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "action-executor-windows"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "action-engine",
  "serde",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "claude-link"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1403,7 +1403,7 @@ version = "0.1.0"
 
 [[package]]
 name = "hardware-transport-windows"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "ctrlc",
  "hardware-core",
@@ -1459,7 +1459,7 @@ dependencies = [
 
 [[package]]
 name = "home-assistant"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "action-engine",
  "serde",
@@ -1938,11 +1938,11 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "live-scenes"
-version = "0.36.0"
+version = "0.37.0"
 
 [[package]]
 name = "local-api"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "masterhub-x-app"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "action-engine",
  "action-executor-windows",
@@ -1988,6 +1988,7 @@ dependencies = [
  "local-api",
  "miniz_oxide 0.9.1",
  "obs-client",
+ "realistic-scenes",
  "serde",
  "serde_json",
  "spotify-client",
@@ -2384,7 +2385,7 @@ dependencies = [
 
 [[package]]
 name = "obs-client"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -2738,6 +2739,13 @@ name = "raw-window-handle"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
+
+[[package]]
+name = "realistic-scenes"
+version = "0.37.0"
+dependencies = [
+ "windows",
+]
 
 [[package]]
 name = "redox_syscall"
@@ -3207,7 +3215,7 @@ dependencies = [
 
 [[package]]
 name = "spotify-client"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -3339,7 +3347,7 @@ dependencies = [
 
 [[package]]
 name = "system-readings-windows"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4055,7 +4063,7 @@ dependencies = [
 
 [[package]]
 name = "usb-ports-windows"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "windows",
 ]

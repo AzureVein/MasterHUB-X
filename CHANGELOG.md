@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.37.0] - 2026-12-29
+
+### Added
+
+- **The rest of OBS Studio**, 16 new functions: studio mode, scene in the preview, transition, filter, media source, text of a source, refreshing a browser source, scene collection, OBS profile, screenshot, splitting the recording, chapter marker, any OBS hotkey, projector, changing scenes by turning, and live numbers such as lost frames, use of the processor and free space.
+- **Warning about lost frames.** The base can flash red while OBS loses frames, and a rule can start an action then.
+- **Thirteen realistic backgrounds** drawn by the graphics card: a dark studio with a car, a flooded platform, an orbital station, a clockwork, a fireplace, a black hole, a cherry tree, a koi pond, a lava lamp, Tokyo at night, northern lights, a frozen window and a summer night.
+- **Backgrounds with live data**: a spectrum of the music, a large clock across the keys, and a graph of the processor and the graphics card.
+- **Sixteen new themes** with these backgrounds. They join the existing themes once.
+- **Looks that depend on a condition.** A key or the dial can change its icon, colors, text, frame or picture while a program runs or is in front, a reading of the computer passes a limit, at a chosen time of the day, with a muted microphone, during a call, while music plays, or while OBS records, streams or loses frames. Each screen can have three such looks.
+
+### Changed
+
+- The screen saver hides its own clock when its scene is the large clock.
+
+### Known limitations
+
+- The realistic backgrounds need a graphics card with OpenGL 3.3. Without it a simpler background is shown instead.
+- OBS splits a recording only when automatic file splitting is turned on in its settings, and it adds chapters only to formats that support them.
+
 ## [0.36.0] - 2026-12-29
 
 ### Added

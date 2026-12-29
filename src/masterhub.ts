@@ -86,6 +86,7 @@ const noKeys = (): Result => ({ note: t('w oryginale nie było ustawionych klawi
 
 /** The file has only the number of the source. */
 const sourceAgain = () => t('wybierz źródło jeszcze raz, bo plik zna tylko jego numer');
+const NAMED_IN_OBS: Record<string, ActionType> = { 'scene-transition': 'obsTransition', 'scene-collection': 'obsCollection', 'obs-profile': 'obsProfile', 'media-source': 'obsMedia', filter: 'obsFilter' };
 /** Actions of OBS that work here as well. */
 function obsAction(item: Raw, name: string): Result | undefined {
   switch (name) {
@@ -95,6 +96,11 @@ function obsAction(item: Raw, name: string): Result | undefined {
     case 'virtual-camera': return plain('virtualCamera', 'Przełącz');
     case 'scenes': return text(item.selectSceneId) ? plain('scene', text(item.selectSceneId)) : { action: { type: 'scene' }, note: t('w oryginale nie była wybrana scena') };
     case 'source-visibility': return { action: { type: 'sourceVisibility' }, note: sourceAgain() };
+    case 'replay-buffer': return plain('replayBuffer', 'Przełącz');
+    case 'studio-mode': return plain('obsStudio', 'Przełącz');
+    case 'screenshot': return plain('obsScreenshot');
+    case 'transition': return plain('obsTransition');
+    case 'scene-transition': case 'scene-collection': case 'obs-profile': case 'media-source': case 'filter': return { action: { type: NAMED_IN_OBS[name] }, note: t('wybierz nazwę jeszcze raz, bo plik jej nie zapamiętał') };
     case 'audio-mixer': return item.TypeID === 'Mute' ? { action: { type: 'obsMute', param: `\n${MUTE_SWITCH[Number(item.MuteMode) - 1] ?? MUTE_SWITCH[0]}` }, note: sourceAgain() }
       : { note: t('na przycisku można wyciszyć źródło, a głośność ustawia pokrętło, fader albo makro') };
   }

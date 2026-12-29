@@ -12,7 +12,7 @@ export const RULE_ACTIONS: ActionType[] = ['macro', ...STEP_ACTIONS];
 export const PROGRAM_STATES = { front: 'Przejście do programu', notFront: 'Wyjście z programu', started: 'Uruchomienie programu', closed: 'Zamknięcie programu' } as const;
 /** Names are shared with `ObsEvent`. */
 export const OBS_EVENTS = {
-  recordStarted: 'Rozpoczęcie nagrywania', recordPaused: 'Wstrzymanie nagrywania', recordStopped: 'Zakończenie nagrywania',
+  recordStarted: 'Rozpoczęcie nagrywania', recordPaused: 'Wstrzymanie nagrywania', recordStopped: 'Zakończenie nagrywania', losing: 'Gubienie klatek',
   streamStarted: 'Rozpoczęcie transmisji', streamStopped: 'Zakończenie transmisji',
   cameraStarted: 'Włączenie kamery wirtualnej', cameraStopped: 'Wyłączenie kamery wirtualnej',
   scene: 'Włączenie sceny', connected: 'Nawiązanie połączenia z OBS', disconnected: 'Utrata połączenia z OBS',
@@ -32,7 +32,7 @@ export const LIMITS: Record<Metric, Limit> = {
 /** Seconds. */
 export const HOLDS = [0, 5, 10, 30, 60, 300, 600];
 export const WEEK = [1, 2, 3, 4, 5, 6, 7];
-const LARGEST_LIMIT = 100_000;
+export const LARGEST_LIMIT = 100_000;
 
 export function newWhen(type: RuleWhen['type']): RuleWhen {
   switch (type) {
@@ -109,9 +109,13 @@ export function activeRules(rules: Rule[], names: NameLookup): NativeRule[] {
 }
 
 /** The present value in the unit of the limit. */
-export function readingText(metric: Metric, { value, of }: Reading): string {
-  const { factor, share, unit } = LIMITS[metric];
-  const shown = share && of ? value / of * 100 : value / factor;
+export function shownReading(metric: Metric, reading?: Reading | null): number | undefined {
+  const { factor, share } = LIMITS[metric];
+  return reading ? share && reading.of ? reading.value / reading.of * 100 : reading.value / factor : undefined;
+}
+export function readingText(metric: Metric, reading: Reading): string {
+  const { unit } = LIMITS[metric];
+  const shown = shownReading(metric, reading)!;
   return `${shown.toLocaleString(locale(), { useGrouping: false, maximumFractionDigits: shown < 10 ? 1 : 0 })} ${unit}`;
 }
 

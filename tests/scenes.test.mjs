@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { currentTurn, freeTurnSlot, withTurns } from '../src/knobTurns.ts';
 import { faceOf } from '../src/looks.ts';
-import { DEFAULT_SAVER, keyTexts, saverFaces, saverLights } from '../src/saver.ts';
-import { SCENE_IDS, changeScene, hasOwnColors, newScene, sceneFilm } from '../src/scenes.ts';
-import { importTheme, exportTheme, newProfile } from '../src/storage.ts';
+import { DEFAULT_SAVER, hasTime, keyTexts, saverFaces, saverLights } from '../src/saver.ts';
+import { NO_OBS } from '../src/obs.ts';
+import { isMet, metLook, readCondition } from '../src/whenLook.ts';
+import { SCENE_GROUPS, SCENE_IDS, changeScene, hasOwnColors, newScene, sceneFilm, uses } from '../src/scenes.ts';
+import { exportProfiles, importProfiles, importTheme, exportTheme, newProfile } from '../src/storage.ts';
 import { READY_THEMES, addedThemes, lightsOfScene, readyTheme, skinOf } from '../src/themes.ts';
 import { answered, silentNames, trialsOf } from '../src/trials.ts';
 import { EFFECT } from '../src/light.ts';
@@ -34,6 +36,40 @@ test('a theme with a scene survives a file, and an unknown scene does not', () =
   assert.equal(importTheme(exportTheme(theme), []).themes[0].background.scene.speed, 77);
   const strange = importTheme(exportTheme({ ...theme, background: { ...theme.background, scene: { id: 'other' } } }), []).themes[0];
   assert.deepEqual([strange.background.kind, strange.background.scene], ['none', undefined]);
+});
+
+test('scenes are in groups, and each has the settings that it uses', () => {
+  assert.deepEqual(SCENE_GROUPS.flatMap(([, ids]) => ids).sort(), [...SCENE_IDS].sort());
+  assert.deepEqual(['graph', 'aurora'].map((id) => uses(id, 'speed')), [false, true]);
+  // Somebody who has had the first set and removed a part of it gets only the new ones.
+  const added = addedThemes([], 1);
+  assert.ok(added.some(({ background }) => background.scene.id === 'garage') && !added.some(({ background }) => background.scene.id === 'aurora'));
+});
+
+test('a scene that is a clock hides the clock of the saver', () => {
+  const saver = { ...DEFAULT_SAVER, background: { ...DEFAULT_SAVER.background, scene: newScene('time') } };
+  assert.deepEqual([hasTime(saver), hasTime(DEFAULT_SAVER)], [true, false]);
+  assert.ok(Object.values(saverFaces(saver, newProfile('a', 'A'), Date.now(), false)).every(({ sign, hands }) => !sign && !hands));
+});
+
+test('a look may depend on a condition', () => {
+  const facts = (more = {}) => ({ now: new Date(2026, 0, 5, 23, 30).getTime(), running: [], readings: {}, muted: false, call: false, playing: false, obs: NO_OBS, ...more });
+  const hot = { type: 'reading', metric: 'cpuTemp', above: true, limit: 80 };
+  const look = { color: '#ffffff', when: [{ if: hot, look: { color: '#ff0000' } }, { if: { type: 'time', from: 1320, to: 360 }, look: { label: 'Noc' } }] };
+  const held = new Set();
+  assert.equal(metLook(look, facts({ readings: { cpuTemp: { value: 81 } } }), held), 0);
+  assert.equal(metLook(look, facts({ readings: { cpuTemp: { value: 79 } } }), held), 0, 'it does not go back and forth near the limit');
+  assert.equal(metLook(look, facts({ readings: { cpuTemp: { value: 70 } } }), held), 1);
+  assert.equal(metLook(look, facts({ readings: { cpuTemp: { value: 79 } } }), held), 1);
+  assert.equal(metLook(look, facts({ now: new Date(2026, 0, 5, 12).getTime() }), held), undefined);
+  assert.ok(isMet({ type: 'running', program: 'a.exe' }, facts({ running: ['a.exe'] })) && !isMet({ type: 'front', program: '' }, facts({ front: '' })));
+
+  const profile = { ...newProfile('a', 'A'), bindings: { 'button-1': { press: { type: 'copy' } } }, looks: { 'button-1': look } };
+  const color = (live) => faceOf(profile, 'button-1', { index: 0, active: false }, () => undefined, live).color;
+  assert.deepEqual([color({}), color({ met: 0 })], ['#ffffff', '#ff0000']);
+  const again = importProfiles(exportProfiles([profile], []), [], []).profiles[0].looks['button-1'];
+  assert.deepEqual(again, look);
+  assert.deepEqual([readCondition({ type: 'reading', metric: 'x', limit: 1 }), readCondition({ type: 'toString' }), readCondition({ type: 'time', from: 1, to: 2000 })], [null, null, null]);
 });
 
 test('new ready themes join the ones of the user', () => {

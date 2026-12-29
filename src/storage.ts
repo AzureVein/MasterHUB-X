@@ -17,6 +17,7 @@ import { freeName } from './names.ts';
 import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { FACTS, aboutProgram, macroUses, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
 import { RULE_LIMIT, readRules, sameRule } from './rules.ts';
+import { LOOK_RULES, readCondition } from './whenLook.ts';
 import { readProgramPages, readPrograms } from './programProfiles.ts';
 import { DEFAULT_SAVER, SAVER_AFTER, type Saver } from './saver.ts';
 import { SCENE_IDS, newScene } from './scenes.ts';
@@ -196,8 +197,17 @@ function readLook(stored: Record<string, unknown>): KeyLook {
     if (image) look.idle = { image, ...(animation ? { animation } : {}), ...(placing ? { placing } : {}), ...(smooth ? { smooth } : {}) };
   }
   if (isRecord(stored.on)) {
-    const { on: _, ...on } = readLook(stored.on);
+    const { on: _, when: __, ...on } = readLook(stored.on);
     if (Object.keys(on).length) look.on = on;
+  }
+  if (Array.isArray(stored.when)) {
+    const when = stored.when.slice(0, LOOK_RULES).flatMap((raw) => {
+      const condition = isRecord(raw) ? readCondition(raw.if) : null;
+      if (!condition) return [];
+      const { on: _, when: __, ...other } = readLook(isRecord(raw.look) ? raw.look : {});
+      return [{ if: condition, look: other }];
+    });
+    if (when.length) look.when = when;
   }
   return look;
 }
@@ -651,7 +661,7 @@ export function loadProfiles(): Loaded {
   const id = (profiles.find((profile) => profile.isDefault) ?? profiles.find((profile) => profile.id === activeId) ?? profiles[0]).id;
   const stored = readThemes(read(THEMES_KEY));
   const settings = read(SETTINGS_KEY);
-  const themes = stored.length && !(isRecord(settings) && settings.themeSet === THEME_SET) ? addedThemes(withBasic(stored)) : withBasic(stored);
+  const themes = stored.length ? addedThemes(withBasic(stored), isRecord(settings) && typeof settings.themeSet === 'number' ? settings.themeSet : 0) : withBasic(stored);
   const old = profiles.some(({ theme }) => !theme);
   return { ...adoptLooks(profiles, themes), activeId: id, skipped, ...(old ? { before: backupText({ profiles, activeId: id, macros: loadMacros(), rules: loadRules(), themes }) } : {}) };
 }

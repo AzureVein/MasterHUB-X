@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { keepAnimation } from './animations';
 import { getScenePicture } from './lib';
-import { sceneLook } from './scenes';
+import { sceneLook, type SceneLook } from './scenes';
 import { ScreenFace, type Face } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
 import { wallPicture, type Wall } from './wallpaper';
@@ -46,10 +46,18 @@ function svgSource(drawing: ReactElement): string {
   return source;
 }
 
+/** A scene that is being prepared is ready in a moment. */
+async function readyPicture(look: SceneLook): Promise<ArrayBuffer> {
+  for (let left = 12; ; left--) {
+    try { return await getScenePicture(look); } catch (error) { if (!left) throw error; }
+    await new Promise((done) => { setTimeout(done, 250); });
+  }
+}
+
 async function scenePicture(scene: Scene, wall: Wall): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [wall.width, wall.height];
-  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(await getScenePicture(sceneLook(scene, wall))), wall.width, wall.height), 0, 0);
+  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(await readyPicture(sceneLook(scene, wall))), wall.width, wall.height), 0, 0);
   return canvas;
 }
 

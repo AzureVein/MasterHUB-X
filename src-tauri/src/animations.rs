@@ -204,6 +204,7 @@ impl Stage {
         let (step, pulse) = (self.step(), executor::music_pulse());
         for live in &mut self.scenes { live.draw(time, step, pulse); }
         executor::hear_music(executor::Listener::Screens, self.rest.is_none() && self.scenes.iter().any(|live| live.look.music));
+        executor::hear_music(executor::Listener::Tones, self.rest.is_none() && self.scenes.iter().any(|live| live.look.shows_tones()));
     }
 }
 
@@ -247,11 +248,9 @@ impl Player {
     }
 
     /// The scene as RGBA, as it is on the modules now.
-    fn scene(&self, look: SceneLook) -> Result<Vec<u8>, String> {
+    fn scene(&self, look: SceneLook, example: bool) -> Result<Vec<u8>, String> {
         let time = { let stage = self.stage(); let time = stage.time(self.started.elapsed()); if let Some(picture) = stage.scenes.iter().find(|live| live.look == look).and_then(Live::picture) { return Ok(picture); } time };
-        let mut live = Live::new(look).ok_or("Nieznana scena.")?;
-        live.draw(time, SCENE_FRAME, 0.0);
-        live.picture().ok_or_else(|| "Nieznana scena.".into())
+        look.still(time, example).map_err(Into::into)
     }
 
     fn count_down(&self, countdown: Countdown) {
@@ -443,9 +442,9 @@ pub fn play_animation(request: Request<'_>, player: State<'_, Player>, turner: S
     Ok(plays)
 }
 
-/// The scene for the preview as RGBA pixels.
+/// The scene for the preview as RGBA pixels. `example` is for the list of scenes, where nothing is measured.
 #[tauri::command(async)]
-pub fn scene_picture(player: State<'_, Player>, look: SceneLook) -> Result<Response, String> { player.scene(look).map(Response::new) }
+pub fn scene_picture(player: State<'_, Player>, look: SceneLook, example: Option<bool>) -> Result<Response, String> { player.scene(look, example == Some(true)).map(Response::new) }
 
 /// Fewer pictures of the scenes a second need less of the computer.
 #[tauri::command]

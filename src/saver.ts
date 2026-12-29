@@ -50,9 +50,13 @@ export function keyTexts({ clock, date }: Pick<Saver, 'clock' | 'date'>, now: Da
   return texts;
 }
 
+/** The scene is a clock itself. */
+export const hasTime = ({ background }: Pick<Saver, 'background'>) => isScene(background) && background.scene.id === 'time';
+
 /** All screens while the saver is on. `profile` tells how the modules are turned. */
-export function saverFaces(saver: Saver, profile: Profile, now: number, half: boolean): Record<string, Face> {
-  const { background } = saver;
+export function saverFaces(set: Saver, profile: Profile, now: number, half: boolean): Record<string, Face> {
+  const { background } = set;
+  const saver = { ...set, clock: set.clock && !hasTime(set) };
   const [time, keysTurn] = [new Date(now), turnOf(profile, 'keys')];
   const texts = keyTexts(saver, time, half, keysTurn);
   const small = saver.date ? KEYS.filter((key) => texts[key] && !/^[\d:]+$/.test(texts[key])) : [];

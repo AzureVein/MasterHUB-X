@@ -74,7 +74,7 @@
   const ANSWERS = {
     load_data: () => ({ files: {}, broken: [] }), start_hardware_monitor: statuses, get_hardware_status: statuses,
     can_update: false, check_update: null, previous_version: null, windows_version: '10.0.26100', is_away: false, get_control_levels: {},
-    get_obs_state: { phase: 'off', scene: null, scenes: [], inputs: [], record: null, stream: null, virtualCamera: null, replay: null },
+    get_obs_state: { phase: 'off', scene: null, scenes: [], inputs: [], record: null, stream: null, virtualCamera: null, replay: null, studio: null, preview: null, transition: null, transitions: [], collection: null, collections: [], profile: null, profiles: [], filters: [], special: [], hotkeys: [], monitors: [], stats: null, network: { dropped: 0, speed: 0 }, losing: false },
     get_home_state: { ...NOTHING, devices: {}, entities: [] }, get_home_entities: [],
     get_spotify_state: { ...NOTHING, liked: null, device: null, upcoming: null },
     get_claude_state: { limits: { hours: null, week: null }, sessions: [], front: null, question: null },

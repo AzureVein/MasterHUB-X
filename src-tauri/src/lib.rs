@@ -14,6 +14,7 @@ mod crank;
 mod desk;
 mod data;
 mod displays;
+mod facts;
 mod foreground;
 mod home;
 mod journal;
@@ -581,6 +582,7 @@ pub fn run() {
             sound::get_music_pulse,
             animations::scene_picture,
             animations::set_sparing_motion,
+            scenes::set_half_day,
             surroundings::watch_surroundings,
             surroundings::get_song_cover,
             surroundings::take_screenshot,

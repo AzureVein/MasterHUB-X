@@ -5,4 +5,4 @@ mod link;
 mod state;
 
 pub use link::{Address, ObsLink};
-pub use state::{Input, Output, Phase, Scene, Snapshot, Source};
+pub use state::{Filter, Filtered, Input, Network, Output, Phase, Scene, Snapshot, Source, Special, SpecialKind, Stats};

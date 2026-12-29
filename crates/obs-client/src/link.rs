@@ -1,9 +1,9 @@
-use crate::state::{all, multiplier_of, no_sound, Ask, Effect, Phase, Snapshot};
+use crate::state::{all, multiplier_of, no_sound, refusal, Ask, Effect, Phase, Request, Snapshot, SHOT};
 use action_engine::{Adjust, ObsTask};
 use base64::prelude::{Engine as _, BASE64_STANDARD};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -12,8 +12,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tungstenite::{Message, WebSocket};
 
 const PROTOCOL: i64 = 1;
-/// General, scenes, inputs, outputs, scene items and the scene collection, as the protocol numbers them. The others are not needed.
-const EVENTS: u32 = 1 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 6 | 1 << 7;
+/// All kinds from the general ones to media, and the one about the studio mode, as the protocol numbers them. The others are not needed.
+const EVENTS: u32 = 0x1ff | 1 << 10;
 /// The code with which OBS closes the connection after a wrong password.
 const AUTHENTICATION_FAILED: u16 = 4009;
 /// OBS answers with it while it is starting or changing the scene collection.
@@ -26,6 +26,8 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(5);
 const LISTEN: Duration = Duration::from_millis(10);
 /// Keeps the times right and notices a connection that is dead without being closed.
 const CHECK: Duration = Duration::from_secs(5);
+/// Lost frames should be seen soon.
+const CHECK_STATS: Duration = Duration::from_secs(2);
 /// Many changes come together, for example when a scene is copied.
 const RELOAD_PAUSE: Duration = Duration::from_millis(250);
 
@@ -161,28 +163,33 @@ fn write(socket: &mut Socket, operation: u8, data: Value) -> tungstenite::Result
     socket.send(Message::text(json!({ "op": operation, "d": data }).to_string()))
 }
 
-enum Pending { Ask(Ask), Command(Done), Volume(String) }
+enum Pending { Ask(Ask), Command { name: &'static str, next: VecDeque<Request>, done: Done }, Volume(String) }
 
 /// A fader moves faster than OBS answers, so only the last level waits.
 struct Level { wanted: u8, sent: Option<u8> }
+
+/// Turns that follow each other faster are one movement.
+const TURNING: Duration = Duration::from_secs(1);
 
 struct Session {
     socket: Socket,
     state: Snapshot,
     pending: HashMap<String, (Pending, Instant)>,
     levels: HashMap<String, Level>,
+    /// Where quick turning is heading, on air and in the preview, and when it was last turned. OBS tells about the change at any time after its answer.
+    heading: [Option<(String, Instant)>; 2],
     next_id: u64,
     reload: Option<Instant>,
 }
 
 impl Session {
     fn new(socket: Socket) -> Self {
-        Self { socket, state: Snapshot { phase: Phase::Connected, ..Snapshot::default() }, pending: HashMap::new(), levels: HashMap::new(), next_id: 0, reload: None }
+        Self { socket, state: Snapshot { phase: Phase::Connected, ..Snapshot::default() }, pending: HashMap::new(), levels: HashMap::new(), heading: [None, None], next_id: 0, reload: None }
     }
 
     fn run(mut self, receiver: &Receiver<Order>, changed: &dyn Fn(&Snapshot)) -> End {
         let end = self.serve(receiver, changed);
-        for (_, (pending, _)) in self.pending.drain() { if let Pending::Command(done) = pending { done(Err(CLOSED.into())); } }
+        for (_, (pending, _)) in self.pending.drain() { if let Pending::Command { done, .. } = pending { done(Err(CLOSED.into())); } }
         let _ = self.socket.close(None);
         let _ = self.socket.flush();
         end
@@ -191,7 +198,7 @@ impl Session {
     fn serve(&mut self, receiver: &Receiver<Order>, changed: &dyn Fn(&Snapshot)) -> End {
         let lost = |error: tungstenite::Error| { eprintln!("[OBS] {error}"); End::Phase(Phase::Waiting) };
         let mut told = None;
-        let mut next_check = Instant::now() + CHECK;
+        let (mut next_check, mut next_stats) = (Instant::now() + CHECK, Instant::now() + CHECK_STATS);
         if let Err(error) = self.ask(all()) { return lost(error); }
         loop {
             loop {
@@ -222,7 +229,8 @@ impl Session {
             if self.pending.values().any(|(_, since)| now.duration_since(*since) > ANSWER_LIMIT) { eprintln!("[OBS] no answer"); return End::Phase(Phase::Waiting); }
             let mut asks = Vec::new();
             if self.reload.is_some_and(|at| now >= at) { self.reload = None; asks = all(); }
-            if now >= next_check { next_check = now + CHECK; asks.extend([Ask::Record, Ask::Stream, Ask::Replay]); }
+            if now >= next_check { next_check = now + CHECK; asks.extend([Ask::Record, Ask::Replay]); asks.extend(self.state.media()); }
+            if now >= next_stats { next_stats = now + CHECK_STATS; asks.extend([Ask::Stream, Ask::Stats]); }
             if let Err(error) = self.ask(asks) { return lost(error); }
         }
     }
@@ -240,10 +248,21 @@ impl Session {
     }
 
     fn perform(&mut self, task: ObsTask, done: Done) -> tungstenite::Result<()> {
-        match self.state.command(&task) {
+        let task = match task {
+            ObsTask::Scenes { steps, preview } => {
+                let heading = &mut self.heading[usize::from(preview)];
+                let from = heading.as_ref().filter(|(_, turned)| turned.elapsed() < TURNING).map(|(name, _)| name.as_str());
+                match self.state.scene_by(steps, preview, from) {
+                    Ok(name) => { *heading = Some((name.clone(), Instant::now())); if preview { ObsTask::Preview(name) } else { ObsTask::Scene(name) } }
+                    Err(message) => { done(Err(message)); return Ok(()); }
+                }
+            }
+            task => { self.heading = [None, None]; task }
+        };
+        match self.state.commands(&task) {
             Err(message) => done(Err(message)),
-            Ok(Some((name, data))) => return self.request(name, data, Pending::Command(done)),
-            Ok(None) => {
+            Ok(requests) if !requests.is_empty() => return self.next(requests.into(), done),
+            Ok(_) => {
                 if let ObsTask::Volume { input, adjust } = task {
                     let now = self.levels.get(&input).map(|level| level.wanted).or_else(|| self.state.input(&input).map(|input| input.level)).unwrap_or(0);
                     let wanted = match adjust { Adjust::By(points) => (i32::from(now) + points).clamp(0, 100) as u8, Adjust::To(level) => level.min(100) };
@@ -254,6 +273,14 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// OBS answers several requests at once in any order, so the next one waits for the answer.
+    fn next(&mut self, mut requests: VecDeque<Request>, done: Done) -> tungstenite::Result<()> {
+        match requests.pop_front() {
+            Some((name, data)) => self.request(name, data, Pending::Command { name, next: requests, done }),
+            None => { done(Ok(())); Ok(()) }
+        }
     }
 
     fn send_level(&mut self, input: String) -> tungstenite::Result<()> {
@@ -290,12 +317,21 @@ impl Session {
                 if status["code"] == NOT_READY { self.reload = Some(Instant::now() + Duration::from_secs(1)); }
                 // It is turned off in the settings of OBS.
                 else if ask == Ask::Replay { self.state.replay = None; }
+                else if let Ask::Filters(source) = &ask { self.state.no_filters(source); }
                 // Most sources have no sound, and OBS answers so.
-                else if !matches!(ask, Ask::Mute(_) | Ask::Volume(_)) { eprintln!("[OBS] {ask:?}: {status}"); }
+                else if !matches!(ask, Ask::Mute(_) | Ask::Volume(_) | Ask::Media(_)) { eprintln!("[OBS] {ask:?}: {status}"); }
             }
-            Pending::Command(done) => done(if worked { Ok(()) } else {
-                Err(format!("OBS nie wykonał polecenia: {}", status["comment"].as_str().map_or_else(|| status["code"].to_string(), String::from)))
-            }),
+            Pending::Command { name, mut next, done } => {
+                if !worked {
+                    self.heading = [None, None];
+                    done(Err(refusal(name).map_or_else(|| format!("OBS nie wykonał polecenia: {}", status["comment"].as_str().map_or_else(|| status["code"].to_string(), String::from)), String::from)));
+                    return Ok(());
+                }
+                if let (Some(folder), Some((SHOT, shot))) = (data["responseData"]["recordDirectory"].as_str(), next.front_mut()) {
+                    shot["imageFilePath"] = format!("{}/{}", folder.trim_end_matches(['/', '\\']), shot["imageFilePath"].as_str().unwrap_or_default()).into();
+                }
+                return self.next(next, done);
+            }
             Pending::Volume(input) => {
                 if !worked { eprintln!("[OBS] {}", no_sound(&input)); self.levels.remove(&input); return Ok(()); }
                 let Some(level) = self.levels.get_mut(&input) else { return Ok(()) };
@@ -345,7 +381,8 @@ mod tests {
                         let message: Value = serde_json::from_str(&text).unwrap();
                         let name = message["d"]["requestType"].as_str().unwrap();
                         let data = match name {
-                            "GetSceneList" => json!({ "currentProgramSceneName": "A", "scenes": [{ "sceneName": "A" }] }),
+                            "GetSceneList" => json!({ "currentProgramSceneName": "A", "scenes": [{ "sceneName": "A" }, { "sceneName": "B" }, { "sceneName": "C" }] }),
+                            "GetRecordDirectory" => json!({ "recordDirectory": "D:/Filmy" }),
                             "GetInputList" => json!({ "inputs": [{ "inputName": "Mikrofon" }] }),
                             "GetInputMute" => json!({ "inputMuted": false }),
                             "GetInputVolume" => json!({ "inputVolumeMul": 1.0 }),
@@ -398,8 +435,22 @@ mod tests {
         assert_eq!(perform(&link, ObsTask::Record(Switch::Toggle)), Ok(()));
         assert!(seen.try_iter().any(|request| request["requestType"] == "StartRecord"));
         assert!(perform(&link, ObsTask::Stream(Switch::On)).unwrap_err().contains("zajęte"));
+        // The folder comes from the answer to the first request.
+        assert_eq!(perform(&link, ObsTask::Shot { source: None, name: "x.png".into() }), Ok(()));
+        assert!(seen.try_iter().any(|request| request["requestData"]["imageFilePath"] == "D:/Filmy/x.png" && request["requestData"]["sourceName"] == "B"));
         link.connect(None);
         until(&states, |state| state.phase == Phase::Off && state.scenes.is_empty());
+    }
+
+    #[test]
+    fn turning_goes_on_before_obs_tells_about_the_change() {
+        let (address, seen, _events) = server(None);
+        let (link, states) = link();
+        link.connect(Some(address));
+        until(&states, |state| state.scenes.len() == 3 && state.scene.is_some());
+        for _ in 0..3 { perform(&link, ObsTask::Scenes { steps: 1, preview: false }).unwrap(); }
+        let sent: Vec<_> = seen.try_iter().filter(|request| request["requestType"] == "SetCurrentProgramScene").map(|request| request["requestData"]["sceneName"].as_str().unwrap().to_string()).collect();
+        assert_eq!(sent, ["C", "B", "A"]);
     }
 
     #[test]

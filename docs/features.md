@@ -2,7 +2,7 @@
 
 [Wersja polska](features.pl.md)
 
-Every function of MasterHUB X, in the same groups as in the application. There are 111 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
+Every function of MasterHUB X, in the same groups as in the application. There are 127 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
 
 [Programs and files](#programs-and-files) · [Editing and text](#editing-and-text) · [Media](#media) · [Sound and microphone](#sound-and-microphone) · [Windows and screen](#windows-and-screen) · [Time and information](#time-and-information) · [Computer](#computer) · [Modules and pages](#modules-and-pages) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [On their own](#on-their-own)
 
@@ -260,6 +260,30 @@ Recording, streaming, scenes, sources and sound on keys, knobs and faders. They 
   <tr>
     <td width="50%" valign="top"><img src="images/clips/obs-replay.webp" width="100%" alt="Replay buffer"></td>
     <td width="50%" valign="top"><b>Replay buffer</b><br>Makes OBS keep the last moments in memory all the time. Without it you cannot save a replay.<br><br><b>Save replay</b><br>Saves the last moments from OBS to a file. The replay buffer has to be on.<br><br><b>OBS virtual camera</b><br>Offers the picture from OBS as a camera that you can choose in a program for calls. The next press turns it off.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-studio.webp" width="100%" alt="Studio mode in OBS"></td>
+    <td width="50%" valign="top"><b>Studio mode in OBS</b><br>Turns on studio mode in OBS. You then see the scene that you prepare apart from the one that viewers watch.<br><br><b>Scene in the OBS preview</b><br>Prepares the chosen scene in the preview of studio mode. Viewers see it only after the transition.<br><br><b>Transition in OBS</b><br>Shows viewers the scene from the preview of studio mode. You can choose a transition for it, for example a fade.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-scenes.webp" width="100%" alt="OBS scenes"></td>
+    <td width="50%" valign="top"><b>OBS scenes</b> <i>(turned)</i><br>Turning goes through the scenes of OBS in their order, on air at once or only in the preview.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-filter.webp" width="100%" alt="Turn an OBS filter on or off"></td>
+    <td width="50%" valign="top"><b>Turn an OBS filter on or off</b><br>Turns one filter of a source or a scene on and off, for example a background blur or a color correction.<br><br><b>Change a text in OBS</b><br>Puts your text into a text source in OBS, for example “Be right back”. An empty field clears it.<br><br><b>Control media in OBS</b><br>Plays, pauses or restarts a film or a sound that is a source in OBS.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-save.webp" width="100%" alt="Screenshot from OBS"></td>
+    <td width="50%" valign="top"><b>Screenshot from OBS</b><br>Saves a picture of a scene or a source as a PNG file in the recordings folder of OBS, without windows and the pointer.<br><br><b>Split the recording</b><br>Closes the current file of the recording and goes on in a new one. Automatic file splitting has to be on in OBS.<br><br><b>Add a chapter to the recording</b><br>Marks a place in the recording that you will find easily later. It works in the Hybrid MP4 format.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-sets.webp" width="100%" alt="Scene collection in OBS"></td>
+    <td width="50%" valign="top"><b>Scene collection in OBS</b><br>Changes the whole set of scenes in OBS, for example from a podcast to gaming. It does not work while recording.<br><br><b>OBS profile</b><br>Changes the profile with the settings of OBS, for example the quality of a recording. It does not work while recording.<br><br><b>OBS hotkey</b><br>Runs any hotkey from the settings of OBS, also one of a plugin, even when it has no keys.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/obs-stats.webp" width="100%" alt="State of OBS"></td>
+    <td width="50%" valign="top"><b>State of OBS</b><br>Shows lost frames, smoothness, processor use, upload speed or free space. A press does nothing.<br><br><b>Refresh a page in OBS</b><br>Loads again a page that is a source in OBS, for example a chat or alerts that got stuck.<br><br><b>Open an OBS projector</b><br>Opens the picture from OBS in a window of its own or on the whole chosen monitor.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/obs-sound.webp" width="100%" alt="Mute an OBS source"></td>

@@ -16,7 +16,7 @@ pub use macros::{plan_step, DueStep, Macro, MacroRunner, Step, Work};
 pub use recording::{balanced, Held, InputEvent, MouseButton};
 pub use rules::{plan_rule, Facts, Needs, ObsEvent, ObsFacts, Outcome, ProgramState, Rule, RuleEngine, When};
 pub use windows::{read_part, Area, KeptWindow, Place, Shape, WindowRef, WHOLE};
-pub use plan::{plan, Again, Leave, Sheet, Adjust, ClaudeTask, WhatsAppTask, HomeTask, ObsTask, Screens, SpotifyTask, Switch, Task, VolumeTarget};
+pub use plan::{plan, Again, Leave, Sheet, Adjust, ClaudeTask, WhatsAppTask, HomeTask, MediaStep, ObsTask, ObsView, Screens, SpotifyTask, Switch, Task, VolumeTarget};
 pub use shortcut::parse_shortcut;
 
 use help::{caught, lends, Grip, Guest, MEANT_BEFORE};
@@ -50,6 +50,9 @@ impl Timing {
 pub enum ActionType {
     App, Keys, Text, CopyText, Macro, StopSounds, AutoProfiles, TurnInput, Folder, Web, Http, Script, Play, Song, Stop, Previous, Next, Shuffle, Repeat, Mute, MuteProgram, SoundDevice, Sound, Record, Scene, Profile, Page, KeyFolder,
     Undo, Redo, Copy, Cut, Paste, ZoomIn, ZoomOut, ScrollUp, ScrollDown, Desktop, Screenshot, Lock, Sleep, MonitorInput, ModuleLight, Away, Shutdown, RecordPause, Stream, VirtualCamera, ReplayBuffer, ReplaySave, SourceVisibility, ObsMute, ObsVolume,
+    ObsStudio, ObsPreview, ObsTransition, ObsScenes, ObsFilter, ObsCollection, ObsProfile, ObsMedia, ObsScreenshot, ObsSplit, ObsChapter, ObsRefresh, ObsHotkey, ObsText, ObsProjector,
+    /// Only shows how OBS is doing.
+    ObsStats,
     HaSwitch, HaRun, HaService, HaLevel, SpotifyLike, SpotifyAdd, SpotifyRemove, SpotifyPlay, SpotifyQueue, SpotifyDevice, SpotifyVolume, SpotifyPick, SpotifyBrowse,
     ClaudeSession, ClaudeAnswer, ClaudeBrowse, ClaudePrompt, ClaudePick, ClaudeStop, ClaudeNew, ClaudeLimit,
     WhatsappChat, WhatsappKeys, WhatsappUnread,
@@ -78,7 +81,7 @@ impl ActionType {
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
         matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::MonitorVolume | Self::ModuleBrightness | Self::ObsVolume | Self::HaLevel | Self::SpotifyVolume | Self::SpotifyBrowse | Self::ClaudeBrowse | Self::Seek | Self::Scroll | Self::Zoom | Self::Timeline
-            | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
+            | Self::ObsScenes | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
     }
 }
 

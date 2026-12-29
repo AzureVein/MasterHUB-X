@@ -5,6 +5,7 @@ use action_engine::ObsTask;
 use action_executor_windows as executor;
 use obs_client::{Address, ObsLink, Snapshot};
 use std::sync::{Mutex, MutexGuard};
+use system_readings_windows::local_stamp;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct Obs {
@@ -32,7 +33,12 @@ impl Obs {
 
     pub fn snapshot(&self) -> Snapshot { lock(&self.state).clone() }
 
-    pub fn perform(&self, task: ObsTask, done: impl FnOnce(Result<(), String>) + Send + 'static) { self.link.perform(task, done); }
+    pub fn perform(&self, task: ObsTask, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+        self.link.perform(match task {
+            ObsTask::Shot { source, .. } => ObsTask::Shot { source, name: format!("OBS {}.png", local_stamp().replace(':', "-")) },
+            task => task,
+        }, done);
+    }
 
     /// Volume of a source in percent. Muted sound counts as 0.
     pub fn level(&self, input: &str) -> Option<u8> { lock(&self.state).input(input).map(|input| if input.muted { 0 } else { input.level }) }

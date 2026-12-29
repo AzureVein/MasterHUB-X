@@ -1,6 +1,7 @@
 //! How strongly the music beats, for lights and backgrounds. It is heard only while something needs it: the sound that
 //! goes to the speakers is measured and dropped at once. The way of finding a beat comes from HubDeck.
 
+use crate::tones::{Splitter, Tones};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
@@ -20,10 +21,11 @@ const SILENCE: Duration = Duration::from_millis(300);
 
 /// What needs the music.
 #[derive(Clone, Copy, Debug)]
-pub enum Listener { Lights, Screens }
+pub enum Listener { Lights, Screens, Tones }
 
-static WANTED: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
+static WANTED: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
 static PULSE: AtomicU32 = AtomicU32::new(0);
+static TONES: Mutex<Option<Tones>> = Mutex::new(None);
 static RUNNING: Mutex<bool> = Mutex::new(false);
 
 fn wanted() -> bool { WANTED.iter().any(|wanted| wanted.load(Relaxed)) }
@@ -41,7 +43,7 @@ pub fn hear_music(listener: Listener, needed: bool) {
             while wanted() {
                 if let Err(error) = listen() { report(&error.message()); thread::sleep(AFTER_PROBLEM); }
             }
-            PULSE.store(0, Relaxed);
+            silence();
             // Checked under the lock, so that a wish that comes now is not lost.
             let mut running = RUNNING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if !wanted() { *running = false; return; }
@@ -59,6 +61,14 @@ fn report(problem: &str) {
 /// From 0, in silence, to 1, at a beat.
 pub fn music_pulse() -> f32 { f32::from_bits(PULSE.load(Relaxed)) }
 
+/// How strong each tone is now. Heard only for `Listener::Tones`.
+pub fn music_tones() -> Tones { TONES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).unwrap_or_default() }
+
+fn silence() {
+    PULSE.store(0, Relaxed);
+    *TONES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
 fn listen() -> windows::core::Result<()> {
     // SAFETY: the format is freed after its only use, and every buffer that was taken is given back.
     unsafe {
@@ -74,6 +84,7 @@ fn listen() -> windows::core::Result<()> {
         let capture: IAudioCaptureClient = client.GetService()?;
         client.Start()?;
         let mut beat = Beat::new(rate);
+        let mut splitter = Splitter::new(rate);
         let mut samples = Vec::new();
         let (mut last_sound, mut last_look) = (Instant::now(), Instant::now());
         while wanted() {
@@ -97,8 +108,9 @@ fn listen() -> windows::core::Result<()> {
                 capture.ReleaseBuffer(frames)?;
                 last_sound = Instant::now();
                 PULSE.store(beat.hear(&samples).to_bits(), Relaxed);
+                if WANTED[Listener::Tones as usize].load(Relaxed) { let tones = splitter.hear(&samples); *TONES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(tones); }
             }
-            if last_sound.elapsed() > SILENCE { PULSE.store(0, Relaxed); }
+            if last_sound.elapsed() > SILENCE { silence(); }
         }
         client.Stop()
     }

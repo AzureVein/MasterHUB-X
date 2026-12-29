@@ -42,6 +42,7 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.34.0 | Functions in eight groups, a page with all functions and their animations, start with Windows that survives an installation |
 | 0.35.0 | Game mode, copying to the clipboard, a chosen page in macros and rules, a value from a command, colors and a bar for values, gauges in turn, live values in labels, two places on one clock, the size of a step, more options for sounds, open windows and the part of the screen, a pause of automatic profiles, a faster start with Windows |
 | 0.36.0 | Living backgrounds that react to a press and to music, twelve new themes, a screen saver, lights in time with music, several functions on a knob, volume of a monitor, a guided test of the modules, icons of the original programs in the integrations |
+| 0.37.0 | The rest of OBS Studio, thirteen realistic backgrounds, backgrounds with live data, sixteen new themes, looks that depend on a condition |
 
 Version 1.0 follows after more tests by users on their own hardware.
 
@@ -52,20 +53,16 @@ The connection uses the WebSocket server built into OBS Studio.
 | Part | Actions | State |
 |---|---|---|
 | First (0.24) | Start and stop recording, pause and resume recording, streaming, virtual camera, scene, source visibility, audio mixer: volume and mute of a source on a fader, knob or key | Active scene, recording and streaming with their time, real level and mute of a source |
-| Second (the replay buffer in 0.28, the rest later) | Replay buffer and saving it, scene collection, OBS profile, media source, studio mode, transition and scene transition, filter, screenshot, splitting the recording file, chapter marker, refreshing a browser source, any OBS hotkey by its name, text of a source, projector | Preview and program scenes, dropped frames and other statistics, lights that follow the state |
-
-## Next version
-
-- **Four more living themes**, already designed: a dark garage with a car whose headlights turn on, a flooded metro platform, an orbital station with a sunrise over the Earth, and a clockwork. Each has its own dial, lights and answer to a press, and works in the screen saver
+| Second (the replay buffer in 0.28, the rest in 0.37) | Replay buffer and saving it, scene collection, OBS profile, media source, studio mode, transition and scene transition, filter, screenshot, splitting the recording file, chapter marker, refreshing a browser source, any OBS hotkey by its name, text of a source, projector | Studio mode, filter, media source, scene collection and profile, preview and program scenes, dropped frames and other statistics, lights that follow the state |
 
 ## Later
 
 - **Stream Deck plugins** with a library, and plugins in any language as separate processes
-- **Screens**: a music spectrum, a graph or a clock on all keys, a dial pet, small games
-- **Appearance**: looks that depend on a condition, ready looks of the dial, Stream Deck icon packs
+- **Screens**: a dial pet, small games
+- **Appearance**: ready looks of the dial, Stream Deck icon packs
 - **Profiles**: a profile for calls, a day mode, fitting a profile to the owned modules, a shared folder, a gallery, profiles made for installed programs, suggestions of actions, light on the key that is usually pressed next
 - **Games**: ready profiles, a list of installed games, a virtual joystick
-- **Streaming**: the rest of OBS Studio, Streamlabs Desktop, Twitch (needs an account of the user)
+- **Streaming**: Streamlabs Desktop, Twitch (needs an account of the user)
 - **Other AI providers**: ChatGPT (Codex), Gemini (Antigravity) and Muse (Muse Code) next to Claude, both for notifications of their sessions and as the assistant. Each uses the official program of the provider and the account of the user
 - **Hardware**: two modules of the same kind, starting again after a failure
 - MIDI, OSC and MQTT, a wider local API, a command line

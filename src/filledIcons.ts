@@ -1,4 +1,9 @@
 // Each icon has a module of its own, so that the large set stays out of the start of the application.
+import { faCircleHalfStroke } from '@fortawesome/free-solid-svg-icons/faCircleHalfStroke';
+import { faImages } from '@fortawesome/free-solid-svg-icons/faImages';
+import { faImage } from '@fortawesome/free-solid-svg-icons/faImage';
+import { faBookmark } from '@fortawesome/free-solid-svg-icons/faBookmark';
+import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
 import { faCalendarDays } from '@fortawesome/free-solid-svg-icons/faCalendarDays';
 import { faCloudSun } from '@fortawesome/free-solid-svg-icons/faCloudSun';
 import { faHourglassHalf } from '@fortawesome/free-solid-svg-icons/faHourglassHalf';
@@ -136,6 +141,22 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   sourceVisibility: shape(faEye),
   obsMute: shape(faVolumeXmark),
   obsVolume: shape(faSliders),
+  obsStudio: shape(faTableColumns),
+  obsPreview: shape(faDisplay),
+  obsTransition: shape(faCircleHalfStroke),
+  obsScenes: shape(faImages),
+  obsFilter: shape(faWandMagicSparkles),
+  obsCollection: shape(faLayerGroup),
+  obsProfile: shape(faUser),
+  obsMedia: shape(faFilm),
+  obsScreenshot: shape(faImage),
+  obsSplit: shape(faScissors),
+  obsChapter: shape(faBookmark),
+  obsRefresh: shape(faArrowsRotate),
+  obsHotkey: shape(faKeyboard),
+  obsText: shape(faFont),
+  obsProjector: shape(faTv),
+  obsStats: shape(faGaugeHigh),
   monitorInput: shape(faPlug),
   moduleLight: shape(faLightbulb),
   moduleBrightness: shape(faSun),
