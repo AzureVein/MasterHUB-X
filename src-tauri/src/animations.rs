@@ -3,7 +3,10 @@
 
 use crate::countdown::{Countdown, Sweep, PICTURE};
 use crate::outputs::{encode_frame, encode_panel, Outputs};
+use crate::scenes::{Live, SceneLook, Spot, NAME};
 use crate::turns::{key_of, paste, Turner, HEIGHT, PANEL_BYTES, WIDTH};
+use action_executor_windows as executor;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hasher};
 use std::path::PathBuf;
@@ -107,12 +110,31 @@ impl Film {
 
 struct Playing {
     film: String,
+    /// The part of a scene, when it is not a film.
+    spot: Option<Spot>,
     /// What is drawn over every frame, with its transparency.
     cover: Vec<u8>,
     /// Ready pictures, until the cover changes.
     encoded: HashMap<usize, Arc<str>>,
     shown: Option<usize>,
     last: Option<Instant>,
+}
+
+impl Playing {
+    /// Which picture is due at this time, and how long it lasts.
+    fn at(&self, films: &HashMap<String, Film>, time: Duration, step: Duration) -> Option<(usize, Duration)> {
+        if self.spot.is_none() { return films.get(&self.film).map(|film| film.at(time)); }
+        let index = time.as_nanos() / step.as_nanos();
+        Some((index as usize, step - Duration::from_nanos((time.as_nanos() % step.as_nanos()) as u64)))
+    }
+
+    /// The picture without what lies on it.
+    fn frame<'a>(&self, films: &'a HashMap<String, Film>, scenes: &[Live], index: usize) -> Option<Cow<'a, [u8]>> {
+        match &self.spot {
+            Some(spot) => Some(scenes.iter().find(|live| live.look == spot.look)?.part(spot).into()),
+            None => films.get(&self.film)?.frames.get(index).map(|(pixels, _)| Cow::Borrowed(&**pixels)),
+        }
+    }
 }
 
 /// All keys as one picture, while many of them move.
@@ -146,7 +168,19 @@ struct Stage {
     panel: Panel,
     /// The pictures on the keys stand still.
     held: bool,
+    /// Scenes behind the keys and on the dial. Each is drawn once for all screens that show it.
+    scenes: Vec<Live>,
+    /// The scenes have fewer pictures a second.
+    sparing: bool,
+    /// Nothing moves from this time on, for example during a game.
+    rest: Option<Duration>,
+    /// Time that has been spent so.
+    rested: Duration,
 }
+
+/// Pictures of a scene.
+const SCENE_FRAME: Duration = Duration::from_millis(50);
+const SPARING_FRAME: Duration = Duration::from_millis(100);
 
 impl Stage {
     fn clear(&mut self, screen: &str) {
@@ -156,7 +190,21 @@ impl Stage {
     }
     /// Whether the keys move as one picture.
     fn together(&self) -> bool { !self.held && self.screens.keys().filter(|screen| *screen != DIAL).count() > MOST_ALONE }
-    fn is_still(&self) -> bool { self.screens.is_empty() && self.countdown.as_ref().is_none_or(Countdown::over) }
+    fn is_still(&self) -> bool { (self.screens.is_empty() || (self.rest.is_some() && self.screens.values().all(|playing| playing.shown.is_some()))) && self.countdown.as_ref().is_none_or(Countdown::over) }
+
+    fn step(&self) -> Duration { if self.sparing { SPARING_FRAME } else { SCENE_FRAME } }
+
+    /// The time of all moving pictures.
+    fn time(&self, since_start: Duration) -> Duration { self.rest.unwrap_or_else(|| since_start.saturating_sub(self.rested)) }
+
+    /// Draws the scenes that are due, and lets go of those that nobody shows.
+    fn draw_scenes(&mut self, time: Duration) {
+        let Self { scenes, screens, .. } = self;
+        scenes.retain(|live| screens.values().any(|playing| playing.spot.as_ref().is_some_and(|spot| spot.look == live.look)));
+        let (step, pulse) = (self.step(), executor::music_pulse());
+        for live in &mut self.scenes { live.draw(time, step, pulse); }
+        executor::hear_music(executor::Listener::Screens, self.rest.is_none() && self.scenes.iter().any(|live| live.look.music));
+    }
 }
 
 pub struct Player { stage: Mutex<Stage>, changed: Condvar, started: Instant }
@@ -180,6 +228,32 @@ impl Player {
 
     pub fn stop(&self, screen: &str) { self.stage().clear(screen); }
 
+    /// Everything stands still while something more important needs the computer.
+    pub fn rest(&self, on: bool) {
+        let mut stage = self.stage();
+        if stage.rest.is_some() == on { return; }
+        let now = self.started.elapsed();
+        stage.rest = if on { Some(stage.time(now)) } else { stage.rested = now.saturating_sub(stage.rest.unwrap_or_default()); None };
+        self.changed.notify_all();
+    }
+
+    /// A scene answers a press of its screen.
+    pub fn pressed(&self, screen: &str) {
+        let mut stage = self.stage();
+        let time = stage.time(self.started.elapsed());
+        let Stage { scenes, screens, .. } = &mut *stage;
+        let Some(spot) = screens.get(screen).and_then(|playing| playing.spot.as_ref()) else { return };
+        if let Some(live) = scenes.iter_mut().find(|live| live.look == spot.look) { live.press(spot, time); }
+    }
+
+    /// The scene as RGBA, as it is on the modules now.
+    fn scene(&self, look: SceneLook) -> Result<Vec<u8>, String> {
+        let time = { let stage = self.stage(); let time = stage.time(self.started.elapsed()); if let Some(picture) = stage.scenes.iter().find(|live| live.look == look).and_then(Live::picture) { return Ok(picture); } time };
+        let mut live = Live::new(look).ok_or("Nieznana scena.")?;
+        live.draw(time, SCENE_FRAME, 0.0);
+        live.picture().ok_or_else(|| "Nieznana scena.".into())
+    }
+
     fn count_down(&self, countdown: Countdown) {
         let mut stage = self.stage();
         stage.clear(DIAL);
@@ -193,16 +267,17 @@ impl Player {
         if screen == DIAL { if let Some(countdown) = stage.countdown.take() { return countdown.current(); } }
         let playing = stage.screens.remove(screen)?;
         stage.panel.touch();
-        let film = stage.films.get(&playing.film)?;
-        Some(covered(&film.frames.get(playing.shown?)?.0, &playing.cover))
+        Some(covered(&playing.frame(&stage.films, &stage.scenes, playing.shown?)?, &playing.cover))
     }
 
     /// False when the frames have to be sent first.
     fn play(&self, screen: &str, film: &str, cover: &[u8]) -> bool {
         let mut stage = self.stage();
-        if !stage.films.get(film).is_some_and(Film::ready) { return false; }
+        let spot = film.strip_prefix(NAME).and_then(|text| Spot::read(text, screen == DIAL));
+        if spot.is_none() && !stage.films.get(film).is_some_and(Film::ready) { return false; }
         stage.clear(screen);
-        stage.screens.insert(screen.into(), Playing { film: film.into(), cover: cover.into(), encoded: HashMap::new(), shown: None, last: None });
+        if let Some(spot) = &spot { if !stage.scenes.iter().any(|live| live.look == spot.look) { stage.scenes.extend(Live::new(spot.look.clone())); } }
+        stage.screens.insert(screen.into(), Playing { film: film.into(), spot, cover: cover.into(), encoded: HashMap::new(), shown: None, last: None });
         self.changed.notify_all();
         true
     }
@@ -221,18 +296,21 @@ impl Player {
     /// The picture of all keys when it is due, and the time until the next one. The keys that do not move come from `turner`.
     fn due_panel(&self, stage: &mut Stage, now: Instant, turner: &Turner) -> (Option<Arc<str>>, Duration) {
         if !stage.together() { return (None, Duration::MAX); }
-        let Stage { films, screens, panel, .. } = stage;
+        let (time, step, resting) = (stage.time(now.duration_since(self.started)), stage.step(), stage.rest.is_some());
+        let Stage { films, screens, panel, scenes, .. } = stage;
+        // Every picture of a scene is a new one.
+        let keeps = screens.iter().all(|(screen, playing)| screen == DIAL || playing.spot.is_none());
         let mut next = Duration::MAX;
         let mut frames = Vec::new();
         let mut moving = Vec::new();
         for playing in screens.values() { if let Some(film) = films.get_mut(&playing.film) { film.used = Some(now); } }
         for (screen, playing) in screens.iter_mut() {
-            let (Some(key), Some(film)) = (key_of(screen), films.get(&playing.film)) else { continue };
             // One clock for all, so the same animation moves together on several keys.
-            let (index, left) = film.at(now.duration_since(self.started));
-            next = next.min(left);
+            let Some((key, (index, left))) = key_of(screen).zip(playing.at(films, time, step)) else { continue };
+            let Some(pixels) = playing.frame(films, scenes, index) else { continue };
+            next = if resting { next } else { next.min(left) };
             frames.push(index);
-            moving.push((key, playing, &film.frames[index].0));
+            moving.push((key, playing, pixels));
         }
         if let Some(wait) = panel.last.and_then(|last| SHORTEST_FRAME.checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) { return (None, next.min(wait)); }
         // While the page changes, its own pictures are shown.
@@ -247,7 +325,7 @@ impl Player {
                 match encode_panel(&panel.canvas, WIDTH as u16, HEIGHT as u16, 85) {
                     Ok(line) => {
                         let line: Arc<str> = line.into();
-                        if panel.encoded.values().map(|known| known.len()).sum::<usize>() + line.len() <= PANEL_MEMORY { panel.encoded.insert(frames.clone(), line.clone()); }
+                        if keeps && panel.encoded.values().map(|known| known.len()).sum::<usize>() + line.len() <= PANEL_MEMORY { panel.encoded.insert(frames.clone(), line.clone()); }
                         line
                     }
                     Err(error) => { eprintln!("[ANIMATION-ERROR] keys: {error}"); panel.shown = Some(frames); return (None, next); }
@@ -264,7 +342,8 @@ impl Player {
     /// Pictures of single screens that are due now, and the time until the next one.
     fn due(&self, stage: &mut Stage, now: Instant) -> (Vec<(String, Arc<str>)>, Duration) {
         let together = stage.together();
-        let Stage { films, screens, countdown, held, .. } = stage;
+        let (time, step, resting) = (stage.time(now.duration_since(self.started)), stage.step(), stage.rest.is_some());
+        let Stage { films, screens, countdown, held, scenes, .. } = stage;
         let mut next = Duration::MAX;
         let mut pictures = Vec::new();
         if let Some(picture) = countdown.as_mut().and_then(|countdown| countdown.due(now)) {
@@ -276,10 +355,9 @@ impl Player {
         if let Some(wait) = countdown.as_ref().and_then(|countdown| countdown.wait(now)) { next = wait; }
         for (screen, playing) in screens.iter_mut() {
             if together && screen != DIAL { continue; }
-            let Some(film) = films.get_mut(&playing.film) else { continue };
-            film.used = Some(now);
-            let (index, left) = if *held && screen != DIAL { (0, Duration::MAX) } else { film.at(now.duration_since(self.started)) };
-            next = next.min(left);
+            if let Some(film) = films.get_mut(&playing.film) { film.used = Some(now); }
+            let Some((index, left)) = (if *held && screen != DIAL { Some((0, Duration::MAX)) } else { playing.at(films, time, step) }) else { continue };
+            next = if resting { next } else { next.min(left) };
             if playing.shown == Some(index) { continue; }
             if let Some(wait) = playing.last.and_then(|last| SHORTEST_FRAME.checked_sub(now.duration_since(last))).filter(|wait| *wait > Duration::from_millis(2)) {
                 next = next.min(wait);
@@ -287,8 +365,8 @@ impl Player {
             }
             let picture = match playing.encoded.get(&index) {
                 Some(picture) => picture.clone(),
-                None => match encode_frame(screen, &covered(&film.frames[index].0, &playing.cover)) {
-                    Ok(line) => { let line: Arc<str> = line.into(); playing.encoded.insert(index, line.clone()); line }
+                None => match playing.frame(films, scenes, index).ok_or_else(|| "no picture".to_string()).and_then(|pixels| encode_frame(screen, &covered(&pixels, &playing.cover))) {
+                    Ok(line) => { let line: Arc<str> = line.into(); if playing.spot.is_none() { playing.encoded.insert(index, line.clone()); } line }
                     Err(error) => { eprintln!("[ANIMATION-ERROR] {screen}: {error}"); playing.shown = Some(index); continue; }
                 },
             };
@@ -305,6 +383,8 @@ impl Player {
             let mut stage = player.stage();
             loop {
                 let now = Instant::now();
+                let time = stage.time(now.duration_since(player.started));
+                stage.draw_scenes(time);
                 let (panel, first) = player.due_panel(&mut stage, now, &app.state::<Turner>());
                 let (pictures, wait) = player.due(&mut stage, now);
                 let wait = wait.min(first);
@@ -362,6 +442,14 @@ pub fn play_animation(request: Request<'_>, player: State<'_, Player>, turner: S
     if plays { turner.forget(screen); }
     Ok(plays)
 }
+
+/// The scene for the preview as RGBA pixels.
+#[tauri::command(async)]
+pub fn scene_picture(player: State<'_, Player>, look: SceneLook) -> Result<Response, String> { player.scene(look).map(Response::new) }
+
+/// Fewer pictures of the scenes a second need less of the computer.
+#[tauri::command]
+pub fn set_sparing_motion(player: State<'_, Player>, on: bool) { player.stage().sparing = on; }
 
 /// The body holds the RGBA pixels of the dial with all of the time and then with none of it.
 #[tauri::command]

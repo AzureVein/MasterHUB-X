@@ -11,7 +11,7 @@ use std::io::Write as _;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::ipc::{InvokeBody, Request};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 const KEY_SIZE: u16 = 72;
 const DIAL_SIZE: u16 = 240;
@@ -20,6 +20,9 @@ const MAX_JPEG_LENGTH: usize = 60 * 1024;
 
 /// Windows connects the modules again after waking up.
 const AFTER_WAKING: Duration = Duration::from_secs(60);
+
+/// The effect of a light in the command for the transport, as in src/light.ts.
+const MUSIC: &str = "\"effect\":13,";
 
 #[derive(Default)]
 struct Current {
@@ -51,6 +54,9 @@ impl Outputs {
     pub(crate) fn set_knob_levels(&self, levels: [Option<u8>; 3]) {
         self.set("levels-knobs".into(), &json!({ "kind": "levels", "data": { "device": "knobs", "levels": levels } }));
     }
+
+    /// Whether some light moves with the music.
+    fn follows_music(&self) -> bool { self.current().lines.iter().any(|(key, line)| key.starts_with("light-") && line.contains(MUSIC)) }
 
     /// Black screens and no lights, also when the pictures move. The modules keep the last thing they got for as long as they have power.
     pub(crate) fn sleep(&self) {
@@ -174,8 +180,9 @@ pub fn set_screen(request: Request<'_>, outputs: State<'_, Outputs>, player: Sta
 
 /// `elements` is checked by the transport (`ElementLight` in crates/hardware-transport-windows).
 #[tauri::command]
-pub fn set_light(outputs: State<'_, Outputs>, device: String, elements: Vec<Value>) {
+pub fn set_light(app: AppHandle, outputs: State<'_, Outputs>, device: String, elements: Vec<Value>) {
     outputs.set(format!("light-{device}"), &json!({ "kind": "light", "data": { "device": device, "elements": elements } }));
+    crate::sound::follow(&app, outputs.follows_music());
 }
 
 #[tauri::command]

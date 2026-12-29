@@ -31,6 +31,8 @@ export interface ArtProps {
   content: Displays['live'];
   /** Shown on the dial for a moment instead of its own screen. */
   notice?: Face;
+  /** All screens while the screen saver is on. */
+  saver?: Record<string, Face>;
   selected: string | null;
   dragged: ActionType | null;
   dropTarget: string | null;
@@ -138,7 +140,7 @@ function Name({ art, id, module, x, y, half: [width, height], room }: { art: Art
 }
 
 function DialArt(art: ArtProps) {
-  const face = art.notice ?? faceOf(art.profile, 'dial', art.dialState, art.names, art.content('dial'));
+  const face = art.saver?.dial ?? art.notice ?? faceOf(art.profile, 'dial', art.dialState, art.names, art.content('dial'));
   const widget = face.widget;
   const turns = !art.profile.dialMenu && art.profile.bindings.dial?.turn;
   const live = art.live.dial;
@@ -194,7 +196,7 @@ function KeysArt(art: ArtProps) {
         const id = `button-${index + 1}`;
         const x = 17 + (index % 5) * 54;
         const y = 28 + Math.floor(index / 5) * 60;
-        const face = faceOf(art.profile, id, art.dialState, art.names, art.content(id));
+        const face = art.saver?.[id] ?? faceOf(art.profile, id, art.dialState, art.names, art.content(id));
         return (
           <Control key={id} id={id} art={art}>
             <rect x={x - 1.5} y={y} width="53" height="52" rx="9" fill="#040307" />

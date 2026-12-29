@@ -18,6 +18,7 @@ mod input;
 mod installed;
 mod media;
 mod monitor_input;
+mod music;
 mod peek;
 mod pictures;
 mod pipe;
@@ -40,7 +41,7 @@ pub use web::{exchange, read_address, read_text, site_icon, Answer};
 pub use alarm::set_alarm;
 pub use arrange::{open_windows, remember_windows, screen_count, OpenWindow};
 pub use away::{come_back, go_away, Away};
-pub use brightness::BrightnessControl;
+pub use brightness::{BrightnessControl, Dial as ScreenDial};
 pub use claude::{claude_process, is_running, new_session, new_session_in_terminal, session_in_front, show_session, write_in_application};
 pub use console::{interrupt_console, type_into_console};
 pub use clips::{ClipKeeper, ClipKind, Clip};
@@ -48,7 +49,8 @@ pub use command::read_command;
 pub use crank::{front_window, repeat_in, short_round, undo_in};
 pub use pictures::{still, LivePictures, Picture, View};
 pub use pipe::{ask_pipe, serve_pipe, Answerer};
-pub use idle::{idle_time, is_locked};
+pub use idle::{idle_time, is_locked, on_battery, screen_is_taken};
+pub use music::{hear_music, music_pulse, Listener};
 pub use input::play;
 pub use monitor_input::monitor_input;
 pub use installed::{command_file, installed_programs, program_icon, Icon, Installed};
@@ -142,8 +144,8 @@ pub fn perform(task: &Task) -> Result<(), String> {
         Task::ProgramVolume(program, adjust) => set_program_volume(program, *adjust).map(|_| ()),
         Task::MuteProgram(program, muted) => sound::mute_program(program, *muted),
         Task::OtherPrograms { except, adjust } => set_other_volume(except, *adjust),
-        Task::Brightness(..) => Err("Jasność zmienia osobny wątek.".into()),
+        Task::Brightness(..) | Task::MonitorVolume(..) => Err("Jasność zmienia osobny wątek.".into()),
         Task::Obs(_) | Task::Home(_) | Task::Spotify(_) | Task::Claude(_) => Err("Polecenia dla innych programów idą przez połączenia z nimi.".into()),
-        Task::OpenSheet(_) | Task::Crank | Task::Feed | Task::SwitchProfile(_) | Task::OpenPage { .. } | Task::Prompts(_) | Task::Playlists(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::AutoProfiles(_) | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
+        Task::OpenSheet(_) | Task::Crank | Task::Feed | Task::SwitchProfile(_) | Task::OpenPage { .. } | Task::Prompts(_) | Task::Playlists(_) | Task::RunMacro(_) | Task::Timer { .. } | Task::ModuleBrightness { .. } | Task::ModuleLight(_) | Task::AutoProfiles(_) | Task::NextTurn | Task::Away => Err("Profile, strony, makra, minutniki i moduły zmienia aplikacja, nie Windows.".into()),
     }
 }

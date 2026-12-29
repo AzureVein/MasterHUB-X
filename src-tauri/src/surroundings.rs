@@ -4,7 +4,7 @@
 use crate::HardwareEventPayload;
 use action_executor_windows as executor;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, MutexGuard};
@@ -49,18 +49,32 @@ impl LastInput {
 
 /// When the modules should go dark. No minutes means never.
 #[derive(Clone, Copy, Default, Deserialize)]
-pub struct Blank { minutes: u32, locked: bool }
+#[serde(default)]
+pub struct Blank { minutes: u32, locked: bool, /** The screen saver comes after so many minutes. */ saver: u32, /** It does not come over a game, a film or a presentation. */ busy: bool, /** Something else keeps it away, for example a recording. */ hold: bool, /** A call sends it away. */ call: bool, /** The first press only wakes the screens. */ wakes: bool }
 
 impl Blank {
-    fn wanted(self) -> bool { self.minutes > 0 || self.locked }
+    fn wanted(self) -> bool { self.minutes > 0 || self.locked || self.saver > 0 }
     fn is_due(self, idle: Duration, locked: bool) -> bool { (self.locked && locked) || (self.minutes > 0 && idle >= Duration::from_secs(u64::from(self.minutes) * 60)) }
+    fn saves(self, idle: Duration, calls: bool, taken: impl FnOnce() -> bool) -> bool {
+        self.saver > 0 && idle >= Duration::from_secs(u64::from(self.saver) * 60) && !self.hold && !(self.call && calls) && !(self.busy && taken())
+    }
+}
+
+/// When the moving pictures stand still.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Rest { full_screen: bool, battery: bool }
+
+impl Rest {
+    fn wanted(self) -> bool { self.full_screen || self.battery }
+    fn now(self) -> bool { (self.full_screen && executor::screen_is_taken()) || (self.battery && executor::on_battery()) }
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]
-pub struct Watched { song: bool, devices: bool, microphone: bool, call: bool, screenshots: bool, downloads: bool, #[serde(default)] whatsapp: bool, blank: Blank }
+pub struct Watched { song: bool, devices: bool, microphone: bool, call: bool, screenshots: bool, downloads: bool, #[serde(default)] whatsapp: bool, blank: Blank, #[serde(default)] rest: Rest }
 
 impl Watched {
-    fn any(self) -> bool { self.song || self.devices || self.microphone || self.call || self.screenshots || self.downloads || self.whatsapp || self.blank.wanted() }
+    fn any(self) -> bool { self.song || self.devices || self.microphone || self.call || self.screenshots || self.downloads || self.whatsapp || self.blank.wanted() || self.rest.wanted() }
 }
 
 #[derive(Clone, Default, PartialEq, Serialize)]
@@ -74,16 +88,29 @@ struct Computer {
     unread: Option<u32>,
     /// Nobody is there, so the modules should be dark.
     dark: bool,
+    /// Nobody has been there for a while, so the modules show the screen saver.
+    saver: bool,
 }
 
 /// The last use of the modules. Windows does not count them as input.
-struct Touch { at: Instant, dark: bool, faders: HashMap<u8, u8>, base: VecDeque<Instant> }
+struct Touch { at: Instant, /** The screens are dark or show the screen saver. */ away: bool, wakes: bool, /** Controls whose press only woke the screens, until they are released. */ woke: HashSet<(String, Option<u8>)>, faders: HashMap<u8, u8>, base: VecDeque<Instant> }
 
 impl Default for Touch {
-    fn default() -> Self { Self { at: Instant::now(), dark: false, faders: HashMap::new(), base: VecDeque::new() } }
+    fn default() -> Self { Self { at: Instant::now(), away: false, wakes: false, woke: HashSet::new(), faders: HashMap::new(), base: VecDeque::new() } }
 }
 
 impl Touch {
+    /// Whether the event did nothing more than waking the screens.
+    fn only_wakes(&mut self, event: &HardwareEventPayload) -> bool {
+        let control = (event.control_type.clone(), event.control_index);
+        match event.event_type.as_str() {
+            "buttonPressed" | "dialButtonPressed" if self.away && self.wakes => { self.woke.insert(control); true }
+            "buttonPressed" | "dialButtonPressed" => { self.woke.remove(&control); false }
+            "buttonReleased" | "dialButtonReleased" => self.woke.remove(&control),
+            _ => false,
+        }
+    }
+
     /// Whether somebody really used a control.
     fn is_use(&mut self, event: &HardwareEventPayload) -> bool {
         let (Some(index), Some(value)) = (event.control_index, event.value) else { return true };
@@ -160,11 +187,15 @@ impl Surroundings {
         base.push_back(Instant::now());
     }
 
-    pub fn hardware_event(&self, event: &HardwareEventPayload) {
+    /// False when the event only woke the screens, so that it does nothing else.
+    pub fn hardware_event(&self, event: &HardwareEventPayload) -> bool {
         let mut touch = self.touch();
-        if !touch.is_use(event) { return; }
+        if !touch.is_use(event) { return true; }
         touch.at = Instant::now();
-        if touch.dark { let _ = self.sender.send(Message::Touched); }
+        let only_wakes = touch.only_wakes(event);
+        // The next press is meant for the action already.
+        if std::mem::take(&mut touch.away) { let _ = self.sender.send(Message::Touched); }
+        !only_wakes
     }
 }
 
@@ -185,8 +216,8 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     let mut next_folder_look = Instant::now();
     let (mut chats, mut unread, mut next_unread_look) = (executor::UnreadWatcher::default(), None, Instant::now());
     loop {
-        let dark = computer.as_ref().is_some_and(|computer| computer.dark);
-        let message = if watched.any() { receiver.recv_timeout(if dark || watched.screenshots { SHORT_PAUSE } else { PAUSE }) } else { receiver.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+        let away = computer.as_ref().is_some_and(|computer| computer.dark || computer.saver);
+        let message = if watched.any() { receiver.recv_timeout(if away || watched.screenshots { SHORT_PAUSE } else { PAUSE }) } else { receiver.recv().map_err(|_| RecvTimeoutError::Disconnected) };
         let message_was_silence = matches!(message, Err(RecvTimeoutError::Timeout));
         match message {
             // A new window does not know anything yet.
@@ -207,7 +238,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             let _ = app.emit("screenshot", is_new);
         }
         // The rest changes less often and costs more to ask about.
-        if message_was_silence && !dark && Instant::now() < next_look { continue; }
+        if message_was_silence && !away && Instant::now() < next_look { continue; }
         next_look = Instant::now() + PAUSE - SHORT_PAUSE / 2;
         if watched.song {
             if media.refresh() {
@@ -237,23 +268,29 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         if !watched.whatsapp { unread = None; }
         else if Instant::now() >= next_unread_look { unread = chats.now(); next_unread_look = Instant::now() + UNREAD_PAUSE; }
         let call = if watched.call { calls.now() } else { None };
+        app.state::<crate::animations::Player>().rest(watched.rest.now());
+        let (dark, saver) = if watched.blank.wanted() {
+            let now = Instant::now();
+            let surroundings = app.state::<Surroundings>();
+            let touch = surroundings.touch();
+            let input = executor::idle_time().and_then(|idle| now.checked_sub(idle)).unwrap_or(now);
+            let idle = last_input.update(input, &touch.base, now).min(touch.at.elapsed());
+            drop(touch);
+            (watched.blank.is_due(idle, watched.blank.locked && executor::is_locked() == Some(true)), watched.blank.saves(idle, call.is_some(), executor::screen_is_taken))
+        } else { (false, false) };
         let now = Computer {
             microphone_muted: watched.microphone && executor::microphone_muted() == Some(true),
             call_name: call.as_ref().map(|call| call.name),
             call: call.map(|call| call.program),
             unread,
-            dark: watched.blank.wanted() && {
-                let now = Instant::now();
-                let surroundings = app.state::<Surroundings>();
-                let touch = surroundings.touch();
-                let input = executor::idle_time().and_then(|idle| now.checked_sub(idle)).unwrap_or(now);
-                let idle = last_input.update(input, &touch.base, now).min(touch.at.elapsed());
-                drop(touch);
-                watched.blank.is_due(idle, watched.blank.locked && executor::is_locked() == Some(true))
-            },
+            dark,
+            saver,
         };
         if computer.as_ref() != Some(&now) {
-            app.state::<Surroundings>().touch().dark = now.dark;
+            let surroundings = app.state::<Surroundings>();
+            let mut touch = surroundings.touch();
+            (touch.away, touch.wakes) = (now.dark || now.saver, watched.blank.wakes);
+            drop(touch);
             let _ = app.emit("computer", &now);
         }
         computer = Some(now);
@@ -303,7 +340,7 @@ mod tests {
 
     #[test]
     fn the_modules_go_dark_when_nobody_is_there() {
-        let due = |minutes, locked, idle, is_locked| Blank { minutes, locked }.is_due(Duration::from_secs(idle), is_locked);
+        let due = |minutes, locked, idle, is_locked| Blank { minutes, locked, ..Default::default() }.is_due(Duration::from_secs(idle), is_locked);
         assert!(due(10, false, 600, false) && due(0, true, 0, true));
         assert!(!due(10, false, 599, true) && !due(0, true, 9999, false) && !due(0, false, 9999, true));
     }
@@ -324,6 +361,26 @@ mod tests {
         assert_eq!(look(&mut last, 61, &|now| if now == 80_700 { 80_300 } else { now - 185 }), 120_700 - 80_300);
         // Without the base every input counts at once.
         assert_eq!(last.update(at(130_000), &VecDeque::new(), at(130_100)).as_millis(), 100);
+    }
+
+    #[test]
+    fn the_saver_waits_for_what_is_going_on() {
+        let blank = Blank { saver: 3, busy: true, call: true, ..Default::default() };
+        let saves = |blank: Blank, idle, calls, taken| blank.saves(Duration::from_secs(idle), calls, || taken);
+        assert!(saves(blank, 180, false, false) && !saves(blank, 179, false, false));
+        assert!(!saves(blank, 180, true, false) && !saves(blank, 180, false, true) && !saves(Blank { hold: true, ..blank }, 180, false, false));
+        assert!(saves(Blank { busy: false, call: false, ..blank }, 180, true, true) && !saves(Blank::default(), 9999, false, false));
+    }
+
+    #[test]
+    fn the_first_press_only_wakes() {
+        let event = |kind: &str, index| HardwareEventPayload { device_id: "k".into(), control_type: "button".into(), control_index: Some(index), event_type: kind.into(), value: None, previous: None, direction: None, raw_direction: None, timestamp_ms: 0 };
+        let mut touch = Touch { away: true, wakes: true, ..Default::default() };
+        assert!(touch.only_wakes(&event("buttonPressed", 1)));
+        touch.away = false;
+        // The release of the same key does nothing either, and the next press works.
+        assert_eq!([("buttonPressed", 2), ("buttonReleased", 2), ("buttonReleased", 1), ("buttonPressed", 1), ("buttonReleased", 1)].map(|(kind, index)| touch.only_wakes(&event(kind, index))), [false, false, true, false, false]);
+        assert!(!Touch { away: true, ..Default::default() }.only_wakes(&event("buttonPressed", 1)));
     }
 
     #[test]

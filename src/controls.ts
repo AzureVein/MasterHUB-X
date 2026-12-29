@@ -53,7 +53,7 @@ export const isEmptyControl = (profile: Profile, control: string) => isEmpty(pro
 export function pasteControl(profile: Profile, control: string, { source, control: from }: Clip, parent: string, newId: () => string): Profile | null {
   const copied = source.bindings[from] ?? {};
   const own = profile.bindings[control] ?? {};
-  const fits = (action: Action) => !ACTIONS[action.type].display || hasScreen(control);
+  const fits = (action: Action) => (!ACTIONS[action.type].knobOnly || moduleOf(control) === 'knobs') && (!ACTIONS[action.type].display || hasScreen(control));
   const place = (gesture: Gesture, action?: Action): Profile | null => {
     if (!action || !fits(action)) return null;
     const { bindings, pages } = adopt({ [control]: { [gesture]: action } }, source, profile, parent, newId);

@@ -9,7 +9,7 @@ import { t } from './i18n';
 const EFFECTS: [number, string][] = [...COMMON_EFFECTS.slice(0, 5), [EFFECT.position, 'Pozycja fadera'], [EFFECT.level, 'Poziom głośności'], ...COMMON_EFFECTS.slice(5), [EFFECT.off, 'Wyłączone']];
 /** For effects with two colors. */
 const COLOR_LABELS: Record<number, [string, string]> = {
-  [EFFECT.gradient]: ['Lewa strona', 'Prawa strona'], [EFFECT.position]: ['Na dole', 'Na górze'], [EFFECT.level]: ['Cicho', 'Głośno'],
+  [EFFECT.gradient]: ['Lewa strona', 'Prawa strona'], [EFFECT.position]: ['Na dole', 'Na górze'], [EFFECT.level]: ['Cicho', 'Głośno'], [EFFECT.music]: ['Między uderzeniami', 'Przy uderzeniu'],
 };
 
 /** An action on the modules may have made them darker than the theme. */
@@ -49,6 +49,7 @@ export function LightFields({ lights, onChange, target, onTarget, profile }: Lig
         {EFFECTS.filter(([id]) => fits(id, group)).map(([id, name]) => <button key={id} data-effect={id} aria-pressed={light?.effect === id} onClick={() => chooseEffect(id)}>{t(name)}<i className="lamp" style={{ background: lightStrip({ ...DEFAULT_LIGHT, ...light, effect: id }) }} /></button>)}
       </div>
       {withoutVolume && <p className="hint">{t('Świecą tylko pokrętła, które regulują głośność.')}</p>}
+      {light?.effect === EFFECT.music && <p className="hint">{t('Program słucha tego, co grają głośniki. Niczego nie zapisuje ani nie wysyła.')}</p>}
       {light && usesColor(light.effect) && color(t(colorLabel), 'color')}
       {light && color2Label && color(t(color2Label), 'color2')}
       {light && light.effect !== EFFECT.off && <div className="field"><span>{t('Jasność')}</span><Slider label="" name={t('Jasność')} value={light.brightness} min={5} onChange={(brightness) => change({ brightness }, 'brightness')} /></div>}

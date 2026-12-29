@@ -38,6 +38,8 @@ export interface ActionDefinition {
   display?: boolean;
   /** Makes sense only as one of several functions of the dial. */
   menuOnly?: boolean;
+  /** Belongs only to a knob. */
+  knobOnly?: boolean;
   param?: { label: string; placeholder?: string; options?: string[]; initial?: string };
 }
 
@@ -126,6 +128,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   crank: { name: 'Korba', kind: 'press', category: 'Edycja i tekst', short: 'Korba' },
   away: { name: 'Ktoś przyszedł', kind: 'press', category: 'Komputer', short: 'Przerwa' },
   autoProfiles: { name: 'Automatyczna zmiana profili', kind: 'press', category: 'Moduły i strony', short: 'Auto', param: { label: 'Co zrobić', options: ['Przełącz', 'Włącz', 'Wyłącz'] } },
+  nextTurn: { name: 'Następna funkcja pokrętła', knobOnly: true, kind: 'press', category: 'Moduły i strony', short: 'Zmień' },
   profile: { name: 'Zmień profil', kind: 'press', category: 'Moduły i strony', short: 'Profil', param: { label: 'Profil' } },
   keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'Moduły i strony', short: 'Folder', param: { label: 'Nazwa folderu' } },
   page: { name: 'Strona przycisków', kind: 'press', category: 'Moduły i strony', short: 'Strona', param: { label: 'Strona' } },
@@ -143,6 +146,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   otherVolume: { name: 'Głośność pozostałych', kind: 'turn', category: 'Dźwięk i mikrofon', short: 'Pozostałe' },
   microphone: { name: 'Poziom mikrofonu', kind: 'turn', category: 'Dźwięk i mikrofon', short: 'Mikrofon' },
   brightness: { name: 'Jasność ekranu', kind: 'turn', category: 'Komputer', short: 'Jasność', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
+  monitorVolume: { name: 'Głośność monitora', kind: 'turn', category: 'Dźwięk i mikrofon', short: 'Monitor', param: { label: 'Który ekran', options: ['Wszystkie ekrany', 'Główny ekran', 'Ekran z kursorem'] } },
   moduleBrightness: { name: 'Jasność modułów', kind: 'turn', category: 'Moduły i strony', short: 'Moduły', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
   haLevel: { name: 'Jasność lub poziom urządzenia', kind: 'turn', integration: 'home', short: 'Poziom', param: { label: 'Urządzenie' } },
@@ -176,7 +180,7 @@ export const KEY_COLORS: [string, string][] = [
 ];
 export const RECORD_COLOR = '#f4525a';
 
-export const kindOf = (gesture: Gesture): ActionKind => gesture === 'turn' ? 'turn' : 'press';
+export const kindOf = (gesture: Gesture): ActionKind => gesture.startsWith('turn') ? 'turn' : 'press';
 
 export function moduleOf(control: string): ModuleId {
   if (control === 'dial') return 'dial';
@@ -202,6 +206,7 @@ export function gesturesOf(control: string): [Gesture, string][] {
     case 'keys': return [['press', t('Naciśnięcie')], ['double', t('Dwuklik')], ['hold', t('Przytrzymanie')]];
     case 'faders': return [['turn', t('Przesunięcie')]];
     case 'roller': return [['turn', t('Obrót')]];
+    case 'knobs': return [['turn', t('Obrót')], ...[2, 3, 4].map((number): [Gesture, string] => [`turn-${number}` as Gesture, t('Obrót {0}', number)]), ['press', t('Naciśnięcie')], ['double', t('Dwuklik')], ['hold', t('Przytrzymanie')]];
     default: return [['turn', t('Obrót')], ['press', t('Naciśnięcie')], ['double', t('Dwuklik')], ['hold', t('Przytrzymanie')]];
   }
 }
@@ -211,8 +216,8 @@ export const isTimer = (action?: Action): action is Action => action?.type === '
 
 /** The gesture a dropped or clicked action goes to, or undefined when it does not fit. */
 export function gestureFor(control: string, type: ActionType, preferred?: Gesture): Gesture | undefined {
-  const { kind, display, menuOnly } = ACTIONS[type];
-  if (menuOnly || (display && !hasScreen(control))) return undefined;
+  const { kind, display, menuOnly, knobOnly } = ACTIONS[type];
+  if (menuOnly || (knobOnly && moduleOf(control) !== 'knobs') || (display && !hasScreen(control))) return undefined;
   const fitting = gesturesOf(control).map(([gesture]) => gesture).filter((gesture) => kindOf(gesture) === kind);
   return preferred && fitting.includes(preferred) ? preferred : fitting[0];
 }
@@ -288,12 +293,12 @@ export function mapParts(action: Action, change: (part: Action) => Action | unde
   return next && { ...next, ...(other ? { second: other } : {}) };
 }
 /** Timers, folders and gauges belong to a control for good. */
-export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && type !== 'keyFolder' && type !== 'peekWindow';
+export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && !ACTIONS[type].knobOnly && type !== 'keyFolder' && type !== 'peekWindow';
 
 /** Where one step more or less makes a difference. */
-const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'moduleBrightness', 'obsVolume', 'haLevel', 'spotifyVolume', 'seek', 'scroll', 'zoom', 'timeline'];
+const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'monitorVolume', 'moduleBrightness', 'obsVolume', 'haLevel', 'spotifyVolume', 'seek', 'scroll', 'zoom', 'timeline'];
 /** Percent that one step changes at first, where the user can choose another one. The same numbers are in crates/action-engine. */
-const USUAL_STEPS: Partial<Record<ActionType, number>> = { volume: 2, appVolume: 2, otherVolume: 2, microphone: 2, obsVolume: 2, spotifyVolume: 2, brightness: 5, moduleBrightness: 5, haLevel: 5 };
+const USUAL_STEPS: Partial<Record<ActionType, number>> = { volume: 2, appVolume: 2, otherVolume: 2, microphone: 2, monitorVolume: 2, obsVolume: 2, spotifyVolume: 2, brightness: 5, moduleBrightness: 5, haLevel: 5 };
 export const usualStep = (type: ActionType) => USUAL_STEPS[type];
 export const STEP_SIZES = [1, 2, 3, 5, 10];
 export const canSpeedUp = (type: ActionType) => BY_STEPS.includes(type);

@@ -5,10 +5,12 @@ import { ActionIcon } from './icons';
 import { timeLeft, type Countdown, type MomentFace, type MomentKind } from './moments';
 import type { MomentStyle } from './momentStyles';
 import type { ObsStatus } from './obs';
-import type { Action, IconShape, TextPlace, Placing } from './types';
+import type { Action, IconShape, TextPlace, Placing, Scene } from './types';
 import { SEEN, SEEN_UNDER_ICON } from './looks';
 import { SCREEN_SIZE } from './screenSize';
 import { useAnimation } from './animations';
+import { useScene } from './scenePictures';
+import { sceneLook } from './scenes';
 import { DIAL_IDLE_IMAGE } from './model';
 import { aspectOf, gradientLine, placePicture } from './placing';
 import { wallPicture, type Wall } from './wallpaper';
@@ -44,6 +46,10 @@ export interface Face {
   moment?: MomentFace;
   /** Part of the picture that is spread over all keys. */
   wall?: Wall;
+  /** One sign of the clock that all keys show together. */
+  sign?: { text: string; small?: true };
+  /** The clock with hands on the dial. */
+  hands?: { hours: number; minutes: number; date?: string };
   fill?: string;
   fill2?: string;
   angle?: number;
@@ -128,7 +134,7 @@ const CORNERS = 'M0 0H10A10 10 0 0 0 0 10ZM72 0V10A10 10 0 0 0 62 0ZM72 72H62A10
 export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
   const { screen, image, widget, icon, action, menu, moment } = face;
   const side = SCREEN_SIZE[screen];
-  const blank = !moment && !face.song && !face.part && !widget && !icon && !action && !face.title && (!image || image === DIAL_IDLE_IMAGE);
+  const blank = !moment && !face.song && !face.part && !widget && !icon && !action && !face.title && !face.sign && !face.hands && (!image || image === DIAL_IDLE_IMAGE);
   const moving = useAnimation(withImage ? face.animation : undefined);
   const movingWall = useAnimation(withImage ? face.wall?.animation : undefined);
   const corner = face.round ? 10 : SQUARE;
@@ -138,15 +144,39 @@ export function ScreenFace({ face, size, x, y, withImage }: ScreenFaceProps) {
       {withImage && <clipPath id={`shape-${screen}-${corner}`}>{screen === 'dial' ? <circle cx="120" cy="120" r="120" /> : <rect width={side} height={side} rx={corner} />}</clipPath>}
       {face.fill && !blank && (withImage || !image) && <Fill screen={screen} from={face.fill} to={face.fill2} angle={face.angle} corner={withImage ? corner : 0} />}
       {withImage && image && <g clipPath={`url(#shape-${screen}-${corner})`}><image href={moving ?? image} {...placePicture(face.placing ?? {}, side, side)} preserveAspectRatio={aspectOf(face.placing)} /></g>}
-      {withImage && face.wall && <g clipPath={`url(#shape-${screen}-${corner})`}><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={movingWall ?? wallPicture(face.wall.id)} {...placePicture(face.wall.placing ?? {}, face.wall.width, face.wall.height)} preserveAspectRatio={aspectOf(face.wall.placing)} /></svg></g>}
+      {withImage && face.wall?.scene && <g clipPath={`url(#shape-${screen}-${corner})`}><SceneView scene={face.wall.scene} wall={face.wall} side={side} moves={size >= 50} /></g>}
+      {withImage && face.wall && !face.wall.scene && <g clipPath={`url(#shape-${screen}-${corner})`}><svg width={side} height={side} viewBox={`${face.wall.x} ${face.wall.y} ${side} ${side}`}><image href={movingWall ?? wallPicture(face.wall.id)} {...placePicture(face.wall.placing ?? {}, face.wall.width, face.wall.height)} preserveAspectRatio={aspectOf(face.wall.placing)} /></svg></g>}
       {face.wall && face.wall.shade > 0 && <rect width={side} height={side} rx={screen === 'dial' ? side / 2 : withImage ? corner : 0} fill="#07060b" fillOpacity={face.wall.shade / 100} />}
       {layers && (screen === 'dial' ? <circle cx={side / 2} cy={side / 2} r={side / 2} fill={SHADE} fillOpacity={veil(face.seen ?? SEEN_UNDER_ICON)} /> : <rect width={side} height={side} rx={withImage ? corner : 0} fill={SHADE} fillOpacity={veil(face.seen ?? SEEN_UNDER_ICON)} />)}
       {face.round && !withImage && (!blank || face.wall) && screen === 'key' && <path d={CORNERS} fill="#07060b" />}
-      <g opacity={face.status === 'missing' ? 0.35 : 1}>{moment ? <MomentBody face={face} moment={moment} /> : face.part ? <SongPartBody face={face} part={face.part} /> : face.song ? <SongBody face={face} song={face.song} /> : widget?.rows ? <RowsBody face={face} rows={widget.rows} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
+      <g opacity={face.status === 'missing' ? 0.35 : 1}>{face.sign ? <Sign {...face.sign} middle={side / 2} family={familyOf(face)} /> : face.hands ? <Hands {...face.hands} family={familyOf(face)} /> : moment ? <MomentBody face={face} moment={moment} /> : face.part ? <SongPartBody face={face} part={face.part} /> : face.song ? <SongBody face={face} song={face.song} /> : widget?.rows ? <RowsBody face={face} rows={widget.rows} /> : widget ? <WidgetBody face={face} widget={widget} /> : (icon || action || face.title) && <IconBody face={face} />}</g>
       {face.frame && !blank ? <Frame screen={screen} color={face.frame} /> : face.status === 'on' && !face.chosen && <Frame screen={screen} />}
       {menu && <Menu {...menu} />}
       {face.failed && <Failure screen={screen} />}
     </svg>
+  );
+}
+
+function SceneView({ scene, wall, side, moves }: { scene: Scene; wall: Wall; side: number; moves: boolean }) {
+  const ref = useScene(sceneLook(scene, wall), { x: wall.x, y: wall.y, moves });
+  return <foreignObject width={side} height={side}><canvas ref={ref} width={side} height={side} /></foreignObject>;
+}
+
+/** The background may be bright, so everything of the clock has a dark edge. */
+const Sign = ({ text, small, middle, family }: { text: string; small?: true; middle: number; family: string }) => <Text x={middle} y={middle} size={small ? 22 : text.length > 1 ? 44 : 58} weight={small ? 600 : 300} fill="#f6f4fc" family={family} edge>{text}</Text>;
+
+function Hands({ hours, minutes, date, family }: { hours: number; minutes: number; date?: string; family: string }) {
+  const hand = (turn: number, length: number, width: number) => <g transform={`rotate(${turn} 120 120)`}><path d={`M120 132V${120 - length}`} stroke={SHADE} strokeOpacity=".62" strokeWidth={width + 5} strokeLinecap="round" /><path d={`M120 132V${120 - length}`} stroke="#f6f4fc" strokeWidth={width} strokeLinecap="round" /></g>;
+  const turns = [hours * 30 + minutes / 2, minutes * 6];
+  // The date stands where no hand covers it: below the middle, above it or at a side.
+  const [, x, y] = [[180, 120, 166], [0, 120, 74], [270, 68, 120], [90, 172, 120]].find(([side]) => turns.every((turn) => Math.abs((turn - side + 540) % 360 - 180) > 40)) ?? [180, 120, 166];
+  return (
+    <g fill="none">
+      {Array.from({ length: 12 }, (_, index) => <path key={index} d={index % 3 ? 'M120 14V22' : 'M120 14V30'} stroke="#f6f4fc" strokeWidth={index % 3 ? 2 : 4} strokeLinecap="round" transform={`rotate(${index * 30} 120 120)`} />)}
+      {date && <Text x={x} y={y} size={17} fill="#f6f4fc" family={family} edge>{date}</Text>}
+      {hand(turns[0], 52, 7)}{hand(turns[1], 82, 4)}
+      <circle cx="120" cy="120" r="6" fill="#f6f4fc" />
+    </g>
   );
 }
 

@@ -16,6 +16,7 @@ import { LayoutPanel } from './LayoutPanel';
 import { inDesktopApp, tryAction } from './lib';
 import { LIGHTS } from './light';
 import { changeLook, faceOf } from './looks';
+import { changesTurn, freeTurnSlot, isTurnSlot, turnSlots } from './knobTurns';
 import { newMacro } from './macros';
 import {
   ACTIONS, ACTION_TYPES, MODULE_LABELS, actionName, actionTitle, canAlternate, canStart, goesToRunning, canSpeedUp, controlName, gestureFor, gesturesOf, hasScreen,
@@ -152,7 +153,10 @@ export function Studio({ start, profiles, pageId, onPage, arranging, edit, editP
         : type === 'song' && target !== 'double' && target !== 'hold' ? { ...current.looks, [lookKey(control, target)]: changeLook(current.looks[lookKey(control, target)], { show: undefined }) } : current.looks;
       // The way of turning belongs to the knob, not to the action.
       const turning = ACTIONS[type].kind === 'turn' ? { ...(before?.reverse ? { reverse: true } as const : {}), ...(before?.fast && canSpeedUp(type) ? { fast: true } as const : {}) } : {};
-      return { ...current, looks, bindings: { ...current.bindings, [control]: { ...current.bindings[control], [target]: { type, ...kept, ...turning, ...goesToRunning(type), ...(param?.options || param?.initial ? { param: param.initial ?? param.options![0] } : {}), ...ready } } } };
+      // A second function of a knob needs something that goes to it.
+      const own = current.bindings[control] ?? {};
+      const switching = isTurnSlot(target) && !own.press && !changesTurn(own) ? { press: { type: 'nextTurn' } as const } : {};
+      return { ...current, looks, bindings: { ...current.bindings, [control]: { ...own, ...switching, [target]: { type, ...kept, ...turning, ...goesToRunning(type), ...(param?.options || param?.initial ? { param: param.initial ?? param.options![0] } : {}), ...ready } } } };
     }, { message: `${ready?.name ?? actionName(type)}: ${controlName(control)}` });
   };
 
@@ -169,7 +173,7 @@ export function Studio({ start, profiles, pageId, onPage, arranging, edit, editP
   const kind = second ? 'press' : isMenuSlot(gesture) ? 'any' : kindOf(gesture);
   const types = ACTION_TYPES.filter((type) => {
     const action = ACTIONS[type];
-    return (!second || canAlternate(type)) && (hasScreen(selected) || !action.display) && (kind === 'any' || (!action.menuOnly && action.kind === kind) || (type === 'song' && selected === 'dial' && !second));
+    return (!second || canAlternate(type)) && (!action.knobOnly || moduleOf(selected) === 'knobs') && (hasScreen(selected) || !action.display) && (kind === 'any' || (!action.menuOnly && action.kind === kind) || (type === 'song' && selected === 'dial' && !second));
   });
   const library = <ActionLibrary key={`${kind}:${second}`} types={types} startSearch={startSearch} onStarted={() => setStartSearch('')} current={assigned?.type}
     onPick={(type, ready) => { setPart({ place, second }); if (second) assignSecond(type, ready); else assign(selected, type, gesture, ready); }}
@@ -296,8 +300,11 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
     edit((current) => setDialMenu(current, on), { message: on ? t('Dial: wiele funkcji') : t('Dial: jedna funkcja') });
   };
   const isMenu = isDial && profile.dialMenu;
+  const isKnob = moduleOf(control) === 'knobs';
+  const nextTurnSlot = freeTurnSlot(bindings);
+  const severalTurns = isKnob && turnSlots(bindings).length > 1;
   const functions = menuSlots(bindings);
-  const slots: [Gesture, string][] = isMenu ? functions.map((slot, index) => [slot, t('Funkcja {0}', index + 1)]) : gesturesOf(control);
+  const slots: [Gesture, string][] = isMenu ? functions.map((slot, index) => [slot, t('Funkcja {0}', index + 1)]) : gesturesOf(control).filter(([id]) => !isTurnSlot(id) || bindings[id] || id === gesture);
   const adding = isMenu && !action;
 
   const state = isMenu ? { index: Math.max(0, functions.indexOf(gesture as MenuSlot)), active: false } : dialState;
@@ -321,6 +328,7 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
       return <button key={id} data-gesture={id} title={title} aria-pressed={gesture === id} data-empty={!assigned || undefined} onClick={() => onGesture(id)}>{assigned ? <ActionIcon action={assigned} size={18} /> : <Plus size={18} />}<span>{isMenu && assigned ? actionTitle(assigned) : name}</span></button>;
     })}
     {isMenu && functions.length < MENU_LIMIT && <button data-gesture="add" data-empty aria-pressed={adding} onClick={() => onGesture(nextSlot(bindings))}><Plus size={18} /><span>{t('Dodaj funkcję')}</span></button>}
+    {isKnob && bindings.turn && nextTurnSlot && !isTurnSlot(gesture === nextTurnSlot ? gesture : '') && <button data-gesture="add-turn" data-empty onClick={() => onGesture(nextTurnSlot)}><Plus size={18} /><span>{t('Dodaj obrót')}</span></button>}
   </div>;
   const mode = isDial && <Segmented label="" value={isMenu ? 'many' : 'one'} options={[['one', t('Jedna funkcja')], ['many', t('Wiele funkcji')]]} onChange={(value) => setMenu(value === 'many')} />;
   const parts = first && canAlternate(first.type) && !isHeld(first) && (second || first.second) && <div className="line"><Segmented label="" value={second ? 2 : 1} options={[[1, t('1. naciśnięcie')], [2, t('2. naciśnięcie')]]} onChange={(part) => onSecond(part === 2)} />
@@ -387,6 +395,8 @@ function Inspector({ second, onSecond, listing, onListing, library, settingDial,
         {isTimer(action) && <TimerHelp press={gesture !== 'double' && gesture !== 'hold'} restarts={gesture !== 'hold' && !bindings.hold && (gesture !== 'double' || !isTimer(bindings.press))} onPress={(reset) => displays.press(control, gesture, reset)} />}
         {action && isHeld(action) && <p className="hint">{action.type === 'mute' ? t('Mikrofon zmienia stan od razu po naciśnięciu i wraca po puszczeniu.') : t('Obraz okna jest na ekranie, dopóki trzymasz przycisk.')}{gesture === 'press' && (bindings.hold || bindings.double) && ` ${t('Dwuklik i przytrzymanie tego elementu wtedy nie działają.')}`}</p>}
         {(gesture === 'hold' || gesture === 'double') && action && <p className="hint">{t(gesture === 'hold' ? 'Czas przytrzymania zmienisz w Ustawieniach.' : 'Czas dwukliku zmienisz w Ustawieniach.')}</p>}
+        {severalTurns && (changesTurn(bindings) ? <p className="hint">{t('To pokrętło ma kilka funkcji obrotu. Dial pokazuje, która właśnie działa.')}</p>
+          : <div className="from-theme"><span>{t('Nic nie przełącza funkcji tego pokrętła.')}</span><button className="button small" data-field="use-next-turn" onClick={() => edit((current) => ({ ...current, bindings: { ...current.bindings, [control]: { ...current.bindings[control], press: { type: 'nextTurn' } } } }), { message: t('Naciśnięcie przełącza teraz funkcje pokrętła') })}>{t('Przełączaj naciśnięciem')}</button></div>)}
         {isMenu && <p className="hint">{t('Obrót wybiera funkcję, naciśnięcie ją uruchamia. Przy regulacji, na przykład głośności, następne naciśnięcie wraca do wyboru.')}</p>}
         {problem && <p className="problem" role="status">{localize(problem)}</p>}
         {action && <div className="tools">

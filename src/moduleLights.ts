@@ -23,7 +23,7 @@ export const screenLevel = (percent: number | undefined, { screens }: ModuleLeve
 /** Effects for every element, in the order in which an action goes through them. */
 export const COMMON_EFFECTS: [number, string][] = [
   [EFFECT.solid, 'Stały kolor'], [EFFECT.gradient, 'Gradient'], [EFFECT.rainbow, 'Tęcza'], [EFFECT.breathing, 'Oddychanie'], [EFFECT.strobe, 'Miganie'],
-  [EFFECT.cycle, 'Zmiana kolorów'], [EFFECT.random, 'Losowe kolory'], [EFFECT.shimmer, 'Woda'],
+  [EFFECT.cycle, 'Zmiana kolorów'], [EFFECT.random, 'Losowe kolory'], [EFFECT.shimmer, 'Woda'], [EFFECT.music, 'W rytm muzyki'],
 ];
 export const LIGHT_COLORS: [string, string][] = [
   ['#8c40ff', 'Fioletowy'], ['#2060ff', 'Niebieski'], ['#00d0ff', 'Błękitny'], ['#00ff00', 'Zielony'], ['#ffb000', 'Żółty'], ['#ff0000', 'Czerwony'], ['#ff40a0', 'Różowy'], ['#ffffff', 'Biały'],

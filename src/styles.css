@@ -385,6 +385,14 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--raised); box-shado
 .effects button { padding: 10px 12px; display: grid; gap: 8px; border-radius: 10px; background: var(--raised); box-shadow: var(--e-raised); }
 .effects button:hover, .motions button:hover, .moment-styles button:hover { background: var(--hover); }
 .effects button[aria-pressed='true'], .motions button[aria-pressed='true'], .moment-styles button[aria-pressed='true'] { background: var(--selected); box-shadow: var(--g-select); }
+.side-head .switch { margin-left: auto; }
+.module-test progress { width: 100%; height: 6px; accent-color: #8b66f6; }
+.module-test ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.scenes button { padding: 5px 5px 8px; display: grid; gap: 6px; border-radius: 10px; background: var(--raised); box-shadow: var(--e-raised); text-align: center; font-size: 12px; }
+.scenes button:hover { background: var(--hover); }
+.scenes button[aria-pressed='true'] { background: var(--selected); box-shadow: var(--g-select); }
+.scenes canvas { width: 100%; border-radius: 6px; background: #07060b; }
 .motions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .motions button { min-height: 40px; padding: 4px; border-radius: 10px; background: var(--raised); box-shadow: var(--e-raised); text-align: center; }
 .tree, .places { display: grid; gap: 2px; }

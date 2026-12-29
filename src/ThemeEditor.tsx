@@ -1,66 +1,20 @@
-import { useRef } from 'react';
-import { ArrowLeft, ImagePlus, Trash2, Undo2 } from 'lucide-react';
-import { keepAnimation } from './animations';
-import { AngleField, FILL_COLORS, FontField } from './Appearance';
-import { ratioOf, readPicture, readWallpaper } from './faces';
-import { errorText, t } from './i18n';
+import { ArrowLeft, Undo2 } from 'lucide-react';
+import { FontField } from './Appearance';
+import { BackdropFields } from './BackdropFields';
+import { t } from './i18n';
 import { LightFields, LoweredNote } from './LightFields';
 import { SIZE_RANGE } from './looks';
 import { KEY_COLORS } from './model';
 import type { ModuleLevels } from './moduleLights';
 import { turnOf } from './orientation';
-import { PlacingField } from './PlacingField';
-import { THEME_PARTS, sameTheme, themeName } from './themes';
-import type { Backdrop, KeyStyle, Placing, Profile, Theme, ThemePart } from './types';
+import { THEME_PARTS, lightsOfScene, sameTheme, themeName } from './themes';
+import type { KeyStyle, Profile, Theme, ThemePart } from './types';
 import { ColorSwatches, Segmented, Slider, Switch } from './ui';
 import { PANEL } from './wallpaper';
 
 const PARTS: Record<ThemePart, [tab: string, changes: string]> = {
   background: ['Tło', 'Ten motyw zmienia tło'], keys: ['Przyciski', 'Ten motyw zmienia styl przycisków'], dial: ['Dial', 'Ten motyw zmienia Dial'], lights: ['Światło', 'Ten motyw zmienia światło'],
 };
-const PICTURES = 'image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml';
-
-interface BackdropFieldsProps {
-  value: Backdrop;
-  /** Size of the screen. The keys share one picture. */
-  size: [width: number, height: number];
-  dial?: boolean;
-  onChange: (value: Backdrop, group?: string) => void;
-  notify: (message: string) => void;
-}
-function BackdropFields({ value, size: [width, height], dial, onChange, notify }: BackdropFieldsProps) {
-  const input = useRef<HTMLInputElement>(null);
-  const latest = useRef(value);
-  latest.current = value;
-  const change = (part: Partial<Backdrop>, group?: string) => onChange({ ...latest.current, ...part }, group);
-  const load = async (file?: File) => {
-    if (!file) return;
-    try {
-      const { image, ratio } = dial ? await readPicture(file, 'dial') : await readWallpaper(file).then(async (image) => ({ image, ratio: await ratioOf(image) }));
-      // A file that is too large for an animation is still a good picture.
-      const animation = await keepAnimation(file).catch((error) => { notify(errorText(error)); return undefined; });
-      change({ kind: 'image', image, placing: { ratio }, animation, smooth: undefined });
-    } catch (error) { notify(errorText(error)); }
-  };
-  const place = async (placing: Placing, group: string) => change({ placing: { ...placing, ratio: placing.ratio ?? await ratioOf(value.image!) } }, `place-${group}`);
-  return (
-    <>
-      <Segmented label="" value={value.kind} options={[['none', t('Brak')], ['color', t('Kolor')], ['gradient', t('Gradient')], ['image', t('Obraz')]]} onChange={(kind) => change({ kind })} />
-      {(value.kind === 'color' || value.kind === 'gradient') && <div className="field"><span>{value.kind === 'color' ? t('Kolor tła') : t('Kolor początkowy')}</span><ColorSwatches label={t('Kolor tła')} colors={FILL_COLORS} value={value.color} onChange={(color) => change({ color }, 'color')} /></div>}
-      {value.kind === 'gradient' && <><div className="field"><span>{t('Kolor końcowy')}</span><ColorSwatches label={t('Kolor końcowy')} colors={FILL_COLORS} value={value.color2} onChange={(color2) => change({ color2 }, 'color2')} /></div>
-        <AngleField value={value.angle} colors={[value.color, value.color2]} onChange={(angle) => change({ angle }, 'angle')} /></>}
-      {value.kind === 'image' && !value.image && <button className="drop" data-field="picture" onClick={() => input.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void load(event.dataTransfer.files[0]); }}><ImagePlus size={24} /><b>{t('Wybierz obraz lub animację')}</b><small>{dial ? t('Zajmie cały ekran Dialu') : t('Rozłoży się na 15 przycisków')}</small></button>}
-      {value.kind === 'image' && value.image && <>
-        <div className="field-row"><button className="button" data-field="picture" onClick={() => input.current?.click()}><ImagePlus size={18} />{t('Zmień obraz')}</button><button className="icon-button" title={t('Usuń obrazek')} aria-label={t('Usuń obrazek')} onClick={() => change({ image: undefined, placing: undefined, animation: undefined, smooth: undefined })}><Trash2 size={18} /></button></div>
-        <div className="field"><span>{t('Przyciemnienie')}</span><Slider label="" name={t('Przyciemnienie')} max={90} value={value.shade} onChange={(shade) => change({ shade }, 'shade')} /></div>
-        <PlacingField image={value.image} value={value.placing ?? {}} width={width} height={height} round={dial} onChange={(placing, group) => void place(placing, group)} />
-        {value.animation && <div className="line" title={t('Dodaje brakujące klatki, zmieszane z sąsiednich. Widać to na module, nie w podglądzie. Szybki ruch może się lekko rozmywać.')}><span>{t('Płynniejszy ruch')}</span><Switch label={t('Płynniejszy ruch')} checked={Boolean(value.smooth)} onChange={(smooth) => change({ smooth: smooth || undefined })} /></div>}
-      </>}
-      <input ref={input} type="file" accept={PICTURES} hidden onChange={(event) => { void load(event.target.files?.[0]); event.target.value = ''; }} />
-    </>
-  );
-}
-
 function KeyFields({ value, onChange }: { value: KeyStyle; onChange: (value: KeyStyle, group?: string) => void }) {
   const change = (part: Partial<KeyStyle>, group?: string) => onChange(Object.fromEntries(Object.entries({ ...value, ...part }).filter(([, item]) => item !== undefined && item !== false)), group);
   return (
@@ -105,6 +59,8 @@ interface ThemeEditorProps {
   notify: (message: string) => void;
 }
 
+const sameLights = (one: Theme['lights'], other: Theme['lights']) => JSON.stringify(Object.entries(one).sort()) === JSON.stringify(Object.entries(other).sort());
+
 /** Every change is saved at once and shown on the modules. */
 export function ThemeEditor({ theme, before, original, profile, part, onPart, oneKey, light, onLight, onChange, onClose, screens, levels, onLevels, notify }: ThemeEditorProps) {
   const change = (value: Partial<Theme>, group?: string) => onChange({ ...theme, ...value }, group ? { group: `theme:${theme.id}:${group}` } : undefined);
@@ -122,7 +78,7 @@ export function ThemeEditor({ theme, before, original, profile, part, onPart, on
       <div className="side-scroll" key={part} aria-label={t(tab)}>
         {!isGeneral && <div className="line"><span>{t(changes)}{!on && <small className="hint">{t('Strona weźmie tę część z motywu ogólnego.')}</small>}</span><Switch label={t(changes)} checked={on} onChange={(checked) => change({ parts: { ...theme.parts, [part]: checked } })} /></div>}
         {part === 'keys' && oneKey && <div className="from-theme"><span>{t('Zmieniasz wygląd wszystkich przycisków.')}</span><button className="button small" data-field="one-key" onClick={oneKey.open}>{t('Zmień tylko: {0}', oneKey.name)}</button></div>}
-        {on && part === 'background' && <BackdropFields value={theme.background} size={size} onChange={(background, group) => change({ background }, group && `background-${group}`)} notify={notify} />}
+        {on && part === 'background' && <BackdropFields value={theme.background} size={size} onChange={(background, group) => change({ background }, group && `background-${group}`)} lit={(scene) => sameLights(theme.lights, lightsOfScene(scene))} onLights={(scene) => change({ lights: lightsOfScene(scene), parts: { ...theme.parts, lights: true } })} notify={notify} />}
         {on && part === 'keys' && <KeyFields value={theme.keys} onChange={(keys, group) => change({ keys }, group && `keys-${group}`)} />}
         {on && part === 'dial' && <>
           <div className="line"><span>{t('Tak jak przyciski')}</span><Switch label={t('Tak jak przyciski')} checked={dial.same} onChange={(same) => change({ dial: { ...dial, same } })} /></div>

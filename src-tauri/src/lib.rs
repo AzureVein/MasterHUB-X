@@ -22,7 +22,9 @@ mod masterhub_file;
 mod obs;
 mod outputs;
 mod rules;
+mod sound;
 mod spotify;
+mod scenes;
 mod surroundings;
 mod update;
 
@@ -204,6 +206,12 @@ fn offline_statuses(detail: &str) -> Vec<DeviceStatus> {
     statuses
 }
 
+/// While the modules are tested, their actions wait.
+static TESTING: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn set_module_test(on: bool) { TESTING.store(on, std::sync::atomic::Ordering::SeqCst); }
+
 /// Handles one message. Returns the statuses when the transport reports it is ready.
 fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> {
     match serde_json::from_str::<BridgeMessage>(line) {
@@ -216,8 +224,15 @@ fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> 
         }
         Ok(BridgeMessage::Event(payload)) => {
             println!("[HID-TRANSPORT-EVENT-FORWARDED] {payload:?}");
-            app.state::<Surroundings>().hardware_event(&payload);
-            app.state::<ActionRunner>().hardware_event(&payload);
+            if app.state::<Surroundings>().hardware_event(&payload) {
+                match (payload.event_type.as_str(), payload.control_type.as_str(), payload.control_index) {
+                    ("buttonPressed", "button", Some(index)) => app.state::<animations::Player>().pressed(&format!("button-{index}")),
+                    ("dialButtonPressed", ..) => app.state::<animations::Player>().pressed("dial"),
+                    _ => {}
+                }
+                // A release still ends what was held when the test began.
+                if !TESTING.load(std::sync::atomic::Ordering::SeqCst) || payload.event_type.ends_with("Released") { app.state::<ActionRunner>().hardware_event(&payload); }
+            }
             if let Err(error) = app.emit("hardware-event", payload) {
                 eprintln!("[HARDWARE-EVENT-EMIT-ERROR] {error}");
             }
@@ -562,6 +577,10 @@ pub fn run() {
             displays::list_fonts,
             displays::read_feed,
             displays::read_command,
+            set_module_test,
+            sound::get_music_pulse,
+            animations::scene_picture,
+            animations::set_sparing_motion,
             surroundings::watch_surroundings,
             surroundings::get_song_cover,
             surroundings::take_screenshot,

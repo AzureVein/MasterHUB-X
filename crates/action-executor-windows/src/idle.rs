@@ -1,18 +1,33 @@
-//! Whether anybody uses the computer. The idea and most of the code come from HubDeck (see THIRD_PARTY_NOTICES.md).
+//! Whether anybody uses the computer, and whether something takes the whole screen. The idea and most of the code come from HubDeck (see THIRD_PARTY_NOTICES.md).
 
 use std::time::Duration;
 use windows::core::PWSTR;
 use windows::Win32::System::RemoteDesktop::{
     WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW, WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK,
 };
+use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
 
 /// Time since the last use of the keyboard or the mouse. Windows does not count the modules.
 pub fn idle_time() -> Option<Duration> {
     let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     // SAFETY: the structure has the size given to Windows.
     unsafe { GetLastInputInfo(&mut info).as_bool().then(|| Duration::from_millis(GetTickCount().wrapping_sub(info.dwTime).into())) }
+}
+
+/// A game, a film or a presentation is on the whole screen.
+pub fn screen_is_taken() -> bool {
+    // SAFETY: only asks a question.
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| [QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN].contains(&state))
+}
+
+/// The computer runs without its charger.
+pub fn on_battery() -> bool {
+    let mut status = SYSTEM_POWER_STATUS::default();
+    // SAFETY: a place for the answer.
+    unsafe { GetSystemPowerStatus(&mut status) }.is_ok() && status.ACLineStatus == 0
 }
 
 /// `None` when Windows does not say.

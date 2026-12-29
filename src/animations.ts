@@ -4,6 +4,7 @@ import { addFrame, inDesktopApp, readAnimation, saveAnimation } from './lib';
 import { drawPlaced, paintBase } from './placing';
 import type { Face } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
+import { sceneFilm } from './scenes';
 import { placeOf, type Wall } from './wallpaper';
 import { t } from './i18n';
 
@@ -42,7 +43,7 @@ const sending = new Map<string, Promise<void>>();
 const wallFilm = ({ animation, placing, width, smooth }: Wall, turn: number) => `${animation}/wall-${width}/${turn}${smooth ? '/smooth' : ''}/${JSON.stringify(placing ?? {})}`;
 
 /** The frames are the same for every screen of one size and turn. */
-export const filmOf = ({ animation, screen, turn, smooth, placing, fill, fill2, angle, wall }: Face) => wall?.animation && !animation ? `${wallFilm(wall, turn)}/${wall.x},${wall.y}` : `${animation}/${screen}/${turn}${smooth ? '/smooth' : ''}${placing || fill ? `/${JSON.stringify([placing, fill, fill2, angle])}` : ''}`;
+export const filmOf = ({ animation, screen, turn, smooth, placing, fill, fill2, angle, wall }: Face) => wall?.scene && !animation ? sceneFilm({ ...wall, scene: wall.scene }, turn) : wall?.animation && !animation ? `${wallFilm(wall, turn)}/${wall.x},${wall.y}` : `${animation}/${screen}/${turn}${smooth ? '/smooth' : ''}${placing || fill ? `/${JSON.stringify([placing, fill, fill2, angle])}` : ''}`;
 
 /** Gives the native part all frames of the animation in the size of the screen. A picture that lies on all keys is read once and sent in 15 parts. */
 export function sendFilm(face: Face): Promise<void> {

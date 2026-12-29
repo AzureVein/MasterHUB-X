@@ -3,8 +3,13 @@ import {
   Blinds, Braces, CirclePlay, DoorOpen, Fan, Gauge, Heart, House, ListMinus, ListPlus, Power, SlidersHorizontal, Sparkles, Thermometer, User, VolumeOff,
   AlarmClock, Blend, AppWindow, ArrowLeftRight, AudioLines, Camera, CirclePause, Eye, EyeOff, Radio, SlidersVertical, Video, VolumeX, ChevronsDown, ChevronsUp, Clapperboard, ClipboardPaste, Copy, CornerLeftUp, Film, Folder, GalleryHorizontalEnd, Globe, HardDrive, History, Keyboard, Layers, ListMusic, ListOrdered, Mic, MicOff, Monitor, Mouse, Music, PanelsTopLeft, Play,
   Redo2, TextCursorInput, Scissors, Send, SkipBack, SkipForward, Square, SquareTerminal, Speaker, Rewind, Save, Cable, Lightbulb, SunDim, Lock, Moon, Sun, Timer, Undo2, Volume2, Webhook, ZoomIn, ZoomOut, type LucideIcon,
-  Disc3, Repeat, Shuffle, ListEnd, MonitorSpeaker, FastForward, ListVideo, AppWindowMac, ClipboardList, ClipboardPen, Columns2, CalendarClock, CloudSun, Hourglass, Crop, LayoutDashboard, LayoutGrid, RefreshCw, ScanEye, Activity, BellOff, MonitorCog, SquareCode, Workflow,
+  Disc3, ListRestart, Repeat, Shuffle, ListEnd, MonitorSpeaker, FastForward, ListVideo, AppWindowMac, ClipboardList, ClipboardPen, Columns2, CalendarClock, CloudSun, Hourglass, Crop, LayoutDashboard, LayoutGrid, RefreshCw, ScanEye, Activity, BellOff, MonitorCog, SquareCode, Workflow,
 } from 'lucide-react';
+import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faClaude } from '@fortawesome/free-brands-svg-icons/faClaude';
+import { faObsStudio } from '@fortawesome/free-brands-svg-icons/faObsStudio';
+import { faSpotify } from '@fortawesome/free-brands-svg-icons/faSpotify';
+import { faWhatsapp } from '@fortawesome/free-brands-svg-icons/faWhatsapp';
 import { FILLED, FILLED_HOME, FILLED_STATE } from './filledIcons';
 import { domainOf } from './home';
 import type { IntegrationId } from './integrations';
@@ -20,7 +25,7 @@ const ICONS: Record<Exclude<ActionType, 'record'>, LucideIcon> = {
   play: Play, song: Disc3, stop: Square, previous: SkipBack, next: SkipForward, shuffle: Shuffle, repeat: Repeat, sound: Music, stopSounds: BellOff, mute: MicOff, muteProgram: VolumeOff, soundDevice: Speaker, recordPause: CirclePause, stream: Radio, virtualCamera: Video, replayBuffer: Rewind, replaySave: Save, monitorInput: Cable, moduleLight: Lightbulb, away: DoorOpen, moduleBrightness: SunDim, scene: Clapperboard, sourceVisibility: Eye, obsMute: VolumeX, obsVolume: SlidersVertical, profile: Layers, autoProfiles: Workflow, page: PanelsTopLeft,
   undo: Undo2, redo: Redo2, copy: Copy, cut: Scissors, paste: ClipboardPaste, zoomIn: ZoomIn, zoomOut: ZoomOut, scrollUp: ChevronsUp, scrollDown: ChevronsDown,
   desktop: GalleryHorizontalEnd, screenshot: Camera, lock: Lock, sleep: Moon, shutdown: Power, placeWindow: Columns2, windowSet: LayoutDashboard, windows: LayoutGrid, windowView: AppWindowMac, peekWindow: ScanEye, screenPart: Crop, clips: ClipboardList, crank: RefreshCw, screen: Monitor, timer: AlarmClock, stopwatch: Timer, pomodoro: Hourglass, weather: CloudSun, calendar: CalendarClock, webValue: Gauge, scriptValue: SquareCode, gauges: Activity,
-  volume: Volume2, appVolume: AudioLines, otherVolume: Blend, microphone: Mic, brightness: Sun, turnInput: MonitorCog, scroll: Mouse, zoom: ZoomIn, timeline: Film,
+  volume: Volume2, appVolume: AudioLines, otherVolume: Blend, microphone: Mic, brightness: Sun, monitorVolume: MonitorSpeaker, nextTurn: ListRestart, turnInput: MonitorCog, scroll: Mouse, zoom: ZoomIn, timeline: Film,
   haSwitch: Power, haRun: Sparkles, haShow: Gauge, haService: Braces, haLevel: SlidersHorizontal, spotifyLike: Heart, spotifyAdd: ListPlus, spotifyRemove: ListMinus, spotifyPlay: CirclePlay, spotifyPick: ListVideo, spotifyBrowse: ListVideo, claudeSession: Bot, claudeAnswer: MessageCircleReply, claudeBrowse: Bot, claudePrompt: BotMessageSquare, claudePick: MessagesSquare, claudeStop: CircleStop, claudeNew: SquareTerminal, claudeLimit: ChartPie, whatsappUnread: MessageCircleMore, whatsappChat: MessageSquareText, whatsappKeys: MessageCircle, spotifyQueue: ListEnd, spotifyDevice: MonitorSpeaker, spotifyVolume: Volume2, seek: FastForward,
   turnTrack: ListMusic, turnUndo: History, turnDesktop: GalleryHorizontalEnd, turnKeys: ArrowLeftRight,
 };
@@ -77,8 +82,16 @@ export function BrandMark() {
   );
 }
 
-const INTEGRATION_ICONS: Record<IntegrationId, LucideIcon> = { obs: Clapperboard, home: House, spotify: ListMusic, claude: Bot, whatsapp: MessageCircle, api: Webhook };
+/** The signs of the programs, in their own colors. The others have a general picture. */
+const BRAND_ICONS: Partial<Record<IntegrationId, [icon: IconDefinition, color: string]>> = {
+  obs: [faObsStudio, '#e8e6ef'], spotify: [faSpotify, '#1ed760'], claude: [faClaude, '#d97757'], whatsapp: [faWhatsapp, '#25d366'],
+};
 export function IntegrationIcon({ id, size }: { id: IntegrationId; size: number }) {
-  const Icon = INTEGRATION_ICONS[id];
+  const brand = BRAND_ICONS[id];
+  if (brand) {
+    const [{ icon: [width, height, , , path] }, color] = brand;
+    return <svg className="brand" width={size} height={size} viewBox={`0 0 ${width} ${height}`} fill={color} aria-hidden="true"><path d={String(path)} /></svg>;
+  }
+  const Icon = id === 'home' ? House : Webhook;
   return <Icon size={size} strokeWidth={1.7} />;
 }

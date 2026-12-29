@@ -1,4 +1,4 @@
-//! Brightness of the screens. The built-in one is set through WMI, the others through DDC/CI, which is a slow line inside the video cable.
+//! Brightness of the screens and the volume of speakers in a monitor. The built-in screen is set through WMI, the others through DDC/CI, which is a slow line inside the video cable.
 
 use action_engine::{Adjust, Screens};
 use std::collections::HashMap;
@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use windows::core::{w, Result as WinResult, BOOL, BSTR};
 use windows::Win32::Devices::Display::{
-    DestroyPhysicalMonitors, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR, GetPhysicalMonitorsFromHMONITOR,
+    DestroyPhysicalMonitors, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR, GetPhysicalMonitorsFromHMONITOR, GetVCPFeatureAndVCPFeatureReply, SetVCPFeature,
     QueryDisplayConfig, SetMonitorBrightness, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED,
     DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED, DISPLAYCONFIG_SOURCE_DEVICE_NAME, PHYSICAL_MONITOR, QDC_ONLY_ACTIVE_PATHS,
 };
@@ -20,11 +20,17 @@ use windows::Win32::System::Wmi::{IWbemClassObject, IWbemLocator, IWbemServices,
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 const UNSUPPORTED: &str = "Ten ekran nie pozwala zmieniać jasności z komputera. W menu monitora sprawdź, czy DDC/CI jest włączone.";
+const NO_SPEAKERS: &str = "Żaden monitor nie pozwala zmieniać głośności z komputera. Potrzebne są wbudowane głośniki i włączone DDC/CI w menu monitora.";
+/// Number of the volume in the list of settings that all monitors share.
+const VOLUME: u8 = 0x62;
 /// The buttons of a monitor may change its brightness too, so a known level is not trusted for long.
 const LEVEL_VALID: Duration = Duration::from_secs(3);
 
 type Done = Box<dyn FnOnce(Result<(), String>) + Send>;
-struct Job { screens: Screens, adjust: Adjust, done: Done }
+/// What is changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Dial { Brightness, Volume }
+struct Job { dial: Dial, screens: Screens, adjust: Adjust, done: Done }
 
 /// Works on its own thread. Movements that come while a screen is busy are joined into one.
 pub struct BrightnessControl { sender: Sender<Job> }
@@ -36,8 +42,8 @@ impl BrightnessControl {
         Self { sender }
     }
 
-    pub fn set(&self, screens: Screens, adjust: Adjust, done: impl FnOnce(Result<(), String>) + Send + 'static) {
-        if self.sender.send(Job { screens, adjust, done: Box::new(done) }).is_err() { eprintln!("[BRIGHTNESS-THREAD-GONE]"); }
+    pub fn set(&self, dial: Dial, screens: Screens, adjust: Adjust, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+        if self.sender.send(Job { dial, screens, adjust, done: Box::new(done) }).is_err() { eprintln!("[BRIGHTNESS-THREAD-GONE]"); }
     }
 }
 
@@ -45,15 +51,15 @@ fn run(receiver: &Receiver<Job>) {
     crate::init_thread();
     let mut desk = Desk::default();
     while let Ok(first) = receiver.recv() {
-        let mut waiting: Vec<(Screens, Adjust, Vec<Done>)> = Vec::new();
+        let mut waiting: Vec<((Dial, Screens), Adjust, Vec<Done>)> = Vec::new();
         for job in std::iter::once(first).chain(receiver.try_iter()) {
             match waiting.last_mut() {
-                Some((screens, adjust, done)) if *screens == job.screens => { *adjust = joined(*adjust, job.adjust); done.push(job.done); }
-                _ => waiting.push((job.screens, job.adjust, vec![job.done])),
+                Some((what, adjust, done)) if *what == (job.dial, job.screens) => { *adjust = joined(*adjust, job.adjust); done.push(job.done); }
+                _ => waiting.push(((job.dial, job.screens), job.adjust, vec![job.done])),
             }
         }
-        for (screens, adjust, done) in waiting {
-            let result = desk.set(screens, adjust);
+        for ((dial, screens), adjust, done) in waiting {
+            let result = desk.set(dial, screens, adjust);
             for done in done { done(result.clone()); }
         }
     }
@@ -87,23 +93,29 @@ impl Scale {
 struct Desk {
     panel: Option<Panel>,
     /// Last level of each screen, because reading it is as slow as setting it.
-    levels: HashMap<isize, (u8, Instant)>,
+    levels: HashMap<(Dial, isize), (u8, Instant)>,
 }
 
 impl Desk {
-    fn set(&mut self, screens: Screens, adjust: Adjust) -> Result<(), String> {
+    fn set(&mut self, dial: Dial, screens: Screens, adjust: Adjust) -> Result<(), String> {
         let screens = monitors(screens);
         let mut changed = false;
-        for screen in screens { changed |= self.set_one(screen, adjust); }
-        if changed { Ok(()) } else { Err(UNSUPPORTED.into()) }
+        for screen in screens { changed |= self.set_one(dial, screen, adjust); }
+        if changed { Ok(()) } else { Err(if dial == Dial::Volume { NO_SPEAKERS } else { UNSUPPORTED }.into()) }
     }
 
-    fn set_one(&mut self, screen: HMONITOR, adjust: Adjust) -> bool {
-        let known = self.levels.get(&(screen.0 as isize)).filter(|(_, at)| at.elapsed() < LEVEL_VALID).map(|(level, _)| *level);
-        let level = if is_built_in(screen) { self.set_panel(known, adjust) } else { set_external(screen, known, adjust) };
+    fn set_one(&mut self, dial: Dial, screen: HMONITOR, adjust: Adjust) -> bool {
+        let key = (dial, screen.0 as isize);
+        let known = self.levels.get(&key).filter(|(_, at)| at.elapsed() < LEVEL_VALID).map(|(level, _)| *level);
+        let level = match (dial, is_built_in(screen)) {
+            (Dial::Brightness, true) => self.set_panel(known, adjust),
+            // Speakers of a laptop belong to the volume of Windows.
+            (Dial::Volume, true) => None,
+            (dial, false) => set_external(dial, screen, known, adjust),
+        };
         match level {
-            Some(level) => { self.levels.insert(screen.0 as isize, (level, Instant::now())); }
-            None => { self.levels.remove(&(screen.0 as isize)); }
+            Some(level) => { self.levels.insert(key, (level, Instant::now())); }
+            None => { self.levels.remove(&key); }
         }
         level.is_some()
     }
@@ -123,22 +135,26 @@ impl Desk {
     }
 }
 
-fn set_external(screen: HMONITOR, known: Option<u8>, adjust: Adjust) -> Option<u8> {
+fn set_external(dial: Dial, screen: HMONITOR, known: Option<u8>, adjust: Adjust) -> Option<u8> {
     let mut result = None;
     for_each_physical(screen, |monitor| {
-        let Some((scale, level)) = read_external(monitor) else { return };
+        let Some((scale, level)) = read_external(dial, monitor) else { return };
         let level = adjusted(known.unwrap_or(level), adjust);
         // SAFETY: the handle is valid until `for_each_physical` ends.
-        if unsafe { SetMonitorBrightness(monitor, scale.value(level)) } != 0 { result = Some(level); }
+        let set = unsafe { match dial { Dial::Brightness => SetMonitorBrightness(monitor, scale.value(level)), Dial::Volume => SetVCPFeature(monitor, VOLUME, scale.value(level)) } };
+        if set != 0 { result = Some(level); }
     });
     result
 }
 
-fn read_external(monitor: HANDLE) -> Option<(Scale, u8)> {
+fn read_external(dial: Dial, monitor: HANDLE) -> Option<(Scale, u8)> {
     let (mut lowest, mut current, mut highest) = (0, 0, 0);
     // A busy line often fails once.
     // SAFETY: a valid handle and places for three numbers.
-    let read = (0..2).any(|_| unsafe { GetMonitorBrightness(monitor, &mut lowest, &mut current, &mut highest) } != 0);
+    let read = (0..2).any(|_| unsafe { match dial {
+        Dial::Brightness => GetMonitorBrightness(monitor, &mut lowest, &mut current, &mut highest),
+        Dial::Volume => GetVCPFeatureAndVCPFeatureReply(monitor, VOLUME, None, &mut current, Some(&mut highest)),
+    } } != 0);
     let scale = Scale { lowest, highest };
     (read && highest > lowest).then(|| (scale, scale.percent(current)))
 }
@@ -280,27 +296,33 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "asks the monitors"]
+    fn tells_which_monitors_have_a_volume() {
+        for screen in monitors(Screens::All) { for_each_physical(screen, |monitor| println!("volume: {:?}", read_external(Dial::Volume, monitor))); }
+    }
+
+    #[test]
     #[ignore = "changes the brightness of every screen for a moment"]
     fn changes_the_brightness_and_restores_it() {
         crate::init_thread();
         let read = || monitors(Screens::All).into_iter().map(|screen| {
             if is_built_in(screen) { return (true, Panel::connect().and_then(|panel| panel.level()).ok()); }
             let mut level = None;
-            for_each_physical(screen, |monitor| level = read_external(monitor).map(|(_, level)| level));
+            for_each_physical(screen, |monitor| level = read_external(Dial::Brightness, monitor).map(|(_, level)| level));
             (false, level)
         }).collect::<Vec<_>>();
         let before = read();
         println!("built-in, level: {before:?}");
         let mut desk = Desk::default();
         for (screen, (_, level)) in monitors(Screens::All).into_iter().zip(&before) {
-            let Some(level) = *level else { assert!(!desk.set_one(screen, Adjust::By(1))); continue };
+            let Some(level) = *level else { assert!(!desk.set_one(Dial::Brightness, screen, Adjust::By(1))); continue };
             let target = if level > 50 { level - 20 } else { level + 20 };
             let start = Instant::now();
-            assert!(desk.set_one(screen, Adjust::To(target)));
+            assert!(desk.set_one(Dial::Brightness, screen, Adjust::To(target)));
             println!("{level} -> {target} in {:?}", start.elapsed());
             thread::sleep(Duration::from_millis(400));
             println!("read: {:?}", read());
-            assert!(desk.set_one(screen, Adjust::To(level)));
+            assert!(desk.set_one(Dial::Brightness, screen, Adjust::To(level)));
             thread::sleep(Duration::from_millis(400));
         }
         assert_eq!(read(), before);

@@ -30,6 +30,7 @@ flowchart LR
 | `crates/spotify-client` | Signs in to Spotify and sends commands to its Web API. Independent of Windows and of the UI |
 | `crates/claude-link` | Follows the sessions of Claude Code, prepares its hooks, answers its questions, describes the tools for profiles and reads the conversation of the assistant. Independent of Windows and of the UI |
 | `crates/local-api` | Lets other programs on the computer start macros and profiles. Independent of Windows and of the UI |
+| `crates/live-scenes` | Draws the moving backgrounds from their settings and the time. Independent of Windows and of the UI |
 | `src-tauri` | Supervises the transport and connects events, actions and the UI |
 | `src` | User interface |
 
@@ -117,7 +118,11 @@ The `http` action keeps the method, the address and the content in one text, in 
 
 ## Screen brightness
 
-`crates/action-executor-windows/src/brightness.rs` works on its own thread, because a monitor needs over 100 ms for one change. Movements that come in the meantime are joined. The built-in screen is set through WMI (`WmiMonitorBrightnessMethods`), the others through DDC/CI. A known level is used for three seconds and then read again, because the buttons of the monitor may change it.
+`crates/action-executor-windows/src/brightness.rs` works on its own thread, because a monitor needs over 100 ms for one change. Movements that come in the meantime are joined. The built-in screen is set through WMI (`WmiMonitorBrightnessMethods`), the others through DDC/CI. A known level is used for three seconds and then read again, because the buttons of the monitor may change it. The volume of the speakers in a monitor goes the same way, with the DDC/CI code `62`.
+
+The engine knows one function of turning for each control. `src/knobTurns.ts` keeps which function of a knob works now and gives the engine a profile with only this one. The `nextTurn` action reports the knob to the UI, which goes to the next function.
+
+During the test of the modules (`src/trials.ts`) the native part passes hardware events only to the window, so no action runs. The window ends the test when it leaves the page and when it is loaded again.
 
 ## OBS Studio
 
@@ -240,6 +245,14 @@ The profile keeps only the name of an animated picture. The file is in the folde
 `src-tauri/src/turns.rs` makes the pictures on the way. When the page changes, the UI sends the new pictures of all 15 keys with `turn_page`, and the keys get one common picture about every 42 ms, which is as fast as they can show them. Then every key gets its own final picture. `src/pageMotion.ts` holds the kinds of motion. A single screen, for example with another track, turns like a card.
 
 An animated picture on all keys is read once and sent as 15 films, one for each key. They share one clock, so the parts stay together.
+
+### Living backgrounds
+
+A scene has no film. `src-tauri/src/scenes.rs` draws one picture for all keys and one for the dial with `crates/live-scenes`, 20 times a second or 10 in the sparing mode, and `animations.rs` cuts it and puts the icons of the UI over it. The keys get it as the common picture of the module. A press on a key starts a wave at its place. The preview in the window asks for the same pictures with `scene_picture`, so it shows what the modules show. The motion stops while a program covers the whole screen and on battery power; both can be turned off.
+
+`crates/action-executor-windows/src/music.rs` finds the beat of what the default speakers play. It runs only while a scene or a light follows music, keeps a moment of the sound in memory and passes on one number from 0 to 1. `src-tauri/src/sound.rs` gives this number to the scenes and to the transport, where the light effect 13 uses it.
+
+The screen saver (`src/saver.ts`) replaces the pictures of all screens in the same way as the test of the modules does, through `cover` in `src/useDisplays.ts`. `surroundings.rs` decides when it starts and ends. When the first press only wakes the screens, the native part drops that press before it reaches the engine.
 
 `src/placing.ts` says where a picture lies on a screen. The preview, the still pictures and the animations use the same rule. A picture is stored whole, and only its place is changed.
 

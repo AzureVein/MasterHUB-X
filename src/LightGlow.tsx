@@ -1,20 +1,22 @@
 import { useEffect, useRef } from 'react';
 import { EFFECT, FADER_LEDS, LIGHTS, colorAt } from './light';
+import { usePulse } from './musicPulse';
 import type { Light } from './types';
 
 /** All previews share one clock, as the modules do. */
 function useLightColor<T extends Element & ElementCSSInlineStyle>(id: string, light: Light, position?: number) {
   const ref = useRef<T>(null);
+  const pulse = usePulse(light.effect === EFFECT.music);
   useEffect(() => {
     let frame = 0;
     const draw = () => {
-      const [red, green, blue] = colorAt(light, LIGHTS[id], performance.now() / 1000, position);
+      const [red, green, blue] = colorAt(light, LIGHTS[id], performance.now() / 1000, pulse ? pulse.current : position);
       ref.current?.style.setProperty('--light', `rgb(${red} ${green} ${blue})`);
       frame = requestAnimationFrame(draw);
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [id, light, position]);
+  }, [id, light, position, pulse]);
   return { ref, className: 'light', style: { opacity: light.effect === 0 ? 0 : 0.3 + 0.7 * light.brightness / 100 } };
 }
 

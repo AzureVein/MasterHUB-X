@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { SceneLook } from './scenes';
 import type { DataBridge } from './dataFiles';
 import type { SheetKind } from './sheet';
 import type { Clip, OpenWindow } from './windows';
@@ -115,15 +116,18 @@ export const readFeed = (address: string) => invoke<string>('read_feed', { addre
 export const readCommand = (command: string) => invoke<string>('read_command', { command });
 /** Programs choose the profile: on, off, or the other way round. */
 export const subscribeAutoProfiles = (onChange: (on: boolean | null) => void): Promise<UnlistenFn> => listen<boolean | null>('action-auto-profiles', (event) => onChange(event.payload));
+export const subscribeNextTurn = (onNext: (control: string) => void): Promise<UnlistenFn> => listen<string>('action-next-turn', (event) => onNext(event.payload));
+/** The modules only answer the test, and their actions wait. */
+export const setModuleTest = (on: boolean) => invoke<void>('set_module_test', { on });
 export const subscribeFeeds = (onPress: (action: Action) => void): Promise<UnlistenFn> => listen<Action>('action-feed', (event) => onPress(event.payload));
 /** Commands of the programs that run now, out of the watched ones. */
 export const subscribePrograms = (onChange: (commands: string[]) => void): Promise<UnlistenFn> => listen<string[]>('programs-running', (event) => onChange(event.payload));
 export const watchDisplays = (watched: { metrics: string[]; ticks: boolean; slow: boolean; programs: string[] }) => invoke<void>('watch_displays', { watched });
 /** `time` has the seconds from the start and of the whole song. `cover` changes together with the picture, zero means that there is none. */
 /** What is needed now. Nothing else is read. */
-export interface Watched { song: boolean; devices: boolean; microphone: boolean; call: boolean; screenshots: boolean; downloads: boolean; whatsapp: boolean; blank: { minutes: number; locked: boolean } }
+export interface Watched { song: boolean; devices: boolean; microphone: boolean; call: boolean; screenshots: boolean; downloads: boolean; whatsapp: boolean; blank: { minutes: number; locked: boolean; saver: number; busy: boolean; hold: boolean; call: boolean; wakes: boolean }; /** When moving pictures stand still. */ rest: { fullScreen: boolean; battery: boolean } }
 /** `call` is the file name of the program. */
-export interface Computer { microphoneMuted: boolean; call: string | null; callName: string | null; dark: boolean; /** Unread chats of WhatsApp. */ unread: number | null }
+export interface Computer { microphoneMuted: boolean; call: string | null; callName: string | null; dark: boolean; saver: boolean; /** Unread chats of WhatsApp. */ unread: number | null }
 export interface SongState { title: string; artist: string; playing: boolean; time: [number, number] | null; cover: number; /** Null when the player cannot do it. */ shuffle: boolean | null; repeat: 'off' | 'track' | 'list' | null; /** Played by Spotify itself. */ spotify: boolean }
 export const watchSurroundings = (watched: Watched) => invoke<void>('watch_surroundings', { watched });
 export async function subscribeSurroundings(onSong: (song: SongState | null) => void, onDevices: (devices: SoundDevices) => void, onComputer: (computer: Computer) => void): Promise<UnlistenFn> {
@@ -324,6 +328,11 @@ export const turnPage = (pixels: Uint8Array, { motion, from, turned, back, fresh
   invoke<void>('turn_page', pixels, { headers: { motion, from: String(from), turned: String(turned), ...(back ? { back: '1' } : {}), ...(fresh ? { fresh: '1' } : {}) } });
 /** The frames are played by the native part. False when it does not have them yet. */
 export const playAnimation = (screen: string, film: string, cover: Uint8Array) => invoke<boolean>('play_animation', cover, { headers: { screen, film } });
+/** The whole scene as RGBA, as it is on the modules now. */
+export const getScenePicture = (look: SceneLook) => invoke<ArrayBuffer>('scene_picture', { look });
+export const setSparingMotion = (on: boolean) => invoke<void>('set_sparing_motion', { on });
+/** From 0 to 1. */
+export const getMusicPulse = () => invoke<number>('get_music_pulse');
 /** `pictures` holds the screen with all of the time and then with none of it. The native part moves between them. */
 export const playCountdown = (screen: string, pictures: Uint8Array, { sweep: [shape, from, to], turn, left, stays }: { sweep: readonly [string, number, number]; turn: number; left: number; stays: number }) =>
   invoke<void>('play_countdown', pictures, { headers: { screen, shape, from: String(from), to: String(to), turn: String(turn), left: String(Math.round(left)), stays: String(stays) } });

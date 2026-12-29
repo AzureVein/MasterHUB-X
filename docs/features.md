@@ -2,7 +2,7 @@
 
 [Wersja polska](features.pl.md)
 
-Every function of MasterHUB X, in the same groups as in the application. There are 109 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
+Every function of MasterHUB X, in the same groups as in the application. There are 111 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
 
 [Programs and files](#programs-and-files) · [Editing and text](#editing-and-text) · [Media](#media) · [Sound and microphone](#sound-and-microphone) · [Windows and screen](#windows-and-screen) · [Time and information](#time-and-information) · [Computer](#computer) · [Modules and pages](#modules-and-pages) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [On their own](#on-their-own)
 
@@ -122,6 +122,10 @@ The animations are recorded from the interface of the application with sample da
     <td width="50%" valign="top"><img src="images/clips/microphone.webp" width="100%" alt="Microphone level"></td>
     <td width="50%" valign="top"><b>Microphone level</b> <i>(turned)</i><br>Changes the level of the default microphone, which is how loud others hear you.</td>
   </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/monitor-volume.webp" width="100%" alt="Monitor volume"></td>
+    <td width="50%" valign="top"><b>Monitor volume</b> <i>(turned)</i><br>Changes the volume of the speakers built into the monitor. The monitor needs its DDC/CI control turned on.</td>
+  </tr>
 </table>
 
 ## Windows and screen
@@ -218,6 +222,10 @@ The animations are recorded from the interface of the application with sample da
 ## Modules and pages
 
 <table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/next-turn.webp" width="100%" alt="Next function of the knob"></td>
+    <td width="50%" valign="top"><b>Next function of the knob</b><br>Switches what the knob controls, for example from the volume to the microphone. You add more functions in the panel of the knob.</td>
+  </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/lights.webp" width="100%" alt="Module lights"></td>
     <td width="50%" valign="top"><b>Module lights</b><br>Turns the light of the modules on or off, or changes its effect or color.</td>

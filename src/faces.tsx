@@ -2,11 +2,13 @@ import type { ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { keepAnimation } from './animations';
+import { getScenePicture } from './lib';
+import { sceneLook } from './scenes';
 import { ScreenFace, type Face } from './ScreenFace';
 import { SCREEN_SIZE } from './screenSize';
-import { wallPicture } from './wallpaper';
+import { wallPicture, type Wall } from './wallpaper';
 import { drawPlaced, paintBase } from './placing';
-import type { Placing, Profile } from './types';
+import type { Placing, Profile, Scene } from './types';
 import { t } from './i18n';
 
 /** Stored larger than the key screen, so the picture stays sharp in Studio. */
@@ -44,12 +46,20 @@ function svgSource(drawing: ReactElement): string {
   return source;
 }
 
+async function scenePicture(scene: Scene, wall: Wall): Promise<HTMLCanvasElement> {
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [wall.width, wall.height];
+  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(await getScenePicture(sceneLook(scene, wall))), wall.width, wall.height), 0, 0);
+  return canvas;
+}
+
 /** Draws what a real screen shows and returns its RGBA pixels. With `over` only what goes over a moving picture. */
 export async function renderFace(face: Face, over = false): Promise<Uint8Array> {
   const size = SCREEN_SIZE[face.screen];
   if (face.blank) return new Uint8Array(size * size * 4).map((_, index) => index % 4 === 3 ? 255 : 0);
   const picture = face.image && !over ? await loadImage(face.image) : null;
-  const wall = face.wall && !over ? await loadImage(wallPicture(face.wall.id) ?? '') : null;
+  const wall = face.wall && !face.wall.scene && !over ? await loadImage(wallPicture(face.wall.id) ?? '') : null;
+  const scene = face.wall?.scene && !over ? await scenePicture(face.wall.scene, face.wall) : null;
   const drawing = await loadImage(svgSource(<ScreenFace face={face} size={size} />));
   const { context } = canvasOf(size);
   context.fillStyle = '#07060b';
@@ -57,6 +67,7 @@ export async function renderFace(face: Face, over = false): Promise<Uint8Array> 
   if (face.turn) { context.translate(size / 2, size / 2); context.rotate(-face.turn * Math.PI / 180); context.translate(-size / 2, -size / 2); }
   if (picture) { paintBase(context, size, face); drawPicture(context, picture, face.placing, size); }
   if (wall) drawPicture(context, wall, face.wall!.placing, face.wall!.width, face.wall!.height, -face.wall!.x, -face.wall!.y);
+  if (scene) context.drawImage(scene, -face.wall!.x, -face.wall!.y);
   context.drawImage(drawing, 0, 0);
   return new Uint8Array(context.getImageData(0, 0, size, size).data.buffer);
 }

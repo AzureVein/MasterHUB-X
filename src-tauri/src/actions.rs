@@ -371,9 +371,14 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         Task::ProgramVolume(program, adjust) => session.set_program_volume(program, adjust),
         Task::OtherPrograms { adjust, .. } => executor::set_other_volume(&session.own_programs, adjust),
         Task::Volume(VolumeTarget::System, adjust) if session.volume_popup => session.popup.get_or_insert_with(executor::VolumePopup::start).set(adjust),
-        Task::Brightness(screens, adjust) => {
+        Task::NextTurn => match control {
+            Some(control) => app.emit("action-next-turn", control).map_err(|error| error.to_string()),
+            None => Err("Ta funkcja działa tylko na pokrętle.".into()),
+        },
+        task @ (Task::Brightness(..) | Task::MonitorVolume(..)) => {
+            let (dial, screens, adjust) = match task { Task::MonitorVolume(screens, adjust) => (executor::ScreenDial::Volume, screens, adjust), Task::Brightness(screens, adjust) => (executor::ScreenDial::Brightness, screens, adjust), _ => return None };
             let app = app.clone();
-            session.brightness.get_or_insert_with(executor::BrightnessControl::start).set(screens, adjust, move |result| later(&app, result));
+            session.brightness.get_or_insert_with(executor::BrightnessControl::start).set(dial, screens, adjust, move |result| later(&app, result));
             return None;
         }
         Task::Seek(adjust) => {

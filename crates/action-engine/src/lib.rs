@@ -62,7 +62,9 @@ pub enum ActionType {
     Timer, Stopwatch, Pomodoro,
     /// Shows something from the internet.
     Weather, Calendar, WebValue, ScriptValue, Gauges,
-    Volume, AppVolume, OtherVolume, Microphone, Brightness, ModuleBrightness, Scroll, Zoom, Timeline,
+    Volume, AppVolume, OtherVolume, Microphone, Brightness, MonitorVolume, ModuleBrightness, Scroll, Zoom, Timeline,
+    /// Turning the knob does the next thing from its list.
+    NextTurn,
     /// Two opposite actions, one for each direction.
     TurnTrack, TurnUndo, TurnDesktop, TurnKeys,
     /// Moves inside the song.
@@ -75,7 +77,7 @@ impl ActionType {
 
     /// Follows a continuous movement instead of starting once.
     pub fn is_continuous(self) -> bool {
-        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::ModuleBrightness | Self::ObsVolume | Self::HaLevel | Self::SpotifyVolume | Self::SpotifyBrowse | Self::ClaudeBrowse | Self::Seek | Self::Scroll | Self::Zoom | Self::Timeline
+        matches!(self, Self::Volume | Self::AppVolume | Self::OtherVolume | Self::Microphone | Self::Brightness | Self::MonitorVolume | Self::ModuleBrightness | Self::ObsVolume | Self::HaLevel | Self::SpotifyVolume | Self::SpotifyBrowse | Self::ClaudeBrowse | Self::Seek | Self::Scroll | Self::Zoom | Self::Timeline
             | Self::TurnTrack | Self::TurnUndo | Self::TurnDesktop | Self::TurnKeys)
     }
 }

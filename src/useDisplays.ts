@@ -10,6 +10,8 @@ import { usePlaylistCovers } from './usePlaylists';
 import { useProgramIcons } from './useProgramIcons';
 import { WARNING_IDS } from './moduleLights';
 import { deviceCaption, deviceStatus } from './soundDevice';
+import { saverFaces, saverLights } from './saver';
+import type { Face } from './ScreenFace';
 import { useSurroundings, type Song } from './useSurroundings';
 import { inDesktopApp, setAlarm, subscribeDisplays, subscribeFeeds, subscribePrograms, tryAction, watchDisplays, type Computer, spotifyTrackChanged, watchSpotify } from './lib';
 import { spotifyStatus, spotifyTexts, type SpotifyState, type SpotifyWanted } from './spotify';
@@ -51,6 +53,8 @@ export interface Displays {
   warning?: Warning;
   /** Nobody is at the computer. */
   dark: boolean;
+  /** All screens at once, for the screen saver or the test of the modules. */
+  cover?: { faces: Record<string, Face>; lights: (usual: Profile['lights']) => Profile['lights']; brightness?: number };
   song?: Song;
   computer?: Computer;
   /** Timers that ring now. The name is what the user has called the key. */
@@ -63,7 +67,7 @@ export interface Displays {
   dialHasPicture: boolean;
 }
 
-export interface Desk { leaving: Leaving | null; crank: CrankState | null; /** Live pictures of windows, and copied things. */ look: (action?: Action) => DeskLook }
+export interface Desk { /** The user looks at the settings of the screen saver. */ showsSaver: boolean; /** The screens during the test of the modules. */ testFaces?: Record<string, Face>; leaving: Leaving | null; crank: CrankState | null; /** Live pictures of windows, and copied things. */ look: (action?: Action) => DeskLook }
 
 /** Runs the gauges, clocks and timers. Timers of other pages and profiles go on in the background. */
 /** Whether a session has been in this state for less than the given time. What was there when the application started is not news. */
@@ -80,7 +84,7 @@ function useNews({ sessions }: ClaudeState, state: ClaudeSessionState, stays: nu
   return ends > Date.now();
 }
 
-export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, watchesWhatsApp: boolean, { leaving, crank, look: deskLook }: Desk, front: string | undefined, notify: (message: string) => void): Displays {
+export function useDisplays(profiles: Profile[], view: Profile, pageId: string, dialState: DialState, { obs, home, spotify, claude }: { obs: ObsState; home: HomeState; spotify: SpotifyState; claude: ClaudeState }, failed: ReadonlySet<string>, settings: Settings, away: boolean, watchesWhatsApp: boolean, { showsSaver, testFaces, leaving, crank, look: deskLook }: Desk, front: string | undefined, notify: (message: string) => void): Displays {
   const desktop = inDesktopApp();
   const [now, setNow] = useState(Date.now);
   const [readings, setReadings] = useState<Readings>({});
@@ -187,11 +191,14 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const connected = spotify.phase === 'connected';
   const wanted = JSON.stringify({ like: connected && (showsSong || showsAction('spotifyLike')), queue: connected && showsAction('spotifyQueue'), device: connected && (showsAction('spotifyDevice') || turns('spotifyVolume')), playlist: connected && (showsAction('spotifyPlay') || picksPlaylist) } satisfies SpotifyWanted);
   const asksSpotify = wanted.includes('true');
+  const moves = settings.saver.on || [view.skin?.background, view.skin?.dial.background].some((backdrop) => backdrop?.kind === 'scene' || backdrop?.animation) || shown.some(({ look }) => look.animation);
   const { song: heard, devices, computer } = useSurroundings({
     song: inTexts.includes('song') || inTexts.includes('artist') || help.song || asksSpotify || showsSong || showsAction('shuffle', 'repeat') || turns('seek'), devices: shown.some(({ show, action }) => !show && action?.type === 'soundDevice'),
     microphone: warnings.microphone || help.call || shown.some(({ show, action }) => !show && action?.type === 'mute'), call: warnings.call || help.call, screenshots: help.screenshot, downloads: help.download,
     whatsapp: watchesWhatsApp || showsAction('whatsappUnread'),
-    blank: { minutes: settings.darkAfter, locked: settings.darkLocked },
+    blank: { minutes: settings.darkAfter, locked: settings.darkLocked, saver: settings.saver.on ? settings.saver.after : 0, busy: settings.saver.busy, call: settings.saver.call, wakes: settings.saver.on && settings.saver.wakes,
+      hold: settings.saver.busy && Boolean(obs.record?.active || obs.stream?.active) },
+    rest: { fullScreen: settings.restFullScreen && moves, battery: settings.restBattery && moves },
   }, notify);
   const liked = connected && heard?.spotify ? spotify.liked : null;
   const song = useMemo((): Song | undefined => heard && liked !== null ? { ...heard, liked } : heard, [heard?.title, heard?.artist, heard?.playing, heard?.time?.join(), heard?.picture, heard?.shuffle, heard?.repeat, liked]);
@@ -201,7 +208,10 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
   const warning = WARNING_IDS.find((id) => warnings[id] && causes[id]);
   // The end of a timer has to be seen.
   const dark = Boolean(computer?.dark) && !rings;
-  asleep.current = dark;
+  const saving = !dark && (showsSaver || (settings.saver.on && Boolean(computer?.saver) && !(settings.saver.call && rings)));
+  const minute = Math.floor(now / 60_000);
+  const cover = useMemo((): Displays['cover'] => testFaces ? { faces: testFaces, lights: (usual) => usual, brightness: 80 } : saving ? { faces: saverFaces(settings.saver, view, Date.now(), settings.halfDayClock), lights: (usual) => saverLights(settings.saver, usual), brightness: settings.saver.brightness } : undefined, [testFaces, saving, settings.saver, settings.halfDayClock, view.turns, view.orientation, minute]);
+  asleep.current = dark || saving;
   useEffect(() => {
     if (desktop) watchDisplays({ metrics: metrics ? metrics.split(',') : [], ticks, slow, programs: hearing ? JSON.parse(programs) as string[] : [] }).catch((error) => notify(t('Nie udało się uruchomić wskaźników: {0}', errorText(error))));
   }, [desktop, metrics, ticks, slow, programs, hearing, notify]);
@@ -301,5 +311,5 @@ export function useDisplays(profiles: Profile[], view: Profile, pageId: string, 
     return { fill, ...(calls ? { calls } : {}), ...(note ? { note } : {}), widget: widget(control, state), status: status(control, state), ...(song ? { song } : {}), ...(caption ? { caption } : {}), ...(tint ? { tint } : {}), ...(bare ? { bare } : {}), ...(show ? {} : { picture: pictureOf(action), cover: coverOf(action) ?? deskLook(action).cover }), failed: failed.has(control) };
   };
   const isMissing = useCallback((metric: string) => isMetric(metric) && (misses[metric] ?? 0) >= PATIENCE, [misses]);
-  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark, song, computer, rung, stopTimer, addMinute, dialShowsSong, dialHasPicture }), [now, away, front, turned, commands, dialHasPicture, settings.autoProfiles, settings.halfDayClock, song, devices, computer, warning, dark, obs, home, spotify, claude, readings, timers, feeds, problems, views, running, view, pageId, dialState, isMissing, pictureOf, coverOf, leaving, crank, deskLook, failed, currentLanguage()]);
+  return useMemo(() => ({ live, press, isMissing, pictureOf, warning, dark: dark && !testFaces, cover, song, computer, rung, stopTimer, addMinute, dialShowsSong, dialHasPicture }), [now, away, front, turned, commands, dialHasPicture, settings.autoProfiles, settings.halfDayClock, song, devices, computer, warning, dark, cover, obs, home, spotify, claude, readings, timers, feeds, problems, views, running, view, pageId, dialState, isMissing, pictureOf, coverOf, leaving, crank, deskLook, failed, currentLanguage()]);
 }

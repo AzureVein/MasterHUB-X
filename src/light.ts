@@ -6,7 +6,7 @@ export const LIGHTS: Record<string, number> = {
 };
 export const LIGHT_IDS = Object.keys(LIGHTS);
 
-export const EFFECT = { off: 0, solid: 1, breathing: 2, strobe: 3, cycle: 5, random: 6, shimmer: 8, rainbow: 9, gradient: 10, position: 11, level: 12 } as const;
+export const EFFECT = { off: 0, solid: 1, breathing: 2, strobe: 3, cycle: 5, random: 6, shimmer: 8, rainbow: 9, gradient: 10, position: 11, level: 12, music: 13 } as const;
 
 /** Seconds of one full cycle at the lowest and the highest speed. Strobe stays below three flashes a second. */
 const PERIODS: Record<number, [slow: number, fast: number]> = {
@@ -15,7 +15,7 @@ const PERIODS: Record<number, [slow: number, fast: number]> = {
 };
 export const hasSpeed = (effect: number) => effect in PERIODS;
 export const isDirected = (effect: number) => effect === EFFECT.gradient || effect === EFFECT.rainbow;
-export const usesColor = (effect: number) => ([EFFECT.solid, EFFECT.breathing, EFFECT.strobe, EFFECT.gradient, EFFECT.position, EFFECT.level] as number[]).includes(effect);
+export const usesColor = (effect: number) => ([EFFECT.solid, EFFECT.breathing, EFFECT.strobe, EFFECT.gradient, EFFECT.position, EFFECT.level, EFFECT.music] as number[]).includes(effect);
 
 /** Effects that need something only some controls have. */
 const ONLY_FOR: Record<number, string> = { [EFFECT.position]: 'fader', [EFFECT.level]: 'knob' };
@@ -48,7 +48,7 @@ const UNKNOWN_POSITION = 0.625;
 const SHIMMER_PERIOD = 10;
 
 /**
- * Color of an element at a moment. `position` is the place of the fader cap or the volume of a knob, from 0 to 1. `color_at` in crates/hardware-transport-windows/src/lights.rs does the same
+ * Color of an element at a moment. `position` is the place of the fader cap, the volume of a knob or the pulse of the music, from 0 to 1. `color_at` in crates/hardware-transport-windows/src/lights.rs does the same
  * for the real modules, and tests/light-colors.json checks both.
  */
 export function colorAt(light: Light, x: number, seconds: number, position?: number): Rgb {
@@ -71,6 +71,8 @@ export function colorAt(light: Light, x: number, seconds: number, position?: num
     case EFFECT.position: return brightMix(color, toRgb(light.color2), Math.max(0, ((position ?? UNKNOWN_POSITION) - FADER_LEDS[0]) / (1 - FADER_LEDS[0])));
     // Dark when the knob controls no volume or its program is closed.
     case EFFECT.level: return position == null ? [0, 0, 0] : brightMix(color, toRgb(light.color2), position);
+    // The light never goes out between the beats.
+    case EFFECT.music: { const pulse = position ?? 0; return brightMix(color, toRgb(light.color2), pulse).map((part) => Math.round(part * (0.12 + 0.88 * pulse))) as Rgb; }
     default: return color;
   }
 }

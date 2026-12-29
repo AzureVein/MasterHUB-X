@@ -44,7 +44,7 @@ function otherSong(before: string | undefined, face: Face): boolean {
 }
 
 /** `place` is the profile and the page. Keeps the real screens and lights the same as the active profile. The app sends them again after a reconnection. */
-export function useOutputs(view: Profile, names: NameLookup, dialState: DialState, { live, warning, dark }: Displays, levels: ModuleLevels, notice: Face | undefined, motion: PageMotion, place: string, notify: (message: string) => void) {
+export function useOutputs(view: Profile, names: NameLookup, dialState: DialState, { live, warning, dark, cover }: Displays, levels: ModuleLevels, notice: Face | undefined, motion: PageMotion, place: string, notify: (message: string) => void) {
   const desktop = inDesktopApp();
   const shown = useRef(new Map<string, string>());
   const lookup = useRef(names);
@@ -54,7 +54,7 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
   const moving = useRef({ motion, view });
   moving.current = { motion, view };
   const shownPlace = useRef(place);
-  const signature = !desktop ? '' : JSON.stringify(dark ? SCREENS.map((id) => [id, { ...BLACK, screen: id === 'dial' ? 'dial' : 'key' }]) : faces(view, names, dialState, live, notice));
+  const signature = !desktop ? '' : JSON.stringify(dark ? SCREENS.map((id) => [id, { ...BLACK, screen: id === 'dial' ? 'dial' : 'key' }]) : cover ? SCREENS.map((id) => [id, cover.faces[id]]) : faces(view, names, dialState, live, notice));
   const wanted = useRef(signature);
   wanted.current = signature;
   const sending = useRef(false);
@@ -78,7 +78,7 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
         if (isShown()) await playAnimation(screen, film, cover);
       } catch (error) { broken.current.add(film); notify(t('Nie udało się odtworzyć animacji: {0}', errorText(error))); }
     };
-    const isFilm = (face: Face) => Boolean(face.animation ?? face.wall?.animation) && !broken.current.has(filmOf(face));
+    const isFilm = (face: Face) => Boolean(face.animation ?? face.wall?.animation ?? face.wall?.scene) && !broken.current.has(filmOf(face));
     /** All keys at once, moving from the old page to the new one. */
     const changePage = async (list: [string, Face][], options: { back?: boolean; fresh?: boolean }) => {
       const keys = list.filter(([screen]) => screen !== 'dial');
@@ -139,7 +139,7 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
   const lit = useRef(new Set<string>());
   useEffect(() => {
     if (!desktop) return;
-    const now = lightsNow(view.lights, levels, warning, dark);
+    const now = lightsNow(cover ? cover.lights(view.lights) : view.lights, levels, warning, dark);
     // The modules do not go back to their own light, so the usual one comes after these.
     const lights = lightsAfter(lit.current, now, { levels, dark });
     for (const id of Object.keys(now)) lit.current.add(id);
@@ -150,15 +150,15 @@ export function useOutputs(view: Profile, names: NameLookup, dialState: DialStat
       });
       if (elements.length) setLight(device, elements).catch((error) => notify(t('Nie udało się ustawić oświetlenia: {0}', errorText(error))));
     }
-  }, [desktop, view.lights, levels, warning, dark, notify]);
+  }, [desktop, view.lights, levels, warning, dark, cover?.lights, notify]);
 
   const dimmed = useRef(false);
   useEffect(() => {
     if (!desktop) return;
-    dimmed.current ||= levels.screens < 100;
+    dimmed.current ||= levels.screens < 100 || cover?.brightness !== undefined;
     for (const device of ['keys', 'dial'] as const satisfies ScreenDevice[]) {
-      const percent = screenLevel(view.screens[device] ?? (dimmed.current ? DEFAULT_SCREEN : undefined), levels);
+      const percent = screenLevel(cover?.brightness ?? view.screens[device] ?? (dimmed.current ? DEFAULT_SCREEN : undefined), levels);
       if (percent !== undefined) setScreenBrightness(device, percent).catch((error) => notify(t('Nie udało się ustawić jasności: {0}', errorText(error))));
     }
-  }, [desktop, view.screens, levels.screens, notify]);
+  }, [desktop, view.screens, levels.screens, cover?.brightness, notify]);
 }

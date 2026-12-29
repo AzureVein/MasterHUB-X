@@ -19,6 +19,8 @@ const GRADIENT: u8 = 10;
 const POSITION: u8 = 11;
 /// The color of a knob follows the volume that it controls.
 const LEVEL: u8 = 12;
+/// The color follows the music.
+const MUSIC: u8 = 13;
 /// The module keeps all three LEDs of a fader dark below this position.
 const FIRST_LED: f64 = 0.25;
 /// Faders report nothing until one of them moves. This is the middle of the visible range.
@@ -38,7 +40,7 @@ pub struct ElementLight {
 
 impl ElementLight {
     pub fn check(&self, device: DeviceKind) -> Result<(), String> {
-        if ![OFF, SOLID, BREATHING, STROBE, CYCLE, RANDOM, SHIMMER, RAINBOW, GRADIENT, POSITION, LEVEL].contains(&self.effect) { return Err(format!("unknown light effect {}", self.effect)); }
+        if ![OFF, SOLID, BREATHING, STROBE, CYCLE, RANDOM, SHIMMER, RAINBOW, GRADIENT, POSITION, LEVEL, MUSIC].contains(&self.effect) { return Err(format!("unknown light effect {}", self.effect)); }
         if self.effect == POSITION && device != DeviceKind::Faders5 { return Err(format!("{device:?} has no position")); }
         if self.effect == LEVEL && device != DeviceKind::Knobs3 { return Err(format!("{device:?} has no level")); }
         place(device, self.element).map(|_| ())
@@ -84,7 +86,7 @@ fn bright_mix(from: [u8; 3], to: [u8; 3], part: f64) -> [u8; 3] {
     mixed.map(|part| (part * scale).round() as u8)
 }
 
-/// `position` is the place of the fader cap or the volume of a knob, from 0 to 1.
+/// `position` is the place of the fader cap, the volume of a knob or the pulse of the music, from 0 to 1.
 fn color_at(light: &ElementLight, x: f64, seconds: f64, position: Option<f64>) -> [u8; 3] {
     let (slow, fast): (f64, f64) = match light.effect {
         GRADIENT | RAINBOW | CYCLE => (60.0, 3.0),
@@ -115,6 +117,8 @@ fn color_at(light: &ElementLight, x: f64, seconds: f64, position: Option<f64>) -
         }
         // Dark when the knob controls no volume or its program is closed.
         LEVEL => position.map_or([0; 3], |level| bright_mix(light.color, light.color2, level)),
+        // The light never goes out between the beats.
+        MUSIC => { let pulse = position.unwrap_or(0.0); bright_mix(light.color, light.color2, pulse).map(|part| (f64::from(part) * (0.12 + 0.88 * pulse)).round() as u8) }
         _ => light.color,
     }
 }
@@ -132,6 +136,8 @@ pub struct LightSender {
     shown: [Shown; 5],
     /// Positions of the faders or levels of the knobs in percent.
     positions: [Option<u8>; 5],
+    /// The music, in percent.
+    pulse: u8,
     /// Elements take turns, so that all of them move equally.
     turn: usize,
     last: Option<Instant>,
@@ -142,6 +148,8 @@ impl LightSender {
     pub fn set_position(&mut self, fader: u8, percent: u8) {
         if let Some(position) = self.positions.get_mut(usize::from(fader).wrapping_sub(1)) { *position = Some(percent); }
     }
+
+    pub fn set_pulse(&mut self, pulse: u8) { self.pulse = pulse.min(100); }
 
     /// In the order of the controls.
     pub fn set_levels(&mut self, device: DeviceKind, levels: &[Option<u8>]) {
@@ -179,7 +187,7 @@ impl LightSender {
         }
         let colors: Vec<(u8, [u8; 3])> = lights.iter().zip(&places).filter(|(light, _)| light.mode() == SOLID)
             .map(|(light, (index, x))| {
-                let position = self.positions[usize::from(*index)].map(|percent| f64::from(percent.min(100)) / 100.0);
+                let position = if light.effect == MUSIC { Some(self.pulse) } else { self.positions[usize::from(*index)] }.map(|percent| f64::from(percent.min(100)) / 100.0);
                 (*index, color_at(light, *x, seconds, position))
             }).collect();
         // One report is enough when the whole module has the same color.
@@ -287,6 +295,16 @@ mod tests {
         assert_eq!(colors, [&[0x2D, 2, 0, 255, 0, 0][..], &[0x2D, 2, 2, 0, 255, 0]]);
         assert!(light(1, LEVEL).check(DeviceKind::Faders5).is_err());
         assert!(light(3, LEVEL).check(DeviceKind::Knobs3).is_ok());
+    }
+
+    #[test]
+    fn a_whole_module_beats_with_the_music() {
+        let (mut sender, start) = (LightSender::default(), Instant::now());
+        run(&mut sender, DeviceKind::Faders5, &faders(MUSIC), 0, 1000, start);
+        assert!(run(&mut sender, DeviceKind::Faders5, &faders(MUSIC), 1000, 2000, start).is_empty(), "silence");
+        sender.set_pulse(100);
+        let sent = run(&mut sender, DeviceKind::Faders5, &faders(MUSIC), 2000, 3000, start);
+        assert_eq!((sent.len(), &sent[0][..7]), (1, &[0x02, 0x2D, 1, 0xFF, 255, 0, 128][..]));
     }
 
     #[test]

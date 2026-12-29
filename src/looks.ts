@@ -135,8 +135,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const noted = Boolean(name && note && described && !dial);
   const title = noted ? `${name}\n${note}` : name;
   const covered = Boolean(own.image || own.fill || tint || !backdrop);
-  const { image: pattern } = backdrop ?? {};
-  const wall = !covered && backdrop!.kind === 'image' && pattern ? wallOf({ ...backdrop!, image: pattern, shade: isOn ? Math.min(85, backdrop!.shade + 40) : backdrop!.shade }, control, turnOf(profile, 'keys')) : undefined;
+  const wall = !covered && (backdrop!.kind === 'image' || backdrop!.kind === 'scene') ? wallOf({ ...backdrop!, shade: isOn ? Math.min(85, backdrop!.shade + 40) : backdrop!.shade }, control, turnOf(profile, 'keys')) : undefined;
   const paint = (color: string) => isOn ? calm(color) : color;
   const fill = own.fill === 'none' || wall ? {} : tint && !own.fill && !own.image ? { fill: tint } : own.fill ? { fill: own.fill, ...(own.fill2 ? { fill2: own.fill2, ...(own.angle === undefined ? {} : { angle: own.angle }) } : {}) }
     : backdrop?.kind === 'color' ? { fill: paint(backdrop.color) } : backdrop?.kind === 'gradient' ? { fill: paint(backdrop.color), fill2: paint(backdrop.color2), angle: backdrop.angle } : {};

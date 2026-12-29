@@ -82,7 +82,7 @@
   </tr>
 </table>
 
-<p align="center"><b><a href="docs/features.md">See all 109 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
+<p align="center"><b><a href="docs/features.md">See all 111 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
 
 <details>
 <summary><b>Everything it does</b></summary>
@@ -95,6 +95,7 @@
 - **Press, double click and hold** on the keys, the knobs and the dial. Two actions can take turns on one key.
 - **Key folders and pages.** A key opens another set of 15 keys, and folders can be nested. The same press can start a program.
 - **A dial with several functions**: turning chooses one and a press starts it.
+- **A knob with up to four functions**, for example the volume, the microphone and the brightness. A press goes to the next one, and the dial shows its name.
 - **The crank**: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it.
 - **Easy arranging**: controls can be dragged, copied and pasted between pages and profiles.
 - **Functions of programs by name**: 379 functions of 21 programs, such as Excel, Teams, Photoshop and DaVinci Resolve, and ready profiles for them.
@@ -103,6 +104,7 @@
 ### Sound
 
 - **Per-program volume.** A fader or knob stays assigned to its program, even while that program is closed.
+- **Volume of the speakers built into a monitor**, if the monitor allows it.
 - **Devices**: a key changes the speakers or the microphone. The microphone can also work only while a key is held.
 - **Current track** with its cover on a key or on the dial.
 
@@ -119,11 +121,13 @@ All of it is optional and off until it is turned on.
 ### Screens and lights
 
 - **Appearance** of every screen, independent of the action: still and animated pictures, about 2000 icons, colors, backgrounds, frames and captions with several lines. An active function can have a look of its own.
-- **Themes**: the background, the style of the keys, the dial and the light in one. Nine are ready, and others can be made and shared as files. Every page and folder can have its own, and the modules show a theme before it is used.
+- **Themes**: the background, the style of the keys, the dial and the light in one. Twenty-one are ready, and others can be made and shared as files. Every page and folder can have its own, and the modules show a theme before it is used.
 - **Weather, calendar and Pomodoro** on the keys and on the dial, with clocks of other time zones and values from any address.
 - **Gauges, clock, timer and stopwatch**: processor, graphics card, memory, disks, network and battery.
 - **Lighting** of the base and of each knob and fader, different on every page, with a live preview. The base can warn about a recording, a call or a muted microphone.
-- **Resting**: the modules go dark when nobody uses the computer.
+- **Living backgrounds**: twelve moving scenes across the keys and on the dial. A press sends a wave through the scene, and the scene can move with the music. They stop during a full-screen game or film and on battery power.
+- **Lights in time with music**, from whatever the speakers play.
+- **Resting**: the modules show a screen saver with a clock, and go dark later. The first press can only wake them.
 
 ### Windows
 
@@ -154,6 +158,7 @@ All of it is optional and off until it is turned on.
 - **Automatic backups** that can be restored, and profile files for another computer.
 - **Modules as on the base**: the application shows each module where it stands, also when it is turned. Modules can be connected and disconnected at any time.
 - **Updates** that are installed only after a confirmation, with the changes shown first. It is possible to go back to the previous version.
+- **A test of the modules** that asks for every key, knob and fader and shows which ones do not answer.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
 
 | Themes | Lighting |
@@ -161,6 +166,8 @@ All of it is optional and off until it is turned on.
 | ![Themes](docs/images/look.png) | ![Lighting](docs/images/lighting.png) |
 | **Macros** | **OBS Studio** |
 | ![Macros](docs/images/macros.png) | ![OBS Studio](docs/images/obs.png) |
+| **Screen saver** | **Test of the modules** |
+| ![Screen saver](docs/images/saver.png) | ![Test of the modules](docs/images/module-test.png) |
 
 </details>
 
@@ -260,6 +267,8 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - Claude can be interrupted from a key only in a terminal. A prompt is sent only there as well. In the Claude app it is typed into the open conversation and waits for Enter. In the extensions for editors it does not work.
 - Claude Code tells the limits of the subscription only in a terminal and to the assistant, so they are as fresh as the last answer there.
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.
+- The volume of a monitor can be changed only if the monitor has speakers and offers their volume through DDC/CI. The volume of Windows stays separate.
+- Backgrounds and lights that follow music listen to what the default speakers play. The sound stays in memory for a moment, and is never stored or sent. A program that takes the speakers for itself (exclusive mode) is not heard.
 - The processor temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its web server turned on (Options > Remote Web Server > Run), because Windows does not provide it.
 - Starting with Windows works only in the installed application, not in a development build. The two also keep separate profiles, which can be moved with a file.
 - A profile file contains the paths, addresses and pictures used in the profiles. Check it before sharing.

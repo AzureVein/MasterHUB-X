@@ -37,12 +37,15 @@ import { LookPage } from './LookPage';
 import type { EditProfile, Macro, PageId, Profile, Rule, Theme } from './types';
 import { useMenu } from './ui';
 import { lightsNow } from './moduleLights';
-import { hideWindow, inDesktopApp, saveProfilesFile, subscribeAutoProfiles, tidyAnimations } from './lib';
+import { hideWindow, inDesktopApp, saveProfilesFile, setModuleTest, setSparingMotion, subscribeAutoProfiles, tidyAnimations } from './lib';
 import { useActions } from './useActions';
 import { useApi } from './useApi';
 import { useBackground } from './useBackground';
 import { useBackups } from './useBackups';
 import { useDisplays } from './useDisplays';
+import { ModuleTest } from './ModuleTest';
+import type { Face } from './ScreenFace';
+import { useKnobTurns } from './useKnobTurns';
 import { useProgramProfiles } from './useProgramProfiles';
 import { useModuleActions } from './useModuleActions';
 import { useOutputs } from './useOutputs';
@@ -95,7 +98,9 @@ function useWorkspace(showToast: (toast: Toast | null) => void) {
     const broken = brokenFiles();
     if (broken.length) showToast({ text: t('Nie da się odczytać: {0}. Plik odłożono w folderze z danymi. Wcześniejszy stan przywrócisz w Ustawieniach z kopii zapasowej.', broken.join(', ')) });
   }, [showToast]);
-  useEffect(() => { if (inDesktopApp()) void tidyAnimations(animationsOf(initial.profiles, initial.themes)); }, [initial]);
+  useEffect(() => { if (inDesktopApp()) void tidyAnimations(animationsOf(initial.profiles, initial.themes, loadSettings().saver)); }, [initial]);
+  // The new ready themes are already among the saved ones, so from now on they may be removed for good.
+  useEffect(() => { saveSettings(loadSettings()); }, []);
   useEffect(() => {
     if (initial.skipped) showToast({ text: t('Profile przeniesiono z wersji 0.6. Pominięto przypisania, które nie pasują do elementu: {0}.', initial.skipped) });
   }, [initial, showToast]);
@@ -127,6 +132,9 @@ export default function App() {
   const [arranging, setArranging] = useState(false);
   /** A theme that is only looked at. The modules show it as well. */
   const [tried, setTried] = useState<string>();
+  const [showsSaver, setShowsSaver] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testFaces, setTestFaces] = useState<Record<string, Face>>();
   const [finding, setFinding] = useState(false);
   const [talking, setTalking] = useState(false);
   /** Where the search has led. Every use of it opens the page anew. */
@@ -168,7 +176,9 @@ export default function App() {
   const clips = useClips((uses.clips ?? 0) > 0, notify);
   /** Open windows and copied things take the keys for a while. */
   const sheet = useSheet(view, `${profile.id}/${pageId}`, clips, notify);
-  const { failed, switched } = useActions(sheet.view, macros, settings, (id) => {
+  /** Every knob has here only the function that it turns now. */
+  const knobs = useKnobTurns(sheet.view, names, hardware.live, settings.momentStyle, notify);
+  const { failed, switched } = useActions(knobs.view, macros, settings, (id) => {
     if (profiles.some((item) => item.id === id)) activate(id);
     else notify(t('Nie ma już profilu wybranego w tej akcji.'));
   }, (target) => {
@@ -183,14 +193,14 @@ export default function App() {
     if (id) openPage(id);
     else notify(t('Nie ma już strony wybranej w tej akcji.'));
   }, setDialState, setRunningMacros, notify);
-  const own = useMemo(() => withSwitched(sheet.view, switched), [sheet.view, switched]);
+  const own = useMemo(() => withSwitched(knobs.view, switched), [knobs.view, switched]);
   /** What the screens show now. */
   const { shown: screens, lentFace } = useHelp(own, names, hardware.live, settings.modules, settings.momentStyle, notify);
   const away = useAway(useCallback(() => notify(t('Mikrofon nadal jest wyciszony.')), [notify]), notify);
   const whatsapp = useWhatsAppWatch();
   const { leaving, title: leavingTitle, picker: leavingPicker, stay } = useLeaving(turnOf(screens, 'dial'), notify);
   const { crank, picker: crankPicker } = useCrank(turnOf(screens, 'dial'), notify);
-  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, { leaving, crank, look: useDeskLook(clips, notify) }, front && programName(front), notify);
+  const displays = useDisplays(profiles, screens, pageId, dialState, { obs, home, spotify, claude: claude.state }, failed, settings, away, whatsapp.watched, { showsSaver, testFaces, leaving, crank, look: useDeskLook(clips, notify) }, front && programName(front), notify);
   useDeskPictures(screens, dialState, displays.dark, notify);
   const unread = displays.computer?.unread ?? null;
   const chats = useMemo(() => ({ unread, watch: whatsapp.watch }), [unread, whatsapp.watch]);
@@ -201,10 +211,14 @@ export default function App() {
   const question = useClaudeQuestion(claude.state.question, turnOf(screens, 'dial'), notify);
   const moment = useMoments(settings.help, settings.momentStyle, displays, claude.state, turnOf(screens, 'dial'), leavingPicker.open ? leavingPicker : question.open ? question : picker, notify);
   /** Shown on the dial instead of its own screen. */
-  const notice = leavingPicker.face ?? question.face ?? crankPicker.face ?? picker.face ?? lentFace ?? moved ?? moment;
+  const notice = leavingPicker.face ?? question.face ?? crankPicker.face ?? picker.face ?? lentFace ?? knobs.notice ?? moved ?? moment;
   /** The preview has the same lights as the modules. */
-  const preview = useMemo(() => ({ ...screens, lights: lightsNow(screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning]);
+  const preview = useMemo(() => ({ ...screens, lights: lightsNow(displays.cover ? displays.cover.lights(screens.lights) : screens.lights, settings.modules, displays.warning) }), [screens, settings.modules, displays.warning, displays.cover]);
   useOutputs(screens, names, dialState, displays, settings.modules, notice, settings.pageMotion, `${profile.id}/${pageId}`, notify);
+  // The page may have been loaded again in the middle of a test.
+  useEffect(() => { if (inDesktopApp()) void setModuleTest(false); }, []);
+  useEffect(() => { if (page !== 'settings') setTesting(false); }, [page]);
+  useEffect(() => { if (inDesktopApp()) void setSparingMotion(settings.sparingMotion); }, [settings.sparingMotion]);
   const { explaining, closeExplanation } = useBackground(profiles, profile.id, settings, notify);
   const changeSettings = (next: Settings) => { setSettings(next); saveSettings(next); };
   useEffect(() => {
@@ -319,7 +333,7 @@ export default function App() {
             openLook({ edit: 'keys', theme: added.id });
           }}
           macros={macros} onMacro={(id) => { setMacroId(id); setPage('automation'); }} settings={settings} onSettings={changeSettings} notify={notify} />}
-        {page === 'look' && <LookPage key={start.count} onGo={go} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
+        {page === 'look' && <LookPage key={start.count} onGo={go} start={start.place?.look} stage={stage} themes={themes} profile={profile} profiles={profiles} pageId={pageId} names={names} onPage={openPage} onShowSaver={setShowsSaver} onTry={setTried} onThemes={commit} editView={editView} editProfile={editProfile} settings={settings} onSettings={changeSettings} notify={notify} />}
         {page === 'automation' && <AutomationPage auto={settings.autoProfiles} onAuto={(on) => changeSettings({ ...settings, autoProfiles: on })} key={start.count} start={start.place} profiles={profiles} activeId={profile.id} macros={macros} running={runningMacros} chosenId={macroId} onChoose={setMacroId} rules={rules} ruleLive={ruleLive} names={names} commit={commit} notify={notify} />}
         {page === 'integrations' && <IntegrationsPage key={start.count} start={start.place?.integration} onFunction={(action) => go({ page: 'studio', action, search: actionName(action) })} onPlaylists={(lists) => {
           const added = withPlaylists(profile, pageId, `page-${Date.now()}`, lists);
@@ -334,7 +348,8 @@ export default function App() {
           editProfile(() => added.profile, { message: added.pageId === pageId ? t('Dodano zestaw muzyczny') : t('Dodano zestaw muzyczny na nowej stronie: {0}', t('Muzyka')) });
           go({ page: 'studio', profileId: profile.id, pageId: added.pageId });
         }} api={api} macros={macros} profiles={profiles} settings={settings} onSettings={changeSettings} notify={notify} />}
-        {page === 'settings' && <SettingsPage settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} themes={themes} backups={backups} updates={updates}
+        {page === 'settings' && testing && <ModuleTest stage={{ ...stage, onFaces: setTestFaces }} onClose={() => setTesting(false)} notify={notify} />}
+        {page === 'settings' && !testing && <SettingsPage onTest={() => setTesting(true)} settings={settings} onSettings={changeSettings} hardware={hardware} notify={notify} profiles={profiles} macros={macros} rules={rules} themes={themes} backups={backups} updates={updates}
           onRestore={(stored, message) => { void backups.make('restore'); commit(stored, { message }); }}
           onImport={(added) => { void backups.make('import'); commit({ profiles: [...profiles, ...added.profiles], activeId: added.profiles[0].id, macros: [...macros, ...added.macros], rules: [...rules, ...added.rules], themes: [...themes, ...added.themes] },
             { message: `${t('Wczytano profile: {0}', added.profiles.map(({ name }) => name).join(', '))}${added.rules.length ? ` ${t('Wczytane reguły są wyłączone. Włączysz je w zakładce Automatyzacje.')}` : ''}` }); }} />}

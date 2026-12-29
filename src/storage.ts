@@ -18,8 +18,10 @@ import { EFFECT, LIGHT_IDS, fits } from './light.ts';
 import { FACTS, aboutProgram, macroUses, EVENT_GAP, STEP_ACTIONS, STEP_LIMIT, TIMES_RANGE, WAIT_RANGE, hasLevel, newMacro, readEvents } from './macros.ts';
 import { RULE_LIMIT, readRules, sameRule } from './rules.ts';
 import { readProgramPages, readPrograms } from './programProfiles.ts';
-import { ALL_PARTS, BASIC, NO_BACKDROP, READY_THEMES, THEME_PARTS, adoptLooks, mergeThemes, themesOf } from './themes.ts';
-import type { Action, ActionType, Bindings, Fact, Backdrop, Gesture, KeyLook, KeyPage, KeyStyle, Placing, Light, Macro, MacroStep, ModuleId, Profile, Rule, Show, Theme } from './types.ts';
+import { DEFAULT_SAVER, SAVER_AFTER, type Saver } from './saver.ts';
+import { SCENE_IDS, newScene } from './scenes.ts';
+import { ALL_PARTS, BASIC, NO_BACKDROP, READY_THEMES, THEME_PARTS, THEME_SET, addedThemes, adoptLooks, mergeThemes, themesOf } from './themes.ts';
+import type { Action, ActionType, Bindings, Fact, Backdrop, Gesture, KeyLook, KeyPage, KeyStyle, Placing, Light, Macro, MacroStep, ModuleId, Profile, Rule, Scene, Show, Theme } from './types.ts';
 import { setLanguage, systemLanguage, t, type Language } from './i18n.ts';
 
 const PROFILES_KEY = 'masterhubx.profiles.v2';
@@ -76,6 +78,15 @@ export interface Settings {
   darkAfter: number;
   /** The modules go dark while the computer is locked. */
   darkLocked: boolean;
+  /** What the modules show when nobody has been there for a while, before they go dark. */
+  saver: Saver;
+  /** Scenes move in fewer steps, which takes less of the computer. */
+  sparingMotion: boolean;
+  /** Moving pictures stand still during a game or a film, and without the charger. */
+  restFullScreen: boolean;
+  restBattery: boolean;
+  /** Which ready themes the user has already got. */
+  themeSet: number;
   /** Clocks on the screens have 12 hours. */
   halfDayClock: boolean;
   integrationsView: 'tiles' | 'list';
@@ -197,12 +208,19 @@ function readWallpaper(raw: unknown): Pick<KeyPage, 'wallpaper'> {
 }
 
 const THEME_KEYS = ['color', 'textColor', 'filled', 'font', 'textSize', 'mainSize', 'frame', 'round'] as const satisfies (keyof KeyStyle)[];
+function readScene(raw: unknown): Scene | undefined {
+  const id = isRecord(raw) ? SCENE_IDS.find((item) => item === raw.id) : undefined;
+  if (!id || !isRecord(raw)) return undefined;
+  const usual = newScene(id);
+  return { id, color: isColor(raw.color) ? raw.color : usual.color, color2: isColor(raw.color2) ? raw.color2 : usual.color2, speed: percent(raw.speed, usual.speed), amount: percent(raw.amount, usual.amount), reacts: raw.reacts !== false, music: raw.music === true };
+}
 function readBackdrop(raw: unknown): Backdrop {
   if (!isRecord(raw)) return NO_BACKDROP;
-  const kind = (['none', 'color', 'gradient', 'image'] as const).find((item) => item === raw.kind) ?? 'none';
+  const scene = readScene(raw.scene);
+  const kind = (['none', 'color', 'gradient', 'image', ...(scene ? ['scene' as const] : [])] as const).find((item) => item === raw.kind) ?? 'none';
   return {
     kind, color: isColor(raw.color) ? raw.color : NO_BACKDROP.color, color2: isColor(raw.color2) ? raw.color2 : NO_BACKDROP.color2,
-    angle: isAngle(raw.angle) ? raw.angle : NO_BACKDROP.angle, shade: percent(raw.shade, NO_BACKDROP.shade),
+    angle: isAngle(raw.angle) ? raw.angle : NO_BACKDROP.angle, shade: percent(raw.shade, NO_BACKDROP.shade), ...(scene ? { scene } : {}),
     ...(typeof raw.image === 'string' && raw.image.startsWith('data:image/') ? { image: raw.image, ...readPlacing(raw.placing), ...(isAnimationId(raw.animation) ? { animation: raw.animation } : {}), ...(raw.smooth === true ? { smooth: true } : {}) } : {}),
   };
 }
@@ -374,7 +392,8 @@ export function readBackup(text: string): Stored {
 }
 
 /** Ids of all animations in the profiles and in the themes. */
-export const animationsOf = (profiles: Profile[], themes: Theme[]) => [...new Set([
+export const animationsOf = (profiles: Profile[], themes: Theme[], saver?: Saver) => [...new Set([
+  saver?.background.animation,
   ...profiles.flatMap((profile) => [profile, ...profile.pages]).flatMap(({ looks }) => Object.values(looks).flatMap(({ animation, idle, on }) => [animation, idle?.animation, on?.animation])),
   ...themes.flatMap(({ background, dial }) => [background.animation, dial.background.animation]),
 ].filter((id) => id !== undefined))];
@@ -630,7 +649,9 @@ export function loadProfiles(): Loaded {
   if (!profiles.length) profiles = [{ ...newProfile('production', t('Produkcja')), bindings: { 'button-2': { press: { type: 'play' } } } }];
   profiles = oneDefault(profiles);
   const id = (profiles.find((profile) => profile.isDefault) ?? profiles.find((profile) => profile.id === activeId) ?? profiles[0]).id;
-  const themes = withBasic(readThemes(read(THEMES_KEY)));
+  const stored = readThemes(read(THEMES_KEY));
+  const settings = read(SETTINGS_KEY);
+  const themes = stored.length && !(isRecord(settings) && settings.themeSet === THEME_SET) ? addedThemes(withBasic(stored)) : withBasic(stored);
   const old = profiles.some(({ theme }) => !theme);
   return { ...adoptLooks(profiles, themes), activeId: id, skipped, ...(old ? { before: backupText({ profiles, activeId: id, macros: loadMacros(), rules: loadRules(), themes }) } : {}) };
 }
@@ -678,6 +699,15 @@ export function changeLocal(part: Partial<Local>) {
 export const allowCommand = (command: string) => { const { commands } = readLocal(); if (command && !commands.includes(command)) changeLocal({ commands: [...commands, command].slice(-COMMAND_LIMIT) }); };
 export const onLocalChange = (listener: () => void) => { localListeners.add(listener); return () => { localListeners.delete(listener); }; };
 
+function readSaver(raw: unknown): Saver {
+  if (!isRecord(raw)) return DEFAULT_SAVER;
+  return {
+    on: raw.on === true, after: SAVER_AFTER.find((minutes) => minutes === raw.after) ?? DEFAULT_SAVER.after, background: isRecord(raw.background) ? readBackdrop(raw.background) : DEFAULT_SAVER.background,
+    clock: raw.clock !== false, date: raw.date !== false, brightness: Math.max(10, percent(raw.brightness, DEFAULT_SAVER.brightness)), lights: raw.lights === 'same' || raw.lights === 'off' ? raw.lights : 'scene',
+    wakes: raw.wakes !== false, call: raw.call !== false, busy: raw.busy !== false,
+  };
+}
+
 export function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY);
   const settings = isRecord(stored) ? stored : {};
@@ -699,7 +729,7 @@ export function loadSettings(): Settings {
     momentStyle: MOMENT_STYLES.find(([id]) => id === settings.momentStyle)?.[0] ?? 'ring',
     help: Object.fromEntries(HELP_IDS.map((id) => [id, help[id] === true])) as Help,
     autoProfiles: settings.autoProfiles !== false,
-    darkAfter: DARK_AFTER.find((minutes) => minutes === settings.darkAfter) ?? 0, darkLocked: settings.darkLocked === true, halfDayClock: settings.halfDayClock === true,
+    darkAfter: DARK_AFTER.find((minutes) => minutes === settings.darkAfter) ?? 0, darkLocked: settings.darkLocked === true, saver: readSaver(settings.saver), sparingMotion: settings.sparingMotion === true, restFullScreen: settings.restFullScreen !== false, restBattery: settings.restBattery !== false, themeSet: THEME_SET, halfDayClock: settings.halfDayClock === true,
     holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
     obs: {
       enabled: obs.enabled === true, host: typeof obs.host === 'string' && obs.host.trim() ? obs.host : DEFAULT_OBS.host,

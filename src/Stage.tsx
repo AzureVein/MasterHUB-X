@@ -43,6 +43,8 @@ export interface StageProps {
   displays: Displays;
   /** Shown on the dial for a moment instead of its own screen. */
   notice?: Face;
+  /** Puts other pictures on all screens, for the test of the modules. */
+  onFaces?: (faces?: Record<string, Face>) => void;
 }
 interface OwnProps extends StageProps, Pick<ArtProps, 'selected' | 'onSelect'>, Partial<Pick<ArtProps, 'dragged' | 'dropTarget' | 'moved' | 'onDragOver' | 'onDrop'>> {
   /** The module that is being edited. */
@@ -96,7 +98,7 @@ export function Stage({ profile, screens, names, hardware, dialState, displays, 
     (area.height - 48 - gap * (blocks - 1) - CAPTION_HEIGHT * rows.length) / (beside ? Math.max(baseHeight, rowsHeight) : baseHeight + rowsHeight),
   ));
   const cells = ({ x, y, width, height }: Box): CSSProperties => ({ left: x * CELL * scale, top: y * CELL * scale, width: width * CELL * scale, height: height * CELL * scale });
-  const artOf = (id: ModuleId) => <ModuleArt id={id} profile={screens} live={hardware.live} dialState={dialState} content={displays.live} names={names} {...{ notice, selected, dragged, dropTarget, moved, onSelect, onDragOver, onDrop }} />;
+  const artOf = (id: ModuleId) => <ModuleArt id={id} profile={screens} live={hardware.live} dialState={dialState} content={displays.live} saver={displays.cover?.faces} names={names} {...{ notice, selected, dragged, dropTarget, moved, onSelect, onDragOver, onDrop }} />;
 
   const moduleNote = (id: ModuleId) => {
     const device = hardware.devices.find((item) => item.id === id);

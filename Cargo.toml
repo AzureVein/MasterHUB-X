@@ -8,6 +8,7 @@ members = [
     "crates/system-readings-windows",
     "crates/hardware-core",
     "crates/hardware-transport-windows",
+    "crates/live-scenes",
     "crates/home-assistant",
     "crates/local-api",
     "crates/obs-client",

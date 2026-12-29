@@ -21,7 +21,7 @@ const SAMPLES = [['button-7', 'play'], ['button-8', 'mute'], ['button-9', 'scree
 export function lightStrip(light?: Light): string {
   if (!light || light.effect === EFFECT.off) return 'var(--edge-strong)';
   if (([EFFECT.rainbow, EFFECT.cycle, EFFECT.random, EFFECT.shimmer] as number[]).includes(light.effect)) return 'linear-gradient(90deg, #f33, #fb0, #3d6, #3bf, #84f, #f4a)';
-  return ([EFFECT.gradient, EFFECT.position, EFFECT.level] as number[]).includes(light.effect) ? `linear-gradient(90deg, ${light.color}, ${light.color2})` : light.color;
+  return ([EFFECT.gradient, EFFECT.position, EFFECT.level, EFFECT.music] as number[]).includes(light.effect) ? `linear-gradient(90deg, ${light.color}, ${light.color2})` : light.color;
 }
 
 /** Three keys and the light of a theme. */

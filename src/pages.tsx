@@ -142,6 +142,7 @@ function sectionAt(page: HTMLElement, ids: SectionId[]): SectionId {
 }
 
 interface SettingsPageProps {
+  onTest: () => void;
   settings: Settings;
   onSettings: (settings: Settings) => void;
   hardware: Hardware;
@@ -156,7 +157,7 @@ interface SettingsPageProps {
   notify: (message: string) => void;
 }
 
-export function SettingsPage({ settings, onSettings, hardware, profiles, macros, rules, themes, backups, updates, onImport, onRestore, notify }: SettingsPageProps) {
+export function SettingsPage({ onTest, settings, onSettings, hardware, profiles, macros, rules, themes, backups, updates, onImport, onRestore, notify }: SettingsPageProps) {
   const [open, setOpen] = useState<SectionId>('general');
   const shown = SECTIONS.filter(({ id }) => id === 'profiles' ? hardware.desktop : id === 'updates' ? updates.possible : true);
   return (
@@ -183,6 +184,8 @@ export function SettingsPage({ settings, onSettings, hardware, profiles, macros,
           <Switch label={t('Zaznaczaj element, którego używasz')} checked={settings.followTouch} onChange={(followTouch) => onSettings({ ...settings, followTouch })} /></div>
         <div className="row"><span>{t('Łącz ze sprzętem po uruchomieniu')}<small>{t('Zamknij wcześniej oryginalny program Cooler Master.')}</small></span>
           <Switch label={t('Łącz ze sprzętem po uruchomieniu')} checked={settings.autoConnect} onChange={(autoConnect) => onSettings({ ...settings, autoConnect })} /></div>
+        <div className="row"><span>{t('Test modułów')}<small>{t('Program poprosi o użycie każdego elementu i pokaże, co nie odpowiada.')}</small></span>
+          <button className="button field-button" data-field="module-test" onClick={onTest}>{t('Rozpocznij')}</button></div>
         <div className="row" data-field="dark-after"><span>{t('Wygaś moduły, gdy nikogo nie ma')}<small>{t('Ekrany i światła gasną, gdy przez ten czas nie używasz myszy, klawiatury ani modułów. Pierwszy ruch je budzi.')}</small></span>
           <div className="select"><select className="input" aria-label={t('Wygaś moduły, gdy nikogo nie ma')} value={settings.darkAfter} onChange={(event) => onSettings({ ...settings, darkAfter: Number(event.target.value) })}>
             {DARK_AFTER.map((minutes) => <option key={minutes} value={minutes}>{minutes ? t('Po {0} min', minutes) : t('Nigdy')}</option>)}

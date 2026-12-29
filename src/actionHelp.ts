@@ -70,6 +70,8 @@ export const ABOUT: Record<ActionType, string> = {
   peekWindow: 'Dopóki trzymasz przycisk, widzisz na ekranie duży obraz okna wybranego programu. Po puszczeniu znika, a okna zostają na swoich miejscach.',
   screenPart: 'Pokazuje na żywo wybrany fragment ekranu albo okna, na przykład licznik lub pasek postępu. Naciśnięcie przechodzi do tego okna. Może też mrugać, gdy obraz przestanie się zmieniać.',
   clips: 'Pokazuje na przyciskach do 14 ostatnio skopiowanych tekstów, obrazów i plików. Naciśnięcie wkleja wybrany. Pomija hasła, które menedżer haseł oznaczył jako poufne.',
+  monitorVolume: 'Zmienia głośność głośników wbudowanych w monitor. Monitor musi mieć włączone sterowanie DDC/CI.',
+  nextTurn: 'Przełącza to, co reguluje pokrętło, na przykład z głośności na mikrofon. Kolejne funkcje dodasz w panelu pokrętła.',
   crank: 'Naciśnij, zrób coś raz na klawiaturze i naciśnij znowu. Potem każdy krok Diala powtarza to samo, a obrót w lewo cofa.',
   monitorInput: 'Zmienia źródło obrazu w monitorze, na przykład z komputera na konsolę. Monitor musi mieć włączone sterowanie DDC/CI.',
   moduleLight: 'Włącza lub wyłącza podświetlenie modułów albo zmienia jego efekt lub kolor.',

@@ -20,6 +20,8 @@ export interface LookPlace {
   theme?: string;
   /** The light to edit. */
   light?: string;
+  /** Opens the screen saver on the last tab. */
+  saver?: true;
 }
 
 export interface Place {
@@ -126,6 +128,9 @@ export function findable({ profiles, macros, rules, names }: Contents): Found[] 
   add('setting', t('Światło modułów'), look, { page: 'look', look: { edit: 'lights' } }, { words: 'podswietlenie oswietlenie rgb led kolor efekt tecza baza pokretla fadery lights' });
   add('setting', t('Zmiana strony'), look, { page: 'look', look: { tab: 'more' } }, { words: 'animacja ruch motion' });
   add('setting', t('Jasność ekranów'), look, { page: 'look', look: { tab: 'more' } }, { words: 'przyciski dial brightness' });
+  add('setting', t('Ruchome tła'), look, { page: 'look', look: { tab: 'more' } }, { words: 'scena animacja plynnosc klatki bateria gra live scene motion' });
+  add('setting', t('Wygaszacz ekranów'), look, { page: 'look', look: { tab: 'more', saver: true } }, { words: 'zegar godzina bezczynnosc screen saver clock idle' });
+  add('setting', t('Test modułów'), t('Ustawienia'), { page: 'settings', text: t('Test modułów') }, { words: 'diagnostyka sprawdz przycisk nie dziala uszkodzony check broken' });
   add('setting', t('Profile i strony'), t('Automatyzacje'), { page: 'automation', automation: 'programs' }, { words: 'program wlacza profil' });
   for (const id of INTEGRATION_IDS) add('setting', t(INTEGRATIONS[id].name), t('Integracje'), { page: 'integrations', integration: id });
   return found;

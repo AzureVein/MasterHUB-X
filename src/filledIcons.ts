@@ -87,6 +87,8 @@ import { faTableCellsLarge } from '@fortawesome/free-solid-svg-icons/faTableCell
 import { faTemperatureHalf } from '@fortawesome/free-solid-svg-icons/faTemperatureHalf';
 import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
 import { faTowerBroadcast } from '@fortawesome/free-solid-svg-icons/faTowerBroadcast';
+import { faArrowsTurnToDots } from '@fortawesome/free-solid-svg-icons/faArrowsTurnToDots';
+import { faTv } from '@fortawesome/free-solid-svg-icons/faTv';
 import { faTurnUp } from '@fortawesome/free-solid-svg-icons/faTurnUp';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faVideo } from '@fortawesome/free-solid-svg-icons/faVideo';
@@ -171,6 +173,8 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   otherVolume: shape(faVolumeLow),
   microphone: shape(faMicrophone),
   brightness: shape(faSun),
+  monitorVolume: shape(faTv),
+  nextTurn: shape(faArrowsTurnToDots),
   scroll: shape(faComputerMouse),
   zoom: shape(faMagnifyingGlass),
   timeline: shape(faFilm),

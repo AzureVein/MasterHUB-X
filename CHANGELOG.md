@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.36.0] - 2026-12-29
+
+### Added
+
+- **Living backgrounds.** Twelve moving scenes lie behind the keys and on the dial, such as a night drive, digital rain, an aurora or lava. Each has its own colors, speed and amount. A press sends a wave from the pressed key, and a scene can move in time with music. The motion stops during a full-screen game or film and on battery power, and `Look and lighting > Motion and brightness` has a sparing mode.
+- **Twelve new themes** with these scenes and matching lights. They join the existing themes once.
+- **Screen saver.** After 1 to 8 minutes without use the modules show a scene, a picture or black with a large clock and the date. The first press can only wake them. It waits during a game, a film and a recording.
+- **Lights in time with music**, a new effect for the base, the knobs and the faders. The application listens to what the speakers play and does not store or send anything.
+- **Several functions on a knob.** A knob can turn up to four things. A press goes to the next one, and the dial shows which one works.
+- **Monitor volume**: a knob, a fader or the dial changes the volume of the speakers built into a monitor, if the monitor allows it.
+- **Test of the modules** in `Settings > Hardware`. The application asks for every key, knob, fader and roller and shows which ones do not answer. Actions do not run during the test.
+
+### Changed
+
+- **Integrations have the icons of their programs**: OBS Studio, Spotify, Claude and WhatsApp.
+
 ## [0.35.0] - 2026-12-29
 
 ### Added

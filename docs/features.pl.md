@@ -2,7 +2,7 @@
 
 [English version](features.md)
 
-Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 109. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
+Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 111. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
 
 [Programy i pliki](#programy-i-pliki) · [Edycja i tekst](#edycja-i-tekst) · [Multimedia](#multimedia) · [Dźwięk i mikrofon](#dźwięk-i-mikrofon) · [Okna i ekran](#okna-i-ekran) · [Czas i informacje](#czas-i-informacje) · [Komputer](#komputer) · [Moduły i strony](#moduły-i-strony) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [Same z siebie](#same-z-siebie)
 
@@ -122,6 +122,10 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
     <td width="50%" valign="top"><img src="images/clips/microphone.webp" width="100%" alt="Poziom mikrofonu"></td>
     <td width="50%" valign="top"><b>Poziom mikrofonu</b> <i>(obrót)</i><br>Zmienia czułość domyślnego mikrofonu, czyli to, jak głośno słyszą Cię inni.</td>
   </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/monitor-volume.webp" width="100%" alt="Głośność monitora"></td>
+    <td width="50%" valign="top"><b>Głośność monitora</b> <i>(obrót)</i><br>Zmienia głośność głośników wbudowanych w monitor. Monitor musi mieć włączone sterowanie DDC/CI.</td>
+  </tr>
 </table>
 
 ## Okna i ekran
@@ -218,6 +222,10 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
 ## Moduły i strony
 
 <table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/next-turn.webp" width="100%" alt="Następna funkcja pokrętła"></td>
+    <td width="50%" valign="top"><b>Następna funkcja pokrętła</b><br>Przełącza to, co reguluje pokrętło, na przykład z głośności na mikrofon. Kolejne funkcje dodasz w panelu pokrętła.</td>
+  </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/lights.webp" width="100%" alt="Podświetlenie modułów"></td>
     <td width="50%" valign="top"><b>Podświetlenie modułów</b><br>Włącza lub wyłącza podświetlenie modułów albo zmienia jego efekt lub kolor.</td>

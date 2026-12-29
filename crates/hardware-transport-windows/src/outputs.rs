@@ -18,6 +18,8 @@ enum HostCommand {
     Light { device: String, elements: Vec<ElementLight> },
     /// Percent for each control of the module, for lights that follow it.
     Levels { device: String, levels: Vec<Option<u8>> },
+    /// How strongly the music beats now, in percent.
+    Sound { pulse: u8 },
     ScreenBrightness { device: String, percent: u8 },
 }
 
@@ -32,6 +34,7 @@ struct Store {
     panel: Option<(u64, Vec<HostReport>)>,
     lights: HashMap<u16, Vec<ElementLight>>,
     levels: HashMap<u16, Vec<Option<u8>>>,
+    pulse: u8,
 }
 
 /// How often a module with lights is checked for a new color when nothing was sent.
@@ -85,6 +88,10 @@ impl Outputs {
                 self.store().levels.insert(device_kind(&device)?.0, levels);
                 return Ok(());
             }
+            HostCommand::Sound { pulse } => {
+                self.store().pulse = pulse;
+                return Ok(());
+            }
             HostCommand::ScreenBrightness { device, percent } => {
                 let (product, kind) = device_kind(&device)?;
                 (product, Part::ScreenBrightness, vec![screen_brightness_report(kind, percent)?])
@@ -125,6 +132,7 @@ impl Outputs {
         let Some(lights) = store.lights.get(&product) else { return (None, Duration::MAX) };
         let device = DeviceKind::from_vid_pid(crate::VENDOR_ID, product);
         if let Some(levels) = store.levels.get(&product) { sent.lights.set_levels(device, levels); }
+        sent.lights.set_pulse(store.pulse);
         let report = sent.lights.next(device, lights, now.duration_since(self.started).as_secs_f64(), now);
         let wait = sent.lights.wait(device, lights, now);
         // Nothing changed, so there is no need to look again at once.

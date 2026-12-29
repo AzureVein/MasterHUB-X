@@ -169,6 +169,10 @@ pub enum Task {
     /// File name of the program.
     MuteProgram(String, Switch),
     Brightness(Screens, Adjust),
+    /// Speakers built into the monitors.
+    MonitorVolume(Screens, Adjust),
+    /// The next thing that turning the knob does. The window knows the list.
+    NextTurn,
     /// Input of an external monitor, counted from 1. With two inputs they take turns.
     /// Another input of the same monitor, once the turning stops.
     TurnInput { monitor: usize, inputs: Vec<u8>, steps: i32 },
@@ -362,6 +366,11 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * step(BRIGHTNESS_STEP))) } else { adjust };
             adjust.map(|adjust| Task::Brightness(screens, adjust))
         }
+        ActionType::MonitorVolume => {
+            let screens = match param { "Główny ekran" => Screens::Main, "Ekran z kursorem" => Screens::Pointer, _ => Screens::All };
+            adjust.map(|adjust| Task::MonitorVolume(screens, adjust))
+        }
+        ActionType::NextTurn => Some(Task::NextTurn),
         ActionType::ModuleBrightness => {
             let adjust = if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * step(BRIGHTNESS_STEP))) } else { adjust };
             adjust.map(|adjust| Task::ModuleBrightness { screens: param != "Podświetlenie", lights: param != "Ekrany", adjust })
@@ -813,6 +822,9 @@ mod tests {
     #[test]
     fn brightness_and_power_follow_their_setting() {
         assert_eq!(task(ActionType::Brightness, "Wszystkie ekrany", Motion::Steps(-2)), Ok(Some(Task::Brightness(Screens::All, Adjust::By(-10)))));
+        assert_eq!(task(ActionType::MonitorVolume, "Główny ekran", Motion::Steps(3)), Ok(Some(Task::MonitorVolume(Screens::Main, Adjust::By(6)))));
+        assert_eq!(task(ActionType::MonitorVolume, "", Motion::Level { value: 40, change: 1 }), Ok(Some(Task::MonitorVolume(Screens::All, Adjust::To(40)))));
+        assert_eq!(task(ActionType::NextTurn, "", Motion::Once), Ok(Some(Task::NextTurn)));
         assert_eq!(task(ActionType::Brightness, "Ekran z kursorem", Motion::Level { value: 40, change: 1 }), Ok(Some(Task::Brightness(Screens::Pointer, Adjust::To(40)))));
         assert_eq!(task(ActionType::Lock, "", Motion::Once), Ok(Some(Task::Lock)));
         assert_eq!(["Uśpij", "Hibernuj"].map(|param| task(ActionType::Sleep, param, Motion::Once)), [false, true].map(|hibernate| Ok(Some(Task::Suspend { hibernate }))));

@@ -42,15 +42,17 @@ export interface HardwareEventPayload {
 }
 
 /** What the user does with a control. `turn` also covers moving a fader. */
-export type Gesture = 'press' | 'double' | 'hold' | 'turn' | MenuSlot;
+export type Gesture = 'press' | 'double' | 'hold' | 'turn' | TurnSlot | MenuSlot;
+/** The other things that one knob turns. */
+export type TurnSlot = 'turn-2' | 'turn-3' | 'turn-4';
 /** One of several functions on the dial, in the order of the numbers. */
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'keys' | 'text' | 'copyText' | 'scriptValue' | 'gauges' | 'stopSounds' | 'autoProfiles' | 'turnInput' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
+  | 'app' | 'keys' | 'text' | 'copyText' | 'scriptValue' | 'gauges' | 'stopSounds' | 'autoProfiles' | 'nextTurn' | 'turnInput' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
   | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away' | 'shutdown' | 'placeWindow' | 'windowSet' | 'windows' | 'windowView' | 'peekWindow' | 'screenPart' | 'clips' | 'crank'
   | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume' | 'spotifyPick' | 'spotifyBrowse' | 'claudeSession' | 'claudeAnswer' | 'claudeBrowse' | 'claudePrompt' | 'claudePick' | 'claudeStop' | 'claudeNew' | 'claudeLimit' | 'whatsappChat' | 'whatsappKeys' | 'whatsappUnread'
-  | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'seek' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
+  | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'monitorVolume' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'seek' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
 export interface Action {
   type: ActionType;
@@ -202,7 +204,7 @@ export interface KeyLook {
 
 /** The background of all keys or of the dial. */
 export interface Backdrop {
-  kind: 'none' | 'color' | 'gradient' | 'image';
+  kind: 'none' | 'color' | 'gradient' | 'image' | 'scene';
   color: string;
   /** The other end of the gradient, and its direction in degrees. */
   color2: string;
@@ -214,6 +216,23 @@ export interface Backdrop {
   /** Id of the file with the moving version of `image`. */
   animation?: string;
   smooth?: boolean;
+  /** A picture that the program draws all the time. */
+  scene?: Scene;
+}
+
+export type SceneId = 'drive' | 'warp' | 'plasma' | 'digits' | 'waves' | 'sparks' | 'circuit' | 'deep' | 'aurora' | 'snow' | 'lava' | 'pond';
+export interface Scene {
+  id: SceneId;
+  color: string;
+  color2: string;
+  /** Percent. */
+  speed: number;
+  /** How much there is of what moves, in percent. */
+  amount: number;
+  /** A press of a key makes waves. */
+  reacts: boolean;
+  /** It moves with the music. */
+  music: boolean;
 }
 
 export type ThemePart = 'background' | 'keys' | 'dial' | 'lights';
