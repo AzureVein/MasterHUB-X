@@ -2,6 +2,7 @@ import type { Face } from './ScreenFace.tsx';
 import { t } from './i18n.ts';
 import { controlName } from './model.ts';
 import { turnOf } from './orientation.ts';
+import { controlsIn, isDial, kindOfModule, moduleWith, partOf } from './units.ts';
 import type { HardwareEventPayload, ModuleId, Profile } from './types.ts';
 
 /** One thing to do with one element. */
@@ -11,12 +12,8 @@ export const trialId = ({ control, what }: Trial) => `${control}/${what}`;
 /** The ends of a fader. The very end is not needed, because an old fader may stop just before it. */
 const [LOW, HIGH] = [3, 97];
 
-const of = (prefix: string, count: number, ...what: Trial['what'][]): Trial[] => Array.from({ length: count }, (_, index) => what.map((item) => ({ control: `${prefix}-${index + 1}`, what: item }))).flat();
-const TRIALS: Record<ModuleId, Trial[]> = {
-  keys: of('button', 15, 'press'), dial: (['left', 'right', 'press'] as const).map((what) => ({ control: 'dial', what })),
-  knobs: of('knob', 3, 'left', 'right', 'press'), faders: of('fader', 5, 'high', 'low'), roller: of('roller', 2, 'up', 'down'),
-};
-export const trialsOf = (modules: ModuleId[]): Trial[] => modules.flatMap((id) => TRIALS[id]);
+const TRIALS: Record<ModuleId, Trial['what'][]> = { keys: ['press'], dial: ['left', 'right', 'press'], knobs: ['left', 'right', 'press'], faders: ['high', 'low'], roller: ['up', 'down'] };
+export const trialsOf = (modules: string[]): Trial[] => modules.flatMap((id) => controlsIn(id).flatMap((control) => TRIALS[kindOfModule(id)].map((what) => ({ control, what }))));
 
 export function instruction({ control, what }: Trial): string {
   const name = controlName(control);
@@ -41,7 +38,7 @@ export function silentNames(silent: Trial[], all: Trial[]): string[] {
 
 /** What the event proves to work. */
 export function answered({ controlType, controlIndex, eventType, direction, value }: HardwareEventPayload): Trial | undefined {
-  const control = controlType.startsWith('dial') ? 'dial' : `${controlType === 'knobButton' ? 'knob' : controlType}-${controlIndex}`;
+  const control = controlType.startsWith('dial') ? controlIndex ? `dial-${controlIndex}` : 'dial' : `${controlType === 'knobButton' ? 'knob' : controlType}-${controlIndex}`;
   if (eventType === 'buttonPressed' || eventType === 'dialButtonPressed') return { control, what: 'press' };
   if (eventType === 'faderValueChanged' || eventType === 'faderPosition') return value === null ? undefined : value <= LOW ? { control, what: 'low' } : value >= HIGH ? { control, what: 'high' } : undefined;
   if (eventType === 'rollerRotated') return direction === 'up' || direction === 'down' ? { control, what: direction } : undefined;
@@ -50,14 +47,14 @@ export function answered({ controlType, controlIndex, eventType, direction, valu
 }
 
 /** The screens during the test: each key has its number, so a broken screen is seen as well. */
-export function testFaces(profile: Profile, current: string | undefined, done: ReadonlySet<string>): Record<string, Face> {
+export function testFaces(profile: Profile, current: string | undefined, done: ReadonlySet<string>, modules: string[] = ['dial', 'keys']): Record<string, Face> {
   const face = (control: string): Face => {
-    const dial = control === 'dial';
+    const dial = isDial(control);
     const answers = done.has(control);
     return {
-      screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'), color: '#ffffff', textColor: '#ffffff', fill: control === current ? '#6a3fd8' : answers ? '#14532d' : '#24212e',
-      sign: { text: dial ? 'Dial' : control.split('-')[1] },
+      screen: dial ? 'dial' : 'key', turn: turnOf(profile, moduleWith(control)), color: '#ffffff', textColor: '#ffffff', fill: control === current ? '#6a3fd8' : answers ? '#14532d' : '#24212e',
+      sign: { text: dial ? 'Dial' : String(partOf(control)!.element + 1) },
     };
   };
-  return Object.fromEntries(['dial', ...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`)].map((control) => [control, face(control)]));
+  return Object.fromEntries(modules.filter((id) => ['dial', 'keys'].includes(kindOfModule(id))).flatMap(controlsIn).map((control) => [control, face(control)]));
 }

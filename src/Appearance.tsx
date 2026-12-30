@@ -1,8 +1,10 @@
+import { isDial } from './units';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, CircleSlash, Clock, CopyCheck, Disc3, Gauge, ImagePlus, Palette, Plus, RotateCcw, Search, Timer, Trash2, WandSparkles } from 'lucide-react';
+import { ChevronDown, CircleSlash, Clock, CopyCheck, Disc3, Gauge, ImagePlus, Palette, Plus, RotateCcw, Search, Timer, Trash2, WandSparkles, SquareStack } from 'lucide-react';
 import { keepAnimation } from './animations';
 import { MOST_LINES } from './caption';
-import { lookKey, type DialState } from './dialMenu';
+import { hasMenu, lookKey, type DialState } from './dialMenu';
+import { AvatarButton } from './AvatarButton';
 import { readPicture } from './faces';
 import { errorText, t } from './i18n';
 import { iconFilter } from './iconSearch';
@@ -95,6 +97,7 @@ export function PictureField({ label, screen, image, placing = {}, onChange, onP
     <><div className="field"><span>{label ?? t('Obrazek')}</span><div className="field-row">
       {image && <img className={`picture ${screen}`} src={image} alt="" />}
       <button className="button field-button" onClick={() => input.current?.click()}><ImagePlus size={18} />{image ? t('Zmień') : t('Wybierz obrazek')}</button>
+      {screen === 'dial' && <AvatarButton onFile={load} notify={notify} />}
       {image && <button className="button field-button" onClick={() => onChange({ image: undefined, placing: undefined, animation: undefined })} aria-label={t('Usuń obrazek')} title={t('Usuń obrazek')}><Trash2 size={18} /></button>}
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml" hidden onChange={(event) => { void load(event.target.files?.[0]); event.target.value = ''; }} />
     </div></div>
@@ -146,6 +149,9 @@ const CHANGED: Record<StyleName | 'image', string> = {
   color: 'kolor ikony', gaugeColor: 'kolor wskaźnika', textColor: 'kolor tekstu', filled: 'wypełniona ikona', mainSize: 'rozmiar ikony', font: 'czcionka', textSize: 'rozmiar tekstu', fill: 'tło', fill2: '', angle: '', frame: 'ramka', image: 'obrazek', round: 'zaokrąglone rogi',
 };
 
+/** The look of several keys changes together, or can begin to. */
+export type SeveralKeys = { count: number; all: () => void; end: () => void } | { start: () => void };
+
 interface AppearanceProps {
   control: string;
   /** Matters only for the dial with several functions, where each has a look of its own. */
@@ -162,17 +168,18 @@ interface AppearanceProps {
   onNewTheme: (look: KeyLook) => void;
   /** Opens the choice of the keys that take over this look. */
   onCopyLook: (control: string) => void;
+  several?: SeveralKeys;
   notify: (message: string) => void;
 }
 
 /** Everything about the screen of one key or of the dial. What is not changed here comes from the theme. */
-export function Appearance({ control, gesture, profile, names, displays, state, shared, edit, theme, onTheme, onNewTheme, onCopyLook, notify }: AppearanceProps) {
+export function Appearance({ control, gesture, profile, names, displays, state, shared, edit, theme, onTheme, onNewTheme, onCopyLook, several, notify }: AppearanceProps) {
   const key = lookKey(control, gesture);
   const look = profile.looks[key] ?? {};
   const style = themeStyle(profile, control);
   const bindings = profile.bindings[control] ?? {};
-  const dial = control === 'dial';
-  const isMenu = dial && profile.dialMenu;
+  const dial = isDial(control);
+  const isMenu = hasMenu(profile, control);
   const action = isMenu ? bindings[gesture] : bindings.press ?? (dial ? bindings.turn : undefined);
   const hasTimer = isMenu ? isTimer(action) : gesturesOf(control).some(([id]) => isTimer(bindings[id]));
   /** An action that shows the song needs no choice of its own. */
@@ -245,8 +252,10 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
     {([['usual', t('Zwykły'), 'off'], ...(withOn ? [['on', t('Włączone'), 'on']] as const : [])] as const).map(([id, name, status]) => <button key={id} data-face={id} aria-pressed={editing === id} onClick={() => setEditing(id)}><ScreenFace face={faceOf(profile, control, state, names, { ...live, met: undefined, ...(withOn ? { widget: undefined, status } : {}) })} size={48} withImage /><span>{name}</span></button>)}
     {rules.map((rule, index) => <button key={index} data-face={`when-${index}`} title={conditionText(rule.if)} aria-pressed={editing === index} onClick={() => setEditing(index)}><ScreenFace face={faceOf(profile, control, state, names, { ...live, met: index })} size={48} withImage /><span>{conditionText(rule.if)}</span></button>)}
   </div>;
+  const together = several && 'count' in several && <div className="several" data-field="several" role="status"><b>{t('Zmieniasz przyciski: {0}', several.count)}</b><small>{t('Klikaj przyciski na module, żeby je dodać albo odjąć.')}</small>
+    <div className="field-row"><button className="button small" data-field="several-all" onClick={several.all}>{t('Wszystkie')}</button><button className="button small" data-field="several-end" onClick={several.end}>{t('Zakończ')}</button></div></div>;
   if (editing !== 'usual') return (
-    <section className="part"><h2>{t('Wygląd')}</h2>
+    <section className="part"><h2>{t('Wygląd')}</h2>{together}
       {faces}
       {typeof editing === 'number' && <ConditionFields condition={rules[editing].if} isMissing={displays.isMissing} onChange={(condition) => changeRules(rules.map((item, index) => index === editing ? { ...item, if: condition } : item), `when-${editing}-if`)} notify={notify} />}
       <p className="hint">{t('Czego tu nie zmienisz, zostaje ze zwykłego wyglądu.')}{editing !== 'on' && rules.length > 1 && ` ${t('Gdy spełnionych jest kilka warunków, liczy się pierwszy.')}`}</p>
@@ -271,6 +280,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
   );
   return (
     <section className="part">
+      {together}
       <div className="part-head"><h2>{t('Wygląd')}</h2>{shared && Object.keys(bindings).length > 1 && <small>{t('wspólny dla wszystkich akcji')}</small>}</div>
       {faces}
       <div className="from-theme"><span>{t('Motyw')}: <b>{themeName(theme)}</b><small>{changed.length ? t('Zmienione tutaj: {0}', changed.join(', ')) : t('Bez zmian na tym ekranie')}</small></span>
@@ -340,6 +350,7 @@ export function Appearance({ control, gesture, profile, names, displays, state, 
         {!dial && changed.length > 0 && <button className="button" data-field="new-theme" onClick={() => onNewTheme(look)}><Palette size={18} />{t('Zrób z tego motyw')}</button>}
       </Fold>}
       {!isSong && rules.length < LOOK_RULES && <button className="button quiet" data-field="add-when" onClick={addRule}><Plus size={18} />{t('Inny wygląd, gdy…')}</button>}
+      {several && 'start' in several && <button className="button quiet" data-field="several-start" title={t('To samo zrobi kliknięcie przycisku z klawiszem Ctrl.')} onClick={several.start}><SquareStack size={18} />{t('Zmień kilka przycisków naraz')}</button>}
       {!dial && Object.keys(look).length > 0 && <button className="button quiet" data-field="copy-look" onClick={() => onCopyLook(control)}><CopyCheck size={18} />{t('Skopiuj wygląd na inne')}</button>}
     </section>
   );

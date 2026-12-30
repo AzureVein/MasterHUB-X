@@ -129,6 +129,16 @@ export function pruneFolders(profile: Profile, kept: string[] = []): Profile {
   return { ...profile, pages: pages.map((page) => page.parent && page.parent !== ROOT_PAGE && !reached.has(page.parent) ? { ...page, parent: ROOT_PAGE } : page) };
 }
 
+/** Puts a page before another one, or at the end. The first page always stays first, and folders have no order. */
+export function movePage(profile: Profile, id: string, before?: string): Profile {
+  const page = profile.pages.find((item) => item.id === id);
+  if (!page || isFolder(page) || id === before) return profile;
+  const pages = profile.pages.filter((item) => item !== page);
+  const at = pages.findIndex((item) => item.id === before);
+  pages.splice(at < 0 ? pages.length : at, 0, page);
+  return pages.every((item, index) => item === profile.pages[index]) ? profile : { ...profile, pages };
+}
+
 /** Removes the page together with the actions that open it and the folders inside. */
 export function removePage(profile: Profile, pageId: string, kept: string[] = []): Profile {
   const clean = (all: Record<string, Bindings>) => Object.fromEntries(Object.entries(all).map(([control, bindings]) => [
@@ -147,6 +157,9 @@ export function removePage(profile: Profile, pageId: string, kept: string[] = []
 export function targetPage(profile: Profile, current: string, target: string): string | null {
   const ids = [ROOT_PAGE, ...topPages(profile).map((page) => page.id)];
   const path = pagePath(profile, current);
+  // A fader has a place for every page.
+  const level = /^at-(\d+)$/.exec(target);
+  if (level) return ids[Math.min(ids.length - 1, Math.floor(Number(level[1]) * ids.length / 100))];
   if (target === PARENT_PAGE) return path.at(-2) ?? ROOT_PAGE;
   const step = target === 'next' ? 1 : target === 'previous' ? -1 : 0;
   if (step) return ids[(Math.max(0, ids.indexOf(path[0])) + step + ids.length) % ids.length];

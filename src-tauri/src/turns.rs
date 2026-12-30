@@ -2,7 +2,7 @@
 //! come from HubDeck. Only the pictures on the way are made here. The press that changed the page has already done its work.
 
 use crate::animations::Player;
-use crate::outputs::{encode_frame, encode_panel, encode_still, Outputs};
+use crate::outputs::{encode_frame, encode_panel, encode_still, key_name, key_of, Outputs};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -66,16 +66,21 @@ struct Stage {
     /// Still pictures on the screens, in RGBA.
     pictures: BTreeMap<String, Arc<[u8]>>,
     turns: BTreeMap<String, Turn>,
-    page: Option<PageTurn>,
-    /// Grows with every change of the pictures.
-    version: u64,
+    /// By the module of keys, as each has its own page.
+    pages: BTreeMap<u8, PageTurn>,
+    /// Grows with every change of the pictures on a module of keys.
+    versions: BTreeMap<u8, u64>,
+}
+
+impl Stage {
+    fn touch(&mut self, screen: &str) { if let Some((module, _)) = key_of(screen) { *self.versions.entry(module).or_default() += 1; } }
 }
 
 #[derive(Default)]
 pub struct Turner { stage: Mutex<Stage>, changed: Condvar }
 
-/// The key of a screen, from 0.
-pub(crate) fn key_of(screen: &str) -> Option<usize> { screen.strip_prefix("button-")?.parse::<usize>().ok()?.checked_sub(1).filter(|key| *key < 15) }
+/// The key of a screen on this module, from 0.
+pub(crate) fn key_on(module: u8, screen: &str) -> Option<usize> { key_of(screen).filter(|(own, _)| *own == module).map(|(_, key)| key) }
 
 fn corner(key: usize) -> (usize, usize) { (COLUMNS[key % 5], ROWS[key / 5]) }
 
@@ -93,31 +98,32 @@ impl Turner {
     /// Something else is on the screen now.
     pub fn forget(&self, screen: &str) {
         let mut stage = self.stage();
-        stage.version += 1;
+        stage.touch(screen);
         stage.turns.remove(screen);
         stage.pictures.remove(screen);
-        if let Some(page) = &mut stage.page { page.lines.remove(screen); }
+        for page in stage.pages.values_mut() { page.lines.remove(screen); }
     }
 
-    /// The still pictures of the keys as they are now, with a number that grows when they change. `None` while the page changes.
-    pub(crate) fn stills(&self, now: Instant) -> Option<(u64, Vec<(usize, Arc<[u8]>)>)> {
+    /// The still pictures of the keys of a module as they are now, with a number that grows when they change. `None` while the page changes.
+    pub(crate) fn stills(&self, module: u8, now: Instant) -> Option<(u64, Vec<(usize, Arc<[u8]>)>)> {
         let mut stage = self.stage();
-        if stage.page.is_some() { return None; }
-        if stage.turns.keys().any(|screen| key_of(screen).is_some()) { stage.version += 1; }
+        if stage.pages.contains_key(&module) { return None; }
+        if stage.turns.keys().any(|screen| key_on(module, screen).is_some()) { *stage.versions.entry(module).or_default() += 1; }
         let pictures = stage.pictures.iter().filter_map(|(screen, picture)| {
+            let key = key_on(module, screen)?;
             let turned = stage.turns.get(screen).map(|turn| between(&turn.old, &turn.new, now.saturating_duration_since(turn.start).as_secs_f32() / TURN.as_secs_f32()).into());
-            Some((key_of(screen)?, turned.unwrap_or_else(|| picture.clone())))
+            Some((key, turned.unwrap_or_else(|| picture.clone())))
         }).collect();
-        Some((stage.version, pictures))
+        Some((stage.versions.get(&module).copied().unwrap_or_default(), pictures))
     }
 
     /// Shows a still picture, at once or by turning. `last` is its command for the transport.
     pub fn show(&self, screen: &str, pixels: &[u8], last: String, turning: bool, now: Instant, outputs: &Outputs) {
         let mut stage = self.stage();
-        stage.version += 1;
+        stage.touch(screen);
         let new: Arc<[u8]> = pixels.into();
         let old = stage.pictures.insert(screen.into(), new.clone()).filter(|old| turning && old.len() == new.len() && *old != new);
-        if let (Some(page), Some(key)) = (&mut stage.page, key_of(screen)) {
+        if let Some((page, key)) = key_of(screen).and_then(|(module, key)| Some((stage.pages.get_mut(&module)?, key))) {
             // The page is still changing, so the picture joins it.
             paste(&mut page.new, key, pixels);
             page.lines.insert(screen.into(), last);
@@ -133,26 +139,26 @@ impl Turner {
         self.changed.notify_all();
     }
 
-    /// Changes all keys together. `lines` are the commands with their pictures.
-    fn show_page(&self, pictures: &[u8], lines: Vec<String>, change: impl FnOnce(Vec<u8>, Vec<u8>) -> PageTurn, now: Instant) {
+    /// Changes all keys of a module together. `lines` are the commands with their pictures.
+    fn show_page(&self, module: u8, pictures: &[u8], lines: Vec<String>, change: impl FnOnce(Vec<u8>, Vec<u8>) -> PageTurn, now: Instant) {
         let mut stage = self.stage();
-        stage.version += 1;
+        *stage.versions.entry(module).or_default() += 1;
         // A change that has not ended goes on from what is on the screens.
-        let old = stage.page.take().map(|page| page.at(now).unwrap_or(page.new)).unwrap_or_else(|| {
+        let old = stage.pages.remove(&module).map(|page| page.at(now).unwrap_or(page.new)).unwrap_or_else(|| {
             let mut panel = vec![0; PANEL_BYTES];
-            for (screen, picture) in &stage.pictures { if let Some(key) = key_of(screen) { paste(&mut panel, key, picture); } }
+            for (screen, picture) in &stage.pictures { if let Some(key) = key_on(module, screen) { paste(&mut panel, key, picture); } }
             panel
         });
         let mut new = vec![0; PANEL_BYTES];
         for (key, picture) in pictures.chunks_exact(KEY_BYTES).enumerate() {
-            let screen = format!("button-{}", key + 1);
+            let screen = key_name(module, key);
             paste(&mut new, key, picture);
             stage.turns.remove(&screen);
             stage.pictures.insert(screen, picture.into());
         }
         let mut page = change(old, new);
-        page.lines = lines.into_iter().enumerate().map(|(key, line)| (format!("button-{}", key + 1), line)).collect();
-        stage.page = Some(page);
+        page.lines = lines.into_iter().enumerate().map(|(key, line)| (key_name(module, key), line)).collect();
+        stage.pages.insert(module, page);
         self.changed.notify_all();
     }
 
@@ -172,26 +178,28 @@ impl Turner {
         pictures
     }
 
-    /// One picture of the changing page. The last one is followed by the pictures of the keys, which stay.
-    fn due_page(stage: &mut Stage, now: Instant, outputs: &Outputs) {
-        let Some(page) = &stage.page else { return };
-        let (panel, quality) = match page.at(now) { Some(panel) => (panel, 82), None => (page.new.clone(), 92) };
-        match encode_panel(&panel, WIDTH as u16, HEIGHT as u16, quality) {
-            Ok(line) => outputs.send_once(&line),
-            Err(error) => eprintln!("[TURN-ERROR] page: {error}"),
+    /// One picture of each changing page. The last one is followed by the pictures of the keys, which stay.
+    fn due_pages(stage: &mut Stage, now: Instant, outputs: &Outputs) {
+        let mut done = Vec::new();
+        for (module, page) in &stage.pages {
+            let (panel, quality) = match page.at(now) { Some(panel) => (panel, 82), None => { done.push(*module); (page.new.clone(), 92) } };
+            match encode_panel(*module, &panel, WIDTH as u16, HEIGHT as u16, quality) {
+                Ok(line) => outputs.send_once(&line),
+                Err(error) => eprintln!("[TURN-ERROR] page: {error}"),
+            }
         }
-        if quality == 92 { if let Some(page) = stage.page.take() { for (screen, line) in page.lines { outputs.set_line(screen, &line); } } }
+        for module in done { for (screen, line) in stage.pages.remove(&module).map(|page| page.lines).unwrap_or_default() { outputs.set_line(screen, &line); } }
     }
 
     pub fn start(app: AppHandle) {
-        std::thread::spawn(move || {
+        crate::guard::vital(&app.clone(), "turns", move || {
             let turner = app.state::<Turner>();
             let mut stage = turner.stage();
             loop {
-                if stage.turns.is_empty() && stage.page.is_none() { stage = turner.changed.wait(stage).unwrap_or_else(|poisoned| poisoned.into_inner()); continue; }
+                if stage.turns.is_empty() && stage.pages.is_empty() { stage = turner.changed.wait(stage).unwrap_or_else(|poisoned| poisoned.into_inner()); continue; }
                 let began = Instant::now();
                 let outputs = app.state::<Outputs>();
-                Turner::due_page(&mut stage, began, &outputs);
+                Turner::due_pages(&mut stage, began, &outputs);
                 for (screen, line) in Turner::due(&mut stage, began) { outputs.set_line(screen, &line); }
                 drop(stage);
                 std::thread::sleep(STEP.saturating_sub(began.elapsed()));
@@ -201,23 +209,24 @@ impl Turner {
     }
 }
 
-/// The body holds the RGBA pixels of the 15 keys, one after another.
+/// The body holds the RGBA pixels of the 15 keys of a module, one after another.
 #[tauri::command]
 pub fn turn_page(request: Request<'_>, player: State<'_, Player>, turner: State<'_, Turner>) -> Result<(), String> {
     let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok()).unwrap_or_default();
     let (InvokeBody::Raw(pixels), Some(motion)) = (request.body(), Motion::named(header("motion"))) else { return Err("Obraz dotarł w złym formacie.".into()) };
     if pixels.len() != KEY_BYTES * 15 { return Err("Obraz ma zły rozmiar.".into()); }
     let from = header("from").parse().ok().filter(|key| *key < 15).unwrap_or(7);
+    let module = header("module").parse().ok().filter(|module| *module < 8).unwrap_or(0);
     let turned = header("turned").parse().unwrap_or(0);
     let (forward, fresh) = (header("back") != "1", header("fresh") == "1");
-    let lines = pixels.chunks_exact(KEY_BYTES).enumerate().map(|(key, picture)| encode_still(&format!("button-{}", key + 1), picture)).collect::<Result<Vec<_>, _>>()?;
+    let lines = pixels.chunks_exact(KEY_BYTES).enumerate().map(|(key, picture)| encode_still(&key_name(module, key), picture)).collect::<Result<Vec<_>, _>>()?;
     for key in 0..15 {
-        let screen = format!("button-{}", key + 1);
+        let screen = key_name(module, key);
         if let Some(picture) = player.take(&screen) { turner.stage().pictures.insert(screen, picture.into()); }
     }
     let now = Instant::now();
     // A trial of the motion goes out from dark keys, because the page stays the same.
-    turner.show_page(pixels, lines, |old, new| PageTurn { old: if fresh { vec![0; PANEL_BYTES] } else { old }, new, lines: BTreeMap::new(), start: now, motion, from, turned, forward }, now);
+    turner.show_page(module, pixels, lines, |old, new| PageTurn { old: if fresh { vec![0; PANEL_BYTES] } else { old }, new, lines: BTreeMap::new(), start: now, motion, from, turned, forward }, now);
     Ok(())
 }
 
@@ -357,16 +366,28 @@ mod tests {
         let lines = || (1..=15).map(|key| format!("line-{key}")).collect::<Vec<_>>();
         let change = |start| move |old, new| PageTurn { old, new, start, ..page(Motion::Fade, 0, true) };
         turner.show("button-3", &picture(50), "old".into(), false, now, &outputs);
-        turner.show_page(&vec![100; KEY_BYTES * 15], lines(), change(now), now);
-        assert_eq!(pixel(&turner.stage().page.as_ref().unwrap().old, 203, 1), [50; 3]);
+        turner.show_page(0, &vec![100; KEY_BYTES * 15], lines(), change(now), now);
+        assert_eq!(pixel(&turner.stage().pages[&0].old, 203, 1), [50; 3]);
         // A clock ticks on the way.
         turner.show("button-3", &picture(120), "tick".into(), false, now, &outputs);
         let mut stage = turner.stage();
-        assert_eq!(stage.page.as_ref().unwrap().lines["button-3"], "tick");
-        Turner::due_page(&mut stage, now, &outputs);
-        assert!(stage.page.is_some());
-        Turner::due_page(&mut stage, now + Duration::from_secs(1), &outputs);
-        assert!(stage.page.is_none() && stage.pictures.len() == 15);
+        assert_eq!(stage.pages[&0].lines["button-3"], "tick");
+        Turner::due_pages(&mut stage, now, &outputs);
+        assert!(!stage.pages.is_empty());
+        Turner::due_pages(&mut stage, now + Duration::from_secs(1), &outputs);
+        assert!(stage.pages.is_empty() && stage.pictures.len() == 15);
+    }
+
+    #[test]
+    fn a_page_changes_only_the_keys_of_its_module() {
+        let (turner, outputs, now) = (Turner::default(), Outputs::default(), Instant::now());
+        turner.show("button-1", &picture(50), "first".into(), false, now, &outputs);
+        let before = turner.stills(0, now).unwrap().0;
+        turner.show_page(1, &vec![100; KEY_BYTES * 15], (0..15).map(|key| format!("line-{key}")).collect(), |old, new| PageTurn { old, new, start: now, ..page(Motion::Fade, 0, true) }, now);
+        assert!(turner.stills(1, now).is_none());
+        let (version, stills) = turner.stills(0, now).unwrap();
+        assert_eq!((version, stills.len(), stills[0].1[0]), (before, 1, 50));
+        assert!(turner.stage().pages[&1].lines.contains_key("button-16") && turner.stage().pictures.contains_key("button-30"));
     }
 
     #[test]

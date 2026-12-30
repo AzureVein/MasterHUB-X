@@ -16,6 +16,11 @@ const picture = (css, id) => `<div class="w" data-w="${id}" style="${css}"><img 
 const pictures = (s) => s.change("for(const e of show.querySelectorAll('[data-pic]'))e.src=__samples.pictures['#'+e.dataset.pic]");
 const live = (s) => s.page.run("__emit('pictures',__samples.pictures)");
 
+/** Open tabs, one of them in each window. */
+const tabs = (open) => `window.__tabs=[['#1:1','Morning news'],['#1:2','Train times'],['#1:3','Soup recipes'],['#3:1','Holiday photos']].map(([id,title])=>({id,title,program:'browser.exe',active:id==='${open}'||id==='#3:1'}))`;
+const pageOf = (id, title, color) => win('left:28px;top:50px;width:326px;height:290px', title, lines(6), color).replace('class="w', `data-tab="${id}" class="w`);
+const PAGES = pageOf(1, 'Morning news', '#7a55e8') + pageOf(2, 'Train times', '#3bb2e6').replace('style="', 'style="opacity:0;') + pageOf(3, 'Soup recipes', '#e0a52f').replace('style="', 'style="opacity:0;');
+
 export const computer = {
   // ---------- programs and files ----------
   programs: scene(['app', 'folder', 'web'], { actions: [on('app', 'mail.exe', 'Mail'), on('folder', 'D:\\Photos', 'Photos'), on('web', 'https://example.com', 'News'), on('app', 'notes.exe', 'Notes')],
@@ -118,6 +123,17 @@ export const computer = {
     await s.press(B, async () => { await s.emit('action-sheet', null); await s.into('[data-w="1"]', 'scale(.85)'); }); await s.wait(800);
     await s.down(C); await s.into('[data-w="3"]', 'scale(.9)'); await s.wait(900); await s.out('[data-w="3"]'); await s.up(C); await s.wait(300);
   }, { before: async (s) => { await pictures(s); await live(s); } }),
+  tabs: scene(['tabs'], { actions: [on('tabs'), on('web', 'https://example.com', 'News'), on('copy')], prepare: tabs('#1:1'), screen: PAGES },
+  async (s) => {
+    await s.press(A, async () => { await s.emit('action-sheet', 'tabs'); await s.pass(1); await live(s); }); await s.wait(1500);
+    await s.press(C, async () => { await s.emit('action-sheet', null); await s.into('[data-tab="2"]'); }); await s.wait(1200);
+  }),
+  'tab-dial': scene(['tabTurn'], { dial: { turn: { type: 'tabTurn' } }, prepare: tabs('#1:1'), screen: PAGES },
+  async (s) => {
+    await s.turn('dial', 1, () => s.emit('action-tabs', { by: 1, to: null })); await s.wait(800);
+    for (let i = 0; i < 2; i++) { await s.turn('dial', 1, () => s.emit('dial-guest', { type: 'turn', steps: 1 })); await s.wait(800); }
+    await s.press('dial', async () => { await s.emit('dial-guest', { type: 'down' }); await s.emit('dial-guest', { type: 'up' }); await s.into('[data-tab="3"]'); }); await s.wait(1000);
+  }),
   'screen-part': scene(['screenPart'], { actions: [on('screenPart', '1\n0 0 5000 5000', 'Map'), on('windows')], screen: '<canvas data-map width="600" height="600" style="position:absolute;inset:0;width:100%;height:100%"></canvas><div style="position:absolute;left:104px;top:120px;width:170px;height:170px;border:2px dashed #fff;border-radius:6px"></div>' },
   async (s) => { for (let i = 1; i < 26; i++) { await map(s, i); await s.wait(100); } }, { before: (s) => map(s, 0), last: 500 }),
 
@@ -151,15 +167,32 @@ export const computer = {
   async (s) => { await s.press('dial', () => s.emit('computer-leaves', { way: 'turnOff', leftMs: 10000 })); await s.wait(3200); await s.press('dial', () => s.emit('computer-leaves', null)); await s.wait(500); }),
   away: scene(['away'], { actions: [on('away'), on('mute'), on('play')], screen: win('left:22px;top:36px;width:220px;height:150px', 'Chat', lines(4), '#7a55e8') + win('left:130px;top:150px;width:230px;height:190px', 'Video', '<div style="height:120px;border-radius:6px;background:linear-gradient(140deg,#ff8a3d,#3b1d8f)"></div>', '#e4456b') + '<div data-in class="chip" style="position:absolute;left:22px;bottom:18px">Microphone muted, music paused</div>' },
   async (s) => { await s.press(A, async () => { await s.emit('away', { on: true, microphoneMuted: true }); await s.computer({ microphoneMuted: true }); await s.move('.w', [{ transform: 'none', opacity: 1 }, { transform: 'translateY(240px) scale(.7)', opacity: 0 }], 350); await s.into('[data-in]'); }); await s.wait(1500); await s.press(A, async () => { await s.emit('away', { on: false, microphoneMuted: false }); await s.computer(); await s.move('.w', [{ transform: 'translateY(240px) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], 350); await s.out('[data-in]'); }); await s.wait(600); }, { before: (s) => s.computer() }),
+  camera: scene(['camera', 'cameraSet'], { knob: { turn: { type: 'camera', param: 'Zoom' }, press: { type: 'cameraSet', param: '\n100' } }, more: clock, screen: '<div style="position:absolute;inset:0;overflow:hidden;background:linear-gradient(150deg,#3b5b8f,#6b4a8f)"><div data-view class="mid" style="inset:0;font-size:96px;transition:transform .12s">🧑‍💻</div></div><div class="chip" data-text style="position:absolute;left:20px;bottom:18px;background:#000a">Webcam</div>' },
+  async (s) => {
+    const to = async (value) => { await s.emit('camera-level', { control: 'knob-1', part: 'zoom', value, lowest: 100, percent: (value - 100) / 3 }); await s.change(`show.querySelector('[data-view]').style.transform='scale(${value / 100})'`); };
+    await s.turn('knob-1', 12, (i) => to(100 + i * 12)); await s.wait(700); await s.turn('knob-1', -5, (i) => to(244 + i * 12)); await s.wait(700);
+    await s.press('knob-1', async () => { await s.change("show.querySelector('[data-view]').style.transform='none'"); await s.html('[data-text]', '<span class="ok">✓ Day settings</span>'); }); await s.wait(1500);
+  }),
   brightness: scene(['brightness'], { dial: { turn: { type: 'brightness' } }, screen: `<div data-page style="position:absolute;inset:0;background:linear-gradient(#7cc7ff,#dff3ff 55%,#3f9d6a 56%);transition:filter .12s"></div><div class="chip" data-text style="position:absolute;left:150px;bottom:20px;background:#000a">50%</div>` },
   async (s) => { const to = async (v) => { await s.levels({ dial: v }); await s.text('[data-text]', `${v}%`); await s.change(`show.querySelector('[data-page]').style.filter='brightness(${0.25 + v * 0.0085})'`); }; await s.turn('dial', 10, (i) => to(50 + i * 5)); await s.wait(300); await s.turn('dial', -16, (i) => to(100 + i * 5)); await s.wait(200); await s.turn('dial', 8, (i) => to(20 + i * 5)); }, { before: (s) => s.levels({ dial: 50 }).then(() => s.change("show.querySelector('[data-page]').style.filter='brightness(.675)'")) }),
 
   'monitor-volume': scene(['monitorVolume'], { knob: { turn: { type: 'monitorVolume' } }, more: clock, screen: middle('<div style="font-size:84px">🖥️</div>' + meter('Monitor', 0.4)) },
   async (s) => { const to = (v) => Promise.all([s.levels({ 'knob-1': v }), s.level('Monitor', v / 100)]); await s.turn('knob-1', 12, (i) => to(40 + i * 4)); await s.wait(400); await s.turn('knob-1', -10, (i) => to(88 + i * 4)); }, { before: (s) => s.levels({ 'knob-1': 40 }) }),
 
+  'clip-save': scene(['clipSave'], { actions: [on('clipSave', 'NVIDIA'), on('mute'), on('screenshot')], screen: '<img class="cover" data-game style="position:absolute;inset:0;width:100%;height:100%;border-radius:0">' + '<div data-in class="chip" style="position:absolute;right:18px;top:18px;background:#101a14e6"><span class="ok">✓</span> Red Rally 2026-03-16.mp4</div>' },
+  async (s) => { await s.press(A, () => s.emit('action-clip', [A, 'saving'])); await s.wait(1300); await s.emit('action-clip', [A, 'saved']); await s.into('[data-in]'); await s.wait(1600); }, { before: (s) => s.change("show.querySelector('[data-game]').src=__samples.games[1].picture") }),
+
   // ---------- modules and pages ----------
   'next-turn': wide(['nextTurn'], { actions: { 'button-1': on('copy'), 'button-2': on('paste'), 'button-3': on('play'), 'knob-1': { turn: { type: 'volume' }, 'turn-2': { type: 'microphone' }, 'turn-3': { type: 'brightness' }, press: { type: 'nextTurn' } } } },
   async (s) => { const next = (v) => s.press('knob-1', async () => { await s.emit('action-next-turn', 'knob-1'); await s.levels({ 'knob-1': v }); }); let v = 40; const by = (n) => s.turn('knob-1', n, async (i) => s.levels({ 'knob-1': v + i * 4 })); await by(6); await s.wait(300); v = 70; await next(v); await s.wait(700); await by(-6); v = 30; await next(v); await s.wait(700); await by(6); await next(64); await s.wait(700); }, { before: (s) => s.levels({ 'knob-1': 40 }) }),
+  'page-turn': wide(['pageTurn'], { actions: { ...keys(on('copy'), on('paste'), on('mute'), on('windows'), on('screenshot'), on('undo')), 'knob-1': { turn: { type: 'pageTurn' } } }, pages: [{ id: 'mus', name: 'Music', theme: 'neon', bindings: keys(on('play'), on('previous'), on('next'), on('shuffle'), on('repeat'), on('stop')), looks: {} }, { id: 'wor', name: 'Work', theme: 'forest', bindings: keys(on('text', '', 'Reply'), on('zoomIn'), on('zoomOut'), on('cut'), on('redo'), on('lock')), looks: {} }] },
+  async (s) => { for (const [page, by] of [['mus', 2], ['wor', 2], ['mus', -2], ['root', -2]]) { await s.turn('knob-1', by, async (i) => { if (Math.abs(i) === 2) await s.emit('action-open-page', page); }); await s.wait(1000); } }),
+  'keep-place': scene(['keepPlace'], { actions: [{ press: { type: 'folder', param: 'D:\\Photos', name: 'Photos' }, hold: { type: 'keepPlace' } }, on('copy'), on('paste')], screen: win('left:24px;top:40px;width:330px;height:270px', 'Work', lines(9), '#7a55e8') },
+  async (s) => { await s.press(A, async () => { await s.wait(1200); await s.emit('action-keep-place', [A, { kind: 'folder', path: 'D:\\Work' }]); await s.move('.w', [{ boxShadow: '0 0 0 0 #a98bff' }, { boxShadow: '0 0 0 5px #a98bff' }, { boxShadow: '0 0 0 0 #a98bff' }], 700); }); await s.wait(1500); }),
+  'night-mode': wide(['nightMode'], { settings: { night: { auto: false, screens: 35, lights: 30, theme: 'deep' } }, actions: { 'button-1': on('nightMode', 'Przełącz'), 'button-2': on('copy'), 'button-3': on('paste'), 'button-6': on('play'), 'button-7': on('windows') } },
+  async (s) => { const dim = (level) => s.change(`for(const e of document.querySelectorAll('[data-control^=button-],[data-control=dial]'))e.style.filter='brightness(${level})'`); await s.press('button-1', async () => { await s.emit('action-night-mode', true); await dim(0.5); }); await s.wait(1700); await s.press('button-1', async () => { await s.emit('action-night-mode', false); await dim(1); }); await s.wait(700); }),
+  'other-side': wide(['otherSide'], { actions: { 'button-1': { press: { type: 'mute' }, double: { type: 'otherSide', param: '5 s' } }, 'button-2': on('copy'), 'button-3': on('paste'), 'button-6': on('play'), 'button-7': { press: { type: 'windows' }, hold: { type: 'otherSide', param: '5 s' } } }, sides: { 'button-1:back': { show: { type: 'clock' }, frame: '#a98bff' }, 'button-7:back': { show: { type: 'gauge', metric: 'cpu' } } } },
+  async (s) => { await s.emit('display-tick', { cpu: { value: 38 } }); for (const key of ['button-1', 'button-7']) { await s.press(key, () => s.emit('action-other-side', key)); await s.wait(1500); } await s.press('button-1', () => s.emit('action-other-side', 'button-1')); await s.wait(500); await s.press('button-7', () => s.emit('action-other-side', 'button-7')); await s.wait(500); }),
   lights: wide(['moduleLight'], { actions: { 'button-1': on('moduleLight', 'Następny efekt', 'Effect'), 'button-2': on('moduleLight', 'Następny kolor', 'Colour') } },
   async (s) => { for (const change of ['Następny kolor', 'Następny kolor', 'Tęcza']) { await s.press('button-2', () => s.emit('action-module-light', change)); await s.wait(change === 'Tęcza' ? 1500 : 700); } }),
   profile: wide(['profile', 'autoProfiles'], { actions: { 'button-1': on('profile', 'b', 'Film'), 'button-2': on('copy'), 'button-3': on('paste') }, other: { ...keys(on('profile', 'a', 'Desk'), on('play'), on('previous'), on('next'), on('stop'), on('mute'), on('shuffle'), on('repeat')) } },

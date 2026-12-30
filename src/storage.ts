@@ -1,4 +1,7 @@
+import { readHubs, type HubSetup } from './hubs.ts';
+import { isDial, partOf } from './units.ts';
 import { validPort } from './api.ts';
+import { isProvider, type Provider } from './assistants.ts';
 import { DataFiles, profileFile, type DataBridge } from './dataFiles.ts';
 import { PAGE_MOTIONS, type PageMotion } from './pageMotion.ts';
 import { ZOOM } from './placing.ts';
@@ -10,7 +13,12 @@ import { INFO_MIN, SEEN, SIZE_RANGE } from './looks.ts';
 import { GAUGE_FORMATS, isMetric, isZone } from './widgets.ts';
 import { ROOT_PAGE, movedTarget } from './keyPages.ts';
 import { MASTERHUB_FORMAT, convertMasterHub, type Leftover } from './masterhub.ts';
+import { DEFAULT_NIGHT, type Night } from './night.ts';
+import type { CloudService } from './lib.ts';
+import type { Bundle, SharedSetup } from './shared.ts';
+import { readHabits, type Habits } from './nextKey.ts';
 import { WARNING_IDS, type ModuleLevels, type Warning } from './moduleLights.ts';
+import { DEFAULT_MEDIA, LEAST_RANGE, PAGE_KINDS, type MediaChoice } from './mediaChoice.ts';
 import { HELP_IDS, type Help } from './moments.ts';
 import { MOMENT_STYLES, type MomentStyle } from './momentStyles.ts';
 import { freeName } from './names.ts';
@@ -31,6 +39,7 @@ const RULES_KEY = 'masterhubx.rules.v1';
 const THEMES_KEY = 'masterhubx.themes.v1';
 const ACTIVE_KEY = 'masterhubx.activeProfile.v1';
 const LOCAL_KEY = 'masterhubx.computer.v1';
+const NEXT_KEY = 'masterhubx.next.v1';
 const SETTINGS_KEY = 'masterhubx.settings.v1';
 // Written by 0.6 and older. Only read here, never changed, so going back to 0.6 stays possible.
 /** Set once the data has moved from the storage of the window to files. The old copy stays there and is never read again. */
@@ -65,12 +74,22 @@ export interface Settings {
   /** Milliseconds. */
   holdTime: number;
   doubleTime: number;
+  /** Percent that a fader at rest has to move before it counts. */
+  faderThreshold: number;
+  /** Holding a key with nothing on it puts there the page, the folder or the program in front. */
+  keepPlace: boolean;
   /** Set by actions, on top of what the profile says. */
   modules: ModuleLevels;
+  /** Lights the key that is usually pressed next. */
+  nextKey: boolean;
+  /** Darker modules in the evening. */
+  night: Night;
   /** What the light of the base warns about. */
   warnings: Record<Warning, boolean>;
   /** What the modules do on their own. */
   help: Help;
+  /** What the screens treat as a song. */
+  media: MediaChoice;
   /** How the dial shows what has just happened. */
   momentStyle: MomentStyle;
   /** Programs choose the profile and the page. */
@@ -97,18 +116,30 @@ export interface Settings {
   home: { enabled: boolean; address: string };
   /** The app that the user has registered at Spotify. The sign-in is kept by Windows. */
   spotify: { clientId: string };
+  /** The same for Twitch. */
+  twitch: { clientId: string };
+  /** The token is kept by Windows. */
+  streamlabs: { enabled: boolean };
   /** Claude may work with the profiles, and the panel of the assistant is on. What Claude Code tells about its sessions is in its own settings. */
-  claude: { profiles: boolean; assistant: boolean; /** Commands can be allowed on the dial. */ commands: boolean };
+  claude: { profiles: boolean; assistant: boolean; /** Who answers in that panel. */ provider: Provider; /** Commands can be allowed on the dial. */ commands: boolean };
   /** For other programs on this computer. The token is kept by Windows. */
   api: { enabled: boolean; port: number };
+  /** The bases, the main one first. */
+  hubs: HubSetup[];
+  /** The base whose dial shows the notifications. Empty: the one that was used last. */
+  newsHub: string;
 }
 export const DEFAULT_OBS: Settings['obs'] = { enabled: false, host: '127.0.0.1', port: 4455 };
 export const DEFAULT_HOME: Settings['home'] = { enabled: false, address: 'http://homeassistant.local:8123' };
 export const DEFAULT_API: Settings['api'] = { enabled: false, port: 41990 };
 export const HOLD_RANGE = { min: 200, max: 2000 };
 export const DOUBLE_RANGE = { min: 150, max: 1000 };
+/** With 1 every report of a fader counts. */
+export const THRESHOLD_RANGE = { min: 1, max: 10 };
+const DAY = { min: 0, max: 1439 };
 export const DARK_AFTER = [0, 5, 10, 15, 30, 60];
 export const DEFAULT_TIMES = { holdTime: 500, doubleTime: 300 };
+export const DEFAULT_THRESHOLD = 2;
 
 export function newProfile(id: string, name: string): Profile {
   return {
@@ -261,13 +292,15 @@ function readSecond({ type, second }: Record<string, unknown>): Pick<Action, 'se
   return { second: { type: second.type as ActionType, ...texts(second) } };
 }
 
+const isOtherDial = (value: unknown): value is string => typeof value === 'string' && value !== 'dial' && partOf(value)?.kind === 'dial';
+
 function readControls(raw: Record<string, unknown>): Pick<KeyPage, 'bindings' | 'looks'> {
   const result: Pick<KeyPage, 'bindings' | 'looks'> = { bindings: {}, looks: {} };
   const moved: [string, Show][] = [];
   for (const [control, stored] of Object.entries(isRecord(raw.bindings) ? raw.bindings : {})) {
     if (!isRecord(stored)) continue;
     const bindings: Bindings = {};
-    const slots = control === 'dial' ? Object.keys(stored).filter(isMenuSlot) : [];
+    const slots = isDial(control) ? Object.keys(stored).filter(isMenuSlot) : [];
     for (const gesture of [...gesturesOf(control).map(([id]) => id), ...slots]) {
       const action = stored[gesture];
       const old = isRecord(action) ? readOldDisplay(action) : null;
@@ -330,7 +363,7 @@ function readProfile(raw: unknown): Profile | null {
   profile.theme = typeof raw.theme === 'string' ? raw.theme : '';
   const old = !profile.theme;
   if (!old && typeof raw.homeTheme === 'string' && raw.homeTheme) profile.homeTheme = raw.homeTheme;
-  Object.assign(profile, readControls(raw), old ? readWallpaper(raw.wallpaper) : {}, { dialMenu: raw.dialMenu === true, programs: readPrograms(raw.programs) });
+  Object.assign(profile, readControls(raw), old ? readWallpaper(raw.wallpaper) : {}, { dialMenu: raw.dialMenu === true, ...(Array.isArray(raw.dialMenus) && raw.dialMenus.some(isOtherDial) ? { dialMenus: [...new Set(raw.dialMenus.filter(isOtherDial))] } : {}), programs: readPrograms(raw.programs) });
   for (const page of Array.isArray(raw.pages) ? raw.pages : []) {
     if (isRecord(page) && typeof page.id === 'string' && typeof page.name === 'string') profile.pages.push({ id: page.id, name: page.name, ...(typeof page.parent === 'string' ? { parent: page.parent } : {}), ...readControls(page), ...(old ? readWallpaper(page.wallpaper) : typeof page.theme === 'string' && page.theme ? { theme: page.theme } : {}) });
   }
@@ -413,6 +446,15 @@ export const usedThemes = (profiles: Profile[], themes: Theme[]) => { const ids 
 export function exportProfile(profile: Profile, macros: Macro[], themes: Theme[]): string {
   const { isDefault: _, ...shared } = profile;
   return exportProfiles([shared], macros.filter(({ id }) => macroUses([profile], id).length), usedThemes([profile], themes));
+}
+
+/** One profile from the common folder, as it is there. Null when the file is damaged or from a newer version. */
+export function readBundle(text: string): Bundle | null {
+  let raw: unknown;
+  try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return null; }
+  if (!isRecord(raw) || raw.format !== FILE_FORMAT || raw.version !== 1 || !Array.isArray(raw.profiles) || raw.profiles.length !== 1) return null;
+  const profile = readProfile(raw.profiles[0]);
+  return profile && { profile, macros: readMacros(raw.macros), themes: readThemes(raw.themes) };
 }
 
 export const exportProfiles = (profiles: Profile[], macros: Macro[], themes: Theme[], rules: Rule[] = []) => JSON.stringify({ format: FILE_FORMAT, version: 1, profiles, macros, themes, rules }, null, 2);
@@ -543,7 +585,7 @@ export function migrateOldProfiles(rawProfiles: unknown, rawLabels: unknown): { 
 /** Null in a browser, where the storage of the window is used. */
 let data: DataFiles | null = null;
 const ORDER = 'order';
-const FILES: Record<string, string> = { [MACROS_KEY]: 'macros', [RULES_KEY]: 'rules', [THEMES_KEY]: 'themes', [SETTINGS_KEY]: 'settings', [LOCAL_KEY]: 'computer' };
+const FILES: Record<string, string> = { [MACROS_KEY]: 'macros', [RULES_KEY]: 'rules', [THEMES_KEY]: 'themes', [SETTINGS_KEY]: 'settings', [LOCAL_KEY]: 'computer', [NEXT_KEY]: 'next' };
 
 const parse = (text: string | null): unknown => { try { return JSON.parse(text ?? 'null'); } catch { return null; } };
 /** A person may want to read the file. */
@@ -680,17 +722,24 @@ export function saveThemes(themes: Theme[]): boolean {
   return write(THEMES_KEY, themes);
 }
 
+/** Which keys follow what. Only on this computer. */
+let habits: Habits | null = null;
+export const loadHabits = (): Habits => habits ??= readHabits(read(NEXT_KEY));
+export const keepHabits = (next: Habits) => { habits = next; };
+export const saveHabits = () => { if (habits) write(NEXT_KEY, habits); };
+export const forgetHabits = () => { keepHabits({}); saveHabits(); };
 export const loadMacros = () => readMacros(read(MACROS_KEY));
 export const saveMacros = (macros: Macro[]) => write(MACROS_KEY, macros);
 export const loadRules = () => readRules(read(RULES_KEY));
 export const saveRules = (rules: Rule[]) => write(RULES_KEY, rules);
 
 /** What an action needs besides its type. */
-const texts = ({ type, param, name, icon, running, shows, game }: Record<string, unknown>) => ({ ...(game === true && pressesKeys(type as ActionType) ? { game: true as const } : {}), ...(shows === true && (type === 'app' || type === 'game') ? { shows: true as const } : {}), ...(running === true && (type === 'app' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
+const texts = ({ type, param, name, icon, running, shows, game, held }: Record<string, unknown>) => ({ ...(held === true && type === 'keys' ? { held: true as const } : {}), ...(game === true && pressesKeys(type as ActionType) ? { game: true as const } : {}), ...(shows === true && (type === 'app' || type === 'game') ? { shows: true as const } : {}), ...(running === true && (type === 'app' || type === 'web' || canStart(type as ActionType)) ? { running: true as const } : {}), ...(typeof icon === 'string' && /^[a-z0-9-]{1,40}$/.test(icon) ? { icon } : {}), ...(typeof param === 'string' ? { param } : {}), ...(typeof name === 'string' && name ? { name: name.slice(0, 120) } : {}) });
 
 /** What belongs to this computer. It never goes to a file with profiles, so a file from someone else cannot allow its own commands. */
-export interface Local { /** Commands that the user has typed or accepted here. */ commands: string[]; /** Which windows the keys show. */ windows: { only: boolean; programs: string[] } }
+export interface Local { /** What is kept on a cloud account. */ shared: SharedSetup; /** Commands that the user has typed or accepted here. */ commands: string[]; /** Which windows the keys show. */ windows: { only: boolean; programs: string[] } }
 const COMMAND_LIMIT = 200;
+export const CLOUDS: CloudService[] = ['googleDrive', 'oneDrive', 'dropbox'];
 let local: Local | null = null;
 const localListeners = new Set<() => void>();
 export function readLocal(): Local {
@@ -698,7 +747,8 @@ export function readLocal(): Local {
   const raw = read(LOCAL_KEY);
   const texts = (value: unknown) => (Array.isArray(value) ? value : []).filter((item): item is string => typeof item === 'string' && item !== '');
   const windows = isRecord(raw) && isRecord(raw.windows) ? raw.windows : {};
-  local = { commands: isRecord(raw) ? texts(raw.commands) : [], windows: { only: windows.only === true, programs: texts(windows.programs) } };
+  const shared = isRecord(raw) && isRecord(raw.shared) ? raw.shared : {};
+  local = { shared: { cloud: CLOUDS.find((service) => service === shared.cloud) ?? '', seen: isRecord(shared.seen) ? Object.fromEntries(Object.entries(shared.seen).filter((item): item is [string, string] => typeof item[1] === 'string')) : {}, removed: texts(shared.removed) }, commands: isRecord(raw) ? texts(raw.commands) : [], windows: { only: windows.only === true, programs: texts(windows.programs) } };
   return local;
 }
 export function changeLocal(part: Partial<Local>) {
@@ -718,38 +768,70 @@ function readSaver(raw: unknown): Saver {
   };
 }
 
-export function loadSettings(): Settings {
-  const stored = read(SETTINGS_KEY);
+export const loadSettings = (): Settings => readSettings(read(SETTINGS_KEY));
+
+export function readSettings(stored: unknown): Settings {
   const settings = isRecord(stored) ? stored : {};
   const obs = isRecord(settings.obs) ? settings.obs : {};
   const home = isRecord(settings.home) ? settings.home : {};
   const spotify = isRecord(settings.spotify) ? settings.spotify : {};
+  const twitch = isRecord(settings.twitch) ? settings.twitch : {};
   const api = isRecord(settings.api) ? settings.api : {};
   const claude = isRecord(settings.claude) ? settings.claude : {};
   const modules = isRecord(settings.modules) ? settings.modules : {};
+  const night = isRecord(settings.night) ? settings.night : {};
   const warnings = isRecord(settings.warnings) ? settings.warnings : {};
   const help = isRecord(settings.help) ? settings.help : {};
+  const media = isRecord(settings.media) ? settings.media : {};
+  const pages = isRecord(media.pages) ? media.pages : {};
   const time = (value: unknown, { min, max }: { min: number; max: number }, fallback: number) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
   return {
     language: settings.language === 'pl' || settings.language === 'en' ? settings.language : systemLanguage(),
     autoConnect: settings.autoConnect === true, background: settings.background !== false, backgroundExplained: settings.backgroundExplained === true,
     volumeNotice: settings.volumeNotice !== false, pageMotion: PAGE_MOTIONS.find(([id]) => id === settings.pageMotion)?.[0] ?? ((settings as { turnPages?: boolean }).turnPages === false ? 'none' : 'cards'), volumePopup: settings.volumePopup !== false, siteIcons: settings.siteIcons !== false, checkUpdates: settings.checkUpdates !== false, followTouch: settings.followTouch !== false, followBase: settings.followBase === true, integrationsView: settings.integrationsView === 'list' ? 'list' : 'tiles',
     modules: { screens: time(modules.screens, { min: 5, max: 100 }, 100), lights: time(modules.lights, { min: 0, max: 100 }, 100), lightsOn: modules.lightsOn !== false },
+    nextKey: settings.nextKey === true,
+    night: {
+      auto: night.auto === true, from: time(night.from, DAY, DEFAULT_NIGHT.from), to: time(night.to, DAY, DEFAULT_NIGHT.to), screens: time(night.screens, { min: 5, max: 100 }, DEFAULT_NIGHT.screens), lights: percent(night.lights, DEFAULT_NIGHT.lights), theme: typeof night.theme === 'string' ? night.theme : '',
+      ...(isRecord(night.set) ? { set: { on: night.set.on === true, ...(typeof night.set.until === 'number' ? { until: night.set.until } : {}) } } : {}),
+    },
     warnings: Object.fromEntries(WARNING_IDS.map((id) => [id, warnings[id] === true])) as Settings['warnings'],
     momentStyle: MOMENT_STYLES.find(([id]) => id === settings.momentStyle)?.[0] ?? 'ring',
     help: Object.fromEntries(HELP_IDS.map((id) => [id, help[id] === true])) as Help,
+    media: {
+      pages: Object.fromEntries(PAGE_KINDS.map(([id]) => [id, typeof pages[id] === 'boolean' ? pages[id] : DEFAULT_MEDIA.pages[id]])) as MediaChoice['pages'],
+      others: media.others === true, programs: (Array.isArray(media.programs) ? media.programs : []).filter((item): item is string => typeof item === 'string' && item !== ''), least: time(media.least, LEAST_RANGE, DEFAULT_MEDIA.least),
+    },
     autoProfiles: settings.autoProfiles !== false,
     darkAfter: DARK_AFTER.find((minutes) => minutes === settings.darkAfter) ?? 0, darkLocked: settings.darkLocked === true, saver: readSaver(settings.saver), sparingMotion: settings.sparingMotion === true, restFullScreen: settings.restFullScreen !== false, restBattery: settings.restBattery !== false, themeSet: THEME_SET, halfDayClock: settings.halfDayClock === true,
-    holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime),
+    holdTime: time(settings.holdTime, HOLD_RANGE, DEFAULT_TIMES.holdTime), doubleTime: time(settings.doubleTime, DOUBLE_RANGE, DEFAULT_TIMES.doubleTime), keepPlace: settings.keepPlace !== false, faderThreshold: time(settings.faderThreshold, THRESHOLD_RANGE, DEFAULT_THRESHOLD),
     obs: {
       enabled: obs.enabled === true, host: typeof obs.host === 'string' && obs.host.trim() ? obs.host : DEFAULT_OBS.host,
       port: typeof obs.port === 'number' && Number.isInteger(obs.port) && obs.port > 0 && obs.port < 65536 ? obs.port : DEFAULT_OBS.port,
     },
     home: { enabled: home.enabled === true, address: typeof home.address === 'string' && home.address.trim() ? home.address : DEFAULT_HOME.address },
     spotify: { clientId: typeof spotify.clientId === 'string' ? spotify.clientId : '' },
-    claude: { profiles: claude.profiles === true, assistant: claude.assistant === true, commands: claude.commands === true },
+    twitch: { clientId: typeof twitch.clientId === 'string' ? twitch.clientId : '' }, streamlabs: { enabled: isRecord(settings.streamlabs) && settings.streamlabs.enabled === true },
+    claude: { profiles: claude.profiles === true, assistant: claude.assistant === true, provider: isProvider(claude.provider) ? claude.provider : 'claude', commands: claude.commands === true },
     api: { enabled: api.enabled === true, port: validPort(api.port) ? api.port : DEFAULT_API.port },
+    hubs: readHubs(settings.hubs), newsHub: typeof settings.newsHub === 'string' ? settings.newsHub : '',
   };
+}
+
+/** Connections, sign-ins and what the modules are set to right now belong to each computer. */
+const OWN_SETTINGS = ['autoConnect', 'backgroundExplained', 'modules', 'themeSet', 'obs', 'home', 'spotify', 'twitch', 'streamlabs', 'claude', 'api', 'hubs', 'newsHub'] as const;
+export type CommonSettings = Omit<Settings, typeof OWN_SETTINGS[number]>;
+
+/** What is the same on every computer of the user. */
+export function commonSettings(settings: Settings): CommonSettings {
+  const { set: _, ...night } = settings.night;
+  return Object.fromEntries(Object.entries({ ...settings, night }).filter(([name]) => !(OWN_SETTINGS as readonly string[]).includes(name))) as unknown as CommonSettings;
+}
+/** Settings from another computer, with everything that belongs to this one. */
+export function withCommon(settings: Settings, raw: unknown): Settings {
+  const read = readSettings({ ...settings, ...(isRecord(raw) ? raw : {}) });
+  const own = Object.fromEntries(OWN_SETTINGS.map((name) => [name, settings[name]])) as Pick<Settings, typeof OWN_SETTINGS[number]>;
+  return { ...read, ...own, night: { ...read.night, ...(settings.night.set ? { set: settings.night.set } : {}) } };
 }
 
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);

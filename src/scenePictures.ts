@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { getScenePicture, inDesktopApp } from './lib';
 import type { SceneLook } from './scenes';
+import { isSeen } from './seen';
 
 /** The previews move a little slower than the modules, which is enough for the eye. */
 const PAUSE = 80;
@@ -26,7 +27,7 @@ async function paint(item: Running): Promise<void> {
 }
 
 function tick() {
-  const due = document.hidden ? [] : [...running.values()].filter((item) => item.moves || !item.drawn);
+  const due = !isSeen() ? [] : [...running.values()].filter((item) => item.moves || !item.drawn);
   void Promise.allSettled(due.map(paint)).then(() => { timer = running.size ? window.setTimeout(tick, PAUSE) : 0; });
 }
 

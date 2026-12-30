@@ -2,20 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { noteKey } from './pageMotion';
 import { connectHardware, disconnectHardware, getStartup, getHardwareStatus, inDesktopApp, subscribeHardware, subscribeLevels, type ControlLevels } from './lib';
 import { INITIAL_STATUSES } from './model';
+import { moduleWith } from './units';
 import type { DeviceStatus, HardwareEventPayload, LiveControlState } from './types';
 import { errorText, localize, t } from './i18n';
 
 export type LiveStates = Record<string, LiveControlState>;
 
-/** Live values of these modules are unknown once the module is gone. */
-const LIVE_PREFIXES: Record<string, string> = { keys: 'button-', faders: 'fader-', knobs: 'knob-', dial: 'dial', roller: 'roller-' };
-
 const CONTROL_OF_EVENT: Record<string, (index: number | null) => string> = {
-  dialRotation: () => 'dial', dialButton: () => 'dial', knobButton: (index) => `knob-${index}`,
+  dialRotation: (index) => index ? `dial-${index}` : 'dial', dialButton: (index) => index ? `dial-${index}` : 'dial', knobButton: (index) => `knob-${index}`,
 };
 
+export const controlOfEvent = ({ controlType, controlIndex }: HardwareEventPayload): string => CONTROL_OF_EVENT[controlType]?.(controlIndex) ?? `${controlType}-${controlIndex}`;
+
 function applyEvent(states: LiveStates, event: HardwareEventPayload): LiveStates {
-  const control = CONTROL_OF_EVENT[event.controlType]?.(event.controlIndex) ?? `${event.controlType}-${event.controlIndex}`;
+  const control = controlOfEvent(event);
   const old = states[control] ?? {};
   switch (event.eventType) {
     case 'buttonPressed': case 'dialButtonPressed': return { ...states, [control]: { ...old, pressed: true } };
@@ -36,8 +36,8 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
   const [events, setEvents] = useState<HardwareEventPayload[]>([]);
   const [states, setLive] = useState<LiveStates>({});
   const [levels, setLevels] = useState<ControlLevels>({});
-  /** The base stands on its short side. Unknown until it says so. */
-  const [upright, setUpright] = useState<boolean | null>(null);
+  /** Whether a base stands on its short side. Unknown until it says so. */
+  const [uprights, setUprights] = useState<Record<string, boolean>>({});
   const live = useMemo(() => {
     const merged = { ...states };
     for (const [control, value] of Object.entries(levels)) if (value != null) merged[control] = { ...merged[control], value };
@@ -79,9 +79,9 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
       setDevices(statuses);
       const removed = statuses.filter((device) => !device.connected && previous.some((old) => old.id === device.id && old.connected));
       if (!removed.length) return;
-      if (removed.some((device) => device.id === 'base')) setUpright(null);
-      const prefixes = removed.map((device) => LIVE_PREFIXES[device.id]).filter(Boolean);
-      setLive((current) => Object.fromEntries(Object.entries(current).filter(([control]) => !prefixes.some((prefix) => control.startsWith(prefix)))));
+      const gone = removed.map(({ id }) => id);
+      setUprights((current) => gone.some((id) => id in current) ? Object.fromEntries(Object.entries(current).filter(([id]) => !gone.includes(id))) : current);
+      setLive((current) => Object.fromEntries(Object.entries(current).filter(([control]) => !gone.includes(moduleWith(control)))));
       // All modules at once means the monitor stopped, which has its own message.
       if (statuses.some((device) => device.connected)) notify(t('Odłączono: {0}.', removed.map((device) => device.label).join(', ')));
     };
@@ -92,7 +92,7 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
           (event) => {
             setEvents((current) => [event, ...current].slice(0, 30));
             if (event.controlType === 'button' && event.eventType === 'buttonPressed') noteKey(event.controlIndex);
-            if (event.eventType === 'baseTurned') setUpright(event.direction === 'upright');
+            if (event.eventType === 'baseTurned') setUprights((current) => ({ ...current, [event.deviceId]: event.direction === 'upright' }));
             setLive((current) => applyEvent(current, event));
           },
           onStatus,
@@ -126,7 +126,10 @@ export function useHardware(notify: (message: string) => void, autoConnect: bool
     return () => { disposed = true; unlisten?.(); };
   }, [desktop, notify]);
 
-  return { desktop, devices, phase, events, live, upright, connect, disconnect };
+  return { desktop, devices, phase, events, live, uprights, connect, disconnect };
 }
 
-export type Hardware = ReturnType<typeof useHardware>;
+/** All bases, under the names that the hardware uses. */
+export type AllHardware = ReturnType<typeof useHardware>;
+/** For one base: with its own modules under its own names. */
+export type Hardware = AllHardware & { upright: boolean | null };

@@ -1,29 +1,29 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import license from '../LICENSE?raw';
 import { version } from '../package.json';
-import { dataFolder, getStartup, logFolder, openProfilesFile, readBackupFile, saveProfilesFile, setAutostart, tryAction, windowsVersion, type Backup } from './lib';
+import { dataFolder, getStartup, logFolder, openProfilesFile, readBackupFile, saveProfilesFile, setAutostart, tryAction, type Backup } from './lib';
 import { takeAnimations, withAnimations } from './animations';
+import { CloudFields } from './CloudFields';
 import { shrinkPictures } from './faces';
 import { controlName, describeEvent, deviceStateLabel } from './model';
 import { Activity, Bell, ChevronDown, Info, Keyboard, Languages, Layers, Plug, RefreshCw, Volume2 } from 'lucide-react';
 import { WARNINGS, WARNING_IDS } from './moduleLights';
-import { DARK_AFTER, DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, animationsOf, exportProfiles, importProfiles, readBackup, type Imported, type Settings, type Stored } from './storage';
-import type { Macro, Profile, Rule, Theme } from './types';
-import { reportUrl } from './report';
+import { DARK_AFTER, DEFAULT_TIMES, DOUBLE_RANGE, HOLD_RANGE, THRESHOLD_RANGE, animationsOf, exportProfiles, forgetHabits, importProfiles, readBackup, type Imported, type Settings, type Stored } from './storage';
+import type { DeviceStatus, Macro, Profile, Rule, Theme } from './types';
 import { Segmented, Slider, Switch } from './ui';
 import { UpdatesGroup } from './UpdatesGroup';
+import type { SharedState } from './useShared';
 import { BACKUP_REASONS, type Backups } from './useBackups';
 import type { Updates } from './useUpdates';
-import type { Hardware } from './useHardware';
+import type { AllHardware } from './useHardware';
 import { LANGUAGES, errorText, locale, localize, t } from './i18n';
 
 export const REPOSITORY = 'https://github.com/AzureVein/MasterHUB-X';
 
 const timeOf = (timestampMs: number) => new Date(timestampMs).toLocaleTimeString(locale());
 
-function About({ devices, notify }: { devices: Hardware['devices']; notify: (message: string) => void }) {
+function About({ notify }: { notify: (message: string) => void }) {
   const open = (param: string) => void tryAction({ type: 'web', param }).catch((error) => notify(errorText(error)));
-  const report = async () => open(reportUrl(REPOSITORY, version, await windowsVersion().catch(() => ''), devices));
   return (
     <>
       <div className="group">
@@ -32,8 +32,6 @@ function About({ devices, notify }: { devices: Hardware['devices']; notify: (mes
           <button className="button field-button" onClick={() => open(REPOSITORY)}>{t('Otwórz')}</button></div>
         <div className="row"><span>{t('Lista zmian')}<small>{t('Co doszło w każdej wersji, po angielsku')}</small></span>
           <button className="button field-button" onClick={() => open(`${REPOSITORY}/releases`)}>{t('Otwórz')}</button></div>
-        <div className="row"><span>{t('Zgłoś problem')}<small>{t('Otwiera formularz na GitHubie z wersją programu i Windows oraz stanem modułów. Wysyłasz go samodzielnie, potrzebne jest konto GitHub.')}</small></span>
-          <button className="button field-button" data-field="report" onClick={() => void report()}>{t('Zgłoś')}</button></div>
         <details className="license"><summary className="row"><span>{t('Licencja')}<small>{t('Otwarte oprogramowanie, bezpłatne także do użytku komercyjnego')}</small></span><em>MIT</em></summary><pre>{license}</pre></details>
         <div className="row"><span>{t('Ikony')}<small>{t('Font Awesome Free, Fonticons, Inc., licencja CC BY 4.0')}</small></span>
           <button className="button field-button" onClick={() => open('https://fontawesome.com/license/free')}>{t('Otwórz')}</button></div>
@@ -92,7 +90,7 @@ function BackupDialog({ list, onPick, onClose }: { list: Backup[]; onPick: (back
   );
 }
 
-function ProfilesGroup({ profiles, macros, rules, themes, backups, onImport, onRestore, notify }: Pick<SettingsPageProps, 'profiles' | 'macros' | 'rules' | 'themes' | 'backups' | 'onImport' | 'onRestore' | 'notify'>) {
+function ProfilesGroup({ shared, profiles, macros, rules, themes, backups, onImport, onRestore, notify }: Pick<SettingsPageProps, 'profiles' | 'macros' | 'rules' | 'themes' | 'backups' | 'shared' | 'onImport' | 'onRestore' | 'notify'>) {
   const [choosing, setChoosing] = useState(false);
   const restore = ({ id, time }: Backup) => { setChoosing(false); run(async () => onRestore(readBackup(await readBackupFile(id)), t('Przywrócono kopię: {0}', dateOf(time))))(); };
   const run = (action: () => Promise<void>) => () => { action().catch((error) => notify(errorText(error))); };
@@ -119,6 +117,7 @@ function ProfilesGroup({ profiles, macros, rules, themes, backups, onImport, onR
         <div className="row"><span>{t('Folder z danymi')}<small>{t('Każdy profil jest osobnym plikiem. Zanim coś tam zmienisz, zamknij program.')}</small></span>
           <button className="button field-button" data-field="data-folder" onClick={run(async () => tryAction({ type: 'folder', param: await dataFolder() }))}>{t('Otwórz')}</button></div>
       </div>
+      <CloudFields shared={shared} notify={notify} />
       {choosing && <BackupDialog list={backups.list} onPick={restore} onClose={() => setChoosing(false)} />}
       {report && <ImportReport report={report} onClose={() => setReport(null)} />}
     </>
@@ -145,19 +144,22 @@ interface SettingsPageProps {
   onTest: () => void;
   settings: Settings;
   onSettings: (settings: Settings) => void;
-  hardware: Hardware;
+  hardware: AllHardware;
+  /** The name of the base of a module, with several bases. */
+  baseOf: (device: DeviceStatus) => string | undefined;
   profiles: Profile[];
   macros: Macro[];
   rules: Rule[];
   themes: Theme[];
   backups: Backups;
+  shared: SharedState;
   updates: Updates;
   onImport: (added: Omit<Imported, 'original'>) => void;
   onRestore: (stored: Stored, message: string) => void;
   notify: (message: string) => void;
 }
 
-export function SettingsPage({ onTest, settings, onSettings, hardware, profiles, macros, rules, themes, backups, updates, onImport, onRestore, notify }: SettingsPageProps) {
+export function SettingsPage({ baseOf, onTest, settings, onSettings, hardware, profiles, macros, rules, themes, backups, updates, shared, onImport, onRestore, notify }: SettingsPageProps) {
   const [open, setOpen] = useState<SectionId>('general');
   const shown = SECTIONS.filter(({ id }) => id === 'profiles' ? hardware.desktop : id === 'updates' ? updates.possible : true);
   return (
@@ -182,10 +184,17 @@ export function SettingsPage({ onTest, settings, onSettings, hardware, profiles,
           <div className="group">
         <div className="row"><span>{t('Zaznaczaj element, którego używasz')}<small>{t('Gdy okno Studio jest aktywne, naciśnięcie lub poruszenie elementu na module zaznacza go na ekranie.')}</small></span>
           <Switch label={t('Zaznaczaj element, którego używasz')} checked={settings.followTouch} onChange={(followTouch) => onSettings({ ...settings, followTouch })} /></div>
+        <div className="row" data-field="keep-place"><span>{t('Pusty przycisk zapamiętuje miejsce')}<small>{t('Przytrzymaj go ponad sekundę, a dostanie stronę, folder albo program, który masz teraz przed sobą.')}</small></span>
+          <Switch label={t('Pusty przycisk zapamiętuje miejsce')} checked={settings.keepPlace} onChange={(keepPlace) => onSettings({ ...settings, keepPlace })} /></div>
+        <div className="row" data-field="next-key"><span>{t('Podświetlaj następny przycisk')}<small>{t('Program liczy, co zwykle naciskasz po danym przycisku, programie lub rozpoczęciu rozmowy, i obwodzi ten przycisk ramką. Dane zostają na tym komputerze.')}</small></span>
+          {settings.nextKey && <button className="button field-button" data-field="forget-next" onClick={() => { forgetHabits(); notify(t('Zapomniano Twoje nawyki. Program uczy się od nowa.')); }}>{t('Zapomnij')}</button>}
+          <Switch label={t('Podświetlaj następny przycisk')} checked={settings.nextKey} onChange={(nextKey) => onSettings({ ...settings, nextKey })} /></div>
         <div className="row"><span>{t('Łącz ze sprzętem po uruchomieniu')}<small>{t('Zamknij wcześniej oryginalny program Cooler Master.')}</small></span>
           <Switch label={t('Łącz ze sprzętem po uruchomieniu')} checked={settings.autoConnect} onChange={(autoConnect) => onSettings({ ...settings, autoConnect })} /></div>
         <div className="row"><span>{t('Test modułów')}<small>{t('Program poprosi o użycie każdego elementu i pokaże, co nie odpowiada.')}</small></span>
           <button className="button field-button" data-field="module-test" onClick={onTest}>{t('Rozpocznij')}</button></div>
+        <div className="row" data-field="fader-threshold"><span>{t('Próg faderów')}<small>{t('Fader, który stoi, reaguje dopiero po takiej zmianie. Większy próg pomaga, gdy wartość sama pływa. Przy 1% liczy się każda zmiana.')}</small></span>
+          <Slider label="" name={t('Próg faderów')} unit="%" {...THRESHOLD_RANGE} value={settings.faderThreshold} onChange={(faderThreshold) => onSettings({ ...settings, faderThreshold })} /></div>
         <div className="row" data-field="dark-after"><span>{t('Wygaś moduły, gdy nikogo nie ma')}<small>{t('Ekrany i światła gasną, gdy przez ten czas nie używasz myszy, klawiatury ani modułów. Pierwszy ruch je budzi.')}</small></span>
           <div className="select"><select className="input" aria-label={t('Wygaś moduły, gdy nikogo nie ma')} value={settings.darkAfter} onChange={(event) => onSettings({ ...settings, darkAfter: Number(event.target.value) })}>
             {DARK_AFTER.map((minutes) => <option key={minutes} value={minutes}>{minutes ? t('Po {0} min', minutes) : t('Nigdy')}</option>)}
@@ -220,11 +229,11 @@ export function SettingsPage({ onTest, settings, onSettings, hardware, profiles,
           && <div className="row"><span className="hint">{t('Domyślnie {0} ms i {1} ms.', DEFAULT_TIMES.holdTime, DEFAULT_TIMES.doubleTime)}</span><button className="button field-button" onClick={() => onSettings({ ...settings, ...DEFAULT_TIMES })}>{t('Przywróć domyślne')}</button></div>}
           </div>
         </Section>
-        {hardware.desktop && <Section id="profiles"><ProfilesGroup profiles={profiles} macros={macros} rules={rules} themes={themes} backups={backups} onImport={onImport} onRestore={onRestore} notify={notify} /></Section>}
+        {hardware.desktop && <Section id="profiles"><ProfilesGroup shared={shared} profiles={profiles} macros={macros} rules={rules} themes={themes} backups={backups} onImport={onImport} onRestore={onRestore} notify={notify} /></Section>}
         {updates.possible && <Section id="updates"><UpdatesGroup updates={updates} automatic={settings.checkUpdates} onAutomatic={(checkUpdates) => onSettings({ ...settings, checkUpdates })} notify={notify} /></Section>}
         <Section id="diagnostics">
           <div className="group">
-        {hardware.devices.map((device) => <div className="row" key={device.id}><span>{device.label}<small>{localize(device.detail)}</small></span><em>{deviceStateLabel(device)}</em></div>)}
+        {hardware.devices.map((device) => <div className="row" key={device.id}><span>{device.label}<small>{[baseOf(device), localize(device.detail)].filter(Boolean).join(' · ')}</small></span><em>{deviceStateLabel(device)}</em></div>)}
         {hardware.desktop && <div className="row"><span>{t('Dziennik modułów')}<small>{t('Mały plik z rozłączeniami i błędami wysyłania. Nie ma w nim nazw programów ani treści profili.')}</small></span>
           <button className="button field-button" data-field="log-folder" onClick={() => { logFolder().then((param) => tryAction({ type: 'folder', param })).catch((error) => notify(errorText(error))); }}>{t('Otwórz')}</button></div>}
           </div>
@@ -234,7 +243,7 @@ export function SettingsPage({ onTest, settings, onSettings, hardware, profiles,
         {!hardware.events.length && <div className="row"><span className="hint">{t('Połącz sprzęt i porusz dowolnym elementem.')}</span></div>}
           </div>
         </Section>
-        <Section id="about"><About devices={hardware.devices} notify={notify} /></Section>
+        <Section id="about"><About notify={notify} /></Section>
       </div></div>
     </div>
   );

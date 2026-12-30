@@ -147,6 +147,10 @@ struct SongState {
     repeat: Option<&'static str>,
     /// The song comes from Spotify itself, and not for example from a browser.
     spotify: bool,
+    /// What plays it and where, so that the user may leave some of it out.
+    source: &'static str,
+    site: Option<&'static str>,
+    player: String,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -173,7 +177,7 @@ pub struct Surroundings {
 impl Surroundings {
     pub fn start(app: AppHandle) -> Self {
         let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || run(&app, &receiver));
+        crate::guard::vital(&app.clone(), "surroundings", move || run(&app, &receiver));
         Self { sender, touch: Mutex::default(), cover: Mutex::default(), screenshot: Mutex::default(), downloads: Mutex::default() }
     }
 
@@ -247,7 +251,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
                 cover = if picture.is_empty() { 0 } else { covers };
                 *app.state::<Surroundings>().cover.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = picture.to_vec();
             }
-            let now = media.song().map(|now| SongState { title: now.title.clone(), artist: now.artist.clone(), playing: now.playing, time: now.time, cover, shuffle: now.shuffle, repeat: now.repeat, spotify: now.player.to_lowercase().contains("spotify") });
+            let now = media.song().map(|now| SongState { title: now.title.clone(), artist: now.artist.clone(), playing: now.playing, time: now.time, cover, shuffle: now.shuffle, repeat: now.repeat, spotify: now.source == "music" && now.player.to_lowercase().contains("spotify"), source: now.source, site: now.site, player: now.player.clone() });
             if song.as_ref() != Some(&now) { let _ = app.emit("song", &now); }
             song = Some(now);
         }

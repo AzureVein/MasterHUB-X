@@ -1,0 +1,290 @@
+{
+  "format": "masterhub-x-profiles",
+  "version": 1,
+  "profiles": [
+    {
+      "id": "gallery-monitor",
+      "name": "Computer monitor",
+      "orientation": "landscape",
+      "rows": 2,
+      "moduleOrder": [
+        "dial",
+        "knobs",
+        "keys",
+        "faders",
+        "roller"
+      ],
+      "moduleGap": 18,
+      "bindings": {
+        "dial": {
+          "turn": {
+            "type": "volume",
+            "param": "Cały system"
+          },
+          "press": {
+            "type": "song"
+          }
+        },
+        "knob-1": {
+          "turn": {
+            "type": "volume",
+            "param": "Aktywny program"
+          }
+        },
+        "knob-2": {
+          "turn": {
+            "type": "microphone"
+          },
+          "press": {
+            "type": "mute",
+            "param": "Przełącz"
+          }
+        },
+        "knob-3": {
+          "turn": {
+            "type": "brightness",
+            "param": "Wszystkie ekrany"
+          }
+        },
+        "fader-1": {
+          "turn": {
+            "type": "volume",
+            "param": "Cały system"
+          }
+        },
+        "fader-2": {
+          "turn": {
+            "type": "volume",
+            "param": "Aktywny program"
+          }
+        },
+        "fader-3": {
+          "turn": {
+            "type": "otherVolume"
+          }
+        },
+        "fader-4": {
+          "turn": {
+            "type": "microphone"
+          }
+        },
+        "fader-5": {
+          "turn": {
+            "type": "brightness",
+            "param": "Wszystkie ekrany"
+          }
+        },
+        "roller-1": {
+          "turn": {
+            "type": "scroll",
+            "param": "W pionie"
+          }
+        },
+        "roller-2": {
+          "turn": {
+            "type": "turnDesktop"
+          }
+        },
+        "button-11": {
+          "press": {
+            "type": "windows"
+          }
+        },
+        "button-12": {
+          "press": {
+            "type": "desktop",
+            "param": "Pokaż pulpit"
+          }
+        },
+        "button-13": {
+          "press": {
+            "type": "screenshot",
+            "param": "Wybrany fragment"
+          }
+        },
+        "button-14": {
+          "press": {
+            "type": "nightMode",
+            "param": "Przełącz"
+          }
+        },
+        "button-15": {
+          "press": {
+            "type": "lock"
+          }
+        }
+      },
+      "looks": {
+        "button-1": {
+          "show": {
+            "type": "gauge",
+            "metric": "cpu"
+          }
+        },
+        "button-2": {
+          "show": {
+            "type": "gauge",
+            "metric": "gpu"
+          }
+        },
+        "button-3": {
+          "show": {
+            "type": "gauge",
+            "metric": "ram"
+          }
+        },
+        "button-4": {
+          "show": {
+            "type": "gauge",
+            "metric": "disk"
+          }
+        },
+        "button-5": {
+          "show": {
+            "type": "gauge",
+            "metric": "cpuTemp"
+          }
+        },
+        "button-6": {
+          "show": {
+            "type": "gauge",
+            "metric": "gpuTemp"
+          }
+        },
+        "button-7": {
+          "show": {
+            "type": "gauge",
+            "metric": "download"
+          }
+        },
+        "button-8": {
+          "show": {
+            "type": "gauge",
+            "metric": "upload"
+          }
+        }
+      },
+      "pages": [],
+      "programs": [],
+      "programPages": {},
+      "dialMenu": false,
+      "theme": "night",
+      "lights": {},
+      "screens": {},
+      "createdAt": 0
+    }
+  ],
+  "macros": [],
+  "themes": [
+    {
+      "id": "night",
+      "name": "Nocny szlak",
+      "parts": {
+        "background": true,
+        "keys": true,
+        "dial": true,
+        "lights": true
+      },
+      "background": {
+        "kind": "image",
+        "color": "#2a2150",
+        "color2": "#0d0b18",
+        "angle": 135,
+        "shade": 30,
+        "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MDAiIGhlaWdodD0iNDAwIiB2aWV3Qm94PSIwIDAgNDAwIDIwMCI+PGxpbmVhckdyYWRpZW50IGlkPSJzIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzE3MWM0ZCIvPjxzdG9wIG9mZnNldD0iLjU1IiBzdG9wLWNvbG9yPSIjNmEzZjhmIi8+PHN0b3Agb2Zmc2V0PSIuODUiIHN0b3AtY29sb3I9IiNlNThhNmEiLz48L2xpbmVhckdyYWRpZW50PjxwYXRoIGQ9Ik0wIDBoNDAwdjIwMEgweiIgZmlsbD0idXJsKCNzKSIvPjxjaXJjbGUgY3g9IjI5MiIgY3k9IjU4IiByPSIxOSIgZmlsbD0iI2ZmZTljOSIvPjxnIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44Ij48Y2lyY2xlIGN4PSIzMCIgY3k9IjIyIiByPSIxLjIiLz48Y2lyY2xlIGN4PSI2OCIgY3k9IjQ4IiByPSIxLjIiLz48Y2lyY2xlIGN4PSIxMTIiIGN5PSIxOCIgcj0iMS4yIi8+PGNpcmNsZSBjeD0iMTUwIiBjeT0iNDAiIHI9IjEuMiIvPjxjaXJjbGUgY3g9IjE5NiIgY3k9IjI0IiByPSIxLjIiLz48Y2lyY2xlIGN4PSIyMjYiIGN5PSI1OCIgcj0iMS4yIi8+PGNpcmNsZSBjeD0iMzQ4IiBjeT0iMjIiIHI9IjEuMiIvPjxjaXJjbGUgY3g9IjM3NiIgY3k9IjY2IiByPSIxLjIiLz48Y2lyY2xlIGN4PSI1MiIgY3k9Ijc4IiByPSIxLjIiLz48Y2lyY2xlIGN4PSIyNTAiIGN5PSIxNiIgcj0iMS4yIi8+PC9nPjxwYXRoIGQ9Ik0wIDEzMiA2MiA4MmwzOCAzNCA1Ni01OCA2MiA2NiA0NC0zNiA2MCA1MCA0MC0yOCAzOCAzMnYxMTBIMFoiIGZpbGw9IiM0YTNhODYiLz48cGF0aCBkPSJNMCAxNTggNDggMTI2bDUyIDMwIDYwLTQ0IDY2IDQ4IDU4LTM0IDYyIDM2IDU0LTIydjgySDBaIiBmaWxsPSIjMmEyMjU3Ii8+PHBhdGggZD0iTTAgMjAwdi0yNnE2MC0yMCAxMzAtNnQxNDAtNCAxMzAgMnYzNFoiIGZpbGw9IiMxMTBlMjYiLz48L3N2Zz4=",
+        "placing": {
+          "ratio": 2
+        }
+      },
+      "keys": {
+        "round": true,
+        "color": "#ffffff"
+      },
+      "dial": {
+        "same": true,
+        "background": {
+          "kind": "none",
+          "color": "#2a2150",
+          "color2": "#0d0b18",
+          "angle": 135,
+          "shade": 35
+        }
+      },
+      "lights": {
+        "base": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-1": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-2": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-3": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-1": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-2": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-3": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-4": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-5": {
+          "effect": 10,
+          "color": "#5030ff",
+          "color2": "#ff5a20",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        }
+      }
+    }
+  ],
+  "rules": []
+}

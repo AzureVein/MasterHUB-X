@@ -1,5 +1,6 @@
 //! A small log file about the modules: when they connect and disconnect, what could not be sent and when the computer slept.
 //! It holds no names of programs, no paths and no contents of the profiles.
+//! What breaks inside the application is there with its place in the code.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -26,6 +27,9 @@ impl Journal {
     }
 }
 
+/// For the guard, which works when the application is gone.
+pub fn note(folder: &Path, line: &str) { let _ = append(folder, &format!("{} {line}", local_stamp())); }
+
 pub fn write(app: &AppHandle, line: &str) { app.state::<Journal>().write(line); }
 
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
@@ -37,6 +41,12 @@ fn append(folder: &Path, line: &str) -> io::Result<()> {
     let file = folder.join(FILE);
     if fs::metadata(&file).is_ok_and(|data| data.len() >= SIZE_LIMIT) { fs::rename(&file, folder.join(OLD_FILE))?; }
     writeln!(OpenOptions::new().create(true).append(true).open(file)?, "{line}")
+}
+
+/// Both files, from the oldest line.
+pub fn text(app: &AppHandle) -> String {
+    let Ok(folder) = folder(app) else { return String::new() };
+    [OLD_FILE, FILE].iter().filter_map(|name| fs::read(folder.join(name)).ok()).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).collect()
 }
 
 #[tauri::command]

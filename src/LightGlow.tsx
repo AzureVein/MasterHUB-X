@@ -1,21 +1,29 @@
 import { useEffect, useRef } from 'react';
 import { EFFECT, FADER_LEDS, LIGHTS, colorAt } from './light';
 import { usePulse } from './musicPulse';
+import { isSeen } from './seen';
 import type { Light } from './types';
+
+/** Smooth for the eye. Every change draws the glow again, which costs far more than the color itself. */
+const PAUSE = 40;
 
 /** All previews share one clock, as the modules do. */
 function useLightColor<T extends Element & ElementCSSInlineStyle>(id: string, light: Light, position?: number) {
   const ref = useRef<T>(null);
   const pulse = usePulse(light.effect === EFFECT.music);
   useEffect(() => {
-    let frame = 0;
+    let timer = 0;
+    let shown = '';
     const draw = () => {
+      timer = window.setTimeout(draw, PAUSE);
+      if (shown && !isSeen()) return;
       const [red, green, blue] = colorAt(light, LIGHTS[id], performance.now() / 1000, pulse ? pulse.current : position);
-      ref.current?.style.setProperty('--light', `rgb(${red} ${green} ${blue})`);
-      frame = requestAnimationFrame(draw);
+      const color = `rgb(${red} ${green} ${blue})`;
+      if (color !== shown) ref.current?.style.setProperty('--light', color);
+      shown = color;
     };
     draw();
-    return () => cancelAnimationFrame(frame);
+    return () => window.clearTimeout(timer);
   }, [id, light, position, pulse]);
   return { ref, className: 'light', style: { opacity: light.effect === 0 ? 0 : 0.3 + 0.7 * light.brightness / 100 } };
 }

@@ -22,8 +22,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const CF_DIB: u32 = 8;
 const CF_UNICODETEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
-/// As many as fit on the keys with the way back.
-const LIMIT: usize = 14;
+/// Two pages of keys: each has the way back, the next page and the key that empties the list.
+const LIMIT: usize = 24;
 /// Some room stays for new things.
 const MOST_PINNED: usize = 9;
 const LARGEST: usize = 64 * 1024 * 1024;
@@ -122,10 +122,23 @@ pub(crate) fn paste(place: usize) -> Result<(), String> {
 pub(crate) fn copy(text: &str) -> Result<(), String> {
     // Windows notepads and old programs expect both signs at the end of a line.
     let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    with_window(|window| write(window, &Content::Text { text, html: None, rtf: None }))
+}
+/// Empties the clipboard of Windows and the list. Pinned things stay on the list.
+pub(crate) fn clear() -> Result<(), String> {
+    with_window(|window| {
+        let _clipboard = Clipboard::open(window).ok_or(BUSY)?;
+        // SAFETY: the clipboard is open.
+        unsafe { EmptyClipboard() }.map_err(|error| format!("Nie udało się użyć schowka: {}", error.message()))
+    })?;
+    lock(&KEPT).retain(|kept| kept.pinned);
+    Ok(())
+}
+fn with_window(work: impl FnOnce(HWND) -> Result<(), String>) -> Result<(), String> {
     // SAFETY: a window only for messages, which owns the clipboard for this one change. It is made and destroyed by this thread.
     unsafe {
         let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("MasterHUB X clipboard"), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).map_err(|error| error.message())?;
-        let result = write(window, &Content::Text { text, html: None, rtf: None });
+        let result = work(window);
         let _ = DestroyWindow(window);
         result
     }
@@ -339,9 +352,9 @@ mod tests {
     #[test]
     fn the_newest_ones_are_kept_once() {
         let mut kept = Vec::new();
-        for number in 0..20 { keep(&mut kept, text(&number.to_string())); }
+        for number in 0..30 { keep(&mut kept, text(&number.to_string())); }
         keep(&mut kept, text("15"));
-        assert_eq!((kept.len(), describe(&kept[0].content).title, describe(&kept[1].content).title), (LIMIT, "15".into(), "19".into()));
+        assert_eq!((kept.len(), describe(&kept[0].content).title, describe(&kept[1].content).title), (LIMIT, "15".into(), "29".into()));
         keep(&mut kept, Content::Bitmap(vec![0; ALL]));
         assert_eq!(kept.len(), 1);
     }
@@ -353,9 +366,9 @@ mod tests {
         let names = |kept: &[Kept]| kept.iter().map(|kept| describe(&kept.content).title).collect::<String>();
         switch_pin(&mut kept, 2).unwrap();
         assert_eq!((names(&kept).as_str(), kept[0].pinned), ("acb", true));
-        for number in 0..20 { keep(&mut kept, text(&number.to_string())); }
+        for number in 0..30 { keep(&mut kept, text(&number.to_string())); }
         keep(&mut kept, text("a"));
-        assert_eq!((kept.len(), names(&kept[..2]).as_str()), (LIMIT, "a19"));
+        assert_eq!((kept.len(), names(&kept[..2]).as_str()), (LIMIT, "a29"));
         keep(&mut kept, Content::Bitmap(vec![0; ALL]));
         assert_eq!((kept.len(), kept[0].pinned), (2, true));
         switch_pin(&mut kept, 0).unwrap();

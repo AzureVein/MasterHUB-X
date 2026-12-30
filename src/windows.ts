@@ -65,10 +65,12 @@ export function keptWindow(line: string): { program: string; screen: string } {
 }
 
 export interface OpenWindow { id: string; program: string; title: string }
+/** A tab of a browser. */
+export interface BrowserTab { /** The window and the number of the tab: `#5:1.2`. */ id: string; program: string; title: string; /** Its window shows it now. */ active: boolean }
 export interface Clip { kind: 'text' | 'link' | 'files' | 'picture'; title: string; picture: string | null; /** It stays when new things come. */ pinned?: boolean }
 
 /** Windows that stay keep their keys, so that nothing moves under a finger. */
-export function sameOrder(old: OpenWindow[], now: OpenWindow[]): OpenWindow[] {
+export function sameOrder<T extends { id: string }>(old: T[], now: T[]): T[] {
   return [...old.flatMap(({ id }) => now.find((window) => window.id === id) ?? []), ...now.filter(({ id }) => !old.some((window) => window.id === id))];
 }
 

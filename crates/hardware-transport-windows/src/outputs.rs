@@ -1,6 +1,7 @@
 //! What the modules should show. Workers send it, and send it again after a module is replugged.
 
 use hardware_core::DeviceKind;
+use crate::seats::read_name;
 use crate::lights::{ElementLight, LightSender};
 use hardware_protocol::output::{image_reports, panel_reports, screen_brightness_report, HostReport};
 use serde::Deserialize;
@@ -13,7 +14,11 @@ enum HostCommand {
     /// `jpeg` is written as hexadecimal digits.
     Image { device: String, slot: u8, jpeg: String },
     /// All keys at once, for a moment. It is not sent again after a replug, because the keys have pictures of their own.
-    Panel { jpeg: String },
+    Panel {
+        #[serde(default = "first_keys")]
+        device: String,
+        jpeg: String,
+    },
     /// Elements that are not listed keep the lights they have.
     Light { device: String, elements: Vec<ElementLight> },
     /// Percent for each control of the module, for lights that follow it.
@@ -23,6 +28,11 @@ enum HostCommand {
     ScreenBrightness { device: String, percent: u8 },
 }
 
+fn first_keys() -> String { "keys".into() }
+
+/// The product and the number of a module among the ones of its kind, from 0.
+pub type Unit = (u16, u8);
+
 /// Sent in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Part { ScreenBrightness, Panel, Image(u8) }
@@ -30,17 +40,15 @@ pub enum Part { ScreenBrightness, Panel, Image(u8) }
 #[derive(Default)]
 struct Store {
     version: u64,
-    parts: BTreeMap<(u16, Part), (u64, Vec<HostReport>)>,
-    panel: Option<(u64, Vec<HostReport>)>,
-    lights: HashMap<u16, Vec<ElementLight>>,
-    levels: HashMap<u16, Vec<Option<u8>>>,
+    parts: BTreeMap<(Unit, Part), (u64, Vec<HostReport>)>,
+    panels: HashMap<Unit, (u64, Vec<HostReport>)>,
+    lights: HashMap<Unit, Vec<ElementLight>>,
+    levels: HashMap<Unit, Vec<Option<u8>>>,
     pulse: u8,
 }
 
 /// How often a module with lights is checked for a new color when nothing was sent.
 const IDLE_LIGHT_PAUSE: Duration = Duration::from_millis(20);
-
-const KEYS_PRODUCT: u16 = 0x01FE;
 
 pub struct Outputs {
     store: Mutex<Store>,
@@ -71,11 +79,14 @@ impl Outputs {
                 let (product, kind) = device_kind(&device)?;
                 (product, Part::Image(slot), image_reports(kind, slot, &from_hex(&jpeg)?)?)
             }
-            HostCommand::Panel { jpeg } => {
+            HostCommand::Panel { device, jpeg } => {
+                let (unit, kind) = device_kind(&device)?;
+                if kind != DeviceKind::Keys15Ips { return Err(format!("{device} has no common screen")); }
                 let reports = panel_reports(&from_hex(&jpeg)?)?;
                 let mut store = self.store();
                 store.version += 1;
-                store.panel = Some((store.version, reports));
+                let version = store.version;
+                store.panels.insert(unit, (version, reports));
                 return Ok(());
             }
             HostCommand::Light { device, elements } => {
@@ -106,16 +117,14 @@ impl Outputs {
 
     /// The next thing to send to this device. It counts as sent from now on. The part that has waited longest goes first,
     /// so that moving pictures on some keys never hold back the other ones.
-    pub fn take_next(&self, product: u16, sent: &mut SentOutputs) -> Option<(Part, Vec<HostReport>)> {
+    pub fn take_next(&self, product: Unit, sent: &mut SentOutputs) -> Option<(Part, Vec<HostReport>)> {
         let mut store = self.store();
-        if product == KEYS_PRODUCT {
-            if let Some((version, reports)) = store.panel.take() {
-                // It covers the pictures that came before it.
-                for ((owner, part), (older, _)) in &store.parts {
-                    if *owner == product && matches!(part, Part::Image(_)) && *older < version { sent.versions.insert(*part, *older); }
-                }
-                return Some((Part::Panel, reports));
+        if let Some((version, reports)) = store.panels.remove(&product) {
+            // It covers the pictures that came before it.
+            for ((owner, part), (older, _)) in &store.parts {
+                if *owner == product && matches!(part, Part::Image(_)) && *older < version { sent.versions.insert(*part, *older); }
             }
+            return Some((Part::Panel, reports));
         }
         let (part, version, reports) = store.parts.iter()
             .filter(|((owner, _), _)| *owner == product)
@@ -127,10 +136,10 @@ impl Outputs {
     }
 
     /// The next light report, and the time until another one may be needed.
-    pub fn next_light(&self, product: u16, sent: &mut SentOutputs, now: Instant) -> (Option<HostReport>, Duration) {
+    pub fn next_light(&self, product: Unit, sent: &mut SentOutputs, now: Instant) -> (Option<HostReport>, Duration) {
         let store = self.store();
         let Some(lights) = store.lights.get(&product) else { return (None, Duration::MAX) };
-        let device = DeviceKind::from_vid_pid(crate::VENDOR_ID, product);
+        let device = DeviceKind::from_vid_pid(crate::VENDOR_ID, product.0);
         if let Some(levels) = store.levels.get(&product) { sent.lights.set_levels(device, levels); }
         sent.lights.set_pulse(store.pulse);
         let report = sent.lights.next(device, lights, now.duration_since(self.started).as_secs_f64(), now);
@@ -146,13 +155,17 @@ impl SentOutputs {
         self.times.insert(part, now).is_none_or(|last| now.duration_since(last) >= Duration::from_secs(1))
     }
 
+    /// The part has not arrived and is to be sent again.
+    pub fn again(&mut self, part: Part) { self.versions.remove(&part); }
+
     /// A light can follow the position of a fader.
     pub fn fader_moved(&mut self, fader: u8, percent: u8) { self.lights.set_position(fader, percent); }
 }
 
-fn device_kind(id: &str) -> Result<(u16, DeviceKind), String> {
-    let product = match id { "base" => 0x01F6, "keys" => KEYS_PRODUCT, "faders" => 0x0200, "knobs" => 0x0202, "dial" => 0x0206, _ => return Err(format!("unknown device {id}")) };
-    Ok((product, DeviceKind::from_vid_pid(crate::VENDOR_ID, product)))
+fn device_kind(id: &str) -> Result<(Unit, DeviceKind), String> {
+    let (kind, seat) = read_name(id).ok_or_else(|| format!("unknown device {id}"))?;
+    let product = match kind { "base" => 0x01F6, "keys" => 0x01FE, "faders" => 0x0200, "knobs" => 0x0202, "dial" => 0x0206, _ => return Err(format!("unknown device {id}")) };
+    Ok(((product, seat), DeviceKind::from_vid_pid(crate::VENDOR_ID, product)))
 }
 
 fn from_hex(text: &str) -> Result<Vec<u8>, String> {
@@ -165,12 +178,12 @@ fn from_hex(text: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
-    const KEYS: u16 = 0x01FE;
-    const FADERS: u16 = 0x0200;
+    const KEYS: Unit = (0x01FE, 0);
+    const FADERS: Unit = (0x0200, 0);
 
     fn image(slot: u8, byte: &str) -> String { format!(r#"{{"kind":"image","data":{{"device":"keys","slot":{slot},"jpeg":"ffd8{byte}ffd9"}}}}"#) }
     fn light(red: u8) -> String { format!(r#"{{"kind":"light","data":{{"device":"faders","elements":[{{"element":1,"effect":1,"color":[{red},0,0],"color2":[0,0,0],"reverse":false,"brightness":50,"speed":50}}]}}}}"#) }
-    fn drain(outputs: &Outputs, product: u16, sent: &mut SentOutputs) -> Vec<Part> {
+    fn drain(outputs: &Outputs, product: Unit, sent: &mut SentOutputs) -> Vec<Part> {
         std::iter::from_fn(|| outputs.take_next(product, sent).map(|(part, _)| part)).collect()
     }
 
@@ -183,6 +196,17 @@ mod tests {
         let mut sent = SentOutputs::default();
         assert_eq!(drain(&outputs, KEYS, &mut sent), [Part::Panel, Part::Image(2)]);
         assert_eq!(drain(&outputs, KEYS, &mut SentOutputs::default()), [Part::Image(1), Part::Image(2)]);
+    }
+
+    #[test]
+    fn two_modules_of_one_kind_have_their_own_pictures() {
+        let outputs = Outputs::default();
+        outputs.accept(&image(1, "01")).unwrap();
+        outputs.accept(&image(2, "01").replace("keys", "keys.2")).unwrap();
+        outputs.accept(r#"{"kind":"panel","data":{"device":"keys.2","jpeg":"ffd801ffd9"}}"#).unwrap();
+        assert_eq!(drain(&outputs, KEYS, &mut SentOutputs::default()), [Part::Image(1)]);
+        assert_eq!(drain(&outputs, (KEYS.0, 1), &mut SentOutputs::default()), [Part::Panel]);
+        assert!(outputs.accept(r#"{"kind":"panel","data":{"device":"dial","jpeg":"ffd801ffd9"}}"#).is_err());
     }
 
     #[test]

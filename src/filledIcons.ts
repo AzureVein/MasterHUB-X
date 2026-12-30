@@ -1,4 +1,12 @@
 // Each icon has a module of its own, so that the large set stays out of the start of the application.
+import { faUsers } from '@fortawesome/free-solid-svg-icons/faUsers';
+import { faEraser } from '@fortawesome/free-solid-svg-icons/faEraser';
+import { faShieldHalved } from '@fortawesome/free-solid-svg-icons/faShieldHalved';
+import { faBullhorn } from '@fortawesome/free-solid-svg-icons/faBullhorn';
+import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
+import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
+import { faCircleDot } from '@fortawesome/free-solid-svg-icons/faCircleDot';
+import { faTableList } from '@fortawesome/free-solid-svg-icons/faTableList';
 import { faGamepad } from '@fortawesome/free-solid-svg-icons/faGamepad';
 import { faCircleHalfStroke } from '@fortawesome/free-solid-svg-icons/faCircleHalfStroke';
 import { faImages } from '@fortawesome/free-solid-svg-icons/faImages';
@@ -33,6 +41,11 @@ import { faTerminal as faSession } from '@fortawesome/free-solid-svg-icons/faTer
 import { faChartPie as faLimit } from '@fortawesome/free-solid-svg-icons/faChartPie';
 import { faAnglesUp } from '@fortawesome/free-solid-svg-icons/faAnglesUp';
 import { faForward } from '@fortawesome/free-solid-svg-icons/faForward';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
+import { faClone } from '@fortawesome/free-solid-svg-icons/faClone';
+import { faCloudMoon } from '@fortawesome/free-solid-svg-icons/faCloudMoon';
+import { faLocationDot } from '@fortawesome/free-solid-svg-icons/faLocationDot';
+import { faFileVideo } from '@fortawesome/free-solid-svg-icons/faFileVideo';
 import { faRepeat } from '@fortawesome/free-solid-svg-icons/faRepeat';
 import { faShuffle } from '@fortawesome/free-solid-svg-icons/faShuffle';
 import { faBackward } from '@fortawesome/free-solid-svg-icons/faBackward';
@@ -143,6 +156,10 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   obsMute: shape(faVolumeXmark),
   obsVolume: shape(faSliders),
   obsStudio: shape(faTableColumns),
+  camera: shape(faVideo), cameraSet: shape(faCamera),
+  twitchViewers: shape(faUsers), twitchChat: shape(faPaperPlane), twitchClear: shape(faEraser), twitchMode: shape(faShieldHalved), twitchAd: shape(faBullhorn), twitchMarker: shape(faFlag), twitchClip: shape(faScissors), twitchTitle: shape(faPen),
+  streamlabsRecord: shape(faCircleDot), streamlabsStream: shape(faTowerBroadcast), streamlabsReplay: shape(faBackward), streamlabsReplaySave: shape(faFloppyDisk), streamlabsStudio: shape(faTableColumns), streamlabsTransition: shape(faCircleHalfStroke),
+  streamlabsScene: shape(faClapperboard), streamlabsSource: shape(faEye), streamlabsMute: shape(faVolumeXmark), streamlabsVolume: shape(faSliders),
   obsPreview: shape(faDisplay),
   obsTransition: shape(faCircleHalfStroke),
   obsScenes: shape(faImages),
@@ -186,6 +203,8 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   screenPart: shape(faCropSimple),
   clips: shape(faClipboardList),
   crank: shape(faArrowsRotate),
+  tabs: shape(faTableList),
+  tabTurn: shape(faTableList),
   screen: shape(faDisplay),
   timer: shape(faClock),
   stopwatch: shape(faStopwatch),
@@ -197,6 +216,11 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   brightness: shape(faSun),
   monitorVolume: shape(faTv),
   nextTurn: shape(faArrowsTurnToDots),
+  otherSide: shape(faClone),
+  nightMode: shape(faCloudMoon),
+  keepPlace: shape(faLocationDot),
+  clipSave: shape(faFileVideo),
+  pageTurn: shape(faBookOpen),
   scroll: shape(faComputerMouse),
   zoom: shape(faMagnifyingGlass),
   timeline: shape(faFilm),
@@ -219,6 +243,8 @@ export const FILLED: Record<Exclude<ActionType, 'record'>, IconShape> = {
   claudeStop: shape(faInterrupt),
   claudeNew: shape(faSession),
   claudeLimit: shape(faLimit),
+  assistant: shape(faPrompt),
+  assistantPick: shape(faPrompt),
   whatsappUnread: shape(faPrompts),
   whatsappChat: shape(faMessage),
   whatsappKeys: shape(faComment),

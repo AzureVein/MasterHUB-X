@@ -77,7 +77,7 @@ const CALL_PROGRAMS: [(&str, &str); 12] = [
     ("zoom", "Zoom"), ("ms-teams", "Teams"), ("teams", "Teams"), ("discord", "Discord"), ("slack", "Slack"), ("webexmta", "Webex"), ("ciscocollabhost", "Webex"),
     ("skype", "Skype"), ("whatsapp", "WhatsApp"), ("whatsapp.root", "WhatsApp"), ("telegram", "Telegram"), ("signal", "Signal"),
 ];
-const BROWSERS: [(&str, &str); 6] = [("chrome", "Chrome"), ("msedge", "Edge"), ("firefox", "Firefox"), ("brave", "Brave"), ("opera", "Opera"), ("vivaldi", "Vivaldi")];
+const BROWSERS: [(&str, &str); 7] = [("chrome", "Chrome"), ("msedge", "Edge"), ("firefox", "Firefox"), ("brave", "Brave"), ("opera", "Opera"), ("opera_gx", "Opera GX"), ("vivaldi", "Vivaldi")];
 
 fn call_name(program: &str) -> Option<&'static str> {
     let program = program.trim_end_matches(".exe");

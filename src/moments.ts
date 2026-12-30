@@ -9,7 +9,7 @@ export const MOMENTS = {
   screenshot: { name: 'Zrzut ekranu', detail: 'Miniatura przez 20 sekund. Naciśnięcie wkleja zrzut.' },
   download: { name: 'Pobrany plik', detail: 'Naciśnięcie otwiera dokument, a przy innych plikach folder.' },
   timer: { name: 'Koniec minutnika', detail: 'Naciśnięcie wyłącza dźwięk, obrót dodaje minutę.' },
-  claude: { name: 'Claude czeka na Ciebie', detail: 'Gdy Claude Code skończy albo o coś zapyta, a nie patrzysz na jego okno. Naciśnięcie je pokazuje.' },
+  claude: { name: 'Asystent AI czeka na Ciebie', detail: 'Gdy Claude, ChatGPT albo Gemini skończy lub o coś zapyta, a nie patrzysz na jego okno. Naciśnięcie je pokazuje.' },
   song: { name: 'Nowy utwór', detail: 'Tytuł i okładka przez 6 sekund.' },
 } satisfies Record<string, { name: string; detail: string }>;
 export type MomentKind = keyof typeof MOMENTS;

@@ -63,6 +63,11 @@ pub struct Picture { pub width: u32, pub height: u32, pixels: Vec<u8> }
 impl Picture {
     pub(crate) fn new(width: u32, height: u32, pixels: Vec<u8>) -> Self { Self { width, height, pixels } }
 
+    pub fn pixels(&self) -> &[u8] { &self.pixels }
+
+    /// Whether nobody would see a difference.
+    pub(crate) fn looks_like(&self, other: &Self) -> bool { self.pixels.len() == other.pixels.len() && self.pixels.iter().zip(&other.pixels).all(|(one, other)| one.abs_diff(*other) <= 3) }
+
     /// The whole BMP file. The window reads such files.
     pub fn file(&self) -> Vec<u8> {
         const HEADERS: u32 = 54;
@@ -120,7 +125,7 @@ fn wait_for_work(shared: &Shared) -> Option<Vec<View>> {
     shared.changed.wait_while(wanted, |wanted| wanted.as_ref().is_some_and(Vec::is_empty)).unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
 }
 
-fn prepare_thread() {
+pub(crate) fn prepare_thread() {
     static KEPT: Once = Once::new();
     // SAFETY: plain calls. The objects of Windows stay loaded, because the library keeps their factories between two uses.
     unsafe {
@@ -214,6 +219,29 @@ fn window_still(window: &WindowRef, width: i32, height: i32) -> windows::core::R
         thread::sleep(SETTLE / 2);
     }
     Ok(None)
+}
+
+/// A place of a window again and again, as a square with sides of `size`. It is laid out in points of the window, also while other windows cover it.
+pub(crate) fn film(window: HWND, [left, top, width, height]: Rect, size: i32, length: Duration, gap: Duration) -> windows::core::Result<Vec<Picture>> {
+    let mut desk = Desk::new(size, size)?;
+    let Some(mut thumb) = Thumb::new(desk.stage.0, window.0 as isize, None) else { return Ok(Vec::new()) };
+    thumb.place([left, top, width, height], [0, 0, size, size]);
+    let start = Instant::now();
+    let mut pictures: Vec<Picture> = Vec::new();
+    let mut odd = false;
+    while start.elapsed() < length + SETTLE * 2 {
+        let from = Instant::now();
+        odd = !odd;
+        thumb.stir(odd);
+        desk.stage.pump();
+        if start.elapsed() > SETTLE * 2 {
+            // A picture that has not come yet looks like the one before.
+            let new = desk.camera.take().then(|| desk.camera.part([0, 0, size, size])).filter(|picture| !picture.is_empty());
+            if let Some(picture) = new.or_else(|| pictures.last().cloned()) { pictures.push(picture); }
+        }
+        thread::sleep(gap.saturating_sub(from.elapsed()));
+    }
+    Ok(pictures)
 }
 
 /// The largest size with the same shape.
@@ -317,6 +345,10 @@ impl Thumb {
         if size == self.size || size.cx < 1 || size.cy < 1 { return; }
         self.size = size;
         let (from, to) = layout((size.cx, size.cy), self.part, cell);
+        self.place(from, to);
+    }
+
+    fn place(&mut self, from: Rect, to: Rect) {
         self.lies = to;
         let area = |[left, top, width, height]: Rect| RECT { left, top, right: left + width, bottom: top + height };
         let settings = DWM_THUMBNAIL_PROPERTIES {

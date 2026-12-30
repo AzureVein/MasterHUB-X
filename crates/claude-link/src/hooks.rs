@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 /// Claude Code goes on without waiting for these.
-const REPORTED: [&str; 7] = ["SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd"];
+const REPORTED: [&str; 8] = ["SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "StopFailure", "SessionEnd"];
 /// The tool with which Claude asks the user to choose something.
 const CHOICE_TOOL: &str = "AskUserQuestion";
 /// Seconds that the modules have for an answer. Then Claude asks in its own window, as usual.
@@ -29,7 +29,7 @@ pub fn report_of(input: &Value) -> Report {
     let text = |name: &str| input[name].as_str().map(String::from);
     Report {
         session: text("session_id").unwrap_or_default(), event: text("hook_event_name").unwrap_or_default(), folder: text("cwd").unwrap_or_default(),
-        notice: text("notification_type"), tool: text("tool_name"), agent: input["agent_id"].is_string(), interrupted: input["is_interrupt"] == true, process: None, terminal: false,
+        notice: text("notification_type"), tool: text("tool_name"), agent: input["agent_id"].is_string(), interrupted: input["is_interrupt"] == true, ..Report::default()
     }
 }
 

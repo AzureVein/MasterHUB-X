@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { keepAnimation } from './animations';
+import { AvatarButton } from './AvatarButton';
 import { AngleField, FILL_COLORS } from './Appearance';
 import { ratioOf, readPicture, readWallpaper } from './faces';
 import { errorText, t } from './i18n';
@@ -33,13 +34,13 @@ export function BackdropFields({ value, size: [width, height], dial, kinds = KIN
   const latest = useRef(value);
   latest.current = value;
   const change = (part: Partial<Backdrop>, group?: string) => onChange({ ...latest.current, ...part }, group);
-  const load = async (file?: File) => {
+  const load = async (file?: File, more: Partial<Backdrop> = {}) => {
     if (!file) return;
     try {
       const { image, ratio } = dial ? await readPicture(file, 'dial') : await readWallpaper(file).then(async (image) => ({ image, ratio: await ratioOf(image) }));
       // A file that is too large for an animation is still a good picture.
       const animation = await keepAnimation(file).catch((error) => { notify(errorText(error)); return undefined; });
-      change({ kind: 'image', image, placing: { ratio }, animation, smooth: undefined });
+      change({ kind: 'image', image, placing: { ratio }, animation, smooth: undefined, ...more });
     } catch (error) { notify(errorText(error)); }
   };
   const place = async (placing: Placing, group: string) => change({ placing: { ...placing, ratio: placing.ratio ?? await ratioOf(value.image!) } }, `place-${group}`);
@@ -56,6 +57,7 @@ export function BackdropFields({ value, size: [width, height], dial, kinds = KIN
         <PlacingField image={value.image} value={value.placing ?? {}} width={width} height={height} round={dial} onChange={(placing, group) => void place(placing, group)} />
         {value.animation && <div className="line" title={t('Dodaje brakujące klatki, zmieszane z sąsiednich. Widać to na module, nie w podglądzie. Szybki ruch może się lekko rozmywać.')}><span>{t('Płynniejszy ruch')}</span><Switch label={t('Płynniejszy ruch')} checked={Boolean(value.smooth)} onChange={(smooth) => change({ smooth: smooth || undefined })} /></div>}
       </>}
+      {value.kind === 'image' && dial && <div className="field-row"><AvatarButton onFile={(file) => load(file, { shade: 0 })} notify={notify} /></div>}
       {isScene(value) && <SceneFields {...{ value, lit, onLights, onChange }} />}
       <input ref={input} type="file" accept={PICTURES} hidden onChange={(event) => { void load(event.target.files?.[0]); event.target.value = ''; }} />
     </>

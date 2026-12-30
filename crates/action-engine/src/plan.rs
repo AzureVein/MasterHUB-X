@@ -1,3 +1,4 @@
+use crate::studio::{self, CameraTask, StreamlabsTask, TwitchTask};
 use crate::windows::{self, KeptWindow, Place, Shape, WindowRef};
 use crate::{parse_shortcut, Action, ActionType, Motion, MUTE_WHILE_HELD, TALK_WHILE_HELD};
 
@@ -36,7 +37,16 @@ pub enum Leave { TurnOff, Restart, SignOut }
 /// What takes all keys for a while.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Sheet { Windows, Clips, Games }
+pub enum Sheet { Windows, Clips, Games, Tabs }
+
+/// Records games all the time and saves the last moments when it is asked to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recorder { Nvidia, Medal, GameBar, Other }
+
+/// Their names on the list, with the shortcuts that they have at first.
+/// The last line of a clip action that only opens the folder.
+const OPEN_CLIPS: &str = "folder";
+const RECORDERS: [(&str, Recorder, &str); 4] = [("NVIDIA", Recorder::Nvidia, "Alt + F10"), ("Medal", Recorder::Medal, "F8"), ("Game Bar", Recorder::GameBar, "Win + Alt + G"), ("Inny program", Recorder::Other, "")];
 
 /// For OBS Studio. Scenes and sources are known by their names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,6 +159,9 @@ const WORKING: &str = "Pracująca";
 const TERMINAL: &str = "Terminal";
 /// The page of the user's account that shows the limits.
 const USAGE_PAGE: &str = "https://claude.ai/settings/usage";
+const CODEX_USAGE_PAGE: &str = "https://chatgpt.com/codex/settings/usage";
+/// The same texts are in src/assistants.ts.
+const ASSISTANTS: [(&str, Option<&str>); 4] = [("Wybrany asystent", None), ("Claude", Some("claude")), ("ChatGPT", Some("codex")), ("Gemini", Some("gemini"))];
 const ANSWERS: [&str; 5] = ["Pierwsza", "Druga", "Trzecia", "Czwarta", "W oknie Claude"];
 
 /// What the executor has to do. Everything the user typed is already checked here.
@@ -168,6 +181,8 @@ pub enum Task {
     Shortcut(Vec<u16>),
     /// The same, as a physical keyboard does it.
     GameShortcut(Vec<u16>),
+    /// Only presses the keys, or only releases them.
+    HoldKeys { keys: Vec<u16>, down: bool, game: bool },
     WhatsApp(WhatsAppTask),
     Text(String),
     /// Puts the text on the clipboard.
@@ -206,6 +221,8 @@ pub enum Task {
     TurnInput { monitor: usize, inputs: Vec<u8>, steps: i32 },
     /// Whether programs choose the profile.
     AutoProfiles(Switch),
+    /// Darker screens and lights, and the theme for the night.
+    NightMode(Switch),
     MonitorInput { monitor: usize, first: u8, second: Option<u8> },
     /// Screens and lights of the modules. The window knows how they are set.
     ModuleBrightness { screens: bool, lights: bool, adjust: Adjust },
@@ -217,6 +234,9 @@ pub enum Task {
     Home(HomeTask),
     Spotify(SpotifyTask),
     Claude(ClaudeTask),
+    Camera(CameraTask),
+    Twitch(TwitchTask),
+    Streamlabs(StreamlabsTask),
     /// The dial shows the playlists. Without a movement it opens them, or plays the one that it shows.
     Playlists(Option<Adjust>),
     Lock,
@@ -231,12 +251,31 @@ pub enum Task {
     /// A large picture of a window for as long as the control is held. Without a window it goes away.
     PeekWindow(Option<WindowRef>),
     OpenSheet(Sheet),
+    /// Opens the assistant in the window, of one provider or of the chosen one. With a movement it only chooses.
+    Assistant { provider: Option<&'static str>, adjust: Option<Adjust> },
     /// Goes to a game that runs, or starts it: a link of its store, a file or an entry of the Start menu.
     Game(String),
     /// Puts a copied thing back and pastes it. The newest one is the first.
     PasteClip(usize),
     /// Keeps a copied thing on the list, or lets it go again.
     PinClip(usize),
+    /// A key shows its other side, or the usual one again.
+    OtherSide,
+    /// An empty key gets the page, the folder or the program in front.
+    KeepPlace,
+    /// Goes to a tab that has the page, or opens it.
+    ShowPage { address: String, title: String },
+    /// Ready only when the file is there.
+    SaveClip { recorder: Recorder, keys: Vec<u16>, folder: Option<String> },
+    /// The folder where the clips are.
+    OpenClips { recorder: Recorder, folder: Option<String> },
+    /// Empties the clipboard and the list. Pinned things stay.
+    ClearClips,
+    /// Known by the text that the list of tabs has given.
+    ShowTab(String),
+    CloseTab(String),
+    /// Another tab on the dial.
+    BrowseTabs(Adjust),
     /// Another view of the weather, the meeting of the calendar, or a fresh value. The window does it, because it knows what is shown.
     Feed,
     /// Records the keyboard, then each step of the dial repeats it.
@@ -285,6 +324,9 @@ fn timer_seconds(param: &str) -> Option<u32> {
 
 /// `Ok(None)` means that this movement has no effect yet.
 pub fn plan(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
+    if let (ActionType::Keys, Motion::Held(down)) = (action.kind, motion) {
+        return Ok(Some(Task::HoldKeys { keys: parse_shortcut(action.param.as_deref().unwrap_or_default())?, down, game: action.game }));
+    }
     let task = usual(action, motion)?;
     Ok(match task { Some(Task::Shortcut(keys)) if action.game => Some(Task::GameShortcut(keys)), task => task })
 }
@@ -321,6 +363,7 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::App => Some(program(&required("Wybierz program.")?, action.running, true)?),
         ActionType::Game => Some(if param.is_empty() { Task::OpenSheet(Sheet::Games) } else { Task::Game(game_start(param)?) }),
         ActionType::Folder => Some(Task::OpenFolder(unquote(&required("Wybierz folder.")?))),
+        ActionType::Web if action.running => Some(Task::ShowPage { address: web_address(&required("Wpisz adres strony.")?)?, title: action.name.clone().unwrap_or_default() }),
         ActionType::Web => Some(Task::Open { target: web_address(&required("Wpisz adres strony.")?)?, arguments: String::new() }),
         ActionType::Http => Some(http_request(action.param.as_deref().unwrap_or_default())?),
         ActionType::Script => {
@@ -349,6 +392,7 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         }),
         ActionType::StopSounds => Some(Task::StopSounds),
         ActionType::AutoProfiles => Some(Task::AutoProfiles(switch(param))),
+        ActionType::NightMode => Some(Task::NightMode(switch(param))),
         ActionType::Undo => shortcut("Ctrl + Z")?,
         // Graphics programs use the other one.
         ActionType::Redo => shortcut(if param == "Ctrl + Shift + Z" { param } else { "Ctrl + Y" })?,
@@ -372,6 +416,22 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         ActionType::Page | ActionType::KeyFolder => {
             let start = action.start.as_deref().map(str::trim).filter(|start| !start.is_empty()).map(|start| program(start, action.running, false).map(Box::new)).transpose()?;
             Some(Task::OpenPage { page: required("Wybierz stronę.")?, start })
+        }
+        ActionType::PageTurn => match motion {
+            // A fader has a place for every page.
+            Motion::Level { value, .. } => Some(Task::OpenPage { page: format!("at-{value}"), start: None }),
+            _ => match moved.signum() { -1 => Some(Task::OpenPage { page: "previous".into(), start: None }), 1 => Some(Task::OpenPage { page: "next".into(), start: None }), _ => None },
+        },
+        ActionType::OtherSide => Some(Task::OtherSide),
+        ActionType::KeepPlace => Some(Task::KeepPlace),
+        ActionType::ClipSave => {
+            let wanted = line(0).unwrap_or_else(|| RECORDERS[0].0.into());
+            let (_, recorder, usual) = RECORDERS.into_iter().find(|(name, ..)| *name == wanted).ok_or("Wybierz program nagrywający z listy.")?;
+            let folder = line(2).map(|folder| unquote(&folder));
+            if line(3).is_some_and(|what| what == OPEN_CLIPS) { return Ok(Some(Task::OpenClips { recorder, folder })); }
+            let keys = line(1).unwrap_or_else(|| usual.into());
+            if keys.is_empty() { return Err("Wpisz skrót, którym ten program zapisuje klip.".into()); }
+            Some(Task::SaveClip { recorder, keys: parse_shortcut(&keys)?, folder })
         }
         ActionType::Screen | ActionType::HaShow | ActionType::ObsStats => None,
         ActionType::Timer if timer_seconds(param).is_none() => return Err("Ustaw czas od 1 sekundy do 599 minut.".into()),
@@ -434,12 +494,22 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
         }
         ActionType::ScreenPart => { let (shape, _) = windows::read_part(param)?; if let Shape::Window(window) = shape { Some(Task::ShowWindow(window)) } else { None } }
         ActionType::Clips => match param { "" => Some(Task::OpenSheet(Sheet::Clips)),
+            "clear" => Some(Task::ClearClips),
             _ => {
                 let place = line(0).unwrap_or_default().parse().map_err(|_| "Nie ma już tej skopiowanej rzeczy.")?;
                 Some(if line(1).as_deref() == Some("pin") { Task::PinClip(place) } else { Task::PasteClip(place) })
             }
         },
         ActionType::Crank => Some(Task::Crank),
+        ActionType::Tabs => match line(0) {
+            None => Some(Task::OpenSheet(Sheet::Tabs)),
+            Some(tab) => Some(if line(1).as_deref() == Some("close") { Task::CloseTab(tab) } else { Task::ShowTab(tab) }),
+        },
+        ActionType::TabTurn => match motion {
+            Motion::Steps(steps) => Some(Task::BrowseTabs(Adjust::By(steps))),
+            Motion::Level { value, .. } => Some(Task::BrowseTabs(Adjust::To(value))),
+            _ => None,
+        },
         ActionType::Scroll if param == SIDEWAYS => steps(Task::ScrollSideways),
         ActionType::Scroll => steps(|steps| Task::Scroll(-steps)),
         ActionType::Zoom => steps(Task::Zoom),
@@ -508,6 +578,9 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let (domain, service) = home_name(name.trim()).ok_or("Wpisz nazwę akcji z kropką, na przykład light.turn_on.")?;
             Some(Task::Home(HomeTask::Service { domain, service, data: data.trim().into() }))
         }
+        // The camera has steps like the brightness of a screen.
+        ActionType::Camera => return studio::plan(action, if let Motion::Steps(steps) = motion { Some(Adjust::By(steps * step(BRIGHTNESS_STEP))) } else { adjust }),
+        ActionType::CameraSet | ActionType::TwitchViewers | ActionType::TwitchChat | ActionType::TwitchClear | ActionType::TwitchMode | ActionType::TwitchAd | ActionType::TwitchMarker | ActionType::TwitchClip | ActionType::TwitchTitle | ActionType::StreamlabsRecord | ActionType::StreamlabsStream | ActionType::StreamlabsReplay | ActionType::StreamlabsReplaySave | ActionType::StreamlabsStudio | ActionType::StreamlabsTransition | ActionType::StreamlabsScene | ActionType::StreamlabsSource | ActionType::StreamlabsMute | ActionType::StreamlabsVolume => return studio::plan(action, adjust),
         ActionType::SpotifyLike => Some(Task::Spotify(SpotifyTask::Like)),
         ActionType::SpotifyRemove => Some(Task::Spotify(SpotifyTask::Remove)),
         ActionType::SpotifyAdd => Some(Task::Spotify(SpotifyTask::Add(playlist(param)?))),
@@ -545,7 +618,16 @@ fn usual(action: &Action, motion: Motion) -> Result<Option<Task>, String> {
             let (number, text) = param.split_once('\n').unwrap_or((param, ""));
             Some(Task::WhatsApp(WhatsAppTask::Chat { number: phone_number(number)?, text: text.trim().into() }))
         }
-        ActionType::ClaudeLimit => Some(Task::Open { target: USAGE_PAGE.into(), arguments: String::new() }),
+        ActionType::ClaudeLimit => Some(Task::Open { target: if param.starts_with("ChatGPT") { CODEX_USAGE_PAGE } else { USAGE_PAGE }.into(), arguments: String::new() }),
+        ActionType::Assistant => {
+            let provider = if param.is_empty() { None } else { ASSISTANTS.iter().find(|(name, _)| *name == param).ok_or("Wybierz asystenta z listy.")?.1 };
+            Some(Task::Assistant { provider, adjust: None })
+        }
+        ActionType::AssistantPick => match motion {
+            Motion::Steps(steps) => Some(Task::Assistant { provider: None, adjust: Some(Adjust::By(steps)) }),
+            Motion::Level { value, .. } => Some(Task::Assistant { provider: None, adjust: Some(Adjust::To(value)) }),
+            _ => None,
+        },
         ActionType::ClaudeAnswer => {
             let place = if param.is_empty() { 0 } else { ANSWERS.iter().position(|name| *name == param).ok_or("Wybierz odpowiedź z listy.")? };
             Some(Task::Claude(ClaudeTask::Answer((place + 1 < ANSWERS.len()).then_some(place))))
@@ -586,7 +668,7 @@ fn playlist(text: &str) -> Result<String, String> {
 }
 
 /// The same texts are in `src/obs.ts`, `src/model.ts` and `src/home.ts`.
-fn switch(param: &str) -> Switch {
+pub(crate) fn switch(param: &str) -> Switch {
     match param {
         "Rozpocznij" | "Pokaż" | "Wycisz" | "Włącz" => Switch::On,
         "Zatrzymaj" | "Ukryj" | "Wyłącz wyciszenie" | "Wyłącz" => Switch::Off,
@@ -704,6 +786,16 @@ fn is_local_folder(path: &str) -> bool { matches!(path.as_bytes(), [drive, b':',
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_held_shortcut_presses_and_releases_apart() {
+        let action = Action { held: true, ..Action::new(ActionType::Keys, "Shift") };
+        assert!(action.is_held() && !Action::new(ActionType::Keys, "Shift").is_held());
+        assert_eq!([true, false].map(|down| plan(&action, Motion::Held(down))), [true, false].map(|down| Ok(Some(Task::HoldKeys { keys: vec![0x10], down, game: false }))));
+        // A macro and a rule have nothing to hold it with.
+        assert_eq!(plan(&action, Motion::Once), Ok(Some(Task::Shortcut(vec![0x10]))));
+        assert!(plan(&Action { held: true, ..Action::new(ActionType::Keys, "") }, Motion::Held(true)).is_err());
+    }
+
     fn task(kind: ActionType, param: &str, motion: Motion) -> Result<Option<Task>, String> {
         plan(&Action::new(kind, param), motion)
     }
@@ -799,6 +891,7 @@ mod tests {
         assert_eq!(claude(ActionType::ClaudeNew, "\"C:\\work\\shop\""), Ok(ClaudeTask::New { folder: r"C:\work\shop".into(), terminal: false, text: String::new() }));
         assert_eq!(claude(ActionType::ClaudeNew, "C:/work\nTerminal\nfix\nit"), Ok(ClaudeTask::New { folder: "C:/work".into(), terminal: true, text: "fix it".into() }));
         for folder in ["", "work", r"\\server\work", r"C:work"] { assert!(claude(ActionType::ClaudeNew, folder).is_err(), "{folder}"); }
+        assert_eq!(task(ActionType::ClaudeLimit, "ChatGPT: tydzień", Motion::Once), Ok(Some(Task::Open { target: CODEX_USAGE_PAGE.into(), arguments: String::new() })));
         assert_eq!(task(ActionType::ClaudeLimit, "", Motion::Once), Ok(Some(Task::Open { target: USAGE_PAGE.into(), arguments: String::new() })));
     }
 
@@ -808,6 +901,10 @@ mod tests {
         assert_eq!(["", "Najpilniejsza", "Pierwsza", "Piąta"].map(|name| claude(ActionType::ClaudeSession, name, Motion::Once)), [None, None, Some(0), Some(4)].map(|place| Ok(ClaudeTask::Show(place))));
         assert_eq!(["", "Druga", "W oknie Claude"].map(|name| claude(ActionType::ClaudeAnswer, name, Motion::Once)), [Some(0), Some(1), None].map(|place| Ok(ClaudeTask::Answer(place))));
         assert!(claude(ActionType::ClaudeAnswer, "Szósta", Motion::Once).is_err() && claude(ActionType::ClaudeSession, "x", Motion::Once).is_err());
+        let assistant = |kind, param, motion| task(kind, param, motion).map(Option::unwrap);
+        assert_eq!(["", "Wybrany asystent", "ChatGPT"].map(|param| assistant(ActionType::Assistant, param, Motion::Once)), [None, None, Some("codex")].map(|provider| Ok(Task::Assistant { provider, adjust: None })));
+        assert!(task(ActionType::Assistant, "X", Motion::Once).is_err());
+        assert_eq!(assistant(ActionType::AssistantPick, "", Motion::Steps(1)), Ok(Task::Assistant { provider: None, adjust: Some(Adjust::By(1)) }));
         assert_eq!(claude(ActionType::ClaudeBrowse, "", Motion::Steps(-1)), Ok(ClaudeTask::Browse(Adjust::By(-1))));
     }
 
@@ -823,6 +920,8 @@ mod tests {
         assert!(task(ActionType::MuteProgram, "", Motion::Once).is_err());
         assert_eq!(task(ActionType::Page, "next", Motion::Once), Ok(Some(Task::OpenPage { page: "next".into(), start: None })));
         assert_eq!(task(ActionType::KeyFolder, "page-1", Motion::Once), Ok(Some(Task::OpenPage { page: "page-1".into(), start: None })));
+        let turned = [Motion::Steps(3), Motion::Steps(-1), Motion::Level { value: 40, change: 2 }].map(|motion| task(ActionType::PageTurn, "", motion).unwrap());
+        assert_eq!(turned, ["next", "previous", "at-40"].map(|page| Some(Task::OpenPage { page: page.into(), start: None })));
         let with_program = Action { start: Some("\"C:\\Program Files\\Music\\music.exe\" --now".into()), ..Action::new(ActionType::KeyFolder, "page-1") };
         assert_eq!(plan(&with_program, Motion::Once), Ok(Some(Task::OpenPage { page: "page-1".into(), start: Some(Box::new(Task::Open { target: r"C:\Program Files\Music\music.exe".into(), arguments: "--now".into() })) })));
         let shown = Action { running: true, ..Action::new(ActionType::App, "music.exe") };
@@ -917,7 +1016,10 @@ mod tests {
         assert_eq!(task(ActionType::ScreenPart, "obs64.exe\n0 0 5000 5000", Motion::Once), Ok(Some(Task::ShowWindow(WindowRef::Program("obs64.exe".into())))));
         assert!(task(ActionType::ScreenPart, "", Motion::Once).is_err());
         assert_eq!(task(ActionType::Clips, "3\npin", Motion::Once), Ok(Some(Task::PinClip(3))));
-        for kind in [ActionType::Windows, ActionType::Clips, ActionType::Crank, ActionType::PeekWindow] { assert!(crate::macros::plan_step(&Action::new(kind, "#1"), None).is_err()); }
+        assert_eq!(task(ActionType::Clips, "clear", Motion::Once), Ok(Some(Task::ClearClips)));
+        assert_eq!(["", "#5:1.2\nmsedge.exe", "#5:1.2\nclose"].map(|param| task(ActionType::Tabs, param, Motion::Once)), [Task::OpenSheet(Sheet::Tabs), Task::ShowTab("#5:1.2".into()), Task::CloseTab("#5:1.2".into())].map(|task| Ok(Some(task))));
+        assert_eq!(task(ActionType::TabTurn, "", Motion::Steps(-1)), Ok(Some(Task::BrowseTabs(Adjust::By(-1)))));
+        for kind in [ActionType::Tabs, ActionType::TabTurn, ActionType::Windows, ActionType::Clips, ActionType::Crank, ActionType::PeekWindow] { assert!(crate::macros::plan_step(&Action::new(kind, "#1"), None).is_err()); }
     }
 
     #[test]
@@ -1000,5 +1102,22 @@ mod tests {
         assert!(with(ActionType::TurnInput, "2\n17", None, Motion::Steps(1)).is_err());
         assert_eq!(with(ActionType::ScriptValue, "Get-Date\n\n5", None, Motion::Once), Ok(Some(Task::Feed)));
         assert!(with(ActionType::ScriptValue, "\n\n5", None, Motion::Once).is_err());
+    }
+
+    #[test]
+    fn a_clip_needs_a_recorder_and_its_shortcut() {
+        let of = |param: &str| task(ActionType::ClipSave, param, Motion::Once);
+        assert_eq!(of(""), Ok(Some(Task::SaveClip { recorder: Recorder::Nvidia, keys: parse_shortcut("Alt + F10").unwrap(), folder: None })));
+        assert_eq!(of("Medal\nCtrl + F9\n\"D:\\Klipy\""), Ok(Some(Task::SaveClip { recorder: Recorder::Medal, keys: parse_shortcut("Ctrl + F9").unwrap(), folder: Some(r"D:\Klipy".into()) })));
+        assert_eq!(of("Medal\n\nD:\\Klipy"), Ok(Some(Task::SaveClip { recorder: Recorder::Medal, keys: parse_shortcut("F8").unwrap(), folder: Some(r"D:\Klipy".into()) })));
+        assert_eq!(of("Medal\n\n\nfolder"), Ok(Some(Task::OpenClips { recorder: Recorder::Medal, folder: None })));
+        assert!(of("Inny program\n\nD:\\Klipy").is_err() && of("Ktoś").is_err());
+    }
+
+    #[test]
+    fn a_kept_page_goes_back_to_its_tab() {
+        let page = Action { running: true, name: Some("Mapa".into()), ..Action::new(ActionType::Web, "https://example.com/a") };
+        assert!(page.name.is_some());
+        assert!(matches!(plan(&page, Motion::Once), Ok(Some(Task::ShowPage { title, .. })) if title == "Mapa"));
     }
 }

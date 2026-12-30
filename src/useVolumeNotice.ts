@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { inDesktopApp, subscribeControls } from './lib';
-import type { NameLookup } from './model';
+import { spotOf, type Deck } from './deck';
 import type { Face } from './ScreenFace';
-import type { Profile } from './types';
 import type { LiveStates } from './useHardware';
 import { MovementWatch, NOTICE_TIME, volumeFace } from './volumeNotice';
 import { errorText, t } from './i18n';
@@ -11,7 +10,7 @@ import { songPlace } from './songTile';
 import type { Song } from './useSurroundings';
 
 /** For a moment replaces the screen of the dial with the name and the volume of the program whose fader or knob is moved. */
-export function useVolumeNotice(view: Profile, names: NameLookup, live: LiveStates, enabled: boolean, style: MomentStyle, song: Song | undefined, notify: (message: string) => void): Face | undefined {
+export function useVolumeNotice(decks: Deck[], live: LiveStates, enabled: boolean, style: MomentStyle, song: Song | undefined, notify: (message: string) => void): { hub: number; face: Face } | undefined {
   const active = inDesktopApp() && enabled;
   const [moved, setMoved] = useState<string | null>(null);
 
@@ -30,8 +29,11 @@ export function useVolumeNotice(view: Profile, names: NameLookup, live: LiveStat
     return () => { window.clearTimeout(timeout); setMoved(null); void stop.then((unlisten) => unlisten(), () => {}); };
   }, [active, notify]);
 
-  const lookup = useRef(names);
-  lookup.current = names;
+  const spot = moved ? spotOf(decks, moved) : undefined;
+  const [view, control] = [spot?.view, spot?.control];
+  const lookup = useRef(decks);
+  lookup.current = decks;
   const level = moved ? live[moved]?.value : undefined;
-  return useMemo(() => moved ? volumeFace(view, moved, lookup.current, level, style, songPlace(song)) : undefined, [view, moved, level, style, moved && view.bindings[moved]?.turn?.type === 'seek' ? song : undefined]);
+  const face = useMemo(() => view && control ? volumeFace(view, control, lookup.current[spot!.deck].names, level, style, songPlace(song)) : undefined, [view, control, level, style, control && view?.bindings[control]?.turn?.type === 'seek' ? song : undefined]);
+  return spot && face ? { hub: spot.deck, face } : undefined;
 }

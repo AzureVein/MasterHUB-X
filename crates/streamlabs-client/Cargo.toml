@@ -1,0 +1,12 @@
+[package]
+name = "streamlabs-client"
+version = "0.39.0"
+edition = "2021"
+license = "MIT"
+description = "Controls Streamlabs Desktop through its remote control and follows its state"
+
+[dependencies]
+action-engine = { path = "../action-engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

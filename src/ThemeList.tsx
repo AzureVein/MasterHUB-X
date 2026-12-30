@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Copy, Download, Ellipsis, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, Ellipsis, Images, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { animationsOf, exportTheme, importTheme } from './storage';
 import { takeAnimations, withAnimations } from './animations';
 import { errorText, t } from './i18n';
@@ -42,11 +42,12 @@ interface ThemeListProps extends ThemeProps {
   /** Id of the theme of the open page. */
   used: string;
   onChoose: (id: string) => void;
+  onGallery: () => void;
   onEdit: (theme: Theme) => void;
   onUse: () => void;
 }
 
-export function ThemeList({ themes, profile, profiles, pageId, names, onThemes, notify, page, looks, editView, chosen, used, onChoose, onEdit, onUse }: ThemeListProps) {
+export function ThemeList({ themes, profile, profiles, pageId, names, onThemes, notify, page, looks, editView, chosen, used, onChoose, onEdit, onUse, onGallery }: ThemeListProps) {
   const menu = useMenu();
   const general = themeBy(themes, profile.theme);
   const manual = handMade(looks);
@@ -101,6 +102,7 @@ export function ThemeList({ themes, profile, profiles, pageId, names, onThemes, 
           <button className="icon-button" data-field="theme-menu" title={t('Opcje motywu')} aria-label={t('Opcje motywu')} aria-expanded={menu.open} disabled={loading} onClick={() => menu.setOpen(!menu.open)}><Ellipsis size={18} /></button>
           {menu.open && <div className="menu">
             <button onClick={run(() => onEdit(add({ ...chosen, id: id(), name: nameFor(t('{0} kopia', themeName(chosen))) })))}><Copy size={18} /><span>{t('Powiel')}</span></button>
+            {inDesktopApp() && <button data-field="theme-gallery" onClick={run(onGallery)}><Images size={18} /><span>{t('Z galerii')}</span></button>}
             {inDesktopApp() && <button onClick={run(save)}><Download size={18} /><span>{t('Zapisz do pliku')}</span></button>}
             {inDesktopApp() && <button onClick={run(() => void load())}><Upload size={18} /><span>{t('Wczytaj z pliku')}</span></button>}
             {original && !sameTheme(original, chosen) && <button onClick={run(() => onThemes({ themes: themes.map((theme) => theme.id === chosen.id ? original : theme) }, { message: t('Przywrócono motyw: {0}', t(original.name)) }))}><RotateCcw size={18} /><span>{t('Przywróć pierwotny')}</span></button>}

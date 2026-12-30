@@ -4,6 +4,7 @@ members = [
     "crates/action-engine",
     "crates/action-executor-windows",
     "crates/claude-link",
+    "crates/cloud-client",
     "crates/hardware-protocol",
     "crates/system-readings-windows",
     "crates/hardware-core",
@@ -14,6 +15,8 @@ members = [
     "crates/local-api",
     "crates/obs-client",
     "crates/spotify-client",
+    "crates/streamlabs-client",
+    "crates/twitch-client",
     "crates/usb-ports-windows",
     "src-tauri",
 ]

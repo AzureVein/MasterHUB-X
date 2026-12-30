@@ -1,3 +1,4 @@
+import { isDial, onFirst } from './units';
 import { useEffect, useRef, useState } from 'react';
 import type { LookPlace, Place } from './find';
 import { t } from './i18n';
@@ -29,6 +30,7 @@ export interface ThemeProps {
 }
 
 interface LookPageProps extends ThemeProps {
+  onGallery: () => void;
   /** Where the search or the Studio has led. */
   start?: LookPlace;
   stage: StageProps;
@@ -50,7 +52,7 @@ const TABS = [['themes', 'Motywy'], ['pages', 'Strony'], ['more', 'Ruch i jasno�
 type View = { name: 'list' | 'use' | 'saver' } | { name: 'edit'; /** The theme from before the changes. */ before: Theme };
 
 /** The look of all screens and lights at once. A single key is changed in the Studio. */
-export function LookPage({ start, stage, onPage, onGo, onTry, editView, editProfile, onShowSaver, settings, onSettings, ...props }: LookPageProps) {
+export function LookPage({ start, stage, onPage, onGo, onTry, editView, editProfile, onShowSaver, onGallery, settings, onSettings, ...props }: LookPageProps) {
   const { themes, profile, pageId, onThemes } = props;
   const place = `${profile.id}/${pageId}`;
   const used = themeBy(themes, themeId(profile, pageId)).id;
@@ -77,9 +79,9 @@ export function LookPage({ start, stage, onPage, onGo, onTry, editView, editProf
   const change = (next: Theme, options?: Parameters<EditThemes>[1]) => onThemes({ themes: themes.map((theme) => theme.id === next.id ? next : theme) }, options);
   /** Opens the part of the theme that draws or lights the clicked thing. */
   const pick = (control: string) => {
-    const wanted: ThemePart | null = control === 'dial' ? 'dial' : control in LIGHTS ? 'lights' : control.startsWith('button-') ? 'keys' : null;
+    const wanted: ThemePart | null = isDial(control) ? 'dial' : onFirst(control) in LIGHTS ? 'lights' : control.startsWith('button-') ? 'keys' : null;
     if (!wanted) { props.notify(t('Rolki nie mają ekranu ani podświetlenia.')); return; }
-    if (wanted === 'lights') setLight(control);
+    if (wanted === 'lights') setLight(onFirst(control));
     if (wanted === 'keys') setKey(control);
     if (tab !== 'themes' || view.name !== 'edit') { setTab('themes'); edit(chosen); }
     setPart(wanted);
@@ -94,10 +96,10 @@ export function LookPage({ start, stage, onPage, onGo, onTry, editView, editProf
           {TABS.map(([id, name]) => <button key={id} className="tab" role="tab" data-tab={id} aria-selected={tab === id} aria-current={tab === id || undefined} onClick={() => { setTab(id); setView({ name: 'list' }); }}>{t(name)}</button>)}
         </div>}
         {tab === 'pages' ? <PagesPanel {...props} onPage={onPage} /> : tab === 'more' && view.name === 'saver' ? <SaverPanel {...{ settings, onSettings, notify: props.notify }} onShow={onShowSaver} onDarkAfter={() => onGo({ page: 'settings', text: t('Wygaś moduły, gdy nikogo nie ma') })} onClose={() => setView({ name: 'list' })} />
-          : tab === 'more' ? <MorePanel profile={profile} editProfile={editProfile} settings={settings} onSettings={onSettings} onSaver={() => setView({ name: 'saver' })} />
+          : tab === 'more' ? <MorePanel themes={themes} profile={profile} editProfile={editProfile} settings={settings} onSettings={onSettings} onSaver={() => setView({ name: 'saver' })} />
           : view.name === 'edit' ? <ThemeEditor key={chosen.id} theme={chosen} original={readyTheme(chosen.id)} before={view.before} profile={profile} part={part} onPart={setPart} oneKey={key ? { name: controlName(key), open: () => onGo({ page: 'studio', control: key, text: t('Wygląd') }) } : undefined} light={light} onLight={setLight} onChange={change} onClose={() => setView({ name: 'list' })} screens={stage.screens} levels={settings.modules} onLevels={(modules) => onSettings({ ...settings, modules })} notify={props.notify} />
             : view.name === 'use' ? <UsePanel {...props} theme={chosen} onClose={() => setView({ name: 'list' })} onUsed={() => setChoice(undefined)} />
-              : <ThemeList {...props} page={pageId === ROOT_PAGE ? t('Główna') : pageName(profile, pageId) || t('Folder')} looks={stage.profile.looks} editView={editView} chosen={chosen} used={used} onChoose={setChoice} onEdit={edit} onUse={() => setView({ name: 'use' })} />}
+              : <ThemeList {...props} onGallery={onGallery} page={pageId === ROOT_PAGE ? t('Główna') : pageName(profile, pageId) || t('Folder')} looks={stage.profile.looks} editView={editView} chosen={chosen} used={used} onChoose={setChoice} onEdit={edit} onUse={() => setView({ name: 'use' })} />}
       </aside>
     </div>
   );

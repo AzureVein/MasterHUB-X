@@ -1,3 +1,4 @@
+import { ASSISTANTS, PROGRAM_NAMES, PROVIDER_NAMES, PROVIDERS, type OtherSetup, type Provider } from './assistants.ts';
 import { locale, t } from './i18n.ts';
 import type { ObsStatus } from './obs.ts';
 import type { Action } from './types.ts';
@@ -8,6 +9,7 @@ export type ClaudeSessionState = 'ready' | 'working' | 'asks' | 'done';
 export interface ClaudeSession {
   /** A prompt can be sent to it, and its work can be interrupted. */
   terminal: boolean;
+  provider: Provider;
   id: string;
   /** Place on the list, from 0. */
   slot: number;
@@ -19,6 +21,7 @@ export interface ClaudeSession {
 }
 export interface ClaudeQuestion {
   id: number;
+  provider: Provider;
   session: string;
   project: string;
   kind: 'permission' | 'choice' | 'command';
@@ -32,8 +35,9 @@ export interface ClaudeQuestion {
 }
 /** Percent, and when it starts anew. */
 export interface ClaudeLimit { used: number; resets: number }
-export interface ClaudeState { limits: { hours: ClaudeLimit | null; week: ClaudeLimit | null }; sessions: ClaudeSession[]; /** Id of the session that needs the user the most, or that was chosen by turning. */ front: string | null; question: ClaudeQuestion | null }
-export const NO_CLAUDE: ClaudeState = { limits: { hours: null, week: null }, sessions: [], front: null, question: null };
+export interface AiLimits { hours: ClaudeLimit | null; week: ClaudeLimit | null }
+export interface ClaudeState { /** When each program has last told something, since this one started. */ heard: Partial<Record<Provider, number>>; limits: AiLimits; /** Of the subscription of ChatGPT. */ codex: AiLimits; sessions: ClaudeSession[]; /** Id of the session that needs the user the most, or that was chosen by turning. */ front: string | null; question: ClaudeQuestion | null }
+export const NO_CLAUDE: ClaudeState = { heard: {}, limits: { hours: null, week: null }, codex: { hours: null, week: null }, sessions: [], front: null, question: null };
 
 /** How the settings of Claude on this computer look. */
 export interface ClaudeSetup {
@@ -56,7 +60,10 @@ export interface ClaudeSetup {
 export const SESSION_PLACES = ['Najpilniejsza', 'Pierwsza', 'Druga', 'Trzecia', 'Czwarta', 'Piąta'];
 /** The same texts are in crates/action-engine/src/plan.rs. */
 export const STOP_PLACES = ['Pracująca', ...SESSION_PLACES.slice(1)];
-export const LIMITS = ['Pięć godzin', 'Tydzień'];
+export const LIMITS = ['Pięć godzin', 'Tydzień', 'ChatGPT: pięć godzin', 'ChatGPT: tydzień'];
+const LIMITS_OF = ['claude', 'codex'] as const;
+/** Whose limit a function shows. The programs of the others are asked about their limits only while something shows them. */
+export const limitOf = (action?: Action) => action?.type === 'claudeLimit' ? LIMITS_OF[Math.max(0, Math.floor(LIMITS.indexOf(action.param ?? '') / 2))] : null;
 export const TERMINAL = 'Terminal';
 /** A place on the list of sessions in the first line, and the prompt in the others. */
 export function promptParts(param = ''): { place: string; text: string } {
@@ -137,17 +144,20 @@ export interface ClaudeLook { widget?: Widget; tint?: string; caption?: string; 
 
 /** Above this the limit is close. */
 const NEARLY = 90;
-function limitWidget(week: boolean, { limits }: ClaudeState): Widget {
-  const limit = week ? limits.week : limits.hours;
-  const label = week ? t('Limit tyg.') : t('Limit 5 h');
+function limitWidget(place: number, { limits, codex }: ClaudeState): Widget {
+  const week = place % 2 === 1;
+  const all = [limits, codex][Math.floor(place / 2)];
+  const limit = week ? all.week : all.hours;
+  const label = [t('Limit 5 h'), t('Limit tyg.'), t('GPT 5 h'), t('GPT tyg.')][place];
   if (!limit) return { label, value: '–' };
   const until = new Date(limit.resets);
   const time = until.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   return { label, value: String(Math.round(limit.used)), unit: '%', detail: week ? `${until.toLocaleDateString(locale(), { weekday: 'short' })} ${time}` : t('do {0}', time), fraction: limit.used / 100, alert: limit.used >= NEARLY };
 }
 
-export function claudeLook(action: Action | undefined, state: ClaudeState): ClaudeLook {
-  if (action?.type === 'claudeLimit') return { widget: limitWidget(action.param === LIMITS[1], state) };
+export function claudeLook(action: Action | undefined, state: ClaudeState, assistant: Provider = 'claude'): ClaudeLook {
+  if (action?.type === 'assistant') return { caption: PROVIDER_NAMES[PROVIDERS[ASSISTANTS.indexOf(action.param ?? '') - 1] ?? assistant] };
+  if (action?.type === 'claudeLimit') return { widget: limitWidget(Math.max(0, LIMITS.indexOf(action.param ?? '')), state) };
   if (action?.type === 'claudePrompt' || action?.type === 'claudePick') return waitingSession(promptParts(action.param).place, state) ? {} : { status: 'missing' };
   if (action?.type === 'claudeStop') {
     const slot = STOP_PLACES.indexOf(action.param ?? '') - 1;
@@ -164,16 +174,20 @@ export function claudeLook(action: Action | undefined, state: ClaudeState): Clau
   if (action?.type !== 'claudeSession' && action?.type !== 'claudeBrowse') return {};
   const session = sessionOf(action, state);
   if (!session) return action.param && action.param !== SESSION_PLACES[0] ? { status: 'missing' } : {};
-  const detail = session.state === 'asks' ? toolText(session.tool) : undefined;
+  const detail = (session.state === 'asks' ? toolText(session.tool) : undefined) ?? (session.provider === 'claude' ? undefined : PROVIDER_NAMES[session.provider]);
   return { widget: { label: session.project, value: stateText(session.state), ...(detail ? { detail } : {}) }, tint: TINTS[session.state] };
 }
 
 export const CLAUDE_OFF: ClaudeSetup = { on: false, answers: false, elsewhere: false, limits: false, otherLine: false, tools: false, installed: true, command: '' };
 
 /** Null while the function can work. */
-export function claudeProblem(action: Action | undefined, setup: ClaudeSetup): string | null {
+export function claudeProblem(action: Action | undefined, setup: ClaudeSetup, others: OtherSetup[] = []): string | null {
   if (!action?.type.startsWith('claude') || action.type === 'claudeNew') return null;
+  const other = (what: (setup: OtherSetup) => boolean) => others.some(what);
+  const whose = limitOf(action);
+  if (whose && whose !== 'claude') return other(({ provider, signedIn }) => provider === whose && signedIn !== false) ? null : t('Zainstaluj {0} i zaloguj się w nim, żeby zobaczyć limit {1}.', PROGRAM_NAMES[whose], PROVIDER_NAMES[whose]);
   if (action.type === 'claudeLimit') return setup.limits ? null : t('Włącz limit subskrypcji w zakładce Integracje, w Claude.');
-  if (!setup.on) return t('Włącz stan sesji w zakładce Integracje, w Claude.');
-  return action.type === 'claudeAnswer' && !setup.answers ? t('Włącz odpowiadanie z modułów w zakładce Integracje, w Claude.') : null;
+  const shared = action.type === 'claudeSession' || action.type === 'claudeBrowse' || action.type === 'claudeAnswer';
+  if (!setup.on && !(shared && other(({ on }) => on))) return t('Włącz stan sesji w zakładce Integracje, przy swoim AI.');
+  return action.type === 'claudeAnswer' && !setup.answers && !other(({ answers }) => answers) ? t('Włącz odpowiadanie z modułów w zakładce Integracje, przy swoim AI.') : null;
 }

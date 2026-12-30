@@ -3,7 +3,6 @@
 use action_executor_windows::{self as executor, Front};
 use serde::Serialize;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
@@ -27,7 +26,7 @@ pub struct ProgramWatcher { sender: Sender<Watched> }
 impl ProgramWatcher {
     pub fn start(app: AppHandle) -> Self {
         let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || run(&receiver, executor::front_and_title, |shown| { let _ = app.emit("active-program", shown); }));
+        crate::guard::vital(&app.clone(), "foreground", move || run(&receiver, executor::front_and_title, |shown| { let _ = app.emit("active-program", shown); }));
         Self { sender }
     }
 }

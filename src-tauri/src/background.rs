@@ -7,6 +7,7 @@ use executor::SignInStart;
 use local_api::Named;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -15,7 +16,7 @@ use tauri::{App, AppHandle, CloseRequestApi, Emitter, Manager, State, Window};
 use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
 
 /// Added to the command that Windows runs at sign-in.
-const BACKGROUND_ARGUMENT: &str = "--background";
+pub const BACKGROUND_ARGUMENT: &str = "--background";
 const TRAY: &str = "main";
 const OPEN: &str = "open";
 const QUIT: &str = "quit";
@@ -86,6 +87,18 @@ impl Labels {
     }
 }
 
+/// The window is hidden next to the clock.
+static AWAY: AtomicBool = AtomicBool::new(false);
+
+/// The page does not notice it, and would go on drawing its previews for nobody.
+fn set_away(app: &AppHandle, away: bool) {
+    AWAY.store(away, Ordering::Relaxed);
+    let _ = app.emit("window-away", away);
+}
+
+#[tauri::command]
+pub fn is_window_away() -> bool { AWAY.load(Ordering::Relaxed) }
+
 fn runs_in_background() -> bool {
     std::env::args().any(|argument| argument == BACKGROUND_ARGUMENT)
 }
@@ -112,12 +125,13 @@ pub fn start(app: &App) -> tauri::Result<()> {
         .build(app)?;
     // The Task Scheduler answers slowly right after signing in.
     if !cfg!(debug_assertions) { let handle = handle.clone(); std::thread::spawn(move || keep_autostart(&handle)); }
-    if !runs_in_background() { show(handle); }
+    if runs_in_background() { set_away(handle, true); } else { show(handle); }
     Ok(())
 }
 
 pub fn show(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
+    set_away(app, false);
     for result in [window.show(), window.unminimize(), window.set_focus()] {
         if let Err(error) = result { eprintln!("[WINDOW] {error}"); }
     }
@@ -126,7 +140,9 @@ pub fn show(app: &AppHandle) {
 /// Nothing shows that a recording runs once the window is gone, so it ends.
 fn hide(window: &Window) -> tauri::Result<()> {
     window.state::<Recorder>().stop();
-    window.hide()
+    window.hide()?;
+    set_away(window.app_handle(), true);
+    Ok(())
 }
 
 pub fn on_close(window: &Window, api: &CloseRequestApi) {

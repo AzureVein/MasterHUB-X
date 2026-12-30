@@ -2,9 +2,9 @@
 
 [English version](features.md)
 
-Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 128. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
+Każda funkcja MasterHUB X, w tych samych grupach co w programie. Jest ich 157. Większość działa po naciśnięciu przycisku, pokrętła albo Diala. Te z dopiskiem *obrót* są dla pokrętła, fadera, rolki albo Diala, gdy się je obraca lub przesuwa.
 
-[Programy i pliki](#programy-i-pliki) · [Edycja i tekst](#edycja-i-tekst) · [Multimedia](#multimedia) · [Dźwięk i mikrofon](#dźwięk-i-mikrofon) · [Okna i ekran](#okna-i-ekran) · [Czas i informacje](#czas-i-informacje) · [Komputer](#komputer) · [Moduły i strony](#moduły-i-strony) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [Same z siebie](#same-z-siebie)
+[Programy i pliki](#programy-i-pliki) · [Edycja i tekst](#edycja-i-tekst) · [Multimedia](#multimedia) · [Dźwięk i mikrofon](#dźwięk-i-mikrofon) · [Okna i ekran](#okna-i-ekran) · [Czas i informacje](#czas-i-informacje) · [Komputer](#komputer) · [Moduły i strony](#moduły-i-strony) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [Twitch](#twitch) · [Streamlabs Desktop](#streamlabs-desktop) · [Same z siebie](#same-z-siebie)
 
 Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok modułów są narysowane.
 
@@ -62,7 +62,7 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/clips.webp" width="100%" alt="Ostatnio skopiowane"></td>
-    <td width="50%" valign="top"><b>Ostatnio skopiowane</b><br>Pokazuje na przyciskach do 14 ostatnio skopiowanych tekstów, obrazów i plików. Naciśnięcie wkleja wybrany. Pomija hasła, które menedżer haseł oznaczył jako poufne.</td>
+    <td width="50%" valign="top"><b>Ostatnio skopiowane</b><br>Pokazuje na przyciskach do 24 ostatnio skopiowanych tekstów, obrazów i plików. Naciśnięcie wkleja wybrany. Pomija hasła, które menedżer haseł oznaczył jako poufne.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/crank.webp" width="100%" alt="Korba"></td>
@@ -96,6 +96,14 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   <tr>
     <td width="50%" valign="top"><img src="images/clips/seek.webp" width="100%" alt="Przewijanie utworu"></td>
     <td width="50%" valign="top"><b>Przewijanie utworu</b> <i>(obrót)</i><br>Przesuwa odtwarzany utwór do przodu i do tyłu, a Dial pokazuje nowy czas. Fader ustawia miejsce w całym utworze.<br><br><b>Zmiana utworu</b> <i>(obrót)</i><br>Obrót w prawo włącza następny utwór, a w lewo poprzedni.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/camera.webp" width="100%" alt="Ustawienia kamery"></td>
+    <td width="50%" valign="top"><b>Ustawienia kamery</b> <i>(obrót)</i><br>Zmienia zoom, jasność, ostrość albo ciepło obrazu z kamery internetowej. Dial może przy tym pokazywać, co kamera widzi.<br><br><b>Zapamiętane ustawienia kamery</b><br>Przywraca zapamiętane ustawienia kamery, na przykład jedne na dzień, a drugie na wieczór.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/clip-save.webp" width="100%" alt="Zapisz klip z gry"></td>
+    <td width="50%" valign="top"><b>Zapisz klip z gry</b><br>Zapisuje ostatnie chwile gry w programie NVIDIA, Medal lub Game Bar i potwierdza dopiero, gdy plik naprawdę powstał.</td>
   </tr>
 </table>
 
@@ -154,6 +162,14 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   <tr>
     <td width="50%" valign="top"><img src="images/clips/windows.webp" width="100%" alt="Otwarte okna"></td>
     <td width="50%" valign="top"><b>Otwarte okna</b><br>Pokazuje na przyciskach wszystkie otwarte okna z żywym obrazem. Naciśnięcie przechodzi do okna, a przytrzymanie je podgląda. Wybrane programy można ukryć.<br><br><b>Okno programu</b><br>Pokazuje na przycisku żywy obraz okna wybranego programu. Naciśnięcie przechodzi do tego okna, a kolejne do następnego okna programu.<br><br><b>Podejrzyj okno</b><br>Dopóki trzymasz przycisk, widzisz na ekranie duży obraz okna wybranego programu. Po puszczeniu znika, a okna zostają na swoich miejscach.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/tabs.webp" width="100%" alt="Karty przeglądarki"></td>
+    <td width="50%" valign="top"><b>Karty przeglądarki</b><br>Pokazuje na przyciskach otwarte karty przeglądarki. Naciśnięcie przechodzi do karty, a przytrzymanie ją zamyka. Okien prywatnych nie pokazuje.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/tab-dial.webp" width="100%" alt="Wybór karty"></td>
+    <td width="50%" valign="top"><b>Wybór karty</b> <i>(obrót)</i><br>Obrót pokazuje na Dialu otwarte karty przeglądarki. Naciśnięcie Diala przechodzi do tej, którą widać, a przytrzymanie zamyka wybór.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/screen-part.webp" width="100%" alt="Wycinek ekranu"></td>
@@ -229,6 +245,22 @@ Animacje są nagrane z interfejsu programu na przykładowych danych. Okna obok m
   <tr>
     <td width="50%" valign="top"><img src="images/clips/next-turn.webp" width="100%" alt="Następna funkcja pokrętła"></td>
     <td width="50%" valign="top"><b>Następna funkcja pokrętła</b><br>Przełącza to, co reguluje pokrętło, na przykład z głośności na mikrofon. Kolejne funkcje dodasz w panelu pokrętła.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/page-turn.webp" width="100%" alt="Przewijanie stron"></td>
+    <td width="50%" valign="top"><b>Przewijanie stron</b> <i>(obrót)</i><br>Obrót przechodzi do następnej lub poprzedniej strony przycisków. Na faderze każda strona ma swoje miejsce.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/keep-place.webp" width="100%" alt="Zapamiętaj miejsce"></td>
+    <td width="50%" valign="top"><b>Zapamiętaj miejsce</b><br>Zapisuje na tym przycisku stronę, folder albo program, który masz przed sobą. Na przytrzymaniu podmieni to, co robi zwykłe naciśnięcie.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/night-mode.webp" width="100%" alt="Tryb nocny"></td>
+    <td width="50%" valign="top"><b>Tryb nocny</b><br>Przyciemnia ekrany i światło modułów, a jeśli chcesz, włącza motyw na noc. Godziny i jasność ustawisz w zakładce Wygląd i oświetlenie.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/other-side.webp" width="100%" alt="Druga strona klawisza"></td>
+    <td width="50%" valign="top"><b>Druga strona klawisza</b><br>Pokazuje na przycisku drugi obrazek albo inną wartość i po chwili wraca. Najlepiej ustaw ją na dwuklik lub przytrzymanie.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/lights.webp" width="100%" alt="Podświetlenie modułów"></td>
@@ -331,20 +363,24 @@ Odtwarzany utwór z okładką, polubienia, playlisty, kolejka i urządzenia. Poj
 
 ## Claude
 
-Stan sesji Claude Code, odpowiedzi z przycisków, układanie profili i asystent. Pojawiają się po połączeniu integracji w zakładce `Integracje`.
+Sesje Claude Code i aplikacji Claude, odpowiedzi z modułów, limity i asystent. Pojawiają się po połączeniu integracji w zakładce `Integracje`.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="images/clips/claude-sessions.webp" width="100%" alt="Sesja Claude Code"></td>
-    <td width="50%" valign="top"><b>Sesja Claude Code</b><br>Pokazuje jedną z otwartych sesji i to, czy Claude w niej pracuje, pyta czy skończył. Naciśnięcie otwiera okno tej sesji.<br><br><b>Przeglądaj sesje Claude</b> <i>(obrót)</i><br>Obrót przechodzi po sesjach Claude Code na przycisku lub Dialu z sesją „Najpilniejsza”. Po 10 sekundach wraca najpilniejsza.<br><br><b>Limit Claude</b><br>Pokazuje, ile limitu Twojej subskrypcji Claude jest już zużyte i kiedy się odnowi. Naciśnięcie otwiera stronę ze zużyciem.</td>
+    <td width="50%" valign="top"><img src="images/clips/claude-sessions.webp" width="100%" alt="Sesja AI"></td>
+    <td width="50%" valign="top"><b>Sesja AI</b><br>Pokazuje jedną z otwartych sesji i to, czy AI w niej pracuje, pyta czy skończył. Naciśnięcie otwiera okno tej sesji.<br><br><b>Przeglądaj sesje AI</b> <i>(obrót)</i><br>Obrót przechodzi po sesjach Claude, ChatGPT i Gemini na przycisku lub Dialu z sesją „Najpilniejsza”. Po 10 sekundach wraca najpilniejsza.<br><br><b>Limit AI</b><br>Pokazuje, ile limitu Twojej subskrypcji Claude albo ChatGPT jest już zużyte i kiedy się odnowi. Naciśnięcie otwiera stronę ze zużyciem.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="images/clips/claude-answer.webp" width="100%" alt="Odpowiedz Claude"></td>
-    <td width="50%" valign="top"><b>Odpowiedz Claude</b><br>Gdy Claude pokazuje listę odpowiedzi, przycisk pokazuje jedną z nich, a naciśnięcie ją wybiera. Bez pytania przycisk jest przygaszony.</td>
+    <td width="50%" valign="top"><img src="images/clips/claude-answer.webp" width="100%" alt="Odpowiedz AI"></td>
+    <td width="50%" valign="top"><b>Odpowiedz AI</b><br>Gdy Claude pokazuje listę odpowiedzi, przycisk pokazuje jedną z nich, a naciśnięcie ją wybiera. Bez pytania przycisk jest przygaszony.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/claude-prompt.webp" width="100%" alt="Wyślij polecenie do Claude"></td>
     <td width="50%" valign="top"><b>Wyślij polecenie do Claude</b><br>Wysyła gotowe polecenie do sesji, która czeka na Ciebie. W terminalu od razu, a w aplikacji Claude wpisuje je i czeka na Enter.<br><br><b>Wybierz polecenie na Dialu</b><br>Dial pokazuje Twoją listę poleceń. Obrót wybiera, naciśnięcie wysyła do Claude, a przytrzymanie zamyka listę.<br><br><b>Przerwij Claude</b><br>Przerywa pracę Claude w terminalu, tak jak klawisz Esc. Rozmowa zostaje, więc możesz od razu napisać, co dalej.<br><br><b>Nowa sesja Claude</b><br>Otwiera nową sesję Claude Code w wybranym folderze, w aplikacji Claude albo w terminalu, z gotowym poleceniem lub bez niego.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/assistant.webp" width="100%" alt="Otwórz asystenta"></td>
+    <td width="50%" valign="top"><b>Otwórz asystenta</b><br>Otwiera w oknie programu rozmowę z wybranym asystentem: Claude, ChatGPT albo Gemini. Ekran pokazuje, który jest teraz wybrany.<br><br><b>Wybierz asystenta</b> <i>(obrót)</i><br>Obrót wybiera, z którym asystentem rozmawiasz w oknie programu. Przechodzi tylko po tych, które masz na komputerze.</td>
   </tr>
 </table>
 
@@ -356,6 +392,44 @@ Czaty z wybranymi osobami, skróty aplikacji i liczba nieprzeczytanych. Pojawiaj
   <tr>
     <td width="50%" valign="top"><img src="images/clips/whatsapp.webp" width="100%" alt="Nieprzeczytane w WhatsApp"></td>
     <td width="50%" valign="top"><b>Nieprzeczytane w WhatsApp</b><br>Pokazuje, ile czatów w WhatsApp ma nieprzeczytane wiadomości. Naciśnięcie otwiera WhatsApp.<br><br><b>Napisz do osoby</b><br>Otwiera w WhatsApp czat z wybranym numerem i wpisuje tam Twoją wiadomość. Wysyłasz ją klawiszem Enter.<br><br><b>Skrót w WhatsApp</b><br>Pokazuje okno WhatsApp i robi w nim wybraną rzecz, na przykład przechodzi do następnego czatu albo wycisza otwarty.</td>
+  </tr>
+</table>
+
+## Twitch
+
+Widzowie, czat, klipy, znaczniki, reklamy oraz tytuł i kategoria transmisji. Pojawiają się po połączeniu integracji w zakładce `Integracje`.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/twitch-live.webp" width="100%" alt="Liczby z Twitcha"></td>
+    <td width="50%" valign="top"><b>Liczby z Twitcha</b><br>Pokazuje liczbę widzów, czas transmisji albo liczbę obserwujących. Naciśnięcie otwiera panel transmisji na Twitchu.<br><br><b>Zmień tytuł i kategorię</b><br>Ustawia jednym naciśnięciem tytuł i kategorię transmisji. Przycisk pokazuje, czy są teraz takie na Twitchu.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/twitch-chat.webp" width="100%" alt="Napisz na czacie Twitcha"></td>
+    <td width="50%" valign="top"><b>Napisz na czacie Twitcha</b><br>Wysyła gotową wiadomość na czat Twojego kanału, na przykład powitanie albo link.<br><br><b>Tryb czatu Twitcha</b><br>Włącza i wyłącza ograniczenie czatu: tylko dla obserwujących, subskrybentów, same emotki, powolny czat albo Tarczę.<br><br><b>Wyczyść czat Twitcha</b><br>Usuwa wszystkie wiadomości z czatu Twojego kanału. Tego nie da się cofnąć.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/twitch-moment.webp" width="100%" alt="Znacznik w transmisji"></td>
+    <td width="50%" valign="top"><b>Znacznik w transmisji</b><br>Zaznacza chwilę transmisji, którą potem łatwo znajdziesz na Twitchu przy montażu. Działa tylko na żywo.<br><br><b>Zrób klip na Twitchu</b><br>Robi klip z ostatnich chwil transmisji i kopiuje link, otwiera klip albo wysyła go na czat. Działa tylko na żywo.<br><br><b>Reklama na Twitchu</b><br>Puszcza widzom reklamę o wybranej długości. Działa podczas transmisji na kanale partnera lub afilianta.</td>
+  </tr>
+</table>
+
+## Streamlabs Desktop
+
+Transmisja, nagrywanie, sceny, źródła i dźwięk w programie Streamlabs. Pojawiają się po połączeniu integracji w zakładce `Integracje`.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/labs-stream.webp" width="100%" alt="Stream w Streamlabs"></td>
+    <td width="50%" valign="top"><b>Stream w Streamlabs</b><br>Zaczyna i kończy transmisję w Streamlabs Desktop. Przycisk pokazuje, jak długo trwa.<br><br><b>Nagraj w Streamlabs</b><br>Zaczyna i kończy nagrywanie w Streamlabs Desktop. Przycisk pokazuje czas nagrania.<br><br><b>Bufor powtórek w Streamlabs</b><br>Włącza w Streamlabs bufor, który cały czas pamięta ostatnie chwile. Bez niego nie zapiszesz powtórki.<br><br><b>Zapisz powtórkę w Streamlabs</b><br>Zapisuje do pliku ostatnie chwile z bufora powtórek w Streamlabs.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/labs-scene.webp" width="100%" alt="Scena w Streamlabs"></td>
+    <td width="50%" valign="top"><b>Scena w Streamlabs</b><br>Przełącza Streamlabs na wybraną scenę. Przycisk pokazuje, która jest na wizji.<br><br><b>Pokaż lub ukryj źródło w Streamlabs</b><br>Pokazuje albo ukrywa jedno źródło w scenie Streamlabs, na przykład kamerę.<br><br><b>Tryb studia w Streamlabs</b><br>Włącza w Streamlabs tryb studia. Widzisz wtedy osobno scenę, którą szykujesz, i tę, którą oglądają widzowie.<br><br><b>Przejście w Streamlabs</b><br>W trybie studia pokazuje widzom scenę, którą masz w podglądzie Streamlabs.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/labs-sound.webp" width="100%" alt="Wycisz źródło w Streamlabs"></td>
+    <td width="50%" valign="top"><b>Wycisz źródło w Streamlabs</b><br>Wycisza jedno źródło dźwięku w Streamlabs, a następne naciśnięcie je włącza. Dźwięk w Windows się nie zmienia.<br><br><b>Głośność źródła w Streamlabs</b> <i>(obrót)</i><br>Zmienia głośność jednego źródła dźwięku w Streamlabs. Dźwięk w Windows się nie zmienia.</td>
   </tr>
 </table>
 

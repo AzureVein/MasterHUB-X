@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List } from 'lucide-react';
 import { ApiSettings } from './ApiSettings';
 import { ClaudeSettings } from './ClaudeSettings';
+import { OtherAiSettings } from './OtherAiSettings';
 import { useWhatsAppInstalled, WhatsAppSettings } from './WhatsAppSettings';
 import { homePhaseText, type HomePhase } from './home';
 import { HomeSettings } from './HomeSettings';
@@ -13,6 +14,10 @@ import { hasObsPassword, inDesktopApp, setObsPassword } from './lib';
 import { phaseText, type ObsPhase } from './obs';
 import { spotifyPhaseText, type Playlist, type SpotifyPhase } from './spotify';
 import { SpotifySettings } from './SpotifySettings';
+import { StreamlabsSettings, TwitchSettings } from './StreamingSettings';
+import { streamlabsPhaseText, type StreamlabsPhase } from './streamlabs';
+import { twitchPhaseText } from './twitch';
+import { StreamlabsContext, TwitchContext } from './useStreaming';
 import { DEFAULT_OBS, type Settings } from './storage';
 import type { ActionType, Macro, Profile } from './types';
 import type { ApiState } from './useApi';
@@ -88,6 +93,7 @@ interface IntegrationsPageProps extends SettingsProps {
 const OBS_STATES: Record<ObsPhase, IntegrationState> = { off: 'off', waiting: 'waiting', connected: 'ok', needsPassword: 'problem', wrongPassword: 'problem', unsupported: 'problem' };
 const HOME_STATES: Record<HomePhase, IntegrationState> = { off: 'off', waiting: 'waiting', connected: 'ok', needsToken: 'problem', wrongToken: 'problem', unsupported: 'problem', certificate: 'problem' };
 const SPOTIFY_STATES: Record<SpotifyPhase, IntegrationState> = { off: 'off', connected: 'ok', refused: 'problem' };
+const STREAMLABS_STATES: Record<StreamlabsPhase, IntegrationState> = { off: 'off', waiting: 'waiting', connected: 'ok', needsToken: 'problem', wrongToken: 'problem' };
 
 const VIEWS = [['tiles', LayoutGrid, 'Kafelki'], ['list', List, 'Lista']] as const;
 
@@ -96,14 +102,28 @@ export function IntegrationsPage({ start, onFunction, onMusicSet, onClaudeSet, o
   const { phase } = useContext(ObsContext);
   const home = useContext(HomeContext).phase;
   const spotify = useContext(SpotifyContext).phase;
-  const claude = useContext(ClaudeContext).setup;
+  const twitch = useContext(TwitchContext).phase;
+  const streamlabs = useContext(StreamlabsContext).phase;
+  const { setup: claude, others, state: { heard } } = useContext(ClaudeContext);
+  const otherAi = (provider: 'codex' | 'gemini'): [IntegrationState, string] => {
+    const found = others.setups.find((one) => one.provider === provider);
+    if (!found) return ['off', t('Sprawdzam')];
+    if (found.on && found.elsewhere) return ['problem', t('Wymaga uwagi')];
+    if ((found.on && heard[provider]) || (settings.claude.assistant && settings.claude.provider === provider)) return ['ok', t('Włączone')];
+    if (found.on) return ['waiting', t('Czeka na sygnał')];
+    return ['off', found.installed ? t('Wyłączone') : t('Brak aplikacji')];
+  };
   const whatsapp = useWhatsAppInstalled(notify);
   const { integrationsView: view } = settings;
   const states: Record<IntegrationId, [IntegrationState, string]> = {
     obs: [OBS_STATES[phase], phaseText(phase)],
     home: [HOME_STATES[home], homePhaseText(home)],
     spotify: [SPOTIFY_STATES[spotify], spotifyPhaseText(spotify)],
-    claude: claude.on && claude.elsewhere ? ['problem', t('Wymaga uwagi')] : claude.on || (claude.tools && settings.claude.profiles) || settings.claude.assistant ? ['ok', t('Włączone')] : ['off', t('Wyłączone')],
+    twitch: [SPOTIFY_STATES[twitch], twitchPhaseText(twitch)],
+    streamlabs: [STREAMLABS_STATES[streamlabs], streamlabsPhaseText(streamlabs)],
+    claude: claude.on && claude.elsewhere ? ['problem', t('Wymaga uwagi')] : claude.on || (claude.tools && settings.claude.profiles) || (settings.claude.assistant && settings.claude.provider === 'claude') ? ['ok', t('Włączone')] : ['off', t('Wyłączone')],
+    codex: otherAi('codex'),
+    gemini: otherAi('gemini'),
     whatsapp: whatsapp ? ['ok', t('Znaleziono')] : ['off', whatsapp === false ? t('Brak aplikacji') : t('Sprawdzam')],
     api: [api.phase, api.phase === 'ok' ? t('Działa') : api.phase === 'problem' ? t('Wymaga uwagi') : t('Wyłączone')],
   };
@@ -115,7 +135,10 @@ export function IntegrationsPage({ start, onFunction, onMusicSet, onClaudeSet, o
       {opened === 'obs' ? <ObsSettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'home' ? <HomeSettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'spotify' ? <SpotifySettings settings={settings} onSettings={onSettings} notify={notify} />
+        : opened === 'twitch' ? <TwitchSettings settings={settings} onSettings={onSettings} notify={notify} />
+        : opened === 'streamlabs' ? <StreamlabsSettings settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'claude' ? <ClaudeSettings settings={settings} onSettings={onSettings} notify={notify} />
+        : opened === 'codex' || opened === 'gemini' ? <OtherAiSettings key={opened} provider={opened} settings={settings} onSettings={onSettings} notify={notify} />
         : opened === 'whatsapp' ? <WhatsAppSettings notify={notify} />
         : <ApiSettings settings={settings} onSettings={onSettings} state={api} macros={macros} profiles={profiles} notify={notify} />}
       <IntegrationFunctions id={opened} onOpen={onFunction} onMusicSet={onMusicSet} onClaudeSet={onClaudeSet} onObsSet={onObsSet} onPlaylists={onPlaylists} notify={notify} />

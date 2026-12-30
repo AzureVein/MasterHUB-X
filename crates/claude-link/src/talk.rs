@@ -22,9 +22,12 @@ pub enum Event {
     End,
 }
 
+/// What the assistant is and how it works.
+pub(crate) fn rules(language: &str) -> String { RULES.replace("{LANGUAGE}", language) }
+
 /// Arguments of Claude Code. The user's own settings, instructions, hooks and tools are left out, and so are the tools that work with files and commands.
 pub fn arguments(tools_file: &str, language: &str, session: Option<&str>) -> Vec<String> {
-    let rules = RULES.replace("{LANGUAGE}", language);
+    let rules = rules(language);
     let allowed = format!("mcp__{SERVER_NAME}");
     let mut all: Vec<String> = [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",

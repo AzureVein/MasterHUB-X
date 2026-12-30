@@ -3,7 +3,7 @@ import { useContext } from 'react';
 import { aboutAction } from './actionHelp';
 import { t } from './i18n';
 import { ActionIcon } from './icons';
-import { WORKS_WITH, type IntegrationId } from './integrations';
+import { SHARED_WITH, WORKS_WITH, type IntegrationId } from './integrations';
 import { ACTIONS, ACTION_TYPES, actionName } from './model';
 import { PlaylistSet } from './PlaylistSet';
 import type { Playlist } from './spotify';
@@ -23,7 +23,7 @@ const usedBy = (type: ActionType) => ACTIONS[type].kind === 'turn' ? t('Pokręt�
 /** Everything that the integration can do, before anything is connected. A click leads to the function in the Studio. */
 export function IntegrationFunctions({ id, onOpen, onMusicSet, onClaudeSet, onObsSet, onPlaylists, notify }: { id: IntegrationId; onOpen: (type: ActionType) => void; /** Puts the song and the buttons of the player on the keys. */ onMusicSet: () => void; onClaudeSet: () => void; onObsSet: () => void; onPlaylists: (lists: Playlist[]) => void; notify: (message: string) => void }) {
   const obs = useContext(ObsContext);
-  const own = ACTION_TYPES.filter((type) => ACTIONS[type].integration === id);
+  const own = ACTION_TYPES.filter((type) => ACTIONS[type].integration === id || SHARED_WITH[id]?.includes(type));
   const also = WORKS_WITH[id] ?? [];
   const list = (types: ActionType[]) => (
     <div className="group functions">
@@ -45,7 +45,7 @@ export function IntegrationFunctions({ id, onOpen, onMusicSet, onClaudeSet, onOb
         <PlaylistSet onPick={onPlaylists} notify={notify} /></div>}
       {id === 'obs' && <div className="group"><div className="row" data-field="obs-set"><span>{t('Gotowy zestaw')}<small>{obs.phase === 'connected' ? t('Twoje sceny, nagrywanie, transmisja, dźwięk i źródła. Zajmie nowy folder na przyciskach.') : t('Dopasuje się do Twoich scen i źródeł, gdy program połączy się z OBS.')}</small></span>
         <button className="button field-button" disabled={obs.phase !== 'connected'} onClick={onObsSet}>{t('Ustaw na przyciskach')}</button></div></div>}
-      {id === 'claude' && <div className="group"><div className="row" data-field="claude-set"><span>{t('Gotowy zestaw')}<small>{t('Pięć sesji w jednym rzędzie, a pod nimi odpowiedzi. Zajmie nowy folder na przyciskach.')}</small></span>
+      {(id === 'claude' || id === 'codex' || id === 'gemini') && <div className="group"><div className="row" data-field="claude-set"><span>{t('Gotowy zestaw')}<small>{t('Pięć sesji w jednym rzędzie, a pod nimi odpowiedzi. Zajmie nowy folder na przyciskach.')}</small></span>
         <button className="button field-button" onClick={onClaudeSet}>{t('Ustaw na przyciskach')}</button></div></div>}
       {also.length > 0 && <>
         <div className="functions-head"><h2>{t('Funkcje bez połączenia')}</h2><small>{t('Dotyczą programu, który właśnie gra.')}</small></div>

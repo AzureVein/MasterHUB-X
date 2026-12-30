@@ -2,9 +2,9 @@
 
 [Wersja polska](features.pl.md)
 
-Every function of MasterHUB X, in the same groups as in the application. There are 128 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
+Every function of MasterHUB X, in the same groups as in the application. There are 157 of them. Most of them are for a press of a key, a knob or the dial. Those marked *turned* are for a knob, a fader, a roller or the dial that is turned or moved.
 
-[Programs and files](#programs-and-files) · [Editing and text](#editing-and-text) · [Media](#media) · [Sound and microphone](#sound-and-microphone) · [Windows and screen](#windows-and-screen) · [Time and information](#time-and-information) · [Computer](#computer) · [Modules and pages](#modules-and-pages) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [On their own](#on-their-own)
+[Programs and files](#programs-and-files) · [Editing and text](#editing-and-text) · [Media](#media) · [Sound and microphone](#sound-and-microphone) · [Windows and screen](#windows-and-screen) · [Time and information](#time-and-information) · [Computer](#computer) · [Modules and pages](#modules-and-pages) · [OBS Studio](#obs-studio) · [Home Assistant](#home-assistant) · [Spotify](#spotify) · [Claude](#claude) · [WhatsApp](#whatsapp) · [Twitch](#twitch) · [Streamlabs Desktop](#streamlabs-desktop) · [On their own](#on-their-own)
 
 The animations are recorded from the interface of the application with sample data. The windows next to the modules are drawings.
 
@@ -62,7 +62,7 @@ The animations are recorded from the interface of the application with sample da
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/clips.webp" width="100%" alt="Last copied things"></td>
-    <td width="50%" valign="top"><b>Last copied things</b><br>Shows up to 14 texts, pictures and files that you have copied. A press pastes the chosen one. Skips passwords that a password manager marks as private.</td>
+    <td width="50%" valign="top"><b>Last copied things</b><br>Shows up to 24 texts, pictures and files that you have copied. A press pastes the chosen one. Skips passwords that a password manager marks as private.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/crank.webp" width="100%" alt="Crank"></td>
@@ -96,6 +96,14 @@ The animations are recorded from the interface of the application with sample da
   <tr>
     <td width="50%" valign="top"><img src="images/clips/seek.webp" width="100%" alt="Move inside the song"></td>
     <td width="50%" valign="top"><b>Move inside the song</b> <i>(turned)</i><br>Moves the playing song forward and back, and the dial shows the new time. A fader sets the place in the whole song.<br><br><b>Change track</b> <i>(turned)</i><br>Turning right plays the next track, and turning left the previous one.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/camera.webp" width="100%" alt="Camera settings"></td>
+    <td width="50%" valign="top"><b>Camera settings</b> <i>(turned)</i><br>Changes the zoom, the brightness, the focus or the warmth of a webcam. The Dial can show what the camera sees meanwhile.<br><br><b>Remembered camera settings</b><br>Brings back remembered settings of the camera, for example one for the day and another for the evening.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/clip-save.webp" width="100%" alt="Save a clip of the game"></td>
+    <td width="50%" valign="top"><b>Save a clip of the game</b><br>Saves the last moments of the game with NVIDIA, Medal or Game Bar, and confirms only when the file is really there.</td>
   </tr>
 </table>
 
@@ -154,6 +162,14 @@ The animations are recorded from the interface of the application with sample da
   <tr>
     <td width="50%" valign="top"><img src="images/clips/windows.webp" width="100%" alt="Open windows"></td>
     <td width="50%" valign="top"><b>Open windows</b><br>Shows all open windows on the keys, with live pictures. A press goes to the window, and holding shows a preview. Chosen programs can be hidden.<br><br><b>Window of a program</b><br>Shows a live picture of the window of the chosen program. A press goes to that window, and the next one to the next window of the program.<br><br><b>Look at a window</b><br>While you hold the key, a large picture of the window of the chosen program is on the screen. Then it goes away, and all windows stay in their places.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/tabs.webp" width="100%" alt="Browser tabs"></td>
+    <td width="50%" valign="top"><b>Browser tabs</b><br>Shows the open tabs of your browser on the keys. A press goes to the tab and a hold closes it. Private windows are left out.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/tab-dial.webp" width="100%" alt="Choose a tab"></td>
+    <td width="50%" valign="top"><b>Choose a tab</b> <i>(turned)</i><br>Turning shows the open tabs of your browser on the dial. A press of the dial goes to the one you see, and a hold closes the list.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/screen-part.webp" width="100%" alt="Part of the screen"></td>
@@ -229,6 +245,22 @@ The animations are recorded from the interface of the application with sample da
   <tr>
     <td width="50%" valign="top"><img src="images/clips/next-turn.webp" width="100%" alt="Next function of the knob"></td>
     <td width="50%" valign="top"><b>Next function of the knob</b><br>Switches what the knob controls, for example from the volume to the microphone. You add more functions in the panel of the knob.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/page-turn.webp" width="100%" alt="Turning pages"></td>
+    <td width="50%" valign="top"><b>Turning pages</b> <i>(turned)</i><br>Turning goes to the next or the previous page of keys. On a fader every page has its own place.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/keep-place.webp" width="100%" alt="Keep the place"></td>
+    <td width="50%" valign="top"><b>Keep the place</b><br>Keeps on this key the page, the folder or the program in front of you. On holding, it replaces what a usual press does.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/night-mode.webp" width="100%" alt="Night mode"></td>
+    <td width="50%" valign="top"><b>Night mode</b><br>Dims the screens and the lights of the modules and, if you want, turns on a theme for the night. Set the hours and the brightness in the Look and lighting tab.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/other-side.webp" width="100%" alt="Other side of the key"></td>
+    <td width="50%" valign="top"><b>Other side of the key</b><br>Shows another picture or value on the key and comes back after a moment. It works best on a double press or a hold.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/lights.webp" width="100%" alt="Module lights"></td>
@@ -331,20 +363,24 @@ The current track with its cover, likes, playlists, the queue and devices. They 
 
 ## Claude
 
-State of Claude Code sessions, answers with keys, building profiles and an assistant. They appear after the integration has been connected on the `Integrations` page.
+Sessions of Claude Code and of the Claude application, answers from the modules, limits and an assistant. They appear after the integration has been connected on the `Integrations` page.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="images/clips/claude-sessions.webp" width="100%" alt="Claude Code session"></td>
-    <td width="50%" valign="top"><b>Claude Code session</b><br>Shows one of the open sessions and whether Claude works in it, asks or has finished. A press opens the window of this session.<br><br><b>Browse Claude sessions</b> <i>(turned)</i><br>Turning goes through the sessions of Claude Code on a key or a dial with the “Most urgent” one. After 10 seconds the most urgent one comes back.<br><br><b>Claude limit</b><br>Shows how much of the limit of your Claude subscription is used and when it starts anew. A press opens the page with the usage.</td>
+    <td width="50%" valign="top"><img src="images/clips/claude-sessions.webp" width="100%" alt="AI session"></td>
+    <td width="50%" valign="top"><b>AI session</b><br>Shows one of the open sessions and whether the AI works in it, asks or has finished. A press opens the window of this session.<br><br><b>Browse AI sessions</b> <i>(turned)</i><br>Turning goes through the sessions of Claude, ChatGPT and Gemini on the key or the dial with the “Most urgent” session. The most urgent one returns after 10 seconds.<br><br><b>AI limit</b><br>Shows how much of the limit of your Claude or ChatGPT subscription is used and when it renews. A press opens the page with the usage.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="images/clips/claude-answer.webp" width="100%" alt="Answer Claude"></td>
-    <td width="50%" valign="top"><b>Answer Claude</b><br>When Claude shows a list of answers, the key shows one of them, and a press chooses it. Without a question the key is dimmed.</td>
+    <td width="50%" valign="top"><img src="images/clips/claude-answer.webp" width="100%" alt="Answer the AI"></td>
+    <td width="50%" valign="top"><b>Answer the AI</b><br>When Claude shows a list of answers, the key shows one of them, and a press chooses it. Without a question the key is dimmed.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="images/clips/claude-prompt.webp" width="100%" alt="Send a prompt to Claude"></td>
     <td width="50%" valign="top"><b>Send a prompt to Claude</b><br>Sends a ready prompt to a session that waits for you. In a terminal at once, and in the Claude app it types the prompt and waits for Enter.<br><br><b>Choose a prompt on the Dial</b><br>The Dial shows your list of prompts. Turning chooses, a press sends to Claude, and holding closes the list.<br><br><b>Interrupt Claude</b><br>Interrupts Claude in a terminal, like the Esc key. The conversation stays, so you can write at once what to do next.<br><br><b>New Claude session</b><br>Opens a new Claude Code session in a chosen folder, in the Claude app or in a terminal, with a ready prompt or without one.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/assistant.webp" width="100%" alt="Open the assistant"></td>
+    <td width="50%" valign="top"><b>Open the assistant</b><br>Opens a conversation in the window with the chosen assistant: Claude, ChatGPT or Gemini. The screen shows which one is chosen now.<br><br><b>Choose the assistant</b> <i>(turned)</i><br>Turning chooses the assistant that you talk to in the window. It goes only through those that you have on the computer.</td>
   </tr>
 </table>
 
@@ -356,6 +392,44 @@ Chats with chosen people, shortcuts of the app and the number of unread chats. T
   <tr>
     <td width="50%" valign="top"><img src="images/clips/whatsapp.webp" width="100%" alt="Unread in WhatsApp"></td>
     <td width="50%" valign="top"><b>Unread in WhatsApp</b><br>Shows how many chats in WhatsApp have unread messages. A press opens WhatsApp.<br><br><b>Write to a person</b><br>Opens the chat with the chosen number in WhatsApp and writes your message there. You send it with Enter.<br><br><b>Shortcut in WhatsApp</b><br>Shows the window of WhatsApp and does the chosen thing there, for example goes to the next chat or mutes the open one.</td>
+  </tr>
+</table>
+
+## Twitch
+
+Viewers, chat, clips, markers, ads, and the title and the category of the stream. They appear after the integration has been connected on the `Integrations` page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/twitch-live.webp" width="100%" alt="Numbers from Twitch"></td>
+    <td width="50%" valign="top"><b>Numbers from Twitch</b><br>Shows the number of viewers, the time of the stream or the number of followers. A press opens the stream panel on Twitch.<br><br><b>Change the title and category</b><br>Sets the title and the category of the stream with one press. The key shows whether Twitch has them now.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/twitch-chat.webp" width="100%" alt="Write in the Twitch chat"></td>
+    <td width="50%" valign="top"><b>Write in the Twitch chat</b><br>Sends a ready message to the chat of your channel, for example a greeting or a link.<br><br><b>Twitch chat mode</b><br>Turns a limit of the chat on and off: followers only, subscribers only, emotes only, slow mode or the shield.<br><br><b>Clear the Twitch chat</b><br>Removes all messages from the chat of your channel. This cannot be undone.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/twitch-moment.webp" width="100%" alt="Marker in the stream"></td>
+    <td width="50%" valign="top"><b>Marker in the stream</b><br>Marks a moment of the stream, so that you find it easily on Twitch while editing. Works only live.<br><br><b>Make a clip on Twitch</b><br>Makes a clip of the last moments of the stream and copies the link, opens the clip or sends it to the chat. Works only live.<br><br><b>Ad on Twitch</b><br>Runs an ad of the chosen length for the viewers. Works during a stream on the channel of a partner or an affiliate.</td>
+  </tr>
+</table>
+
+## Streamlabs Desktop
+
+Streaming, recording, scenes, sources and sound in Streamlabs. They appear after the integration has been connected on the `Integrations` page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/labs-stream.webp" width="100%" alt="Stream in Streamlabs"></td>
+    <td width="50%" valign="top"><b>Stream in Streamlabs</b><br>Starts and ends the stream in Streamlabs Desktop. The key shows how long it lasts.<br><br><b>Record in Streamlabs</b><br>Starts and ends recording in Streamlabs Desktop. The key shows the time of the recording.<br><br><b>Replay buffer in Streamlabs</b><br>Turns on the buffer in Streamlabs that always remembers the last moments. Without it no replay can be saved.<br><br><b>Save a replay in Streamlabs</b><br>Saves the last moments from the replay buffer in Streamlabs to a file.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/labs-scene.webp" width="100%" alt="Scene in Streamlabs"></td>
+    <td width="50%" valign="top"><b>Scene in Streamlabs</b><br>Switches Streamlabs to the chosen scene. The key shows which one is on air.<br><br><b>Show or hide a source in Streamlabs</b><br>Shows or hides one source in a scene of Streamlabs, for example the camera.<br><br><b>Studio mode in Streamlabs</b><br>Turns on the studio mode in Streamlabs. You then see separately the scene that you prepare and the one that the viewers watch.<br><br><b>Transition in Streamlabs</b><br>In the studio mode shows the viewers the scene from the preview of Streamlabs.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="images/clips/labs-sound.webp" width="100%" alt="Mute a source in Streamlabs"></td>
+    <td width="50%" valign="top"><b>Mute a source in Streamlabs</b><br>Mutes one audio source in Streamlabs, and the next press unmutes it. The sound in Windows does not change.<br><br><b>Volume of a source in Streamlabs</b> <i>(turned)</i><br>Changes the volume of one audio source in Streamlabs. The sound in Windows does not change.</td>
   </tr>
 </table>
 

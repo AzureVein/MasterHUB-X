@@ -1,5 +1,5 @@
 import { aboutAction } from './actionHelp.ts';
-import { isMenuSlot, menuSlots } from './dialMenu.ts';
+import { hasMenu, isMenuSlot, menuSlots } from './dialMenu.ts';
 import { currentLanguage, t } from './i18n.ts';
 import { INTEGRATIONS, INTEGRATION_IDS, type IntegrationId } from './integrations.ts';
 import { ROOT_PAGE, pageName, viewPage } from './keyPages.ts';
@@ -26,6 +26,8 @@ export interface LookPlace {
 
 export interface Place {
   page: PageId;
+  /** The window for reporting a problem or an idea. */
+  report?: true;
   profileId?: string;
   pageId?: string;
   control?: string;
@@ -72,15 +74,15 @@ export function search(items: Found[], text: string, most = 12): Found[] {
 
 /** Settings of the application: the text in the window and other words for it, without accents. */
 export const SETTINGS: [text: string, words?: string][] = [
-  ['Język programu', 'angielski polski english language'], ['Zaznaczaj element, którego używasz'], ['Łącz ze sprzętem po uruchomieniu', 'automatyczne polaczenie connect'],
+  ['Język programu', 'angielski polski english language'], ['Zaznaczaj element, którego używasz'], ['Podświetlaj następny przycisk', 'nawyki podpowiedz uczy sie next key habits'], ['Łącz ze sprzętem po uruchomieniu', 'automatyczne polaczenie connect'],
   ['Wygaś moduły, gdy nikogo nie ma', 'uspienie wygaszacz sleep dark'], ['Wygaś moduły po zablokowaniu komputera', 'blokada lock'],
   ['Światła, które ostrzegają', 'nagrywanie rozmowa mikrofon kolor bazy warning'], ['Język i praca w tle', 'autostart uruchamianie z windows zamkniecie okna background'], ['Profile i kopie', 'kopia zapasowa przywroc wczytaj import eksport backup'],
   ['Pokazuj okienko głośności Windows'], ['Wolne pokrętło przejmuje grający program'], ['Pobieraj ikony stron internetowych', 'favicon www'],
-  ['Czas przytrzymania', 'hold'], ['Czas dwukliku', 'double'], ['Zegar na ekranach', '12 24 godziny am pm clock hours'], ['Diagnostyka', 'moduly stan sprzetu'], ['Dziennik modułów', 'log plik rozlaczenia bledy'], ['Ostatnie zdarzenia ze sprzętu', 'log'],
+  ['Czas przytrzymania', 'hold'], ['Czas dwukliku', 'double'], ['Próg faderów', 'plywanie drganie suwak threshold jitter'], ['Zegar na ekranach', '12 24 godziny am pm clock hours'], ['Diagnostyka', 'moduly stan sprzetu'], ['Dziennik modułów', 'log plik rozlaczenia bledy'], ['Ostatnie zdarzenia ze sprzętu', 'log'],
   ['Aktualizacje', 'nowa wersja update'], ['O programie', 'autorzy licencja about'],
 ];
 /** Settings of the dial, in its own tab in the Studio. */
-const dialSettings = () => [...Object.values(MOMENTS).map(({ name }) => name), 'Pokazuj na Dialu, czym sterujesz', 'Przytrzymany przycisk oddaje swoją wartość Dialowi'];
+const dialSettings = () => [...Object.values(MOMENTS).map(({ name }) => name), 'Co liczy się jako utwór', 'Najkrótsze nagranie', 'Pokazuj na Dialu, czym sterujesz', 'Przytrzymany przycisk oddaje swoją wartość Dialowi'];
 
 interface Contents { profiles: Profile[]; macros: Macro[]; rules: Rule[]; names: NameLookup }
 
@@ -100,7 +102,7 @@ export function findable({ profiles, macros, rules, names }: Contents): Found[] 
         // Everything but the keys is the same on every page.
         if (!keys && pageId !== ROOT_PAGE) continue;
         for (const [gesture, action] of Object.entries(own) as [Gesture, Action][]) {
-          if (isMenuSlot(gesture) !== (control === 'dial' && profile.dialMenu)) continue;
+          if (isMenuSlot(gesture) !== hasMenu(profile, control)) continue;
           const label = gesture === 'press' || !keys ? view.looks[control]?.label?.replace(/\s+/g, ' ') : undefined;
           const detail = paramText(action, nameOfPage);
           const title = label || (detail && detail !== actionTitle(action) ? `${actionTitle(action)}: ${detail}` : actionTitle(action));
@@ -119,8 +121,10 @@ export function findable({ profiles, macros, rules, names }: Contents): Found[] 
   for (const set of PROGRAM_SETS) for (const item of set.functions) add('action', nameOf(item), nameOf(set), { page: 'studio', action: 'keys', search: `${nameOf(item)} ${nameOf(set)}` }, { action: functionAction(item), words: item.keys.replaceAll(' + ', ' ') });
   // The other words are in both languages, so only the title is translated.
   for (const [text, words] of SETTINGS) add('setting', t(text), t('Ustawienia'), { page: 'settings', text: t(text) }, { words: currentLanguage() === 'en' ? `${words ?? ''} ${text}` : words });
+  add('setting', t('Zgłoś problem lub pomysł'), 'MasterHUB X', { page: 'studio', report: true }, { words: 'blad bug report sugestia kontakt github' });
   for (const { name } of Object.values(WARNINGS)) add('setting', t(name), t('Ustawienia'), { page: 'settings', text: t(name) }, { words: t('Światła, które ostrzegają') });
   for (const text of dialSettings()) add('setting', t(text), 'IPS Dial', { page: 'studio', control: 'dial', dialSettings: true, text: t(text) });
+  add('setting', t('Zapis w chmurze'), t('Ustawienia'), { page: 'settings', text: t('Zapis w chmurze') }, { words: 'onedrive google drive dysk dropbox chmura synchronizacja drugi komputer konto cloud sync' });
   const look = t('Wygląd i oświetlenie');
   add('setting', t('Motywy'), look, { page: 'look', look: { tab: 'themes' } }, { words: 'styl kolory themes style' });
   add('setting', t('Motywy stron'), look, { page: 'look', look: { tab: 'pages' } }, { words: 'folder strona pages' });
@@ -128,6 +132,7 @@ export function findable({ profiles, macros, rules, names }: Contents): Found[] 
   add('setting', t('Światło modułów'), look, { page: 'look', look: { edit: 'lights' } }, { words: 'podswietlenie oswietlenie rgb led kolor efekt tecza baza pokretla fadery lights' });
   add('setting', t('Zmiana strony'), look, { page: 'look', look: { tab: 'more' } }, { words: 'animacja ruch motion' });
   add('setting', t('Jasność ekranów'), look, { page: 'look', look: { tab: 'more' } }, { words: 'przyciski dial brightness' });
+  add('setting', t('Tryb nocny'), look, { page: 'look', look: { tab: 'more' } }, { words: 'dzien noc przyciemnij wieczor godziny night dark dim' });
   add('setting', t('Ruchome tła'), look, { page: 'look', look: { tab: 'more' } }, { words: 'scena animacja plynnosc klatki bateria gra live scene motion' });
   add('setting', t('Wygaszacz ekranów'), look, { page: 'look', look: { tab: 'more', saver: true } }, { words: 'zegar godzina bezczynnosc screen saver clock idle' });
   add('setting', t('Test modułów'), t('Ustawienia'), { page: 'settings', text: t('Test modułów') }, { words: 'diagnostyka sprawdz przycisk nie dziala uszkodzony check broken' });

@@ -2,6 +2,49 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.39.0] - 2026-12-31
+
+### Added
+
+- **Several bases at once**, each with its own name, layout, light and profile, or with the profile of the main one. A base and its modules are recognized after they are plugged in elsewhere.
+- **Several modules of one kind** on one base, each with its own functions and looks.
+- **Profiles on your account.** After one sign-in to Google Drive, OneDrive or Dropbox the application keeps profiles, macros, themes, rules and settings there, the same on all your computers.
+- **Tabs of the browser** on the keys and on the dial, also in Opera and Opera GX. A press brings a tab to the front, and holding the key closes it.
+- **ChatGPT and Gemini next to Claude**, each with an integration of its own: the sessions of Codex and Antigravity on the keys, a choice of the assistant and the limits of ChatGPT. The avatar of the Muse application can move on the dial.
+- **Twitch**, connected with one button: viewers, the time of the stream, followers, the chat, markers, clips, adverts, the title and the category.
+- **Streamlabs Desktop**: streaming, recording, replays, studio mode, scenes, sources and their volume.
+- **A webcam on knobs**: zoom, brightness, focus and warmth, with its picture on the dial, and remembered settings on a key.
+- **Pages by turning** a knob, a roller, a fader or the dial. Their tabs can be dragged into another order.
+- **Two sides of a key**: a hold or a double press shows another picture or a live value.
+- **Keeping a place**: holding an empty key keeps the page, the folder or the program in front.
+- **Saving a clip** in NVIDIA, Medal, Game Bar or OBS Studio, confirmed only when its file is there.
+- **Profiles that fit by themselves**: a profile for calls, profiles for installed programs, fitting to the connected modules, suggestions of actions and a gallery of profiles and themes.
+- **Night mode**, from a key or at set hours.
+- **Ctrl, Shift, Alt and Win alone** as a shortcut, and keys held for as long as the key of the module is held.
+- **A choice of what counts as a song** on the screens, so that films and short clips in a browser can stay out.
+- **Clearing the clipboard** from the list of the last copied things.
+- **Changing the look of several keys together.**
+- **Reporting a problem or an idea** with a preview of everything that will be sent.
+
+### Changed
+
+- A fader at rest has to move by at least 2 percent before it counts as moved. The threshold can be changed.
+- The application comes back by itself after a failure of its own, of its window or of the driver of the graphics card.
+- Previews stand still while the window is hidden, which takes less of the computer.
+
+### Fixed
+
+- Open windows, copied things and games are a page of their own in the window. The functions of the page under them can no longer be changed by mistake.
+- Looking for connected modules no longer interrupts a moving picture on the dial, which could show as a short white flash.
+- Macros and rules can set the level of Home Assistant and Spotify.
+
+### Known limitations
+
+- Several bases, two modules of one kind, the camera, Streamlabs Desktop, the sessions of Codex and Antigravity, and the same profiles on two computers were tested with stand-ins only. The [roadmap](https://github.com/AzureVein/MasterHUB-X/blob/main/docs/roadmap.md) lists what is still to be tried.
+- Only the tab in front has a live picture. The others show the last seen picture or the icon of the page.
+- Windows names only the browser that plays, not the page. Pages can be told apart only when the title of the window names them.
+- The assistant of Gemini needs the terminal version of Antigravity. The Muse application does not tell other programs about its sessions.
+
 ## [0.38.0] - 2026-12-29
 
 ### Added

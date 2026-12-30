@@ -22,6 +22,18 @@ const pictures = (id) => `<div data-${id}-camera class="mid" style="inset:0;back
 const studio = `<div style="position:absolute;inset:0;background:#17161f">${pane('left', 'left:14px', pictures('a'))}${pane('right', 'right:14px', pictures('b'))}<div style="position:absolute;left:14px;top:40px;font-size:14px" class="soft">Preview</div><div style="position:absolute;right:14px;top:40px;width:174px;font-size:14px" class="soft">Program</div><div class="chip" data-text style="position:absolute;left:20px;bottom:22px">Studio mode</div></div>`;
 const red = '<span style="color:#ff5a63">●</span>';
 
+// ---------- Streamlabs ----------
+const OFF = { active: false, since: 0 };
+const labs = (s, now = {}) => s.emit('streamlabs-state', { phase: 'connected', scene: 'Camera', scenes: [{ name: 'Camera', sources: [{ name: 'Chat', visible: true }] }, { name: 'Screen', sources: [] }], inputs: [{ name: 'Mic', muted: false, level: 60 }], record: OFF, stream: OFF, replay: false, studio: false, ...now });
+const works = (s, output) => s.page.run('Date.now()').then((since) => ({ [output]: { active: true, since } }));
+
+// ---------- Twitch ----------
+const MODES = { followers: false, subscribers: false, emotes: false, slow: false, shield: false };
+const twitch = async (s, now = {}) => s.emit('twitch-state', { phase: 'connected', name: 'nightowl', known: true, live: { viewers: 128, since: await s.page.run('Date.now()') - 5025000 }, followers: 2410, modes: MODES, title: 'Building a small robot', category: 'Makers & Crafting', ...now });
+const talk = (...all) => all.map(([who, words]) => `<div data-line style="margin:9px 0"><b style="color:#b98cff">${who}</b> ${words}</div>`).join('');
+const HELLO = [['mila', 'hello from the train!'], ['oskar_dev', 'that arm looks great'], ['June', 'what is it made of?']];
+const channel = (more = '') => win('left:18px;top:24px;width:348px;height:330px', 'Twitch', `<div data-title style="font-weight:600">Building a small robot</div><div data-category style="color:#a9a4bd;margin-bottom:10px">Makers &amp; Crafting</div><div data-text>${talk(...HELLO)}</div>${more}`, '#33304a', 'dark');
+
 // ---------- Home Assistant ----------
 const home = (s, on_, level = 60) => s.emit('home-state', { phase: 'connected', devices: { 'light.desk': { state: on_ ? 'on' : 'off', name: 'Desk lamp', level: on_ ? level : 0 }, 'sensor.room': { state: '21.4', name: 'Bedroom', unit: '°C', class: 'temperature' }, 'binary_sensor.door': { state: 'off', name: 'Door', class: 'door' }, 'scene.evening': { state: 'on', name: 'Evening' } } });
 const room = '<div data-room style="position:absolute;inset:0;background:linear-gradient(#2a2440,#191627);transition:background .2s"><div data-light style="position:absolute;left:50%;top:-20px;width:520px;height:420px;margin-left:-260px;background:radial-gradient(closest-side,#ffd98acc,#ffd98a00);opacity:0;transition:opacity .16s"></div><div class="mid" style="font-size:82px">🛋️</div><div style="position:absolute;left:50%;top:26px;margin-left:-26px;font-size:52px">💡</div></div>';
@@ -34,7 +46,7 @@ const START = "const bytes=(name)=>Uint8Array.from(atob(__samples.covers[name].s
 const plays = async (s) => { await cover(s, 'sunset'); await spotify(s); await s.song({}); };
 
 // ---------- Claude Code ----------
-const claude = (s, states, more = {}) => s.page.run(`__emit('claude-state',{limits:{hours:{used:42,resets:Date.now()+7200000},week:{used:63,resets:Date.now()+2e8}},sessions:${JSON.stringify(states)}.map(([project,state,tool],slot)=>({id:'s'+slot,slot,project,state,tool:tool??null,since:Date.now()-42000,terminal:true})),front:'s0',question:${more.question ? `{...${JSON.stringify(more.question)},came:Date.now(),until:Date.now()+60000}` : 'null'}})`);
+const claude = (s, states, more = {}) => s.page.run(`__emit('claude-state',{limits:{hours:{used:42,resets:Date.now()+7200000},week:{used:63,resets:Date.now()+2e8}},codex:{hours:null,week:null},sessions:${JSON.stringify(states)}.map(([project,state,tool],slot)=>({id:'s'+slot,slot,provider:'claude',project,state,tool:tool??null,since:Date.now()-42000,terminal:true})),front:'s0',question:${more.question ? `{...${JSON.stringify(more.question)},came:Date.now(),until:Date.now()+60000}` : 'null'}})`);
 const terminal = (text) => win('left:18px;top:50px;width:348px;height:280px', 'Terminal', `<code data-text>${text}</code>`, '#33304a', 'dark');
 const dot = '<span style="color:#e58a5f">●</span>';
 
@@ -104,6 +116,47 @@ export const programs = {
       await s.press('knob-1', () => to(66, true)); await s.wait(900); await s.press('knob-1', () => to(66)); await s.wait(300);
     }, { before: async (s) => { await obs(s); await s.levels({ 'knob-1': 60 }); } }),
 
+  'twitch-live': scene(['twitchViewers', 'twitchTitle'], { actions: [on('twitchViewers', 'Widzowie'), on('twitchViewers', 'Czas transmisji'), on('twitchViewers', 'Obserwujący'), on('twitchTitle', 'Questions and answers\nJust Chatting', 'Q&A')], screen: channel() },
+    async (s) => {
+      for (const viewers of [131, 140, 152]) { await twitch(s, { live: { viewers, since: await s.page.run('Date.now()') - 5027000 } }); await s.wait(500); }
+      await s.press(D, async () => { await twitch(s, { live: { viewers: 157, since: await s.page.run('Date.now()') - 5030000 }, title: 'Questions and answers', category: 'Just Chatting' }); await s.text('[data-title]', 'Questions and answers'); await s.text('[data-category]', 'Just Chatting'); }); await s.wait(1400);
+    }, { before: twitch }),
+  'twitch-chat': scene(['twitchChat', 'twitchMode', 'twitchClear'], { actions: [on('twitchChat', 'Back in a moment!', 'Break'), on('twitchMode', 'Tylko emotki', 'Emotes'), on('twitchMode', 'Tarcza', 'Shield'), on('twitchClear')], screen: channel() },
+    async (s) => {
+      await s.press(A, () => s.html('[data-text]', talk(...HELLO.slice(1), ['nightowl', 'Back in a moment!']))); await s.wait(1000);
+      await s.press(B, async () => { await twitch(s, { modes: { ...MODES, emotes: true } }); await s.html('[data-text]', talk(...HELLO.slice(2), ['nightowl', 'Back in a moment!'], ['mila', '👋 👋 👋'])); }); await s.wait(1000);
+      await s.press(D, () => s.html('[data-text]', '<div style="margin:60px 0;text-align:center;color:#a9a4bd">The chat is clear</div>')); await s.wait(900);
+    }, { before: twitch }),
+  'twitch-moment': scene(['twitchMarker', 'twitchClip', 'twitchAd'], { actions: [on('twitchMarker', 'Good play', 'Marker'), on('twitchClip', 'Wyślij link na czat', 'Clip'), on('twitchAd', '60 s')], screen: channel('<div style="position:absolute;left:14px;right:14px;bottom:20px;height:6px;border-radius:3px;background:#45405c"><i data-bar style="position:absolute;inset:0 30% 0 0;border-radius:3px;background:#a970ff"></i><i data-mark style="position:absolute;left:69%;top:-7px;width:4px;height:20px;background:#ffd166;opacity:0"></i></div>') },
+    async (s) => {
+      await s.press(A, () => s.into('[data-mark]', 'none')); await s.wait(1000);
+      await s.press(B, () => s.html('[data-text]', talk(...HELLO.slice(1), ['nightowl', '🎬 New clip: twitch.tv/clip/…']))); await s.wait(1100);
+      await s.press(C, () => s.html('[data-text]', '<div style="margin:44px 0;text-align:center;font-size:20px">Ad · 60 s</div>')); await s.wait(900);
+    }, { before: twitch }),
+
+  'labs-stream': scene(['streamlabsStream', 'streamlabsRecord', 'streamlabsReplay', 'streamlabsReplaySave'], { actions: [on('streamlabsStream'), on('streamlabsRecord'), on('streamlabsReplay'), on('streamlabsReplaySave')], screen: stage },
+    async (s) => {
+      const live = await works(s, 'stream');
+      await s.press(A, async () => { await labs(s, live); await s.html('[data-text]', `${red} Live`); }); await s.seconds(2);
+      const both = { ...live, ...await works(s, 'record') };
+      await s.press(B, async () => { await labs(s, both); await s.html('[data-text]', `${red} Live and recording`); }); await s.seconds(1);
+      await s.press(C, async () => { await labs(s, { ...both, replay: true }); await s.text('[data-text]', 'Replay buffer on'); }); await s.wait(700);
+      await s.press(D, () => s.html('[data-text]', '<span class="ok">✓ Replay saved</span>')); await s.wait(800);
+    }, { before: labs }),
+  'labs-scene': scene(['streamlabsScene', 'streamlabsSource', 'streamlabsStudio', 'streamlabsTransition'], { actions: [on('streamlabsScene', 'Camera', 'Camera'), on('streamlabsScene', 'Screen', 'Screen'), on('streamlabsSource', 'Camera\nChat', 'Chat'), on('streamlabsStudio'), on('streamlabsTransition')], screen: stage },
+    async (s) => {
+      await s.press(B, async () => { await labs(s, { scene: 'Screen' }); await s.into('[data-screen]', 'none'); await s.out('[data-chat]'); }); await s.wait(800);
+      await s.press(A, async () => { await labs(s); await s.out('[data-screen]'); await s.into('[data-chat]', 'none'); }); await s.wait(700);
+      await s.press(C, async () => { await labs(s, { scenes: [{ name: 'Camera', sources: [{ name: 'Chat', visible: false }] }, { name: 'Screen', sources: [] }] }); await s.out('[data-chat]'); }); await s.wait(700);
+      await s.press(D, async () => { await labs(s, { studio: true }); await s.text('[data-text]', 'Studio mode on'); }); await s.wait(800);
+    }, { before: labs }),
+  'labs-sound': scene(['streamlabsMute', 'streamlabsVolume'], { knob: { turn: { type: 'streamlabsVolume', param: 'Mic' }, press: { type: 'streamlabsMute', param: 'Mic' } }, more: clock, screen: middle(meter('Mic', 0.6) + meter('Music', 0.35) + '<span class="chip" data-text>Streamlabs mixer</span>') },
+    async (s) => {
+      const to = async (level, muted = false) => { await labs(s, { inputs: [{ name: 'Mic', muted, level }] }); await s.levels({ 'knob-1': level }); await s.level('Mic', muted ? 0 : level / 100); };
+      await s.turn('knob-1', 9, (i) => to(60 + i * 3)); await s.wait(400); await s.turn('knob-1', -7, (i) => to(87 + i * 3)); await s.wait(300);
+      await s.press('knob-1', () => to(66, true)); await s.wait(900); await s.press('knob-1', () => to(66)); await s.wait(300);
+    }, { before: async (s) => { await labs(s); await s.levels({ 'knob-1': 60 }); } }),
+
   'home-switch': scene(['haSwitch', 'haRun', 'haShow', 'haService'], { actions: [on('haSwitch', 'light.desk\nPrzełącz', 'Lamp'), on('haRun', 'scene.evening', 'Evening'), on('haShow', 'sensor.room', 'Bedroom'), on('haShow', 'binary_sensor.door', 'Door')], screen: room },
     async (s) => {
       await s.press(A, async () => { await home(s, true); await light(s, 1); }); await s.wait(1000); await s.press(A, async () => { await home(s, false); await light(s, 0); }); await s.wait(700);
@@ -145,6 +198,12 @@ export const programs = {
       await s.press(A, () => claude(s, [['web-shop', 'working', 'Bash']])); await s.write('[data-typed]', 'Run the tests and fix what fails', 40); await s.html('[data-more]', `${dot} Running npm test…`); await s.wait(1100);
       await s.press(C, async () => { await claude(s, [['web-shop', 'ready']]); await s.html('[data-more]', `${dot} Running npm test…<br>&nbsp;&nbsp;Interrupted`); }); await s.wait(700);
     }, { before: (s) => claude(s, [['web-shop', 'ready']]) }),
+
+  assistant: scene(['assistant', 'assistantPick'], { actions: [on('assistant'), on('assistant', 'Claude'), on('assistant', 'ChatGPT'), on('assistant', 'Gemini')], dial: { turn: { type: 'assistantPick' } }, screen: win('left:18px;top:50px;width:348px;height:280px', 'MasterHUB X', '<b data-name>Claude</b><div class="soft" data-text>What should the modules do?</div>') },
+    async (s) => {
+      for (const name of ['ChatGPT', 'Gemini']) { await s.turn('dial', 1, async () => { await s.emit('action-assistant', { provider: null, by: 1, to: null }); await s.text('[data-name]', name); }); await s.wait(900); }
+      await s.press(A, async () => { await s.html('[data-text]', '<span data-typed></span>'); }); await s.write('[data-typed]', 'Put music on the free keys', 40); await s.wait(1000);
+    }),
 
   whatsapp: scene(['whatsappUnread', 'whatsappChat', 'whatsappKeys'], { actions: [on('whatsappUnread'), on('whatsappChat', '48000000000', 'Ada'), on('whatsappKeys', 'Szukaj'), on('whatsappKeys', 'Wycisz czat')], screen: chat },
     async (s) => { await s.computer({ unread: 3 }); await s.wait(900); await s.press(B, async () => { await s.computer({ unread: 0 }); await s.text('[data-name]', 'Ada'); await s.html('[data-text]', bubble('Are we still on for six?')); await s.into('[data-text]'); }); await s.wait(500); await s.html('[data-text]', bubble('Are we still on for six?') + bubble('Yes, see you there!', true)); await s.wait(1000); },

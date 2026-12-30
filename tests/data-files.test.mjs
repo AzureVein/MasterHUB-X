@@ -150,3 +150,12 @@ test('settings are kept too', async () => {
   await settle();
   assert.equal(JSON.parse(it.files.settings).holdTime, 900);
 });
+
+test('the settings of songs and faders load, and broken ones become the usual ones', async () => {
+  await openData(null);
+  const { media, faderThreshold } = loadSettings();
+  assert.deepEqual([media.pages.music, media.pages.youtube, media.others, media.least, faderThreshold], [true, false, false, 30, 2]);
+  saveSettings({ ...loadSettings(), faderThreshold: 5, media: { ...media, pages: { ...media.pages, youtube: true }, programs: ['vlc.exe', 7], least: 9999 } });
+  const read = loadSettings();
+  assert.deepEqual([read.media.pages.youtube, read.media.programs, read.media.least, read.faderThreshold], [true, ['vlc.exe'], 30, 5]);
+});

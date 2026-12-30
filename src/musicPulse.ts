@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { getMusicPulse, inDesktopApp } from './lib';
+import { isSeen } from './seen';
 
 const PAUSE = 50;
 /** One for all previews. */
@@ -9,7 +10,7 @@ let users = 0;
 async function follow() {
   while (users) {
     // Without the native part there is nothing to hear.
-    pulse.current = inDesktopApp() && !document.hidden ? await getMusicPulse().catch(() => 0) : 0;
+    pulse.current = inDesktopApp() && isSeen() ? await getMusicPulse().catch(() => 0) : 0;
     await new Promise((resolve) => setTimeout(resolve, PAUSE));
   }
 }

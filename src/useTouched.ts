@@ -3,9 +3,11 @@ import { inDesktopApp, subscribeControls } from './lib';
 import { MovementWatch, NOTICE_TIME } from './volumeNotice';
 import type { Gesture, HardwareEventPayload } from './types';
 
+/** Only the next dials have a number. */
+const dialOf = (index: number | null) => index === null ? 'dial' : `dial-${index}`;
 const TOUCHES: Record<string, (index: number | null) => [control: string, gesture: Gesture]> = {
-  buttonPressed: (index) => [`button-${index}`, 'press'], dialButtonPressed: () => ['dial', 'press'],
-  knobRotated: (index) => [`knob-${index}`, 'turn'], dialRotated: () => ['dial', 'turn'], rollerRotated: (index) => [`roller-${index}`, 'turn'],
+  buttonPressed: (index) => [`button-${index}`, 'press'], dialButtonPressed: (index) => [dialOf(index), 'press'],
+  knobRotated: (index) => [`knob-${index}`, 'turn'], dialRotated: (index) => [dialOf(index), 'turn'], rollerRotated: (index) => [`roller-${index}`, 'turn'],
 };
 const typing = () => document.activeElement instanceof HTMLTextAreaElement || (document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'range');
 

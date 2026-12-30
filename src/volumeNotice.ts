@@ -1,5 +1,6 @@
 import { ACTIONS, paramText, type NameLookup } from './model.ts';
 import { t } from './i18n.ts';
+import { CAMERA_PARTS, cameraText, type CameraLevel } from './camera.ts';
 import type { MomentStyle } from './momentStyles.ts';
 import { turnOf } from './orientation.ts';
 import type { Face } from './ScreenFace.tsx';
@@ -11,7 +12,7 @@ export const NOTICE_TIME = 1000;
 /** A fader that rests between two steps reports both of them by turns, so one step is not a movement yet. */
 const FADER_NOISE = 1;
 
-const controlsVolume = (action?: Action) => action?.type === 'volume' || action?.type === 'appVolume' || action?.type === 'otherVolume' || action?.type === 'microphone' || action?.type === 'obsVolume' || action?.type === 'haLevel' || action?.type === 'spotifyVolume';
+const controlsVolume = (action?: Action) => action?.type === 'volume' || action?.type === 'appVolume' || action?.type === 'otherVolume' || action?.type === 'microphone' || action?.type === 'obsVolume' || action?.type === 'streamlabsVolume' || action?.type === 'haLevel' || action?.type === 'spotifyVolume';
 
 const LEVEL_COLOR = '#a98bff';
 
@@ -59,4 +60,15 @@ function widgetFace(action: Action, widget: Widget, turn: number, style: MomentS
   const { label, value, unit = '', fraction = 0 } = widget;
   const { type, param } = action;
   return { screen: 'dial', turn, color: '#ffffff', moment: { kind: 'level', action: { type, ...(param ? { param } : {}) }, style, title: `${value}${unit === '%' ? '%' : ` ${unit}`}`, detail: label, ring: fraction, color: LEVEL_COLOR, count: 1, at: 0 } };
+}
+
+/** What the dial shows while the camera is being set. With a picture the look is always the one that leaves it clear. */
+export function cameraFace(level: CameraLevel, style: MomentStyle, picture?: string): Face {
+  const name = CAMERA_PARTS.find(([id]) => id === level.part)![1];
+  const action = { type: 'camera' as const, param: name };
+  if (!picture && style === 'ring' && cameraText(level).endsWith('%')) return levelFace(action, t(name), 0, level.percent, style);
+  return {
+    screen: 'dial', turn: 0, color: '#ffffff', ...(picture ? { image: picture } : {}),
+    moment: { kind: 'level', action, style: picture ? 'cover' : style, title: cameraText(level), detail: t(name), ring: level.percent / 100, color: LEVEL_COLOR, count: 1, at: 0 },
+  };
 }

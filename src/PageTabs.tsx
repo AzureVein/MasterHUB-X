@@ -1,13 +1,16 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, Ellipsis, Folder, Pencil, Plus, Trash2 } from 'lucide-react';
-import { PARENT_PAGE, ROOT_PAGE, newPage, pageName, pagePath, removePage, targetPage, topPages } from './keyPages';
+import { Fragment, useEffect, useRef, useState, type DragEvent } from 'react';
+import { ArrowLeft, ArrowRight, ChevronDown, Copy, Ellipsis, Folder, List, Pencil, Plus, Trash2 } from 'lucide-react';
+import { PARENT_PAGE, ROOT_PAGE, movePage, newPage, pageName, pagePath, removePage, targetPage, topPages } from './keyPages';
 import { copyPage } from './controls';
 import type { EditProfile, KeyPage, Profile } from './types';
 import { freeName } from './names';
 import { NameField, useMenu } from './ui';
 import { t } from './i18n';
+import { SHEET_NAMES, type OpenSheet } from './sheet';
 
 interface PageTabsProps {
+  /** A list that has taken the keys for a while. */
+  sheet?: OpenSheet;
   profile: Profile;
   profiles: Profile[];
   /** Folders that a macro or a rule opens. */
@@ -20,7 +23,7 @@ interface PageTabsProps {
 }
 
 /** Pages of the keys. Opening one here also opens it on the hardware. A folder has a tab only while it is open. */
-export function PageTabs({ profile, profiles, kept, pageId, onPage, edit, editable }: PageTabsProps) {
+export function PageTabs({ profile, profiles, kept, pageId, onPage, edit, editable, sheet }: PageTabsProps) {
   const menu = useMenu();
   const adding = useMenu();
   const [copying, setCopying] = useState(false);
@@ -30,10 +33,26 @@ export function PageTabs({ profile, profiles, kept, pageId, onPage, edit, editab
   const names = pages.map((item) => item.name);
   const [top, ...folders] = pagePath(profile, page?.id ?? ROOT_PAGE);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { void list.current?.querySelector('[aria-current]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [pageId]);
+  /** The page that is dragged, and the page whose place it would take. */
+  const [drag, setDrag] = useState<{ id: string; over?: string }>();
+  const at = (id: string) => pages.findIndex((item) => item.id === id);
+  /** To the place of another page. Those between move by one. */
+  const place = (id: string, over: string) => {
+    const next = movePage(profile, id, pages[at(over) + (at(id) < at(over) ? 1 : 0)]?.id);
+    if (next !== profile) edit((current) => movePage(current, id, topPages(current)[at(over) + (at(id) < at(over) ? 1 : 0)]?.id), { message: t('Przeniesiono stronę: {0}', pageName(profile, id)!) });
+  };
+  /** The first page is always the first one. */
+  const draggable = (id: string) => editable && id !== ROOT_PAGE && pages.length > 1 ? {
+    draggable: true, 'data-over': drag?.over === id && drag.id !== id ? (at(drag.id) < at(id) ? 'after' : 'before') : undefined,
+    onDragStart: (event: DragEvent) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', id); setDrag({ id }); },
+    onDragOver: (event: DragEvent) => { if (!drag) return; event.preventDefault(); event.dataTransfer.dropEffect = 'move'; if (drag.over !== id) setDrag({ id: drag.id, over: id }); },
+    onDrop: (event: DragEvent) => { if (!drag) return; event.preventDefault(); place(drag.id, id); setDrag(undefined); },
+    onDragEnd: () => setDrag(undefined),
+  } : {};
+  useEffect(() => { void list.current?.querySelector('[aria-current]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [pageId, sheet?.kind]);
   const tab = (id: string, name: string, folder = false) => naming && id === pageId
     ? <NameField key={id} label={t('Nazwa')} initial={name} onFinish={rename} onCancel={() => setNaming(false)} />
-    : <button key={id} className="tab" data-page={id} title={folder ? pagePath(profile, id).map((item) => pageName(profile, item) || t('Folder')).join(' › ') : undefined} aria-current={id === pageId ? 'true' : undefined} onClick={() => onPage(id)}>{folder && <Folder size={16} />}{name}</button>;
+    : <button key={id} className="tab" data-page={id} {...(folder ? {} : draggable(id))} title={folder ? pagePath(profile, id).map((item) => pageName(profile, item) || t('Folder')).join(' › ') : undefined} aria-current={id === pageId && !sheet ? 'true' : undefined} onClick={() => onPage(id)}>{folder && <Folder size={16} />}{name}</button>;
   const add = (create: (id: string, name: string) => KeyPage[], wanted = t('Strona {0}', pages.length + 2)) => {
     adding.setOpen(false);
     const [added, ...folders] = create(`page-${Date.now()}`, freeName(wanted, names));
@@ -57,11 +76,14 @@ export function PageTabs({ profile, profiles, kept, pageId, onPage, edit, editab
           {tab(id, pageName(profile, id)!)}
           {id === top && folders.slice(-2).map((folder) => tab(folder, pageName(profile, folder) || t('Folder'), true))}
         </Fragment>)}
+        {sheet && <button className="tab" data-page="sheet" aria-current="true" title={t('Lista na przyciskach')}><List size={16} />{t(SHEET_NAMES[sheet.kind])}</button>}
       </div>
       {editable && page && <div className="menu-anchor" ref={menu.ref}>
         <button className="icon-button" title={t('Opcje otwartej strony')} aria-label={t('Opcje otwartej strony')} aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><Ellipsis size={18} /></button>
         {menu.open && <div className="menu">
           <button onClick={() => { menu.setOpen(false); setNaming(true); }}><Pencil size={18} /><span>{t('Zmień nazwę')}</span></button>
+          {!page.parent && at(page.id) > 0 && <button data-field="page-left" onClick={() => place(page.id, pages[at(page.id) - 1].id)}><ArrowLeft size={18} /><span>{t('Przesuń w lewo')}</span></button>}
+          {!page.parent && at(page.id) < pages.length - 1 && <button data-field="page-right" onClick={() => place(page.id, pages[at(page.id) + 1].id)}><ArrowRight size={18} /><span>{t('Przesuń w prawo')}</span></button>}
           <button className="danger" onClick={remove}><Trash2 size={18} /><span>{t(page.parent ? 'Usuń folder' : 'Usuń stronę')}</span></button>
         </div>}
       </div>}

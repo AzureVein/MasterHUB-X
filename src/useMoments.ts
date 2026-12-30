@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PROVIDER_NAMES } from './assistants';
 import { stateText, toolText, type ClaudeState } from './claude';
 import { songCover } from './faces';
 import { errorText, t } from './i18n';
@@ -20,7 +21,7 @@ const LEVEL_DELAY = 80;
 const START = 3000;
 
 /** For a while replaces the screen of the dial with what has just happened. Returns that screen. */
-export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong, dialHasPicture }: Displays, claude: ClaudeState, turn: number, picker: PlaylistPicker, notify: (message: string) => void): Face | undefined {
+export function useMoments(help: Help, style: MomentStyle, { song, computer, rung, stopTimer, addMinute, dialShowsSong, dialHasPicture }: Displays, claude: ClaudeState, dial: string, turn: number, picker: PlaylistPicker, notify: (message: string) => void): Face | undefined {
   const desktop = inDesktopApp();
   const [moments, setMoments] = useState<Moments>(NO_MOMENTS);
   const [now, setNow] = useState(Date.now);
@@ -71,7 +72,7 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
       if (claude.question?.session === session.id) continue;
       void isClaudeSessionSeen(session.id).catch(() => false).then((seen) => {
         // It may have gone on in the meantime.
-        if (!seen && toldOf.current[session.id] === now_[session.id]) add({ kind: 'claude', id: session.id, title: session.project, detail: [stateText(session.state), session.state === 'asks' ? toolText(session.tool) : undefined].filter(Boolean).join(' · ') });
+        if (!seen && toldOf.current[session.id] === now_[session.id]) add({ kind: 'claude', id: session.id, title: session.project, detail: [session.provider === 'claude' ? undefined : PROVIDER_NAMES[session.provider], stateText(session.state), session.state === 'asks' ? toolText(session.tool) : undefined].filter(Boolean).join(' · ') });
       });
     }
   }, [news]);
@@ -105,9 +106,9 @@ export function useMoments(help: Help, style: MomentStyle, { song, computer, run
   const guest = picker.open || takesDial(moments);
   useEffect(() => {
     if (!desktop || !guest) return;
-    const timeout = window.setTimeout(() => void setDialGuest(true).catch(() => {}), picker.open ? picker.delay ?? 0 : MEANT_BEFORE);
-    return () => { window.clearTimeout(timeout); void setDialGuest(false).catch(() => {}); };
-  }, [desktop, guest, picker.open]);
+    const timeout = window.setTimeout(() => void setDialGuest(dial, true).catch(() => {}), picker.open ? picker.delay ?? 0 : MEANT_BEFORE);
+    return () => { window.clearTimeout(timeout); void setDialGuest(dial, false).catch(() => {}); };
+  }, [desktop, guest, picker.open, dial]);
 
   useEffect(() => onTryMoment(() => add({ kind: 'song', id: `try\n${Date.now()}`, title: song?.title || t('Tytuł utworu'), detail: song ? song.artist : t('Wykonawca'), ...(cover ? { picture: cover } : {}) })));
 

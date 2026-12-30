@@ -43,6 +43,17 @@ pub fn press_as_keyboard(keys: &[u16]) -> Result<(), String> {
     pressed.and(released)
 }
 
+/// Presses the keys and leaves them down, or releases them in reverse order.
+pub fn hold(keys: &[u16], down: bool, game: bool) -> Result<(), String> {
+    let mut inputs: Vec<INPUT> = keys.iter().map(|&key| key_input(key, !down)).collect();
+    if !down { inputs.reverse(); }
+    if game { inputs = inputs.into_iter().map(as_keyboard).collect(); }
+    let sent = send(&inputs);
+    // A part of the keys may be down, and nothing would release them.
+    if down && sent.is_err() { let _ = hold(keys, false, game); }
+    sent
+}
+
 /// A physical keyboard sends only its codes. Characters and keys without a code stay as they are.
 fn as_keyboard(input: INPUT) -> INPUT {
     if input.r#type != INPUT_KEYBOARD { return input; }

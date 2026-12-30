@@ -39,12 +39,12 @@ test('a command runs only after consent on this computer', () => {
   assert.equal(commandSource(param, []), undefined);
   assert.equal(commandSource('Get-Date -Format o', ['Get-Date']), undefined);
   assert.deepEqual(commandSource(param, ['Get-Date']), { address: 'command:Get-Date', every: 1 });
-  assert.deepEqual(readLocal(), { commands: [], windows: { only: false, programs: [] } });
+  assert.deepEqual(readLocal(), { shared: { cloud: '', seen: {}, removed: [] }, commands: [], windows: { only: false, programs: [] } });
   allowCommand('Get-Date');
   allowCommand('Get-Date');
   assert.deepEqual(readLocal().commands, ['Get-Date']);
   changeLocal({ windows: { only: true, programs: ['chat.exe'] } });
-  assert.deepEqual(readLocal(), { commands: ['Get-Date'], windows: { only: true, programs: ['chat.exe'] } });
+  assert.deepEqual(readLocal(), { shared: { cloud: '', seen: {}, removed: [] }, commands: ['Get-Date'], windows: { only: true, programs: ['chat.exe'] } });
 });
 
 test('a sound has a volume, a way of playing again and a device', () => {

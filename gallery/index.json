@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "file": "profiles/calls.json",
+      "name": {
+        "pl": "Rozmowy",
+        "en": "Calls"
+      },
+      "about": {
+        "pl": "Mikrofon, mówienie po naciśnięciu, przerwa i okna. Włącza się, gdy zacznie się rozmowa.",
+        "en": "Microphone, push to talk, a break and windows. Turns on when a call starts."
+      }
+    },
+    {
+      "file": "profiles/music.json",
+      "name": {
+        "pl": "Muzyka",
+        "en": "Music"
+      },
+      "about": {
+        "pl": "Odtwarzanie, przewijanie utworu i głośność. Okładka jest na Dialu.",
+        "en": "Playback, seeking and volume. The cover is on the dial."
+      }
+    },
+    {
+      "file": "profiles/office.json",
+      "name": {
+        "pl": "Praca biurowa",
+        "en": "Office work"
+      },
+      "about": {
+        "pl": "Kopiowanie, cofanie, schowek, okna i skupienie z Pomodoro.",
+        "en": "Copying, undo, the clipboard, windows and focus with Pomodoro."
+      }
+    },
+    {
+      "file": "profiles/obs.json",
+      "name": {
+        "pl": "OBS Studio",
+        "en": "OBS Studio"
+      },
+      "about": {
+        "pl": "Nagrywanie, transmisja, powtórki i sceny. Wymaga integracji z OBS.",
+        "en": "Recording, streaming, replays and scenes. Needs the OBS integration."
+      }
+    },
+    {
+      "file": "profiles/learning.json",
+      "name": {
+        "pl": "Nauka",
+        "en": "Learning"
+      },
+      "about": {
+        "pl": "Pomodoro, minutniki, notatki ze schowka i cisza.",
+        "en": "Pomodoro, timers, notes from the clipboard and silence."
+      }
+    },
+    {
+      "file": "profiles/monitor.json",
+      "name": {
+        "pl": "Stan komputera",
+        "en": "Computer monitor"
+      },
+      "about": {
+        "pl": "Procesor, karta graficzna, pamięć, dysk i sieć na przyciskach.",
+        "en": "Processor, graphics card, memory, disk and network on the keys."
+      }
+    },
+    {
+      "file": "themes/mint.json",
+      "name": {
+        "pl": "Mięta",
+        "en": "Mint"
+      },
+      "about": {
+        "pl": "Chłodna zieleń, jasne ikony.",
+        "en": "Cool green with bright icons."
+      }
+    },
+    {
+      "file": "themes/plum.json",
+      "name": {
+        "pl": "Śliwka",
+        "en": "Plum"
+      },
+      "about": {
+        "pl": "Ciemny fiolet z różowym światłem.",
+        "en": "Dark purple with a pink light."
+      }
+    },
+    {
+      "file": "themes/graphite.json",
+      "name": {
+        "pl": "Grafit",
+        "en": "Graphite"
+      },
+      "about": {
+        "pl": "Spokojna szarość do pracy.",
+        "en": "Calm grey for work."
+      }
+    }
+  ]
+}

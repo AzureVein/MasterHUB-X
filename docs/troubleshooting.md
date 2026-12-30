@@ -45,6 +45,12 @@ Windows gives no picture of a minimized window and of protected content, for exa
 
 Google may refresh the content behind the address of a calendar with a delay of several hours. The button **Check** in the settings of the key reads the address at once.
 
+## The application has closed and opened again
+
+After a failure MasterHUB X starts again by itself within a few seconds, and a message in the window offers to report the problem. When it fails three times within ten minutes and then once more, it stays closed. Start it by hand and [report the problem](#still-does-not-work).
+
+Task Manager shows two processes of MasterHUB X. The small one brings the application back and ends together with it.
+
 ## Still does not work
 
 Choose **Settings > Report a problem**. The form opens with the versions and the state of the modules already filled in. Do not attach a profile file with private addresses.

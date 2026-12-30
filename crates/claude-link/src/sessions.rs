@@ -1,6 +1,7 @@
 //! Which sessions of Claude Code there are and what each of them does.
 
 use serde::{Deserialize, Serialize};
+use crate::others::Provider;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -11,6 +12,7 @@ const FORGET_AFTER: u64 = 6 * 60 * 60 * 1000;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Report {
+    pub provider: Provider,
     pub session: String,
     pub event: String,
     /// The folder of the project.
@@ -43,6 +45,7 @@ pub enum State {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Session {
     pub id: String,
+    pub provider: Provider,
     /// Place on the list, from 0. It stays the same as long as the session lives.
     pub slot: usize,
     /// The name of the session, or of its project.
@@ -117,6 +120,7 @@ pub enum QuestionKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Question {
     pub id: u64,
+    pub provider: Provider,
     pub session: String,
     pub project: String,
     pub kind: QuestionKind,
@@ -157,7 +161,7 @@ impl Sessions {
         for one in running {
             let (slot, state) = (self.free_slot(), one.state());
             let name = one.name.clone().unwrap_or_else(|| shown_name(&one.folder));
-            let session = self.0.entry(one.id.clone()).or_insert_with(|| Session { id: one.id.clone(), slot, project: String::new(), folder: project_name(&one.folder), state, tool: None, since: one.since, heard: 0, seen: now, process: None, terminal: one.terminal });
+            let session = self.0.entry(one.id.clone()).or_insert_with(|| Session { id: one.id.clone(), provider: Provider::Claude, slot, project: String::new(), folder: project_name(&one.folder), state, tool: None, since: one.since, heard: 0, seen: now, process: None, terminal: one.terminal });
             session.seen = now;
             session.project = name;
             // A hook only guesses its process from the ones that started it.
@@ -181,13 +185,16 @@ impl Sessions {
             // Agents may work on after the session has finished. They only show that the question has been answered.
             ("PostToolUse" | "PostToolUseFailure", _) if report.agent && known != Some(State::Asks) => return self.hear(report, now),
             ("PostToolUseFailure", _) if report.interrupted => State::Ready,
+            // Codex tells it by itself.
+            ("Interrupt", _) => State::Ready,
             ("UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure", _) => State::Working,
-            ("Stop", _) | ("Notification", Some("idle_prompt")) => State::Done,
+            // An error of the server or a limit ends the work too.
+            ("Stop" | "StopFailure", _) | ("Notification", Some("idle_prompt")) => State::Done,
             _ => return self.hear(report, now),
         };
         let tool = report.tool.clone().filter(|_| state == State::Asks).or_else(|| self.0.get(&report.session).filter(|_| state == State::Asks).and_then(|session| session.tool.clone()));
         let slot = self.free_slot();
-        let session = self.0.entry(report.session.clone()).or_insert_with(|| Session { id: report.session.clone(), slot, project: String::new(), folder: String::new(), state, tool: None, since: now, heard: now, seen: now, process: None, terminal: false });
+        let session = self.0.entry(report.session.clone()).or_insert_with(|| Session { id: report.session.clone(), provider: report.provider, slot, project: String::new(), folder: String::new(), state, tool: None, since: now, heard: now, seen: now, process: None, terminal: false });
         let project = if report.folder.is_empty() || !session.project.is_empty() { session.project.clone() } else { shown_name(&report.folder) };
         if session.folder.is_empty() && !report.folder.is_empty() { session.folder = project_name(&report.folder); }
         let changed = known != Some(state) || session.tool != tool || session.project != project;
@@ -223,7 +230,8 @@ impl Sessions {
     }
 
     pub fn is_empty(&self) -> bool { self.0.is_empty() }
-    pub fn clear(&mut self) { self.0.clear(); }
+    /// Forgets the sessions of one provider.
+    pub fn clear(&mut self, provider: Provider) { self.0.retain(|_, session| session.provider != provider); }
 
     /// By their places.
     pub fn list(&self) -> Vec<Session> {
@@ -280,6 +288,18 @@ mod tests {
         assert!(!sessions.report(&Report { notice: Some("auth_success".into()), ..report("shop", "Notification") }, 9));
         assert!(sessions.report(&report("shop", "SessionEnd"), 10) && sessions.is_empty());
         assert!(!sessions.report(&Report::default(), 11));
+    }
+
+    #[test]
+    fn sessions_of_other_providers_stay_next_to_those_of_claude() {
+        let mut sessions = Sessions::default();
+        let codex = |event| Report { provider: Provider::Codex, process: Some((9, 9)), ..report("cart", event) };
+        sessions.report(&codex("UserPromptSubmit"), 1);
+        assert!(sessions.list_running(all(&[file("shop", 1, "busy", 2)]), 3), "the list of Claude does not take them away");
+        assert_eq!(sessions.list().iter().map(|session| session.provider).collect::<Vec<_>>(), [Provider::Codex, Provider::Claude]);
+        assert!(sessions.report(&codex("Interrupt"), 4) && sessions.list()[0].state == State::Ready);
+        sessions.clear(Provider::Claude);
+        assert_eq!(sessions.list().len(), 1);
     }
 
     #[test]

@@ -54,6 +54,9 @@ fn virtual_key(name: &str) -> Option<u16> {
         "PLUS" | "=" => 0xBB,
         "," => 0xBC,
         "MINUS" | "-" => 0xBD,
+        "VOLUMEMUTE" => 0xAD,
+        "VOLUMEDOWN" => 0xAE,
+        "VOLUMEUP" => 0xAF,
         "." => 0xBE,
         "/" => 0xBF,
         "`" => 0xC0,
@@ -72,6 +75,7 @@ mod tests {
     #[test]
     fn reads_common_shortcuts() {
         assert_eq!(parse_shortcut("Ctrl + Z"), Ok(vec![CTRL, 0x5A]));
+        assert_eq!(parse_shortcut("VolumeUp"), Ok(vec![0xAF]));
         assert_eq!(parse_shortcut("ctrl+shift+s"), Ok(vec![CTRL, SHIFT, 0x53]));
         assert_eq!(parse_shortcut("F13"), Ok(vec![0x7C]));
         assert_eq!(parse_shortcut("Alt + F4"), Ok(vec![ALT, 0x73]));

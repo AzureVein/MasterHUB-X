@@ -8,7 +8,6 @@ use obs_client::{Phase, Snapshot};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread;
 use std::time::{Duration, Instant};
 use system_readings_windows::{local_time, Metric, Reader};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -27,7 +26,7 @@ struct RuleProblem { id: String, message: String }
 impl RuleWatcher {
     pub fn start(app: AppHandle) -> Self {
         let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || run(&app, &receiver));
+        crate::guard::vital(&app.clone(), "rules", move || run(&app, &receiver));
         Self { sender }
     }
 

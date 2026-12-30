@@ -100,6 +100,9 @@ pub struct Snapshot {
     pub virtual_camera: Option<bool>,
     /// Nothing while it is turned off in the settings of OBS.
     pub replay: Option<bool>,
+    /// The last file with a replay. The window does not need it.
+    #[serde(skip)]
+    pub replay_file: Option<String>,
     pub studio: Option<bool>,
     /// The scene prepared in the studio mode.
     pub preview: Option<String>,
@@ -342,6 +345,7 @@ impl Snapshot {
             // The event has no time, and a pause is reported in the same way.
             "RecordStateChanged" => return Effect::Ask(vec![Ask::Record]),
             "StreamStateChanged" => return Effect::Ask(vec![Ask::Stream]),
+            "ReplayBufferSaved" => self.replay_file = text(data, "savedReplayPath"),
             "ReplayBufferStateChanged" => return Effect::Ask(vec![Ask::Replay]),
             "VirtualcamStateChanged" => return Effect::Ask(vec![Ask::Camera]),
             "CurrentPreviewSceneChanged" => self.preview = text(data, "sceneName"),
@@ -612,6 +616,8 @@ mod tests {
         assert_eq!(state.event("ReplayBufferStateChanged", &json!({})), Effect::Ask(vec![Ask::Replay]));
         state.answer(&Ask::Replay, &json!({ "outputActive": true }), 0);
         assert_eq!(state.command(&ObsTask::SaveReplay).unwrap().unwrap().0, "SaveReplayBuffer");
+        state.event("ReplayBufferSaved", &json!({ "savedReplayPath": "D:/Clips/Replay 1.mkv" }));
+        assert_eq!(state.replay_file.as_deref(), Some("D:/Clips/Replay 1.mkv"));
     }
 
     fn one(state: &Snapshot, task: ObsTask) -> Result<Vec<(&'static str, String)>, String> { state.commands(&task).map(|list| list.into_iter().map(|(name, data)| (name, data.to_string())).collect()) }

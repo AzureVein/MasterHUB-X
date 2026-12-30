@@ -1,3 +1,4 @@
+import { controlOf, isDial, kindOfModule, numberOfModule, partOf } from './units.ts';
 import { weatherParts } from './weather.ts';
 import { valueName, valueParts } from './webValue.ts';
 import { soundParts } from './soundFile.ts';
@@ -7,11 +8,16 @@ import { LEAVE_WAYS, PLACES, isScreen, keptWindow, placeOnKey, programOfWindow, 
 import { entityName, homeParts } from './home.ts';
 import { requestServer } from './http.ts';
 import { t } from './i18n.ts';
-import { WORKS_WITH, type IntegrationId } from './integrations.ts';
+import { SHARED_WITH, WORKS_WITH, type IntegrationId } from './integrations.ts';
 import { chatParts, numberEnd, WHATSAPP_KEYS } from './whatsapp.ts';
+import { ASSISTANTS } from './assistants.ts';
 import { ANSWER_PLACES, LIMITS, newSessionParts, promptParts, SESSION_PLACES, STOP_PLACES } from './claude.ts';
 import { MODE_SWITCH, MUTE_SWITCH, OBS_STATS, OUTPUT_SWITCH, PROJECTORS, SCENE_PLACES, obsParts } from './obs.ts';
+import { cameraSet, cameraTurn, CAMERA_PARTS } from './camera.ts';
+import { ADVERTS, CHAT_CAPTIONS, CHAT_MODES, CLIP_LINKS, TWITCH_NUMBERS, twitchLines } from './twitch.ts';
 import { LIGHT_CHANGES } from './moduleLights.ts';
+import { RECORDERS, clipParts } from './clipSave.ts';
+import { SIDE_TIMES } from './sides.ts';
 import { inputNames, monitorParts, inputName, turnInputs } from './monitorInput.ts';
 import { DEVICE_KINDS, deviceCaption, deviceParts, plainName } from './soundDevice.ts';
 
@@ -40,6 +46,8 @@ export interface ActionDefinition {
   menuOnly?: boolean;
   /** Belongs only to a knob. */
   knobOnly?: boolean;
+  /** Belongs only to a key. */
+  keyOnly?: boolean;
   param?: { label: string; placeholder?: string; options?: string[]; initial?: string };
 }
 
@@ -108,16 +116,35 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   spotifyQueue: { name: 'Następny w kolejce', display: true, kind: 'press', integration: 'spotify', short: 'Następny' },
   spotifyDevice: { name: 'Zmień urządzenie Spotify', kind: 'press', integration: 'spotify', short: 'Urządzenie', param: { label: 'Urządzenie' } },
   spotifyPick: { name: 'Wybierz playlistę na Dialu', kind: 'press', integration: 'spotify', short: 'Playlisty' },
-  claudeSession: { name: 'Sesja Claude Code', display: true, kind: 'press', integration: 'claude', short: 'Claude', param: { label: 'Która sesja', options: SESSION_PLACES } },
-  claudeAnswer: { name: 'Odpowiedz Claude', display: true, kind: 'press', integration: 'claude', short: 'Odpowiedź', param: { label: 'Która odpowiedź', options: ANSWER_PLACES } },
+  claudeSession: { name: 'Sesja AI', display: true, kind: 'press', integration: 'claude', short: 'Sesja', param: { label: 'Która sesja', options: SESSION_PLACES } },
+  claudeAnswer: { name: 'Odpowiedz AI', display: true, kind: 'press', integration: 'claude', short: 'Odpowiedź', param: { label: 'Która odpowiedź', options: ANSWER_PLACES } },
   claudePrompt: { name: 'Wyślij polecenie do Claude', kind: 'press', integration: 'claude', short: 'Polecenie', param: { label: 'Polecenie' } },
   claudePick: { name: 'Wybierz polecenie na Dialu', kind: 'press', integration: 'claude', short: 'Polecenia', param: { label: 'Polecenia' } },
   claudeStop: { name: 'Przerwij Claude', kind: 'press', integration: 'claude', short: 'Przerwij', param: { label: 'Która sesja', options: STOP_PLACES } },
   claudeNew: { name: 'Nowa sesja Claude', kind: 'press', integration: 'claude', short: 'Nowa sesja', param: { label: 'Folder projektu', placeholder: 'np. D:\\Projekty\\sklep' } },
-  claudeLimit: { name: 'Limit Claude', display: true, kind: 'press', integration: 'claude', short: 'Limit', param: { label: 'Który limit', options: LIMITS } },
+  claudeLimit: { name: 'Limit AI', display: true, kind: 'press', integration: 'claude', short: 'Limit', param: { label: 'Który limit', options: LIMITS } },
+  assistant: { name: 'Otwórz asystenta', display: true, kind: 'press', integration: 'claude', short: 'Asystent', param: { label: 'Który asystent', options: ASSISTANTS } },
   whatsappUnread: { name: 'Nieprzeczytane w WhatsApp', display: true, kind: 'press', integration: 'whatsapp', short: 'WhatsApp' },
   whatsappChat: { name: 'Napisz do osoby', kind: 'press', integration: 'whatsapp', short: 'Napisz', param: { label: 'Numer telefonu' } },
   whatsappKeys: { name: 'Skrót w WhatsApp', kind: 'press', integration: 'whatsapp', short: 'WhatsApp', param: { label: 'Co zrobić', options: WHATSAPP_KEYS } },
+  twitchViewers: { name: 'Liczby z Twitcha', display: true, kind: 'press', integration: 'twitch', short: 'Widzowie', param: { label: 'Co pokazać', options: TWITCH_NUMBERS } },
+  twitchChat: { name: 'Napisz na czacie Twitcha', kind: 'press', integration: 'twitch', short: 'Czat', param: { label: 'Wiadomość', placeholder: 'np. Zaraz wracam!' } },
+  twitchClear: { name: 'Wyczyść czat Twitcha', kind: 'press', integration: 'twitch', short: 'Wyczyść' },
+  twitchMode: { name: 'Tryb czatu Twitcha', kind: 'press', integration: 'twitch', short: 'Czat', param: { label: 'Tryb czatu' } },
+  twitchAd: { name: 'Reklama na Twitchu', kind: 'press', integration: 'twitch', short: 'Reklama', param: { label: 'Długość', options: ADVERTS } },
+  twitchMarker: { name: 'Znacznik w transmisji', kind: 'press', integration: 'twitch', short: 'Znacznik', param: { label: 'Opis (niewymagany)', placeholder: 'np. Dobra akcja' } },
+  twitchClip: { name: 'Zrób klip na Twitchu', kind: 'press', integration: 'twitch', short: 'Klip', param: { label: 'Co zrobić z klipem', options: CLIP_LINKS } },
+  twitchTitle: { name: 'Zmień tytuł i kategorię', kind: 'press', integration: 'twitch', short: 'Tytuł', param: { label: 'Tytuł transmisji' } },
+  streamlabsRecord: { name: 'Nagraj w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'REC', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  streamlabsStream: { name: 'Stream w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'LIVE', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  streamlabsReplay: { name: 'Bufor powtórek w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'Bufor', param: { label: 'Co zrobić', options: OUTPUT_SWITCH } },
+  streamlabsReplaySave: { name: 'Zapisz powtórkę w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'Powtórka' },
+  streamlabsStudio: { name: 'Tryb studia w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'Studio', param: { label: 'Co zrobić', options: MODE_SWITCH } },
+  streamlabsTransition: { name: 'Przejście w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'Przejście' },
+  streamlabsScene: { name: 'Scena w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'Scena', param: { label: 'Scena' } },
+  streamlabsSource: { name: 'Pokaż lub ukryj źródło w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'Źródło', param: { label: 'Scena' } },
+  streamlabsMute: { name: 'Wycisz źródło w Streamlabs', kind: 'press', integration: 'streamlabs', short: 'Wycisz', param: { label: 'Źródło dźwięku' } },
+  cameraSet: { name: 'Zapamiętane ustawienia kamery', kind: 'press', category: 'Multimedia', short: 'Kamera', param: { label: 'Kamera' } },
   undo: { name: 'Cofnij', kind: 'press', category: 'Edycja i tekst' },
   redo: { name: 'Ponów', kind: 'press', category: 'Edycja i tekst', param: { label: 'Skrót', options: ['Ctrl + Y', 'Ctrl + Shift + Z'] } },
   copy: { name: 'Kopiuj', kind: 'press', category: 'Edycja i tekst' },
@@ -137,6 +164,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   placeWindow: { name: 'Ułóż okno', kind: 'press', category: 'Okna i ekran', short: 'Ułóż', param: { label: 'Miejsce', options: PLACES } },
   windowSet: { name: 'Zestaw okien', kind: 'press', category: 'Okna i ekran', short: 'Zestaw', param: { label: 'Okna w zestawie' } },
   windows: { name: 'Otwarte okna', kind: 'press', category: 'Okna i ekran', short: 'Okna' },
+  tabs: { name: 'Karty przeglądarki', kind: 'press', category: 'Okna i ekran', short: 'Karty www' },
   windowView: { name: 'Okno programu', kind: 'press', category: 'Okna i ekran', short: 'Okno', param: { label: 'Program' } },
   peekWindow: { name: 'Podejrzyj okno', kind: 'press', category: 'Okna i ekran', short: 'Podgląd', param: { label: 'Program' } },
   screenPart: { name: 'Wycinek ekranu', display: true, kind: 'press', category: 'Okna i ekran', short: 'Wycinek', param: { label: 'Fragment' } },
@@ -145,6 +173,10 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   away: { name: 'Ktoś przyszedł', kind: 'press', category: 'Komputer', short: 'Przerwa' },
   autoProfiles: { name: 'Automatyczna zmiana profili', kind: 'press', category: 'Moduły i strony', short: 'Auto', param: { label: 'Co zrobić', options: ['Przełącz', 'Włącz', 'Wyłącz'] } },
   nextTurn: { name: 'Następna funkcja pokrętła', knobOnly: true, kind: 'press', category: 'Moduły i strony', short: 'Zmień' },
+  nightMode: { name: 'Tryb nocny', kind: 'press', category: 'Moduły i strony', short: 'Noc', param: { label: 'Co zrobić', options: ['Przełącz', 'Włącz', 'Wyłącz'] } },
+  keepPlace: { name: 'Zapamiętaj miejsce', keyOnly: true, kind: 'press', category: 'Moduły i strony', short: 'Zapamiętaj' },
+  otherSide: { name: 'Druga strona klawisza', keyOnly: true, kind: 'press', category: 'Moduły i strony', short: 'Odwróć', param: { label: 'Jak długo', options: SIDE_TIMES } },
+  clipSave: { name: 'Zapisz klip z gry', kind: 'press', category: 'Multimedia', short: 'Zapisz klip', param: { label: 'Program nagrywający', initial: RECORDERS[0][0] } },
   profile: { name: 'Zmień profil', kind: 'press', category: 'Moduły i strony', short: 'Profil', param: { label: 'Profil' } },
   keyFolder: { name: 'Folder przycisków', kind: 'press', category: 'Moduły i strony', short: 'Folder', param: { label: 'Nazwa folderu' } },
   page: { name: 'Strona przycisków', kind: 'press', category: 'Moduły i strony', short: 'Strona', param: { label: 'Strona' } },
@@ -166,10 +198,15 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
   moduleBrightness: { name: 'Jasność modułów', kind: 'turn', category: 'Moduły i strony', short: 'Moduły', param: { label: 'Co regulować', options: ['Ekrany i podświetlenie', 'Ekrany', 'Podświetlenie'] } },
   obsScenes: { name: 'Sceny OBS', kind: 'turn', integration: 'obs', param: { label: 'Które sceny', options: SCENE_PLACES } },
   obsVolume: { name: 'Głośność źródła w OBS', kind: 'turn', integration: 'obs', param: { label: 'Źródło dźwięku' } },
+  streamlabsVolume: { name: 'Głośność źródła w Streamlabs', kind: 'turn', integration: 'streamlabs', short: 'Głośność', param: { label: 'Źródło dźwięku' } },
+  camera: { name: 'Ustawienia kamery', kind: 'turn', category: 'Multimedia', short: 'Kamera', param: { label: 'Co regulować', initial: CAMERA_PARTS[0][1] } },
   haLevel: { name: 'Jasność lub poziom urządzenia', kind: 'turn', integration: 'home', short: 'Poziom', param: { label: 'Urządzenie' } },
   spotifyVolume: { name: 'Głośność urządzenia Spotify', kind: 'turn', integration: 'spotify', short: 'Głośność' },
+  pageTurn: { name: 'Przewijanie stron', kind: 'turn', category: 'Moduły i strony', short: 'Strony' },
+  tabTurn: { name: 'Wybór karty', kind: 'turn', category: 'Okna i ekran', short: 'Karty www' },
   spotifyBrowse: { name: 'Przeglądaj playlisty', kind: 'turn', integration: 'spotify', short: 'Playlisty' },
-  claudeBrowse: { name: 'Przeglądaj sesje Claude', kind: 'turn', integration: 'claude', short: 'Sesje' },
+  claudeBrowse: { name: 'Przeglądaj sesje AI', kind: 'turn', integration: 'claude', short: 'Sesje' },
+  assistantPick: { name: 'Wybierz asystenta', kind: 'turn', integration: 'claude', short: 'Asystent' },
   seek: { name: 'Przewijanie utworu', kind: 'turn', category: 'Multimedia', short: 'Czas', param: { label: 'Jeden krok obrotu', options: ['5 s', '10 s', '30 s'] } },
   turnInput: { name: 'Wejście monitora obrotem', kind: 'turn', category: 'Komputer', short: 'Wejście', param: { label: 'Wejścia', initial: '1\n17\n15' } },
   scroll: { name: 'Przewijanie', kind: 'turn', category: 'Edycja i tekst', param: { label: 'Kierunek', options: ['W pionie', 'W poziomie'] } },
@@ -188,7 +225,7 @@ export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];
 /** `name` is a category or an integration. The first category has everything but the integrations. */
 export function inLibrary(type: ActionType, name: string): boolean {
   const { integration, category } = ACTIONS[type];
-  if ((WORKS_WITH[name as IntegrationId] ?? []).includes(type)) return true;
+  if ([WORKS_WITH, SHARED_WITH].some((lists) => lists[name as IntegrationId]?.includes(type))) return true;
   return integration ? integration === name : name === CATEGORIES[0] || name === category;
 }
 
@@ -200,14 +237,21 @@ export const RECORD_COLOR = '#f4525a';
 export const kindOf = (gesture: Gesture): ActionKind => gesture.startsWith('turn') ? 'turn' : 'press';
 
 export function moduleOf(control: string): ModuleId {
-  if (control === 'dial') return 'dial';
+  if (isDial(control)) return 'dial';
   if (control.startsWith('knob-')) return 'knobs';
   if (control.startsWith('fader-')) return 'faders';
   if (control.startsWith('roller-')) return 'roller';
   return 'keys';
 }
 
+export const moduleTitle = (name: string): string => { const number = numberOfModule(name); return `${MODULE_LABELS[kindOfModule(name)]}${number ? ` ${number + 1}` : ''}`; };
+
 export function controlName(control: string): string {
+  const part = partOf(control);
+  return part?.module ? t('{0}, moduł {1}', usualName(controlOf({ ...part, module: 0 })), part.module + 1) : usualName(control);
+}
+
+function usualName(control: string): string {
   const index = control.split('-')[1];
   switch (moduleOf(control)) {
     case 'dial': return 'Dial';
@@ -233,8 +277,8 @@ export const isTimer = (action?: Action): action is Action => action?.type === '
 
 /** The gesture a dropped or clicked action goes to, or undefined when it does not fit. */
 export function gestureFor(control: string, type: ActionType, preferred?: Gesture): Gesture | undefined {
-  const { kind, display, menuOnly, knobOnly } = ACTIONS[type];
-  if (menuOnly || (knobOnly && moduleOf(control) !== 'knobs') || (display && !hasScreen(control))) return undefined;
+  const { kind, display, menuOnly, knobOnly, keyOnly } = ACTIONS[type];
+  if (menuOnly || (knobOnly && moduleOf(control) !== 'knobs') || (keyOnly && moduleOf(control) !== 'keys') || (display && !hasScreen(control))) return undefined;
   const fitting = gesturesOf(control).map(([gesture]) => gesture).filter((gesture) => kindOf(gesture) === kind);
   return preferred && fitting.includes(preferred) ? preferred : fitting[0];
 }
@@ -267,6 +311,20 @@ function obsTarget({ type, param }: Action): string | undefined {
   return ['scene', 'obsMute', 'obsVolume', 'obsPreview', 'obsTransition', 'obsMedia', 'obsText', 'obsRefresh', 'obsCollection', 'obsProfile', 'obsScreenshot', 'obsChapter', 'obsHotkey'].includes(type) ? first : undefined;
 }
 
+/** What the function is about in the camera, on Twitch or in Streamlabs. */
+function streamTarget({ type, param }: Action): string | undefined {
+  const [first = '', second = ''] = twitchLines(param);
+  switch (type) {
+    case 'camera': return t(cameraTurn(param).part);
+    case 'cameraSet': return cameraSet(param).camera || undefined;
+    case 'twitchMode': return t(first || CHAT_MODES[0]);
+    case 'twitchTitle': return first.trim() || second.trim() || undefined;
+    case 'streamlabsScene': case 'streamlabsMute': case 'streamlabsVolume': return first || undefined;
+    case 'streamlabsSource': return second || undefined;
+    default: return undefined;
+  }
+}
+
 /** From the id, for a device that was typed and not chosen. */
 function homeName({ type, param }: Action): string | undefined {
   const [id] = homeParts(param);
@@ -285,7 +343,7 @@ export const startsProgram = ({ type, start }: Action) => type === 'app' || (can
 export const goesToRunning = (type: ActionType): Pick<Action, 'running'> => type === 'app' ? { running: true } : {};
 
 /** The program whose icon belongs to the action. */
-export const programOf = (action?: Action): string | undefined => action && (action.type === 'windowView' || action.type === 'peekWindow') ? programOfWindow(action.param) : action && canStart(action.type) ? (action.start && commandFile(action.start)) || undefined : action && (action.type === 'app' || (action.type === 'game' && !action.param?.includes('://')) || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
+export const programOf = (action?: Action): string | undefined => action && (action.type === 'windowView' || action.type === 'peekWindow' || (action.type === 'tabs' && action.param)) ? programOfWindow(action.param) : action && canStart(action.type) ? (action.start && commandFile(action.start)) || undefined : action && (action.type === 'app' || (action.type === 'game' && !action.param?.includes('://')) || action.type === 'appVolume' || action.type === 'muteProgram') && action.param ? commandFile(action.param) || undefined : undefined;
 
 /** The home page of the website that the action opens. While the address is being typed, there may be none yet. */
 export function siteOf(action?: Action): string | undefined {
@@ -312,12 +370,12 @@ export function mapParts(action: Action, change: (part: Action) => Action | unde
   return next && { ...next, ...(other ? { second: other } : {}) };
 }
 /** Timers, folders and gauges belong to a control for good. */
-export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && !ACTIONS[type].knobOnly && type !== 'keyFolder' && type !== 'peekWindow';
+export const canAlternate = (type: ActionType) => ACTIONS[type].kind === 'press' && !ACTIONS[type].display && !ACTIONS[type].knobOnly && !ACTIONS[type].keyOnly && type !== 'keyFolder' && type !== 'peekWindow';
 
 /** Where one step more or less makes a difference. */
-const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'monitorVolume', 'moduleBrightness', 'obsVolume', 'haLevel', 'spotifyVolume', 'seek', 'scroll', 'zoom', 'timeline'];
+const BY_STEPS: ActionType[] = ['volume', 'appVolume', 'otherVolume', 'microphone', 'brightness', 'monitorVolume', 'moduleBrightness', 'obsVolume', 'streamlabsVolume', 'camera', 'haLevel', 'spotifyVolume', 'seek', 'scroll', 'zoom', 'timeline'];
 /** Percent that one step changes at first, where the user can choose another one. The same numbers are in crates/action-engine. */
-const USUAL_STEPS: Partial<Record<ActionType, number>> = { volume: 2, appVolume: 2, otherVolume: 2, microphone: 2, monitorVolume: 2, obsVolume: 2, spotifyVolume: 2, brightness: 5, moduleBrightness: 5, haLevel: 5 };
+const USUAL_STEPS: Partial<Record<ActionType, number>> = { volume: 2, appVolume: 2, otherVolume: 2, microphone: 2, monitorVolume: 2, obsVolume: 2, streamlabsVolume: 2, spotifyVolume: 2, brightness: 5, camera: 5, moduleBrightness: 5, haLevel: 5 };
 export const usualStep = (type: ActionType) => USUAL_STEPS[type];
 export const STEP_SIZES = [1, 2, 3, 5, 10];
 export const canSpeedUp = (type: ActionType) => BY_STEPS.includes(type);
@@ -340,7 +398,7 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (action.type === 'windowView' || action.type === 'peekWindow') return programName(programOfWindow(action.param) ?? '');
   if (action.type === 'windowSet') return readSet(action.param).lines.map((line) => programName(keptWindow(line).program)).join(', ') || undefined;
   if (action.type === 'screenPart') { const { source } = readPart(action.param); return isScreen(source) ? t('Ekran {0}', source) : programName(source); }
-  if (action.type === 'clips' || action.type === 'pomodoro') return undefined;
+  if (action.type === 'clips' || action.type === 'tabs' || action.type === 'pomodoro') return undefined;
   if (action.type === 'weather') return weatherParts(action.param).place || undefined;
   // The address of a calendar is private.
   if (action.type === 'calendar') return undefined;
@@ -349,9 +407,12 @@ export function paramText(action: Action, names: NameLookup): string | undefined
   if (action.type === 'http') return requestServer(action.param) || undefined;
   if (action.type === 'whatsappChat') return numberEnd(chatParts(action.param).number);
   if (action.type === 'soundDevice') { const { first, second } = deviceParts(action.param); return [first, second].filter(Boolean).map(plainName).join(' / ') || undefined; }
+  if (action.type === 'clipSave') { const { recorder, opens } = clipParts(action.param); return opens ? t('Folder z klipami') : t(recorder); }
   if (action.type === 'monitorInput') return inputNames(action.param) || undefined;
   if (action.type === 'turnKeys') return turnShortcuts(action.param).filter(Boolean).join(' / ');
   if (ACTIONS[action.type].integration === 'home') return homeName(action);
+  if (action.type.startsWith('camera') || action.type === 'twitchMode' || action.type === 'twitchTitle') return streamTarget(action);
+  if (ACTIONS[action.type].integration === 'streamlabs') return streamTarget(action) ?? (action.param === OUTPUT_SWITCH[0] || !ACTIONS[action.type].param?.options ? undefined : t(action.param));
   // An id says nothing to people.
   if (ACTIONS[action.type].integration === 'spotify') return undefined;
   if (ACTIONS[action.type].integration === 'obs') return obsTarget(action) || (action.param === OUTPUT_SWITCH[0] ? undefined : t(action.param));
@@ -364,7 +425,7 @@ const TURN_COLOR = '#5fc78e';
 const CATEGORY_COLORS: Partial<Record<NonNullable<ActionDefinition['category']>, string>> = { 'Edycja i tekst': '#f5b556', Multimedia: '#b48cff', 'Dźwięk i mikrofon': '#b48cff' };
 /** Their icons keep the color that they had before these actions were moved to editing. */
 const COMMON: ActionType[] = ['keys', 'text', 'copyText', 'clips', 'crank'];
-const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760', claude: '#e58a5f', whatsapp: '#25d366' };
+const INTEGRATION_COLORS: Partial<Record<IntegrationId, string>> = { obs: '#ff7a80', home: '#41bdf5', spotify: '#1ed760', twitch: '#a970ff', streamlabs: '#80f5d2', claude: '#e58a5f', codex: '#e8e6ef', gemini: '#7aa2ff', whatsapp: '#25d366' };
 const kindColor = (type: ActionType) => {
   const { integration, category, kind } = ACTIONS[type];
   if (integration && INTEGRATION_COLORS[integration]) return INTEGRATION_COLORS[integration];
@@ -374,7 +435,7 @@ const kindColor = (type: ActionType) => {
 export const keyColor = (action?: Action, look?: KeyLook): string => look?.color ?? (action?.type === 'record' ? RECORD_COLOR : action && look?.filled ? kindColor(action.type) : KEY_COLORS[0][0]);
 
 /** Actions that show whether they are on. */
-const WITH_STATE: ActionType[] = ['autoProfiles', 'crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'obsStudio', 'obsPreview', 'obsTransition', 'obsFilter', 'obsMedia', 'obsCollection', 'obsProfile', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'shuffle', 'repeat'];
+const WITH_STATE: ActionType[] = ['autoProfiles', 'nightMode', 'crank', 'record', 'recordPause', 'stream', 'virtualCamera', 'replayBuffer', 'scene', 'sourceVisibility', 'obsMute', 'obsStudio', 'obsPreview', 'obsTransition', 'obsFilter', 'obsMedia', 'obsCollection', 'obsProfile', 'mute', 'away', 'soundDevice', 'haSwitch', 'haRun', 'haShow', 'spotifyLike', 'spotifyPlay', 'spotifyDevice', 'twitchMode', 'twitchTitle', 'streamlabsRecord', 'streamlabsStream', 'streamlabsReplay', 'streamlabsStudio', 'streamlabsScene', 'streamlabsSource', 'streamlabsMute', 'shuffle', 'repeat'];
 export const hasState = (action?: Action) => action !== undefined && (WITH_STATE.includes(action.type) || action.shows === true);
 
 /** Caption shown on a key when the user has not typed one. */
@@ -387,13 +448,18 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (action.type === 'shutdown') return param === LEAVE_WAYS[1] ? 'Restart' : t(param || short);
   if (action.type === 'placeWindow') return t(placeOnKey(action.param));
   if (action.type === 'windowView' || action.type === 'peekWindow') { const program = programOfWindow(action.param); return action.name || (program ? programName(program) : short); }
-  if (action.type === 'windowSet' || action.type === 'screenPart') return short;
+  if (action.type === 'tabs' || action.param === 'clear') return action.name || short;
+  if (action.type === 'windowSet' || action.type === 'screenPart' || action.type === 'otherSide') return short;
+  if (action.type === 'clipSave') return clipParts(param).opens ? t('Klipy') : short;
   if (action.type === 'soundDevice') return deviceCaption(action);
   if (action.type === 'monitorInput') { const { first, second } = monitorParts(param); return first && !second ? inputName(first) : short; }
   // Until there is a session or a question, the key says which one it is for.
   if (action.type === 'claudeSession') { const place = SESSION_PLACES.indexOf(param ?? ''); return place > 0 ? t('Sesja {0}', place) : short; }
   if (action.type === 'claudeAnswer') { const place = Math.max(0, ANSWER_PLACES.indexOf(param ?? '')); return place === ANSWER_PLACES.length - 1 ? t('W oknie') : t('Odp. {0}', place + 1); }
   if (action.type === 'whatsappKeys') return t(param || WHATSAPP_KEYS[0]);
+  if (action.type === 'twitchViewers') return t(param || TWITCH_NUMBERS[0]);
+  if (action.type === 'twitchMode') return t(CHAT_CAPTIONS[Math.max(0, CHAT_MODES.indexOf(twitchLines(param)[0]))]);
+  if (action.type === 'camera') return streamTarget(action)!;
   if (!param) return short;
   if (action.name) return action.name;
   if (action.type === 'app') return commandFile(param).split(/[\\/]/).pop()!.replace(/\.(exe|lnk)$/i, '') || short;
@@ -401,7 +467,7 @@ export function defaultCaption(action: Action, names: NameLookup): string {
   if (ACTIONS[action.type].integration === 'home' && action.type !== 'haService') return homeName(action) ?? short;
   if (action.type === 'claudePrompt') return promptParts(action.param).text.trim().split(/\s+/).slice(0, 4).join(' ') || short;
   if (action.type === 'claudeNew') return soundName(newSessionParts(param).folder.replace(/[\\/]+$/, '')) || short;
-  const target = obsTarget(action);
+  const target = obsTarget(action) ?? (action.type === 'cameraSet' ? undefined : streamTarget(action));
   if (target) return target;
   if (action.type === 'sound') return soundName(soundParts(param).file) || short;
   if (action.type === 'scriptValue' || action.type === 'gauges' || action.type === 'turnInput') return short;

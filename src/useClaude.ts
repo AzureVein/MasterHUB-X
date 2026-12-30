@@ -1,8 +1,9 @@
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
+import { PROGRAM_NAMES, type OtherSetup, type Provider } from './assistants';
 import { CLAUDE_OFF, NO_CLAUDE, type ClaudeSetup, type ClaudeState } from './claude';
 import { runTool, type ToolContext, type ToolResult } from './claudeTools';
 import { errorText, t } from './i18n';
-import { checkAction, claudeResult, getClaudeAccount, getClaudeSetup, inDesktopApp, listInstalledPrograms, setClaude, signInClaude, signOutClaude, subscribeClaude, subscribeClaudeAccount, subscribeClaudeCalls } from './lib';
+import { checkAction, claudeResult, getClaudeAccount, getClaudeSetup, getOtherSetups, inDesktopApp, listInstalledPrograms, setClaude, signInClaude, signInOther, signOutClaude, subscribeClaude, subscribeClaudeAccount, subscribeClaudeCalls, subscribeOtherAccount } from './lib';
 
 export interface ClaudeAccount {
   /** Undefined until Claude Code tells it. */
@@ -16,8 +17,17 @@ export interface ClaudeAccount {
   signOut: () => Promise<void>;
 }
 
-export interface Claude { account: ClaudeAccount; state: ClaudeState; setup: ClaudeSetup; /** Reads the settings of Claude Code again. */ refresh: () => Promise<void> }
-export const ClaudeContext = createContext<Claude>({ account: { signing: false, signIns: 0, check: async () => {}, signIn: async () => {}, signOut: async () => {} }, state: NO_CLAUDE, setup: CLAUDE_OFF, refresh: async () => {} });
+/** The programs of the other providers. */
+export interface OtherAi {
+  setups: OtherSetup[];
+  /** Whose window for signing in is open. */
+  signing: Provider | null;
+  refresh: () => Promise<void>;
+  signIn: (provider: Provider, out: boolean) => Promise<void>;
+}
+
+export interface Claude { others: OtherAi; account: ClaudeAccount; state: ClaudeState; setup: ClaudeSetup; /** Reads the settings of Claude Code again. */ refresh: () => Promise<void> }
+export const ClaudeContext = createContext<Claude>({ others: { setups: [], signing: null, refresh: async () => {}, signIn: async () => {} }, account: { signing: false, signIns: 0, check: async () => {}, signIn: async () => {}, signOut: async () => {} }, state: NO_CLAUDE, setup: CLAUDE_OFF, refresh: async () => {} });
 
 function useClaudeAccount(notify: (message: string) => void): ClaudeAccount {
   const [{ signedIn, signIns }, setAccount] = useState<{ signedIn?: boolean; signIns: number }>({ signIns: 0 });
@@ -58,10 +68,34 @@ function useClaudeAccount(notify: (message: string) => void): ClaudeAccount {
   return { signedIn, signing, signIns, check, signIn, signOut };
 }
 
+function useOtherAi(notify: (message: string) => void): OtherAi {
+  const [setups, setSetups] = useState<OtherSetup[]>([]);
+  const [signing, setSigning] = useState<Provider | null>(null);
+  const refresh = useCallback(() => inDesktopApp() ? getOtherSetups().then(setSetups, (error) => notify(errorText(error))) : Promise.resolve(), [notify]);
+  const signIn = useCallback(async (provider: Provider, out: boolean) => {
+    if (!out) setSigning(provider);
+    try {
+      await signInOther(provider, out);
+      if (!out) { notify(t('Dokończ logowanie w oknie, które się otworzyło.')); return; }
+      await refresh();
+      notify(t('{0} jest wylogowany.', PROGRAM_NAMES[provider]));
+    } catch (error) { setSigning(null); notify(errorText(error)); }
+  }, [notify, refresh]);
+  useEffect(() => {
+    if (!inDesktopApp()) return;
+    void refresh();
+    const stop = subscribeOtherAccount(() => { setSigning(null); void refresh(); });
+    stop.catch((error) => notify(errorText(error)));
+    return () => { void stop.then((unlisten) => unlisten(), () => {}); };
+  }, [notify, refresh]);
+  return { setups, signing, refresh, signIn };
+}
+
 export function useClaude(notify: (message: string) => void): Claude {
   const [state, setState] = useState(NO_CLAUDE);
   const [setup, setSetup] = useState(CLAUDE_OFF);
   const account = useClaudeAccount(notify);
+  const others = useOtherAi(notify);
   const refresh = useCallback(() => inDesktopApp() ? getClaudeSetup().then(setSetup, (error) => notify(errorText(error))) : Promise.resolve(), [notify]);
   useEffect(() => {
     if (!inDesktopApp()) return;
@@ -70,7 +104,7 @@ export function useClaude(notify: (message: string) => void): Claude {
     stop.catch((error) => notify(errorText(error)));
     return () => { void stop.then((unlisten) => unlisten(), () => {}); };
   }, [notify, refresh]);
-  return { account, state, setup, refresh };
+  return { others, account, state, setup, refresh };
 }
 
 /** Does what Claude asks for with its tools, one call after another. */

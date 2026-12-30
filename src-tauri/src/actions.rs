@@ -11,14 +11,16 @@ use crate::claude::Claude;
 use crate::crank::Crank;
 use crate::desk::SHEET;
 use crate::spotify::Spotify;
+use crate::streamlabs::Streamlabs;
+use crate::twitch::Twitch;
 use crate::surroundings::Surroundings;
 use crate::rules;
 use crate::HardwareEventPayload;
-use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Leave, Macro, MacroRunner, MenuState, Motion, Step, Task, Timing, Trigger, VolumeTarget, WindowRef, Work, World};
+use action_engine::{plan, plan_rule, plan_step, InputEvent, Action, Adjust, ActionType, Bindings, Engine, Input, Leave, Macro, MacroRunner, ObsTask, MenuState, Motion, Step, StreamlabsTask, Task, Timing, Trigger, TwitchTask, VolumeTarget, WindowRef, Work, World};
 use action_executor_windows as executor;
 use local_api::StartError;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
@@ -40,12 +42,12 @@ const LEAVING: Duration = Duration::from_secs(10);
 const NO_POWER: &str = "MASTERHUB_X_NO_POWER";
 
 enum Message {
-    Setup { bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool, lending: bool },
+    Setup { bindings: HashMap<String, Bindings>, dial_menus: HashMap<String, Vec<Action>>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool, lending: bool },
     Input(Input),
     /// Programs by the free knobs that have taken them.
     Caught(HashMap<String, String>),
     /// The dial shows something else than its own screen, for example a call.
-    Guest(bool),
+    Guest(String, bool),
     CancelPresses,
     /// The computer stays on after all.
     Stay,
@@ -86,7 +88,7 @@ struct TimerPress {
 impl ActionRunner {
     pub fn start(app: AppHandle) -> Self {
         let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || run(&app, &receiver));
+        crate::guard::vital(&app.clone(), "actions", move || run(&app, &receiver));
         Self { sender }
     }
 
@@ -134,6 +136,7 @@ struct Session {
     /// Started with the first change of the brightness.
     brightness: Option<executor::BrightnessControl>,
     seek: Option<executor::SeekControl>,
+    camera: Option<executor::CameraControl>,
     /// The volume window of Windows is shown for the system volume.
     volume_popup: bool,
     popup: Option<executor::VolumePopup>,
@@ -144,8 +147,8 @@ struct Session {
 }
 
 /// Programs whose volume has its own control.
-pub fn own_programs(bindings: &HashMap<String, Bindings>, dial_menu: &[Action]) -> Vec<String> {
-    let mut programs: Vec<String> = bindings.values().filter_map(|own| own.turn.as_ref()).chain(dial_menu)
+pub fn own_programs(bindings: &HashMap<String, Bindings>, dial_menus: &HashMap<String, Vec<Action>>) -> Vec<String> {
+    let mut programs: Vec<String> = bindings.values().filter_map(|own| own.turn.as_ref()).chain(dial_menus.values().flatten())
         .filter_map(|action| match plan(action, Motion::Level { value: 0, change: 0 }) { Ok(Some(Task::ProgramVolume(program, _))) => Some(program.to_lowercase()), _ => None }).collect();
     programs.sort();
     programs.dedup();
@@ -205,7 +208,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
     executor::init_thread();
     let mut engine = Engine::default();
     let mut session = Session::default();
-    let mut shown = MenuState::default();
+    let mut shown = BTreeMap::<String, MenuState>::new();
     let mut running = Vec::new();
     let mut switched = Vec::new();
     let mut lent = None;
@@ -221,11 +224,11 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         let mut triggers = engine.due(now);
         session.check_closed_programs(now);
         match message {
-            Ok(Message::Setup { bindings, dial_menu, timing, macros, volume_popup, lending }) => {
-                session.own_programs = own_programs(&bindings, &dial_menu);
+            Ok(Message::Setup { bindings, dial_menus, timing, macros, volume_popup, lending }) => {
+                session.own_programs = own_programs(&bindings, &dial_menus);
                 session.volume_popup = volume_popup;
                 engine.set_bindings(bindings);
-                engine.set_menu(dial_menu);
+                engine.set_menus(dial_menus);
                 engine.set_timing(timing);
                 engine.set_lending(lending);
                 session.macros.set_macros(macros);
@@ -233,7 +236,7 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
             }
             Ok(Message::Input(input)) => triggers.extend(engine.handle(input, now)),
             Ok(Message::Caught(programs)) => engine.set_caught(programs),
-            Ok(Message::Guest(here)) => engine.set_guest(here),
+            Ok(Message::Guest(dial, here)) => engine.set_guest(&dial, here),
             Ok(Message::CancelPresses) => triggers.extend(engine.cancel_presses()),
             Ok(Message::Stay) => if session.leaving.take().is_some() { session.show_leaving(app); },
             Ok(Message::Try(action, motion)) => start(app, None, &action, motion, &mut session),
@@ -254,11 +257,11 @@ fn run(app: &AppHandle, receiver: &Receiver<Message>) {
         // After the message, so that a press in the last moment still counts.
         session.check_leaving(app, Instant::now());
         if refresh { session.show_leaving(app); app.state::<Crank>().show(app); }
-        if refresh || engine.menu_state() != shown {
-            shown = engine.menu_state();
-            let _ = app.emit("dial-menu", shown);
+        if refresh || engine.menu_states() != shown {
+            shown = engine.menu_states();
+            let _ = app.emit("dial-menus", &shown);
         }
-        for input in engine.take_guest_inputs() { let _ = app.emit("dial-guest", input); }
+        for guest in engine.take_guest_inputs() { let _ = app.emit("dial-guest", guest); }
         if refresh || engine.lent(now) != lent.as_ref() {
             lent = engine.lent(now).cloned();
             app.state::<LevelWatcher>().lent(lent.as_ref());
@@ -326,25 +329,75 @@ fn natural_motion(control: Option<&str>, action: &Action, motion: Motion) -> Mot
     }
 }
 
+/// What the window should do with a switch. Null means the other way than now.
+fn wanted(on: action_engine::Switch) -> Option<bool> {
+    match on { action_engine::Switch::On => Some(true), action_engine::Switch::Off => Some(false), action_engine::Switch::Toggle => None }
+}
+
+fn tell_clip(app: &AppHandle, control: &Option<String>, state: &str) { let _ = app.emit("action-clip", (control, state)); }
+
 /// Returns nothing when the task takes long. Its result then goes to `later`, on another thread.
 fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Task, session: &mut Session, later: impl FnOnce(&AppHandle, Result<(), String>) + Send + 'static) -> Option<Result<(), String>> {
     Some(match task {
         Task::RunMacro(id) => session.macros.start(&id, control.clone(), Instant::now()),
         Task::SwitchProfile(id) => {
             println!("[ACTION] control={control:?} switch profile");
-            app.emit("action-switch-profile", id).map_err(|error| error.to_string())
+            app.emit("action-switch-profile", (id, control)).map_err(|error| error.to_string())
         }
         Task::Timer { reset } => app.emit("action-timer", TimerPress { control: control.clone(), action: action.clone(), reset }).map_err(|error| error.to_string()),
         Task::ModuleBrightness { screens, lights, adjust } => {
             let (by, to) = match adjust { Adjust::By(points) => (Some(points), None), Adjust::To(level) => (None, Some(level)) };
             app.emit("action-module-brightness", serde_json::json!({ "screens": screens, "lights": lights, "by": by, "to": to })).map_err(|error| error.to_string())
         }
-        Task::AutoProfiles(on) => app.emit("action-auto-profiles", match on { action_engine::Switch::On => Some(true), action_engine::Switch::Off => Some(false), action_engine::Switch::Toggle => None }).map_err(|error| error.to_string()),
+        Task::AutoProfiles(on) => app.emit("action-auto-profiles", wanted(on)).map_err(|error| error.to_string()),
+        Task::NightMode(on) => app.emit("action-night-mode", wanted(on)).map_err(|error| error.to_string()),
         Task::ModuleLight(change) => app.emit("action-module-light", change).map_err(|error| error.to_string()),
         Task::Leave(way) => { session.switch_leaving(app, way); Ok(()) }
-        Task::OpenSheet(sheet) => app.emit(SHEET, Some(sheet)).map_err(|error| error.to_string()),
+        Task::Assistant { provider, adjust } => {
+            let (by, to) = match adjust { Some(Adjust::By(steps)) => (Some(steps), None), Some(Adjust::To(level)) => (None, Some(level)), None => (None, None) };
+            if adjust.is_none() { crate::background::show(app); }
+            app.emit("action-assistant", serde_json::json!({ "provider": provider, "by": by, "to": to })).map_err(|error| error.to_string())
+        }
+        Task::OpenSheet(sheet) => app.emit(SHEET, (Some(sheet), control)).map_err(|error| error.to_string()),
         Task::Feed => app.emit("action-feed", action).map_err(|error| error.to_string()),
         Task::PinClip(_) => { let result = executor::perform(&task); crate::desk::publish_clips(app); result }
+        Task::BrowseTabs(adjust) => {
+            let (by, to) = match adjust { Adjust::By(steps) => (Some(steps), None), Adjust::To(level) => (None, Some(level)) };
+            app.emit("action-tabs", serde_json::json!({ "by": by, "to": to })).map_err(|error| error.to_string())
+        }
+        Task::OtherSide => match control {
+            Some(control) => app.emit("action-other-side", control).map_err(|error| error.to_string()),
+            None => Err("Ta funkcja działa tylko na przycisku.".into()),
+        },
+        Task::KeepPlace => {
+            let (app, control) = (app.clone(), control.clone());
+            // The browser may need a moment to answer.
+            thread::spawn(move || {
+                executor::init_thread();
+                let result = executor::place_in_front().and_then(|place| app.emit("action-keep-place", (control, place)).map_err(|error| error.to_string()));
+                later(&app, result);
+            });
+            return None;
+        }
+        Task::SaveClip { .. } => {
+            let (app, control) = (app.clone(), control.clone());
+            thread::spawn(move || {
+                tell_clip(&app, &control, "saving");
+                let result = executor::perform(&task);
+                tell_clip(&app, &control, if result.is_ok() { "saved" } else { "failed" });
+                later(&app, result);
+            });
+            return None;
+        }
+        Task::Obs(ObsTask::SaveReplay) => {
+            let (app, control) = (app.clone(), control.clone());
+            tell_clip(&app, &control, "saving");
+            app.clone().state::<Obs>().save_replay(move |result| {
+                tell_clip(&app, &control, if result.is_ok() { "saved" } else { "failed" });
+                later(&app, result);
+            });
+            return None;
+        }
         Task::Crank => app.state::<Crank>().press(app),
         Task::Away => app.state::<AwaySwitch>().switch(),
         Task::Playlists(adjust) => {
@@ -359,7 +412,7 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
         }
         Task::Prompts(text) => app.emit("action-prompts", text).map_err(|error| error.to_string()),
         Task::OpenPage { page, start } => {
-            let opened = app.emit("action-open-page", page).map_err(|error| error.to_string());
+            let opened = app.emit("action-open-page", (page, control)).map_err(|error| error.to_string());
             if let (Ok(()), Some(start)) = (&opened, start) {
                 // The page is there at once, and the program may take seconds.
                 let app = app.clone();
@@ -401,13 +454,49 @@ fn perform(app: &AppHandle, control: &Option<String>, action: &Action, task: Tas
             app.clone().state::<Spotify>().perform(task, move |result| later(&app, result));
             return None;
         }
+        Task::Camera(task) => {
+            let own = app.clone();
+            session.camera.get_or_insert_with(|| crate::camera::control(app)).perform(task, control.clone(), move |result| later(&own, result));
+            return None;
+        }
+        // Both take a moment, and the key shows how it goes.
+        Task::Twitch(task @ TwitchTask::Clip(_)) => {
+            let (app, control) = (app.clone(), control.clone());
+            tell_clip(&app, &control, "saving");
+            app.clone().state::<Twitch>().perform(task, move |result| {
+                tell_clip(&app, &control, if result.is_ok() { "saved" } else { "failed" });
+                later(&app, result);
+            });
+            return None;
+        }
+        Task::Streamlabs(task @ StreamlabsTask::SaveReplay) => {
+            let (app, control) = (app.clone(), control.clone());
+            tell_clip(&app, &control, "saving");
+            app.clone().state::<Streamlabs>().perform(task, move |result| {
+                tell_clip(&app, &control, if result.is_ok() { "saved" } else { "failed" });
+                later(&app, result);
+            });
+            return None;
+        }
+        Task::Twitch(task) => {
+            let app = app.clone();
+            app.clone().state::<Twitch>().perform(task, move |result| later(&app, result));
+            return None;
+        }
+        Task::Streamlabs(task) => {
+            let app = app.clone();
+            app.clone().state::<Streamlabs>().perform(task, move |result| later(&app, result));
+            return None;
+        }
         task if executor::is_slow(&task) => {
             println!("[ACTION] control={control:?} kind={:?}", action.kind);
             // A chosen window, copied thing or game means that the sheet has done its work.
-            if matches!(task, Task::ShowWindow(WindowRef::Id(_)) | Task::PasteClip(_) | Task::Game(_)) { let _ = app.emit(SHEET, None::<action_engine::Sheet>); }
+            if matches!(task, Task::ShowWindow(WindowRef::Id(_)) | Task::PasteClip(_) | Task::Game(_) | Task::ShowTab(_)) { let _ = app.emit(SHEET, (None::<action_engine::Sheet>, control)); }
             let app = app.clone();
             thread::spawn(move || {
                 let result = executor::perform(&task);
+                // What the list shows is different now.
+                match task { Task::ClearClips => crate::desk::publish_clips(&app), Task::CloseTab(_) => { let _ = app.emit("tabs-changed", ()); } _ => {} }
                 // The keys show how the player is set.
                 if matches!(task, Task::PlayPause | Task::Shuffle | Task::Repeat) { app.state::<Surroundings>().look(); }
                 later(&app, result);
@@ -471,7 +560,8 @@ fn report(app: &AppHandle, control: Option<String>, message: String) {
 /// Control names must match the UI (`controlName` in src/model.ts).
 fn to_input(event: &HardwareEventPayload) -> Option<Input> {
     let control = match (event.control_type.as_str(), event.control_index) {
-        ("dialRotation" | "dialButton", _) => "dial".to_string(),
+        ("dialRotation" | "dialButton", None) => "dial".to_string(),
+        ("dialRotation" | "dialButton", Some(index)) => format!("dial-{index}"),
         ("knob" | "knobButton", Some(index)) => format!("knob-{index}"),
         (kind @ ("button" | "fader" | "roller"), Some(index)) => format!("{kind}-{index}"),
         _ => return None,
@@ -490,9 +580,9 @@ fn to_input(event: &HardwareEventPayload) -> Option<Input> {
 }
 
 #[tauri::command]
-pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menu: Vec<Action>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool, free_knobs: bool, lending: bool) {
-    levels.watch(&bindings, &dial_menu, free_knobs);
-    runner.send(Message::Setup { bindings, dial_menu, timing, macros, volume_popup, lending });
+pub fn set_action_bindings(runner: State<'_, ActionRunner>, levels: State<'_, LevelWatcher>, bindings: HashMap<String, Bindings>, dial_menus: HashMap<String, Vec<Action>>, timing: Timing, macros: HashMap<String, Macro>, volume_popup: bool, free_knobs: bool, knob_modules: u8, lending: bool) {
+    levels.watch(&bindings, &dial_menus, free_knobs, knob_modules.clamp(1, 8));
+    runner.send(Message::Setup { bindings, dial_menus, timing, macros, volume_popup, lending });
 }
 
 /// Starts an action from the app, without the hardware. With steps it follows them, as a turned dial does.
@@ -503,7 +593,7 @@ pub fn try_action(runner: State<'_, ActionRunner>, action: Action, steps: Option
 
 /// From now on the movements of the dial come as the `dial-guest` event, or start its own actions again.
 #[tauri::command]
-pub fn set_dial_guest(runner: State<'_, ActionRunner>, here: bool) { runner.send(Message::Guest(here)); }
+pub fn set_dial_guest(runner: State<'_, ActionRunner>, dial: String, here: bool) { runner.send(Message::Guest(dial, here)); }
 
 /// Stops the countdown to the end of the work.
 #[tauri::command]

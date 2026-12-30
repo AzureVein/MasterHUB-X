@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { MediaFields } from './MediaFields';
 import { DIAL_SAMPLE, MOMENTS, MOMENT_KINDS } from './moments';
 import { MOMENT_STYLES } from './momentStyles';
 import { tryMoment } from './momentTrial';
@@ -7,7 +8,7 @@ import type { Settings } from './storage';
 import { Switch } from './ui';
 
 /** What the dial does in every profile. */
-export function DialSettings({ settings, picture, onSettings }: { settings: Settings; /** The cover of the song that plays. */ picture?: string; onSettings: (settings: Settings) => void }) {
+export function DialSettings({ settings, picture, onSettings, notify }: { settings: Settings; /** The cover of the song that plays. */ picture?: string; onSettings: (settings: Settings) => void; notify: (message: string) => void }) {
   const { help } = settings;
   const setHelp = (change: Partial<Settings['help']>) => onSettings({ ...settings, help: { ...help, ...change } });
   return (
@@ -19,6 +20,9 @@ export function DialSettings({ settings, picture, onSettings }: { settings: Sett
         {MOMENT_KINDS.map((id) => <div className="row" key={id}><span>{t(MOMENTS[id].name)}<small>{t(MOMENTS[id].detail)}</small></span>
           <Switch label={t(MOMENTS[id].name)} checked={help[id]} onChange={(on) => setHelp({ [id]: on })} /></div>)}
       </div>
+      <h2>{t('Co liczy się jako utwór')}</h2>
+      <p className="hint">{t('Programy muzyczne liczą się zawsze. To, co wyłączysz, nie pojawia się na ekranach, ale przyciski odtwarzania nadal nim sterują.')}</p>
+      <MediaFields media={settings.media} onChange={(media) => onSettings({ ...settings, media })} notify={notify} />
       <h2>{t('Wygląd powiadomień')}</h2>
       <p className="hint">{t('Po wybraniu Dial pokazuje przykład. Tak samo wygląda poziom głośności, gdy ruszasz faderem lub pokrętłem.')}</p>
       <div className="moment-styles" role="group" aria-label={t('Wygląd powiadomień')}>

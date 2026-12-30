@@ -1,3 +1,4 @@
+import { isDial } from './units.ts';
 import { changeLook } from './looks.ts';
 import { ROOT_PAGE } from './keyPages.ts';
 import { NIGHT_TRAIL } from './nightTrail.ts';
@@ -216,7 +217,7 @@ export function adoptLooks(profiles: Profile[], themes: Theme[]): { profiles: Pr
 }
 
 /** Looks of the dial, one for each of its functions. */
-export const dialLooks = (profile: Profile): string[] => ['dial', ...Object.keys(profile.bindings.dial ?? {}).filter(isMenuSlot).map((slot) => lookKey('dial', slot as Gesture))];
+export const dialLooks = (profile: Profile): string[] => [...new Set(['dial', ...Object.keys(profile.bindings).filter(isDial)])].flatMap((dial) => [dial, ...Object.keys(profile.bindings[dial] ?? {}).filter(isMenuSlot).map((slot) => lookKey(dial, slot as Gesture))]);
 
 /** Themes from a file get ids of their own, unless the same one is already here. Tells which id each of them has now. */
 export function mergeThemes(added: Theme[], existing: Theme[], stamp: number): { ids: Map<string, string>; themes: Theme[] } {

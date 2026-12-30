@@ -4,18 +4,24 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { SceneLook } from './scenes';
 import type { DataBridge } from './dataFiles';
 import type { SheetKind } from './sheet';
-import type { Clip, OpenWindow } from './windows';
+import type { ClipState } from './clipSave';
+import type { FrontPlace } from './keepPlace';
+import type { BrowserTab, Clip, OpenWindow } from './windows';
 import type { DialState } from './dialMenu';
 import type { Readings } from './widgets';
 import type { HomeEntity, HomeState } from './home';
 import type { ObsState } from './obs';
+import type { CameraLevel, CameraValue } from './camera';
+import type { StreamlabsState } from './streamlabs';
+import type { TwitchState, TwitchWanted } from './twitch';
+import type { Adjusting, OtherSetup, Provider } from './assistants';
 import type { ClaudeSetup, ClaudeState } from './claude';
 import type { Playlist, SpotifyDevice, SpotifyState, SpotifyWanted } from './spotify';
 import type { LevelChange } from './moduleLights';
 import type { SoundDevices } from './soundDevice';
 import type { NativeRule } from './rules';
 import type { Rgb } from './light';
-import type { Action, ActionType, DeviceStatus, HardwareEventPayload, Macro, MacroStep, Profile, ScreenDevice } from './types';
+import type { Action, ActionType, DeviceStatus, HardwareEventPayload, Macro, MacroStep, Profile } from './types';
 
 export const inDesktopApp = () => isTauri();
 
@@ -33,7 +39,10 @@ export async function getHardwareStatus(): Promise<DeviceStatus[]> {
 
 export interface ActionSetup {
   bindings: Profile['bindings'];
-  dialMenu: Action[];
+  /** Lists of functions by the dials that have them. */
+  dialMenus: Record<string, Action[]>;
+  /** How many modules with knobs there are, the free ones too. */
+  knobModules: number;
   timing: { holdMs: number; doubleMs: number };
   /** Keyed by id. */
   macros: Record<string, Macro>;
@@ -48,7 +57,7 @@ export const setActionBindings = (setup: ActionSetup) => invoke<void>('set_actio
 /** Performs the action now, with steps as a turned dial does. Problems arrive through `subscribeActions`. */
 export const tryAction = (action: Action, steps?: number) => invoke<void>('try_action', { action, steps });
 /** From now on the movements of the dial come through `subscribeMoments`, or start its own actions again. */
-export const setDialGuest = (here: boolean) => invoke<void>('set_dial_guest', { here });
+export const setDialGuest = (dial: string, here: boolean) => invoke<void>('set_dial_guest', { dial, here });
 /** Programs on the free knobs, and the action whose value the dial changes for a held key. */
 export async function subscribeHelp(onCaught: (caught: Record<string, string>) => void, onLent: (action: Action | null) => void): Promise<UnlistenFn> {
   const stops = await Promise.all([listen<Record<string, string>>('knobs-caught', (event) => onCaught(event.payload)), listen<Action | null>('dial-lends', (event) => onLent(event.payload))]);
@@ -60,7 +69,7 @@ export async function subscribeMoments(onScreenshot: (isNew: boolean) => void, o
   const stops = await Promise.all([
     listen<boolean>('screenshot', (event) => onScreenshot(event.payload)),
     listen<{ path: string; name: string; document: boolean }>('download', (event) => onDownload(event.payload)),
-    listen<GuestInput>('dial-guest', (event) => onInput(event.payload)),
+    listen<[string, GuestInput]>('dial-guest', (event) => onInput(event.payload[1])),
   ]);
   return () => stops.forEach((stop) => stop());
 }
@@ -106,6 +115,21 @@ export const subscribeRecording = (onEvent: (event: unknown) => void, onEnd: (ev
 export const checkSteps = (steps: MacroStep[]) => invoke<(string | null)[]>('check_steps', { steps });
 /** What is wrong with the action, or null. Starts nothing. */
 export const checkAction = (action: Action) => invoke<string | null>('check_action', { action });
+/** Files in the common folder, with marks that change together with them. */
+/** The services whose applications copy a folder of this computer, and where it is. */
+/** The same as `Service` in crates/cloud-client. */
+export type CloudService = 'oneDrive' | 'googleDrive' | 'dropbox';
+export interface Cloud { service: CloudService; /** This version can sign in there. */ ready: boolean; signedIn: boolean }
+export const listClouds = () => invoke<Cloud[]>('list_clouds');
+/** Answers after the user has agreed in the browser. */
+export const signInCloud = (service: CloudService) => invoke<void>('sign_in_cloud', { service });
+export const stopCloudSignIn = () => invoke<void>('stop_cloud_sign_in');
+export const signOutCloud = (service: CloudService) => invoke<void>('sign_out_cloud', { service });
+export const listShared = (service: CloudService) => invoke<Record<string, string>>('list_shared', { service });
+export const readShared = (service: CloudService, name: string) => invoke<string>('read_shared', { service, name });
+export const changeShared = (service: CloudService, files: Record<string, string>, removed: string[]) => invoke<void>('change_shared', { service, files, removed });
+/** A file from the gallery in the repository. */
+export const readGallery = (name: string) => invoke<string>('read_gallery', { name });
 /** Shows the system file dialog. Null means that the user cancelled. */
 export const pickPath = (kind: ActionType) => invoke<string | null>('pick_path', { kind });
 
@@ -116,8 +140,14 @@ export const readFeed = (address: string) => invoke<string>('read_feed', { addre
 export const readCommand = (command: string) => invoke<string>('read_command', { command });
 /** Programs choose the profile: on, off, or the other way round. */
 export const subscribeAutoProfiles = (onChange: (on: boolean | null) => void): Promise<UnlistenFn> => listen<boolean | null>('action-auto-profiles', (event) => onChange(event.payload));
+export const subscribeNightMode = (onChange: (on: boolean | null) => void): Promise<UnlistenFn> => listen<boolean | null>('action-night-mode', (event) => onChange(event.payload));
+export const subscribeOtherSide = (onTurn: (control: string) => void): Promise<UnlistenFn> => listen<string>('action-other-side', (event) => onTurn(event.payload));
+/** Where the user was when an empty key was held. */
+export const subscribeKeepPlace = (onKeep: (control: string, place: FrontPlace) => void): Promise<UnlistenFn> => listen<[string | null, FrontPlace]>('action-keep-place', ({ payload: [control, place] }) => { if (control) onKeep(control, place); });
+export const subscribeClipSaves = (onChange: (control: string, state: ClipState) => void): Promise<UnlistenFn> => listen<[string | null, ClipState]>('action-clip', ({ payload: [control, state] }) => { if (control) onChange(control, state); });
 export const subscribeNextTurn = (onNext: (control: string) => void): Promise<UnlistenFn> => listen<string>('action-next-turn', (event) => onNext(event.payload));
 /** The modules only answer the test, and their actions wait. */
+export const setFaderThreshold = (percent: number) => invoke<void>('set_fader_threshold', { percent });
 export const setModuleTest = (on: boolean) => invoke<void>('set_module_test', { on });
 export const subscribeFeeds = (onPress: (action: Action) => void): Promise<UnlistenFn> => listen<Action>('action-feed', (event) => onPress(event.payload));
 /** Commands of the programs that run now, out of the watched ones. */
@@ -128,7 +158,7 @@ export const watchDisplays = (watched: { metrics: string[]; ticks: boolean; slow
 export interface Watched { song: boolean; devices: boolean; microphone: boolean; call: boolean; screenshots: boolean; downloads: boolean; whatsapp: boolean; blank: { minutes: number; locked: boolean; saver: number; busy: boolean; hold: boolean; call: boolean; wakes: boolean }; /** When moving pictures stand still. */ rest: { fullScreen: boolean; battery: boolean } }
 /** `call` is the file name of the program. */
 export interface Computer { microphoneMuted: boolean; call: string | null; callName: string | null; dark: boolean; saver: boolean; /** Unread chats of WhatsApp. */ unread: number | null }
-export interface SongState { title: string; artist: string; playing: boolean; time: [number, number] | null; cover: number; /** Null when the player cannot do it. */ shuffle: boolean | null; repeat: 'off' | 'track' | 'list' | null; /** Played by Spotify itself. */ spotify: boolean }
+export interface SongState { title: string; artist: string; playing: boolean; time: [number, number] | null; cover: number; /** Null when the player cannot do it. */ shuffle: boolean | null; repeat: 'off' | 'track' | 'list' | null; /** Played by Spotify itself. */ spotify: boolean; source?: 'music' | 'browser' | 'other'; /** What kind of page plays, when it is known. */ site?: 'music' | 'youtube' | 'twitch' | 'social' | null; /** Id of the player. */ player?: string }
 export const watchSurroundings = (watched: Watched) => invoke<void>('watch_surroundings', { watched });
 export async function subscribeSurroundings(onSong: (song: SongState | null) => void, onDevices: (devices: SoundDevices) => void, onComputer: (computer: Computer) => void): Promise<UnlistenFn> {
   const stops = await Promise.all([listen<SongState | null>('song', (event) => onSong(event.payload)), listen<SoundDevices>('sound-devices', (event) => onDevices(event.payload)), listen<Computer>('computer', (event) => onComputer(event.payload))]);
@@ -183,6 +213,39 @@ export async function subscribeHome(onState: (state: Omit<HomeState, 'entities'>
   return () => stops.forEach((stop) => stop());
 }
 
+/** Names, without turning any camera on. */
+export const listCameras = () => invoke<string[]>('list_cameras');
+export const cameraValues = (camera: string) => invoke<CameraValue[]>('camera_values', { camera });
+/** A turned control, and what the camera sees meanwhile. Null when the picture is over. */
+export async function subscribeCamera(onLevel: (level: CameraLevel) => void, onPicture: (picture: string | null) => void): Promise<UnlistenFn> {
+  const stops = await Promise.all([listen<CameraLevel>('camera-level', (event) => onLevel(event.payload)), listen<string | null>('camera-picture', (event) => onPicture(event.payload))]);
+  return () => stops.forEach((stop) => stop());
+}
+
+export const setTwitchClient = (clientId: string) => invoke<void>('set_twitch_client', { clientId });
+/** Opens the browser and answers when the user has agreed there. */
+export const signInTwitch = () => invoke<void>('sign_in_twitch');
+export const stopTwitchSignIn = () => invoke<void>('stop_twitch_sign_in');
+export const signOutTwitch = () => invoke<void>('sign_out_twitch');
+export const watchTwitch = (wanted: TwitchWanted) => invoke<void>('watch_twitch', { wanted });
+export const twitchCategories = (text: string) => invoke<string[]>('twitch_categories', { text });
+/** What the page of Twitch shows or asks for. */
+export const subscribeTwitchCode = (onCode: (code: string) => void) => listen<{ code: string }>('twitch-code', (event) => onCode(event.payload.code));
+export async function subscribeTwitch(onState: (state: TwitchState) => void): Promise<UnlistenFn> {
+  const unlisten = await listen<TwitchState>('twitch-state', (event) => onState(event.payload));
+  onState(await invoke<TwitchState>('get_twitch_state'));
+  return unlisten;
+}
+
+export const setStreamlabsConnection = (enabled: boolean) => invoke<void>('set_streamlabs_connection', { enabled });
+export const hasStreamlabsToken = () => invoke<boolean>('has_streamlabs_token');
+export const setStreamlabsToken = (token: string | null) => invoke<void>('set_streamlabs_token', { token });
+export async function subscribeStreamlabs(onState: (state: StreamlabsState) => void): Promise<UnlistenFn> {
+  const unlisten = await listen<StreamlabsState>('streamlabs-state', (event) => onState(event.payload));
+  onState(await invoke<StreamlabsState>('get_streamlabs_state'));
+  return unlisten;
+}
+
 export const setSpotifyClient = (clientId: string) => invoke<void>('set_spotify_client', { clientId });
 export const spotifyRedirect = () => invoke<string>('spotify_redirect');
 /** Opens the browser and answers when the user has finished there. */
@@ -215,7 +278,17 @@ export const subscribeClaudeCalls = (onCall: (call: ClaudeCall) => void) => list
 export const claudeResult = (id: number, text: string, failed: boolean) => invoke<void>('claude_result', { id, text, failed });
 export type TalkEvent = { type: 'delta' | 'text'; text: string } | { type: 'tool'; name: string } | { type: 'failed'; text: string; signIn: boolean } | { type: 'end' };
 export const subscribeTalk = (onEvent: (event: TalkEvent) => void) => listen<TalkEvent>('claude-talk', (event) => onEvent(event.payload));
-export const sayToClaude = (text: string, language: string) => invoke<void>('say_to_claude', { text, language });
+export const sayToClaude = (text: string, language: string, provider: Provider) => invoke<void>('say_to_claude', { text, language, provider });
+export const getOtherSetups = () => invoke<OtherSetup[]>('get_other_setups');
+export const setOtherHooks = (provider: Provider, on: boolean, answers: boolean) => invoke<void>('set_other_hooks', { provider, on, answers });
+/** Opens the window of the program for signing in, or signs out. */
+export const signInOther = (provider: Provider, out: boolean) => invoke<void>('sign_in_other', { provider, out });
+/** The window for signing in was closed. */
+export const subscribeOtherAccount = (onClosed: (provider: Provider) => void) => listen<Provider>('other-account', (event) => onClosed(event.payload));
+export const watchLimits = (on: boolean) => invoke<void>('watch_limits', { on });
+export const openAiApplication = (provider: Provider) => invoke<void>('open_ai_application', { provider });
+/** A press opens the assistant, a turn chooses another one. */
+export const subscribeAssistant = (onMove: (move: Adjusting & { provider: Provider | null }) => void) => listen<Adjusting & { provider: Provider | null }>('action-assistant', (event) => onMove(event.payload));
 export const stopClaude = (forget: boolean) => invoke<void>('stop_claude', { forget });
 export const signInClaude = () => invoke<void>('sign_in_claude');
 export const signOutClaude = () => invoke<boolean | null>('sign_out_claude');
@@ -269,7 +342,10 @@ export interface CrankState { /** Recorded, so the dial repeats it. */ ready: bo
 export const subscribeCrank = (onState: (state: CrankState | null) => void): Promise<UnlistenFn> => listen<CrankState | null>('crank', (event) => onState(event.payload));
 export const turnCrank = (steps: number) => invoke<void>('turn_crank', { steps });
 export const stopCrank = () => invoke<void>('stop_crank');
-export const subscribeSheet = (onSheet: (kind: SheetKind | null) => void): Promise<UnlistenFn> => listen<SheetKind | null>('action-sheet', (event) => onSheet(event.payload));
+export const subscribeSheet = (onSheet: (kind: SheetKind | null, control: string | null) => void): Promise<UnlistenFn> => listen<[SheetKind | null, string | null]>('action-sheet', (event) => onSheet(...event.payload));
+export const listTabs = () => invoke<BrowserTab[]>('list_tabs');
+export const subscribeTabMoves = (onMove: (move: PlaylistMove) => void): Promise<UnlistenFn> => listen<PlaylistMove>('action-tabs', (event) => onMove(event.payload));
+export const subscribeTabsChanged = (onChange: () => void): Promise<UnlistenFn> => listen('tabs-changed', onChange);
 export const listWindows = () => invoke<OpenWindow[]>('list_windows');
 /** The lines of a set of windows. */
 export const rememberWindows = () => invoke<string[]>('remember_windows');
@@ -297,6 +373,9 @@ export interface Startup {
   /** Null in a development build, which cannot start with Windows. */
   autostart: boolean | null;
 }
+/** Hidden next to the clock. A minimized window is not, because the page knows about it itself. */
+export const isWindowAway = () => invoke<boolean>('is_window_away');
+export const onWindowAway = (told: (away: boolean) => void) => listen<boolean>('window-away', ({ payload }) => told(payload));
 export const getStartup = () => invoke<Startup>('get_startup');
 export const setAutostart = (on: boolean) => invoke<boolean>('set_autostart', { on });
 /** What closing the window does. */
@@ -315,6 +394,11 @@ export const openProfilesFile = () => invoke<string | null>('open_profiles_file'
 /** Files with the profiles, macros, rules and settings. */
 export const dataBridge: DataBridge = { load: () => invoke('load_data'), save: (files, removed) => invoke('save_data', { files, removed }) };
 export const dataFolder = () => invoke<string>('data_folder');
+/** The last errors from the log, without anything private. */
+export const readProblems = () => invoke<{ lines: string[]; crashed: boolean }>('read_problems');
+/** The native part asks now and then, so that a window that hangs is started again. */
+export const answerNative = () => listen('page-works', () => { void invoke('page_works').catch(() => {}); });
+export const noteWindowError = (message: string) => invoke<void>('note_window_error', { message });
 export const logFolder = () => invoke<string>('log_folder');
 
 export type BackupReason = 'daily' | 'manual' | 'import' | 'delete' | 'restore' | 'upgrade';
@@ -329,8 +413,8 @@ export const readBackupFile = (id: string) => invoke<string>('read_backup', { id
 /** `screen` is `dial` or a key such as `button-1`, `pixels` are RGBA. With `turning` the old picture turns into the new one like a card. */
 export const setScreen = (screen: string, pixels: Uint8Array, turning = false) => invoke<void>('set_screen', pixels, { headers: { screen, ...(turning ? { turn: '1' } : {}) } });
 /** Changes all keys together. `pixels` are RGBA of the 15 keys. `fresh` starts from dark keys. */
-export const turnPage = (pixels: Uint8Array, { motion, from, turned, back, fresh }: { motion: string; from: number; turned: number; back?: boolean; fresh?: boolean }) =>
-  invoke<void>('turn_page', pixels, { headers: { motion, from: String(from), turned: String(turned), ...(back ? { back: '1' } : {}), ...(fresh ? { fresh: '1' } : {}) } });
+export const turnPage = (pixels: Uint8Array, { module, motion, from, turned, back, fresh }: { /** Number of the module with keys, from 0. */ module: number; motion: string; from: number; turned: number; back?: boolean; fresh?: boolean }) =>
+  invoke<void>('turn_page', pixels, { headers: { module: String(module), motion, from: String(from), turned: String(turned), ...(back ? { back: '1' } : {}), ...(fresh ? { fresh: '1' } : {}) } });
 /** The frames are played by the native part. False when it does not have them yet. */
 export const playAnimation = (screen: string, film: string, cover: Uint8Array) => invoke<boolean>('play_animation', cover, { headers: { screen, film } });
 /** The whole scene as RGBA, as it is on the modules now. */
@@ -346,20 +430,23 @@ export const playCountdown = (screen: string, pictures: Uint8Array, { sweep: [sh
 export const addFrame = ({ film, index, count, length }: { film: string; index: number; count: number; length: number }, pixels: Uint8Array) =>
   invoke<void>('add_frame', pixels, { headers: { film, index: String(index), count: String(count), length: String(length) } });
 export const saveAnimation = (bytes: Uint8Array) => invoke<string>('save_animation', bytes);
+/** Whether Muse has a window, and its avatar as pictures one after another. */
+export const hasMuse = () => invoke<boolean>('has_muse');
+export const filmMuseAvatar = () => invoke<ArrayBuffer>('film_muse_avatar');
 export const readAnimation = (id: string) => invoke<ArrayBuffer>('read_animation', { id });
 /** Files that no profile has used for a long time go away. */
 export const tidyAnimations = (used: string[]) => invoke<void>('tidy_animations', { used });
 export interface ElementLight { element: number; effect: number; color: Rgb; color2: Rgb; reverse: boolean; brightness: number; speed: number }
 export const setLight = (device: string, elements: ElementLight[]) => invoke<void>('set_light', { device, elements });
-export const setScreenBrightness = (device: ScreenDevice, percent: number) => invoke<void>('set_screen_brightness', { device, percent });
+export const setScreenBrightness = (device: string, percent: number) => invoke<void>('set_screen_brightness', { device, percent });
 
 /** An action whose next press does the second thing. */
 export interface Switched { control: string; action: Action }
 
-export const subscribeActions = (onSwitchProfile: (id: string) => void, onOpenPage: (target: string) => void, onDial: (state: DialState) => void, onMacros: (running: string[]) => void, onSwitched: (switched: Switched[]) => void, onError: (error: { control: string | null; message: string }) => void): Promise<UnlistenFn[]> => Promise.all([
-  listen<string>('action-switch-profile', (event) => onSwitchProfile(event.payload)),
-  listen<string>('action-open-page', (event) => onOpenPage(event.payload)),
-  listen<DialState>('dial-menu', (event) => onDial(event.payload)),
+export const subscribeActions = (onSwitchProfile: (id: string, control: string | null) => void, onOpenPage: (target: string, control: string | null) => void, onDial: (states: Record<string, DialState>) => void, onMacros: (running: string[]) => void, onSwitched: (switched: Switched[]) => void, onError: (error: { control: string | null; message: string }) => void): Promise<UnlistenFn[]> => Promise.all([
+  listen<[string, string | null]>('action-switch-profile', (event) => onSwitchProfile(...event.payload)),
+  listen<[string, string | null]>('action-open-page', (event) => onOpenPage(...event.payload)),
+  listen<Record<string, DialState>>('dial-menus', (event) => onDial(event.payload)),
   listen<string[]>('macros-running', (event) => onMacros(event.payload)),
   listen<Switched[]>('actions-switched', (event) => onSwitched(event.payload)),
   listen<{ control: string | null; message: string }>('action-error', (event) => onError(event.payload)),

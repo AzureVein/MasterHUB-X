@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ChevronDown, PanelTop, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, PanelTop, Phone, Plus, Trash2 } from 'lucide-react';
 import { t } from './i18n';
 import { ROOT_PAGE, pageName, pagePath } from './keyPages';
 import { OPEN_PROGRAMS, ProgramDialog, ProgramIcon } from './ProgramPicker';
-import { TITLE_LIMIT, listRules, removeRule, ruleName, sameKey, setRule, titleKey, titleOf, type ProgramRule } from './programProfiles';
+import { CALL, TITLE_LIMIT, listRules, removeRule, ruleName, sameKey, setRule, titleKey, titleOf, type ProgramRule } from './programProfiles';
 import type { Profile } from './types';
 import { Switch } from './ui';
 
@@ -38,6 +38,7 @@ export function ProgramRules({ auto, onAuto, profiles, activeId, onChange, notif
           onRemove={() => onChange(removeRule(profiles, rule.program), t('Usunięto z listy: {0}', ruleName(rule.program)))} />)}
       </div>}
       {choosing && <ProgramDialog wanted="program" first={OPEN_PROGRAMS} onPick={add} onClose={() => setChoosing(false)} notify={notify} />}
+      {!isUsed(CALL) && <div className="line" data-field="call-rule"><span>{t('Profil na czas rozmowy')}<small className="hint">{t('Włączy się, gdy zacznie się rozmowa w dowolnym programie, i ustąpi po jej końcu.')}</small></span><button className="button" onClick={() => add(CALL)}><Phone size={18} />{t('Dodaj')}</button></div>}
       <form className="field" onSubmit={(event) => { event.preventDefault(); addTitle(); }}><span>{t('Dodaj stronę internetową lub okno')}</span><div className="field-row">
         <input className="input" data-field="title-rule" aria-label={t('Fragment tytułu okna')} maxLength={TITLE_LIMIT} value={title} placeholder={t('np. YouTube')} onChange={(event) => setTitle(event.target.value)} />
         <button className="button field-button" disabled={!title.trim()}><Plus size={18} />{t('Dodaj')}</button>
@@ -54,8 +55,8 @@ function Rule({ rule, profiles, onChange, onRemove }: { rule: ProgramRule; profi
   const path = (id: string) => pagePath(profile, id).map((item) => pageName(profile, item) || t('Folder')).join(' › ');
   return (
     <div className="row" data-program={program}>
-      {title === null ? <ProgramIcon source={program} /> : <PanelTop size={20} />}
-      <span>{title ?? name}<small>{title === null ? program : t('w tytule okna')}</small></span>
+      {program === CALL ? <Phone size={20} /> : title === null ? <ProgramIcon source={program} /> : <PanelTop size={20} />}
+      <span>{title ?? name}<small>{program === CALL ? t('w dowolnym programie') : title === null ? program : t('w tytule okna')}</small></span>
       <label>{t('Profil')}<div className="select"><select className="input" aria-label={`${t('Profil')}: ${name}`} value={profileId} onChange={(event) => onChange({ program, profileId: event.target.value })}>
         {profiles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select><ChevronDown size={18} /></div></label>

@@ -200,10 +200,10 @@ impl MacroRunner {
 /// Like `plan`, for an action inside a macro.
 pub fn plan_step(action: &Action, level: Option<u8>) -> Result<Option<Task>, String> {
     let motion = match action.kind {
-        ActionType::Volume | ActionType::AppVolume | ActionType::OtherVolume | ActionType::Microphone | ActionType::Brightness | ActionType::MonitorVolume | ActionType::ModuleBrightness | ActionType::ObsVolume => Motion::Level { value: level.ok_or("Ustaw poziom.")?, change: 0 },
+        ActionType::Volume | ActionType::AppVolume | ActionType::OtherVolume | ActionType::Microphone | ActionType::Brightness | ActionType::MonitorVolume | ActionType::ModuleBrightness | ActionType::ObsVolume | ActionType::HaLevel | ActionType::SpotifyVolume | ActionType::Camera | ActionType::StreamlabsVolume => Motion::Level { value: level.ok_or("Ustaw poziom.")?, change: 0 },
         // A macro inside a macro could run forever. The others belong to a control.
         ActionType::Macro | ActionType::Timer | ActionType::Stopwatch | ActionType::Pomodoro | ActionType::Weather | ActionType::Calendar | ActionType::WebValue | ActionType::ScriptValue | ActionType::Gauges | ActionType::Screen | ActionType::KeyFolder
-            | ActionType::Windows | ActionType::PeekWindow | ActionType::ScreenPart | ActionType::Clips | ActionType::Crank => return Err("Ta akcja nie działa w makrze.".into()),
+            | ActionType::Windows | ActionType::PeekWindow | ActionType::ScreenPart | ActionType::Clips | ActionType::Crank | ActionType::Tabs | ActionType::TabTurn | ActionType::OtherSide | ActionType::KeepPlace => return Err("Ta akcja nie działa w makrze.".into()),
         kind if kind.is_continuous() => return Err("Ta akcja nie działa w makrze.".into()),
         _ => Motion::Once,
     };
@@ -415,6 +415,8 @@ mod tests {
     fn brightness_in_a_macro_needs_a_level() {
         let action: Action = serde_json::from_str(r#"{"type": "brightness"}"#).unwrap();
         assert_eq!(plan_step(&action, Some(30)), Ok(Some(Task::Brightness(crate::Screens::All, Adjust::To(30)))));
+        // The window lets the user choose a level for these as well.
+        for (kind, param) in [(ActionType::HaLevel, "light.desk"), (ActionType::SpotifyVolume, ""), (ActionType::StreamlabsVolume, "Mic")] { assert!(matches!(plan_step(&Action::new(kind, param), Some(30)), Ok(Some(_)))); }
         assert!(plan_step(&action, None).is_err());
     }
 

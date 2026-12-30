@@ -26,6 +26,12 @@ export function shortcutText(press: KeyPress): string | null {
   return [press.ctrlKey && 'Ctrl', press.shiftKey && 'Shift', press.altKey && 'Alt', press.metaKey && 'Win', key].filter(Boolean).join(' + ');
 }
 
+/** Ctrl, Shift, Alt and Win alone, for a shortcut without another key. Null for any other key. */
+export function modifierText(press: KeyPress): string | null {
+  if (!/^(Control|Shift|Alt|Meta)(Left|Right)$/.test(press.code)) return null;
+  return [press.ctrlKey && 'Ctrl', press.shiftKey && 'Shift', press.altKey && 'Alt', press.metaKey && 'Win'].filter(Boolean).join(' + ') || null;
+}
+
 /** In both languages. */
 export const SHORTCUT_KEY_NAMES = [...new Set(Object.values(NAMED_KEYS).flatMap((name) => [name, ENGLISH_KEYS[name] ?? name]))];
 

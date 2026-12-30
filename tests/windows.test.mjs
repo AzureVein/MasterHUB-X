@@ -5,6 +5,7 @@ import { faceOf } from '../src/looks.ts';
 import { STEP_ACTIONS, endsRounds } from '../src/macros.ts';
 import { defaultCaption, isHeld, paramText, programOf } from '../src/model.ts';
 import { keysInOrder, sheetPages, sheetView } from '../src/sheet.ts';
+import { startTabPictures, tabPicture, tabPictureCame, tabsListed } from '../src/tabPictures.ts';
 import { FULL, OTHERS, PLACES, between, partText, readPart, readSet, sameOrder, setText } from '../src/windows.ts';
 
 const names = () => undefined;
@@ -30,7 +31,7 @@ test('windows take the keys and leave the other controls', () => {
 });
 
 test('more than fourteen things have pages', () => {
-  assert.deepEqual([0, 14, 15, 26, 27].map(sheetPages), [1, 1, 2, 2, 3]);
+  assert.deepEqual([0, 14, 15, 26, 27].map((count) => sheetPages(count)), [1, 1, 2, 2, 3]);
   const windows = Array.from({ length: 20 }, (_, index) => window(index, `p${index}.exe`));
   const pages = [0, 1, 2].map((page) => sheetView(newProfile('p', 'P'), 'windows', page, { windows: windows, clips: [], games: [] }));
   assert.deepEqual(pages.map((view) => Object.values(view.bindings).filter(({ hold }) => hold).length), [13, 7, 13]);
@@ -73,4 +74,38 @@ test('every place has its own caption on a key', () => {
 test('what needs the keys or the dial is not a step of a macro', () => {
   assert.deepEqual(['shutdown', 'placeWindow', 'windowSet', 'windowView', 'windows', 'peekWindow', 'screenPart', 'clips', 'crank'].map((type) => STEP_ACTIONS.includes(type)), [true, true, true, true, false, false, false, false, false]);
   assert.ok(endsRounds([{ action: { type: 'shutdown' } }]) && isHeld({ type: 'peekWindow', param: 'a.exe' }));
+});
+
+test('the last key of the copied things clears them, beside the way to the next page', () => {
+  const clips = (count) => Array.from({ length: count }, (_, index) => ({ kind: 'text', title: String(index), picture: null }));
+  const view = (count, page = 0) => sheetView(newProfile('p', 'P'), 'clips', page, { windows: [], clips: clips(count), games: [] });
+  const press = (count, key, page) => view(count, page).bindings[`button-${key}`]?.press;
+  assert.deepEqual([sheetPages(13, 1), sheetPages(14, 1), sheetPages(24, 1)], [1, 2, 2]);
+  assert.deepEqual([press(13, 15).param, press(13, 14).param], ['clear', '12']);
+  assert.deepEqual([press(24, 15).param, press(24, 14).param, press(24, 13, 1).param], ['clear', 'next', '23']);
+  assert.equal(defaultCaption(press(1, 15), names), 'Wyczyść');
+  assert.equal(press(0, 15), undefined);
+});
+
+test('a tab is opened by a press and closed by a hold', () => {
+  const tabs = [{ id: '#5:1.2', program: 'msedge.exe', title: 'Map', active: true }, { id: '#5:1.3', program: 'msedge.exe', title: '', active: false }];
+  const view = sheetView(newProfile('p', 'P'), 'tabs', 0, { windows: [], clips: [], games: [], tabs });
+  const { press, hold } = view.bindings['button-2'];
+  assert.deepEqual([press.param, hold.param, defaultCaption(press, names), programOf(press)], ['#5:1.2\nmsedge.exe\nactive', '#5:1.2\nclose', 'Map', 'msedge.exe']);
+  assert.equal(view.bindings['button-3'].press.name, 'Msedge');
+  assert.ok(view.looks['button-2'].frame && !view.looks['button-3']);
+});
+
+test('a picture stays only with the tab that it surely shows', () => {
+  const list = (active, ids = ['#5:1', '#5:2']) => tabsListed(ids.map((id) => ({ id, active: id === active })));
+  startTabPictures();
+  list('#5:1'); tabPictureCame('#5', 'first'); list('#5:1');
+  assert.deepEqual([tabPicture('#5:1'), tabPicture('#5:2')], ['first', undefined]);
+  // The other tab is already on the screen, and the list has not noticed it yet.
+  tabPictureCame('#5', 'second'); list('#5:2');
+  assert.deepEqual([tabPicture('#5:1'), tabPicture('#5:2'), tabPicture('#5:2', true)], ['first', undefined, 'second']);
+  list('#5:2');
+  assert.equal(tabPicture('#5:2'), 'second');
+  list('#5:2', ['#5:2']);
+  assert.equal(tabPicture('#5:1'), undefined);
 });

@@ -10,15 +10,20 @@ import { PAGE_TARGETS, ROOT_PAGE, findPlace, pageRoute, placeTarget } from './ke
 import { checkAction, checkSteps, inDesktopApp, listAudioPrograms, pickPath } from './lib';
 import { Switch } from './ui';
 import { ACTIONS, pressesKeys, startsProgram, turnShortcuts, withoutHeld } from './model';
+import { ClipFields } from './ClipFields';
 import { MonitorInputFields, TurnInputFields } from './MonitorInputFields';
 import { ObsFields } from './ObsFields';
+import { CameraSetFields, CameraTurnFields } from './CameraFields';
+import { StreamlabsFields } from './StreamlabsFields';
+import { TWITCH_LIMITS } from './twitch';
+import { ChatModeFields, TwitchTitleFields } from './TwitchFields';
 import { GameFields } from './GamePicker';
 import { ProgramDialog, ProgramSelect } from './ProgramPicker';
 import { SoundFields } from './SoundFields';
 import { SoundDeviceFields } from './SoundDeviceFields';
 import { DeviceField, PlaylistField } from './SpotifyFields';
 import { ScreenPartFields, WindowField, WindowSetFields } from './WindowFields';
-import { EXTRA_KEYS, shortcutText, withExtraKey } from './shortcut';
+import { EXTRA_KEYS, modifierText, shortcutText, withExtraKey } from './shortcut';
 import type { Action, MacroStep, Profile } from './types';
 
 /** Asks the action engine whether the action can work, so the user does not find out only on the hardware. */
@@ -78,8 +83,10 @@ export function StartField({ value, onChange, notify }: { value: string; onChang
 /** What happens to a program that already runs. */
 export function RunningField({ action, onKey = false, onScreen = false, onChange }: { action: Action; onKey?: boolean; /** The key can tell whether the program runs. */ onScreen?: boolean; onChange: (action: Action) => void }) {
   if (action.type === 'game' && action.param && onScreen) return <div className="setting"><span>{t('Pokazuj, czy gra działa')}</span><Switch label={t('Pokazuj, czy gra działa')} checked={action.shows === true} onChange={(on) => { const { shows: _, ...silent } = action; onChange(on ? { ...silent, shows: true } : silent); }} /></div>;
-  if (!startsProgram(action)) return null;
   const { running, ...rest } = action;
+  if (action.type === 'web') return <><div className="setting" data-field="open-tab"><span>{t('Przejdź do otwartej karty')}</span><Switch label={t('Przejdź do otwartej karty')} checked={running === true} onChange={(on) => onChange(on ? { ...rest, running: true } : rest)} /></div>
+    <p className="hint field-hint">{t(running ? 'Gdy ta strona jest już otwarta w przeglądarce, pokaże się jej karta. W przeciwnym razie otworzy się nowa.' : 'Każde naciśnięcie otwiera stronę w nowej karcie.')}</p></>;
+  if (!startsProgram(action)) return null;
   const { shows, ...silent } = action;
   return (
     <>
@@ -96,6 +103,15 @@ export function GameField({ action, onChange }: { action: Action; onChange: (act
   const { game, ...rest } = action;
   return <GameSwitch on={game === true} onChange={(on) => onChange(on ? { ...rest, game: true } : rest)} />;
 }
+/** A key that works like the one on a keyboard, for example Shift. */
+export function HeldField({ action, onChange }: { action: Action; onChange: (action: Action) => void }) {
+  if (action.type !== 'keys') return null;
+  const { held, ...rest } = action;
+  return (
+    <><div className="setting" data-field="held"><span>{t('Trzymaj klawisze razem z przyciskiem')}</span><Switch label={t('Trzymaj klawisze razem z przyciskiem')} checked={held === true} onChange={(on) => onChange(on ? { ...rest, held: true } : rest)} /></div>
+      <p className="hint field-hint">{t('Skrót działa tak długo, jak trzymasz przycisk. Przydatne dla samego Shift, Ctrl lub Alt.')}</p></>
+  );
+}
 export const GameSwitch = ({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) => (
   <><div className="setting" data-field="game"><span>{t('Tryb gier (emulowana klawiatura)')}</span><Switch label={t('Tryb gier (emulowana klawiatura)')} checked={on} onChange={onChange} /></div>
     <p className="hint field-hint">{t('Klawisze działają jak na prawdziwej klawiaturze. Włącz, gdy gra albo program nie reaguje na zwykły skrót.')}</p></>
@@ -111,9 +127,11 @@ function ProgramField({ action, inMacro, onChange, notify }: Pick<ParamFieldProp
 }
 const AUDIO_PROGRAMS = { title: 'Mają teraz dźwięk', load: listAudioPrograms };
 
-function ShortcutField({ value, label = ACTIONS.keys.param!.label, onChange }: { value: string; label?: string; onChange: (text: string) => void }) {
+export function ShortcutField({ value, label = ACTIONS.keys.param!.label, onChange }: { value: string; label?: string; onChange: (text: string) => void }) {
   const { placeholder } = ACTIONS.keys.param!;
   const [recording, setRecording] = useState(false);
+  /** Modifiers that are down. They become the shortcut when they are released without another key. */
+  const alone = useRef<string | null>(null);
   return (
     <div className="field"><span>{t(label)}</span><div className="field-row">
       <input className="input" aria-label={t(label)} value={value} placeholder={placeholder && t(placeholder)} onChange={(event) => onChange(event.target.value)} />
@@ -122,8 +140,16 @@ function ShortcutField({ value, label = ACTIONS.keys.param!.label, onChange }: {
           if (!recording) return;
           event.preventDefault();
           event.nativeEvent.stopImmediatePropagation();
+          alone.current = modifierText(event);
           const text = shortcutText(event);
           if (text) { onChange(text); setRecording(false); }
+        }}
+        onKeyUp={(event) => {
+          if (!recording || !alone.current) return;
+          event.preventDefault();
+          onChange(alone.current);
+          alone.current = null;
+          setRecording(false);
         }}><Keyboard size={18} />{recording ? t('Naciśnij skrót') : t('Nagraj')}</button>
     </div>
     <div className="select extra-keys"><select className="input" aria-label={t('Klawisze F13–F24')} value={EXTRA_KEYS.find((name) => value.toUpperCase().split('+').at(-1)?.trim() === name) ?? ''} onChange={(event) => onChange(withExtraKey(value, event.target.value))}>
@@ -221,6 +247,7 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'keys') return <ShortcutField value={action.param ?? ''} onChange={onChange} />;
   if (type === 'text' || type === 'copyText') return <TextField param={action.param} copied={type === 'copyText'} onChange={onChange} />;
   if (type === 'soundDevice') return <SoundDeviceFields param={action.param} onChange={onChange} notify={notify} />;
+  if (type === 'clipSave') return <ClipFields param={action.param} onChange={onChange} notify={notify} />;
   if (type === 'monitorInput') return <MonitorInputFields param={action.param} onChange={onChange} notify={notify} />;
   if (type === 'http') return <HttpFields param={action.param} onChange={onChange} />;
   if (type === 'turnKeys') return <TurnShortcutFields action={action} onChange={onChange} />;
@@ -232,6 +259,11 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
   if (type === 'whatsappChat') return <WhatsAppChatFields action={action} onChange={onChange} />;
   if (type === 'spotifyDevice') return <DeviceField action={action} onChange={onChange} notify={notify} />;
   if (type === 'spotifyAdd' || type === 'spotifyPlay') return <PlaylistField action={action} onChange={onChange} notify={notify} />;
+  if (type === 'camera') return <CameraTurnFields action={action} onChange={onChange} notify={notify} />;
+  if (type === 'cameraSet') return <CameraSetFields action={action} onChange={onChange} notify={notify} />;
+  if (type === 'twitchMode') return <ChatModeFields action={action} onChange={onChange} />;
+  if (type === 'twitchTitle') return <TwitchTitleFields action={action} onChange={onChange} />;
+  if (ACTIONS[type].integration === 'streamlabs' && !param.options) return <StreamlabsFields action={action} onChange={onChange} />;
   if (type === 'scene' || type === 'sourceVisibility' || type === 'obsMute' || type === 'obsVolume' || (type.startsWith('obs') && !ACTIONS[type].param?.options && type !== 'obsSplit' && type !== 'obsChapter')) return <ObsFields action={action} onChange={onChange} />;
   if (type === 'profile' || param.options) return (
     <label className="field"><span>{t(param.label)}</span>
@@ -240,7 +272,7 @@ export function ParamField({ action, profiles, inMacro, onChange, notify }: Para
         {type === 'profile' ? profiles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>) : (inMacro ? withoutHeld(param.options!) : param.options!).map((name) => <option key={name} value={name}>{t(name)}</option>)}
       </select><ChevronDown size={18} /></div></label>
   );
-  return <label className="field"><span>{t(param.label)}</span><input className="input" value={action.param ?? ''} placeholder={param.placeholder && t(param.placeholder)} onChange={(event) => onChange(event.target.value)} /></label>;
+  return <label className="field"><span>{t(param.label)}</span><input className="input" maxLength={type === 'twitchChat' ? TWITCH_LIMITS.message : type === 'twitchMarker' ? TWITCH_LIMITS.marker : undefined} value={action.param ?? ''} placeholder={param.placeholder && t(param.placeholder)} onChange={(event) => onChange(event.target.value)} /></label>;
 }
 
 /** For macros and rules, which work in every profile, so each page is shown with its profile. */

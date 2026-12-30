@@ -10,17 +10,25 @@ mod away;
 mod backup;
 mod catch;
 mod claude;
+mod cloud;
 mod crank;
 mod desk;
 mod data;
 mod displays;
 mod facts;
+mod faders;
+mod report;
 mod foreground;
+mod gallery;
+mod guard;
 mod home;
 mod journal;
 mod levels;
 mod masterhub_file;
 mod obs;
+mod camera;
+mod streamlabs;
+mod twitch;
 mod outputs;
 mod rules;
 mod sound;
@@ -41,6 +49,8 @@ use obs::Obs;
 use outputs::Outputs;
 use rules::RuleWatcher;
 use spotify::Spotify;
+use streamlabs::Streamlabs;
+use twitch::Twitch;
 use surroundings::Surroundings;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
@@ -61,6 +71,12 @@ struct DeviceStatus {
     supported: bool,
     state: String,
     detail: String,
+    /// Tells two modules of one kind apart.
+    #[serde(default)]
+    unit: Option<String>,
+    /// The `unit` of the base under the module.
+    #[serde(default)]
+    hub: Option<String>,
     /// Where the module stands on the base. Only the UI uses it.
     #[serde(default)]
     place: Option<serde_json::Value>,
@@ -89,7 +105,9 @@ enum BridgeMessage {
     Error(String),
     Log(String),
     BaseReport,
-    KeysStuck,
+    KeysStuck(String),
+    /// How long a module takes a picture of all its keys, so that more are not made than it can show.
+    Pace { device: String, milliseconds: u16 },
     Stopped,
 }
 
@@ -165,12 +183,12 @@ impl Default for AppState {
 
 fn initial_device_statuses() -> Vec<DeviceStatus> {
     vec![
-        DeviceStatus { id: "base".into(), label: "Base 4×6".into(), product_id: Some(0x01F6), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
-        DeviceStatus { id: "keys".into(), label: "15 IPS Buttons".into(), product_id: Some(0x01FE), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
-        DeviceStatus { id: "faders".into(), label: "5 Faders".into(), product_id: Some(0x0200), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
-        DeviceStatus { id: "knobs".into(), label: "3 Knobs".into(), product_id: Some(0x0202), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
-        DeviceStatus { id: "dial".into(), label: "IPS Dial".into(), product_id: Some(0x0206), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
-        DeviceStatus { id: "roller".into(), label: "Dual Roller".into(), product_id: Some(0x0204), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), place: None },
+        DeviceStatus { id: "base".into(), label: "Base 4×6".into(), product_id: Some(0x01F6), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), unit: None, hub: None, place: None },
+        DeviceStatus { id: "keys".into(), label: "15 IPS Buttons".into(), product_id: Some(0x01FE), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), unit: None, hub: None, place: None },
+        DeviceStatus { id: "faders".into(), label: "5 Faders".into(), product_id: Some(0x0200), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), unit: None, hub: None, place: None },
+        DeviceStatus { id: "knobs".into(), label: "3 Knobs".into(), product_id: Some(0x0202), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), unit: None, hub: None, place: None },
+        DeviceStatus { id: "dial".into(), label: "IPS Dial".into(), product_id: Some(0x0206), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), unit: None, hub: None, place: None },
+        DeviceStatus { id: "roller".into(), label: "Dual Roller".into(), product_id: Some(0x0204), connected: false, supported: true, state: "offline".into(), detail: "Oczekiwanie na połączenie".into(), unit: None, hub: None, place: None },
     ]
 }
 
@@ -223,12 +241,14 @@ fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> 
         Ok(BridgeMessage::Status(statuses)) => {
             publish_statuses(app, statuses);
         }
-        Ok(BridgeMessage::Event(payload)) => {
+        Ok(BridgeMessage::Event(mut payload)) => {
+            if !app.state::<faders::Faders>().let_through(&mut payload, Instant::now()) { return None; }
             println!("[HID-TRANSPORT-EVENT-FORWARDED] {payload:?}");
             if app.state::<Surroundings>().hardware_event(&payload) {
                 match (payload.event_type.as_str(), payload.control_type.as_str(), payload.control_index) {
                     ("buttonPressed", "button", Some(index)) => app.state::<animations::Player>().pressed(&format!("button-{index}")),
-                    ("dialButtonPressed", ..) => app.state::<animations::Player>().pressed("dial"),
+                    ("dialButtonPressed", _, None) => app.state::<animations::Player>().pressed("dial"),
+                    ("dialButtonPressed", _, Some(index)) => app.state::<animations::Player>().pressed(&format!("dial-{index}")),
                     _ => {}
                 }
                 // A release still ends what was held when the test began.
@@ -243,8 +263,9 @@ fn handle_bridge_line(app: &AppHandle, line: &str) -> Option<Vec<DeviceStatus>> 
             let _ = app.emit("hardware-error", message);
         }
         Ok(BridgeMessage::Log(message)) => journal::write(app, &message),
+        Ok(BridgeMessage::Pace { device, milliseconds }) => app.state::<animations::Player>().set_pace(outputs::module_of(&device), milliseconds),
         Ok(BridgeMessage::BaseReport) => app.state::<Surroundings>().base_report(),
-        Ok(BridgeMessage::KeysStuck) => if !app.state::<Outputs>().slept_lately() && app.state::<animations::Player>().hold_keys() {
+        Ok(BridgeMessage::KeysStuck(device)) => if !app.state::<Outputs>().slept_lately() && app.state::<animations::Player>().hold_keys(outputs::module_of(&device)) {
             journal::write(app, "[HELD] The keys have stopped answering, so their pictures do not move until the application is started again.");
             let _ = app.emit("hardware-error", "Klawisze przestały odpowiadać i zaraz wrócą. Ruchome obrazki na nich stoją do ponownego uruchomienia programu.");
         },
@@ -428,6 +449,9 @@ fn get_hardware_status(state: State<'_, AppState>) -> Vec<DeviceStatus> {
         .unwrap_or_else(|_| initial_device_statuses())
 }
 
+/// True when this process only watches over the application.
+pub fn guard() -> bool { guard::run() }
+
 /// True when the uninstaller has started the application only to remove its start with Windows.
 pub fn forget_autostart() -> bool { background::forget() }
 
@@ -443,6 +467,7 @@ pub fn run() {
         .manage(Outputs::default())
         .manage(animations::Player::default())
         .manage(turns::Turner::default())
+        .manage(faders::Faders::default())
         .manage(actions::Recorder::default())
         .manage(crank::Crank::default())
         .manage(desk::Desk::default())
@@ -454,12 +479,21 @@ pub fn run() {
             // First, because all the others may write to it.
             app.manage(journal::Journal::new(app.handle()));
             journal::write(app.handle(), &format!("[START] MasterHUB X {}", app.package_info().version));
+            report::watch_crashes(app.handle());
+            guard::start(app.handle());
+            if let Ok(folder) = app.path().app_data_dir() {
+                let broken = realistic_scenes::keep_notes(&folder.join("graphics.txt"), &app.package_info().version.to_string());
+                if !broken.is_empty() { journal::write(app.handle(), &format!("[GRAPHICS] The driver has broken on: {}", broken.join(", "))); }
+            }
             let handle = app.handle().clone();
             if let Err(error) = executor::watch_power(move |event| on_power_event(&handle, event)) { journal::write(app.handle(), &format!("[POWER-ERROR] {error}")); }
             // Until the window turns it on, it does not connect.
             app.manage(Obs::start(app.handle().clone()));
             app.manage(Home::start(app.handle().clone()));
             app.manage(Spotify::start(app.handle().clone()));
+            app.manage(Twitch::start(app.handle().clone()));
+            app.manage(cloud::Clouds::new(app.handle()));
+            app.manage(Streamlabs::start(app.handle().clone()));
             // Claude can reach it only after the user has added it to the settings of Claude.
             app.manage(Claude::start(app.handle().clone()));
             animations::Player::start(app.handle().clone());
@@ -476,6 +510,7 @@ pub fn run() {
             // After the actions and OBS, which it uses.
             app.manage(RuleWatcher::start(app.handle().clone()));
             background::start(app)?;
+            guard::watch_window(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -492,6 +527,19 @@ pub fn run() {
             home::follow_home,
             home::has_home_token,
             home::set_home_token,
+            camera::list_cameras,
+            camera::camera_values,
+            twitch::get_twitch_state,
+            twitch::set_twitch_client,
+            twitch::sign_in_twitch,
+            twitch::stop_twitch_sign_in,
+            twitch::sign_out_twitch,
+            twitch::watch_twitch,
+            twitch::twitch_categories,
+            streamlabs::get_streamlabs_state,
+            streamlabs::set_streamlabs_connection,
+            streamlabs::has_streamlabs_token,
+            streamlabs::set_streamlabs_token,
             spotify::get_spotify_state,
             spotify::spotify_redirect,
             spotify::set_spotify_client,
@@ -535,6 +583,14 @@ pub fn run() {
             desk::count_screens,
             desk::remember_windows,
             desk::list_windows,
+            desk::list_tabs,
+            desk::has_muse,
+            claude::get_other_setups,
+            claude::set_other_hooks,
+            claude::sign_in_other,
+            claude::watch_limits,
+            claude::open_ai_application,
+            desk::film_muse_avatar,
             desk::watch_clips,
             actions::stop_macro,
             actions::check_steps,
@@ -553,9 +609,20 @@ pub fn run() {
             actions::save_profiles_file,
             actions::open_profiles_file,
             data::load_data,
+            gallery::read_gallery,
+            cloud::list_clouds,
+            cloud::sign_in_cloud,
+            cloud::stop_cloud_sign_in,
+            cloud::sign_out_cloud,
+            cloud::list_shared,
+            cloud::read_shared,
+            cloud::change_shared,
             data::save_data,
             data::data_folder,
             journal::log_folder,
+            report::read_problems,
+            guard::page_works,
+            report::note_window_error,
             backup::list_backups,
             backup::create_backup,
             backup::read_backup,
@@ -565,6 +632,7 @@ pub fn run() {
             background::set_tray_profiles,
             background::set_native_labels,
             background::hide_window,
+            background::is_window_away,
             levels::get_control_levels,
             levels::read_program_level,
             background::windows_version,
@@ -581,6 +649,7 @@ pub fn run() {
             displays::read_feed,
             displays::read_command,
             set_module_test,
+            faders::set_fader_threshold,
             sound::get_music_pulse,
             animations::scene_picture,
             animations::set_sparing_motion,
@@ -606,7 +675,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("MasterHUB X could not start")
-        .run(|app, event| if let tauri::RunEvent::Exit = event { app.state::<Claude>().close(); app.state::<ActionRunner>().shut_down(); });
+        .run(|app, event| if let tauri::RunEvent::Exit = event { realistic_scenes::forget_work(); app.state::<Claude>().close(); app.state::<ActionRunner>().shut_down(); });
 }
 
 #[cfg(test)]

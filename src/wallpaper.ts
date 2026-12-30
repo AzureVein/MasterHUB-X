@@ -1,3 +1,4 @@
+import { isDial, partOf } from './units.ts';
 import type { Backdrop, Placing, Scene } from './types.ts';
 
 /** The panel under the keys and where each key lies on it, in pixels. Measured with a camera by the HubDeck project. */
@@ -46,9 +47,10 @@ export function wallOf({ kind, image, shade, placing, animation, smooth, scene }
   if (kind === 'scene' ? !scene : !image) return undefined;
   const id = kind === 'scene' ? '' : idOf(image!);
   const moving = kind === 'scene' ? { scene } : { ...(placing ? { placing } : {}), ...(animation ? { animation, ...(smooth ? { smooth: true as const } : {}) } : {}) };
-  if (control === 'dial') return { id, x: 0, y: 0, width: DIAL_SIDE, height: DIAL_SIDE, shade, ...moving };
-  const index = Number(/^button-(\d+)$/.exec(control)?.[1]) - 1;
-  if (!(index >= 0 && index < 15)) return undefined;
+  if (isDial(control)) return { id, x: 0, y: 0, width: DIAL_SIDE, height: DIAL_SIDE, shade, ...moving };
+  const part = partOf(control);
+  if (part?.kind !== 'keys') return undefined;
+  const index = part.element;
   const upright = turn % 180 === 0;
   return { id, ...placeOf(index, turn), width: upright ? PANEL.width : PANEL.height, height: upright ? PANEL.height : PANEL.width, shade, ...moving };
 }

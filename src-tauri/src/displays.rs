@@ -5,7 +5,6 @@ use action_executor_windows as executor;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread;
 use std::time::{Duration, Instant};
 use system_readings_windows::{Metric, Reader, Readings};
 use tauri::{AppHandle, Emitter, State};
@@ -39,7 +38,7 @@ pub struct DisplayClock {
 impl DisplayClock {
     pub fn start(app: AppHandle) -> Self {
         let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || run(&app, &receiver));
+        crate::guard::vital(&app.clone(), "displays", move || run(&app, &receiver));
         Self { sender }
     }
 }

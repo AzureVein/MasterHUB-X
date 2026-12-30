@@ -20,6 +20,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Check that the secrets are set
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          MASTERHUB_X_GOOGLE_SECRET: ${{ secrets.MASTERHUB_X_GOOGLE_SECRET }}
+        run: |
+          for name in TAURI_SIGNING_PRIVATE_KEY MASTERHUB_X_GOOGLE_SECRET; do
+            if [ -z "${!name}" ]; then echo "The secret $name is missing. See docs/releasing.md."; exit 1; fi
+          done
       - run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
       - run: npm ci
       - run: npm test
@@ -29,8 +37,8 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          MASTERHUB_X_GOOGLE_SECRET: ${{ secrets.MASTERHUB_X_GOOGLE_SECRET }}
         run: |
-          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "The secret TAURI_SIGNING_PRIVATE_KEY is missing. See docs/releasing.md."; exit 1; fi
           npm run tauri build -- --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
       - name: Install, update and uninstall
         shell: pwsh

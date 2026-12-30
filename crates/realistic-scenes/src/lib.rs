@@ -6,6 +6,7 @@ mod gl;
 mod hearth;
 mod life;
 mod picture;
+mod trouble;
 
 use gl::{Gl, Program, Target, Value};
 use hearth::Fire;
@@ -14,6 +15,8 @@ use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+pub use trouble::{forget_work, keep_notes};
 
 /// A scene that was not drawn for so long is let go.
 const KEPT: Duration = Duration::from_secs(20);
@@ -122,13 +125,14 @@ fn work(orders: &Receiver<Job>) {
             Err(RecvTimeoutError::Timeout) => { if let Some(open) = &mut studio { open.tidy(); if open.scenes.is_empty() { studio = None; } } continue; }
         };
         let Some(index) = sight(&job.shot.scene) else { let _ = job.reply.send(Picture::Never); continue };
-        if studio.is_none() && failed.is_none_or(|at| at.elapsed() > KEPT) { studio = Gl::open().map(|gl| Studio { gl, scenes: HashMap::new(), broken: Vec::new(), targets: HashMap::new() }); failed = studio.is_none().then(Instant::now); }
+        if trouble::refuses(trouble::CARD) || trouble::refuses(SIGHTS[index].name) { let _ = job.reply.send(Picture::Never); continue; }
+        if studio.is_none() && failed.is_none_or(|at| at.elapsed() > KEPT) { studio = trouble::noted(trouble::CARD, Gl::open).map(|gl| Studio { gl, scenes: HashMap::new(), broken: Vec::new(), targets: HashMap::new() }); failed = studio.is_none().then(Instant::now); }
         let Some(open) = &mut studio else { let _ = job.reply.send(Picture::Never); continue };
         if open.broken.contains(&index) { let _ = job.reply.send(Picture::Never); continue; }
         if !open.scenes.contains_key(&index) {
             // Preparing takes up to a few seconds.
             let _ = job.reply.send(Picture::Later);
-            match open.prepare(index) {
+            match trouble::noted(SIGHTS[index].name, || open.prepare(index)) {
                 Ok(loaded) => { open.scenes.insert(index, loaded); }
                 Err(error) => { eprintln!("scene {}: {error}", SIGHTS[index].name); open.broken.push(index); }
             }

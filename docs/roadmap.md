@@ -12,7 +12,7 @@ Every integration should provide three things:
 
 Open and local protocols come first. Integrations that need accounts, OAuth or the approval of a vendor come later. Passwords and tokens are stored outside of the profile and are never exported.
 
-## Planned versions
+## Versions so far
 
 | Version | Scope |
 |---|---|
@@ -44,6 +44,7 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.36.0 | Living backgrounds that react to a press and to music, twelve new themes, a screen saver, lights in time with music, several functions on a knob, volume of a monitor, a guided test of the modules, icons of the original programs in the integrations |
 | 0.37.0 | The rest of OBS Studio, thirteen realistic backgrounds, backgrounds with live data, sixteen new themes, looks that depend on a condition |
 | 0.38.0 | Starting games with their covers, ready profiles for games, a ready set for OBS Studio, looks that depend on Home Assistant, copying a look, five realistic backgrounds, themes of the season |
+| 0.39.0 | Several bases and modules of one kind at once, tabs of the browser, ChatGPT and Gemini next to Claude, profiles that fit by themselves and stay the same on several computers through Google Drive, OneDrive or Dropbox, a night mode, a gallery, saving clips, a webcam, Twitch, Streamlabs Desktop, and coming back after a failure |
 
 Version 1.0 follows after more tests by users on their own hardware.
 
@@ -56,16 +57,57 @@ The connection uses the WebSocket server built into OBS Studio.
 | First (0.24) | Start and stop recording, pause and resume recording, streaming, virtual camera, scene, source visibility, audio mixer: volume and mute of a source on a fader, knob or key | Active scene, recording and streaming with their time, real level and mute of a source |
 | Second (the replay buffer in 0.28, the rest in 0.37) | Replay buffer and saving it, scene collection, OBS profile, media source, studio mode, transition and scene transition, filter, screenshot, splitting the recording file, chapter marker, refreshing a browser source, any OBS hotkey by its name, text of a source, projector | Studio mode, filter, media source, scene collection and profile, preview and program scenes, dropped frames and other statistics, lights that follow the state |
 
+## Version 0.39: still to be tried
+
+These parts were tested with stand-ins or with made up answers. Reports from users who have such equipment or accounts help the most.
+
+- Two real bases, two modules of one kind on one base, and moving backgrounds on two key modules
+- Sessions of Codex and Antigravity
+- Clips of NVIDIA, Medal and Game Bar
+- The same profiles on two computers through a cloud account. Signing in has been tried with real accounts
+- A real camera, Streamlabs Desktop, and the functions of Twitch during a stream
+- Sleep of the computer and work for many days
+
+## Version 0.40: small gaps and guides
+
+### Small gaps next to other programs for the hub
+
+Found by comparing the application with the original program and with HubDeck.
+
+- **Push to talk and push to mute** for sources of sound in OBS Studio and Streamlabs Desktop. Today only the microphone of Windows has it
+- **A clock with hands** as an ordinary clock on the dial, not only in the screen saver
+- **Opening the last clip from Twitch** with a key of its own, also long after it was made
+- **Favorite colors** next to every choice of a color
+- **Opening `.mhz` files with a double click**, for people who come from the original program
+- **Text to the left, in the middle or to the right** of a screen, next to the present choice of its height
+- **Own names of modules**, as bases already have
+
+### Documentation for users
+
+The architecture and the list of functions are described at length. Guides for users are missing.
+
+- Building a good profile: which functions fit keys, knobs and faders, colors, captions and light
+- Setting the modules up for a game, step by step
+- Claude and other assistants: how to connect them, what they can change and what is sent
+- Sharing profiles and themes, and adding them to the gallery
+- Weather, calendar, values from an address and from a command
+- What the application stores and sends, in a privacy page of its own
+- The original program and MasterHUB X side by side, with moving a profile over
+- More of the protocol notes: measured times, limits of the modules and how each fact was checked
+- One page that leads to all of the guides, and a code of conduct
+
+## Version 0.41: plugins
+
+- Stream Deck plugins with a library, and plugins in any language as separate processes
+- Reading and saving Stream Deck icon packs, also from the keys of one module or of all of them
+
 ## Later
 
-- **Stream Deck plugins** with a library, and plugins in any language as separate processes
-- **Screens**: a dial pet, small games
-- **Appearance**: ready looks of the dial, Stream Deck icon packs
-- **Profiles**: a profile for calls, a day mode, fitting a profile to the owned modules, a shared folder, a gallery, profiles made for installed programs, suggestions of actions, light on the key that is usually pressed next
+Without a version yet.
+
+- **Screens**: a dial pet, small games, ready looks of the dial
 - **Games**: more ready profiles and stores, a virtual joystick
-- **Streaming**: Streamlabs Desktop, Twitch (needs an account of the user)
-- **Other AI providers**: ChatGPT (Codex), Gemini (Antigravity) and Muse (Muse Code) next to Claude, both for notifications of their sessions and as the assistant. Each uses the official program of the provider and the account of the user
-- **Hardware**: two modules of the same kind, starting again after a failure
+- **Light**: Philips Hue, Elgato Key Light and Govee over the local network, without Home Assistant
 - MIDI, OSC and MQTT, a wider local API, a command line
 - macOS and Linux
 
@@ -75,7 +117,7 @@ Available since version 0.26 and described in [api.md](api.md). It is turned off
 
 ## Not planned for now
 
-- Separate integrations for each lighting brand. Home Assistant and MQTT cover them together.
+- Separate integrations for more lighting brands than those listed under "Later". Home Assistant and MQTT cover them together.
 - A light theme of the window, a start guide, and collecting data about the use of the application.
 - Unofficial user tokens and other ways around the security of programs.
 

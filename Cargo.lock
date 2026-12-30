@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "action-engine"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,12 +12,13 @@ dependencies = [
 
 [[package]]
 name = "action-executor-windows"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "action-engine",
  "serde",
  "serde_json",
  "url",
+ "webview2-com",
  "windows",
  "windows-core",
 ]
@@ -462,10 +463,20 @@ dependencies = [
 
 [[package]]
 name = "claude-link"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "cloud-client"
+version = "0.39.0"
+dependencies = [
+ "base64 0.23.1",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -1404,7 +1415,7 @@ version = "0.1.0"
 
 [[package]]
 name = "hardware-transport-windows"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "ctrlc",
  "hardware-core",
@@ -1460,7 +1471,7 @@ dependencies = [
 
 [[package]]
 name = "home-assistant"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "action-engine",
  "serde",
@@ -1939,11 +1950,11 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "live-scenes"
-version = "0.38.0"
+version = "0.39.0"
 
 [[package]]
 name = "local-api"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1977,12 +1988,13 @@ dependencies = [
 
 [[package]]
 name = "masterhub-x-app"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "action-engine",
  "action-executor-windows",
  "base64 0.23.1",
  "claude-link",
+ "cloud-client",
  "home-assistant",
  "jpeg-encoder",
  "live-scenes",
@@ -1993,11 +2005,13 @@ dependencies = [
  "serde",
  "serde_json",
  "spotify-client",
+ "streamlabs-client",
  "system-readings-windows",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "twitch-client",
  "windows-registry",
 ]
 
@@ -2386,7 +2400,7 @@ dependencies = [
 
 [[package]]
 name = "obs-client"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -2743,7 +2757,7 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "realistic-scenes"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "windows",
 ]
@@ -3216,7 +3230,7 @@ dependencies = [
 
 [[package]]
 name = "spotify-client"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -3236,6 +3250,16 @@ name = "static_vcruntime"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
+
+[[package]]
+name = "streamlabs-client"
+version = "0.39.0"
+dependencies = [
+ "action-engine",
+ "serde",
+ "serde_json",
+ "tungstenite",
+]
 
 [[package]]
 name = "string_cache"
@@ -3348,7 +3372,7 @@ dependencies = [
 
 [[package]]
 name = "system-readings-windows"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4003,6 +4027,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "twitch-client"
+version = "0.39.0"
+dependencies = [
+ "action-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "typeid"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4064,7 +4097,7 @@ dependencies = [
 
 [[package]]
 name = "usb-ports-windows"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "windows",
 ]

@@ -1,0 +1,110 @@
+{
+  "format": "masterhub-x-theme",
+  "version": 1,
+  "theme": {
+    "id": "gallery-mint",
+    "name": "Mint",
+    "parts": {
+      "background": true,
+      "keys": true,
+      "dial": true,
+      "lights": true
+    },
+    "background": {
+      "kind": "gradient",
+      "color": "#0d9488",
+      "color2": "#0b2a2a",
+      "angle": 135,
+      "shade": 35
+    },
+    "keys": {
+      "round": true,
+      "color": "#eafff6",
+      "textColor": "#eafff6"
+    },
+    "dial": {
+      "same": true,
+      "background": {
+        "kind": "none",
+        "color": "#2a2150",
+        "color2": "#0d0b18",
+        "angle": 135,
+        "shade": 35
+      }
+    },
+    "lights": {
+      "base": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      },
+      "knob-1": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      },
+      "knob-2": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      },
+      "knob-3": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      },
+      "fader-1": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      },
+      "fader-2": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      },
+      "fader-3": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      },
+      "fader-4": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      },
+      "fader-5": {
+        "effect": 10,
+        "color": "#00ffa0",
+        "color2": "#0060ff",
+        "reverse": false,
+        "brightness": 80,
+        "speed": 50
+      }
+    }
+  }
+}

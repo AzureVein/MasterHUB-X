@@ -1,3 +1,4 @@
+import { isDial } from './units';
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ClipboardPaste, Copy, CopyCheck, Paintbrush, Trash2 } from 'lucide-react';
 import { canSwap, clearControl, isEmptyControl, pasteControl, pasteLook, swapControls, type Clip } from './controls';
@@ -28,6 +29,8 @@ interface ControlToolsOptions {
   gesture: Gesture;
   /** The key that leads out of a folder. It cannot change. */
   back: string | null;
+  /** Modules with keys. */
+  modules: string[];
   onSelect: (control: string) => void;
   edit: EditProfile;
   notify: (message: string) => void;
@@ -36,7 +39,7 @@ interface ControlToolsOptions {
 }
 
 /** Copying, pasting, clearing and dragging of controls on the drawing of the modules. */
-export function useControlTools({ profile, pageId, enabled, selected, gesture, back, onSelect, edit, notify, drawing }: ControlToolsOptions) {
+export function useControlTools({ profile, pageId, enabled, selected, gesture, back, modules, onSelect, edit, notify, drawing }: ControlToolsOptions) {
   const [menu, setMenu] = useState<{ control: string; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ from: string; over: string | null; x: number; y: number } | null>(null);
   /** The key whose look goes to others. */
@@ -55,7 +58,7 @@ export function useControlTools({ profile, pageId, enabled, selected, gesture, b
   const paste = (control: string, look: boolean) => {
     if (!clip || locked(control)) return;
     const from = clip;
-    const chosen = control === selected ? gesture : menuSlots(profile.bindings.dial)[0] ?? 'press';
+    const chosen = control === selected ? gesture : menuSlots(profile.bindings[control])[0] ?? 'press';
     const change = (current: Profile) => look ? pasteLook(current, lookKey(control, chosen), from) : pasteControl(current, control, from, pageId, newId);
     // Checked first, so that the attempt does not land in the history. The change has to be the same one, with the same pages.
     const next = change(profile);
@@ -102,7 +105,7 @@ export function useControlTools({ profile, pageId, enabled, selected, gesture, b
   };
   const onPointerDown = (event: ReactPointerEvent) => {
     const from = enabled && event.button === 0 ? controlAt(event.target) : null;
-    if (!from || from === 'dial' || from === back || isEmptyControl(profile, from)) return;
+    if (!from || isDial(from) || from === back || isEmptyControl(profile, from)) return;
     const { clientX, clientY } = event;
     let over: string | null = null;
     let moving = false;
@@ -149,7 +152,7 @@ export function useControlTools({ profile, pageId, enabled, selected, gesture, b
       <hr />
       {item(t('Wyczyść'), 'Delete', Trash2, isEmptyControl(profile, menu.control), () => clear(menu.control))}
     </div>}
-    {copying && <CopyLookDialog from={copying} turn={turnOf(profile, 'keys')} back={back} drawing={drawing} onClose={() => setCopying(null)}
+    {copying && <CopyLookDialog from={copying} modules={modules.map((id) => ({ id, turn: turnOf(profile, id) }))} back={back} drawing={drawing} onClose={() => setCopying(null)}
       onAccept={(targets, whole) => edit((current) => copyLook(current, copying, targets, whole), { message: t('Skopiowano wygląd. Przyciski: {0}', targets.length) })} />}
     {drag && <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>{drawing(drag.from)}</div>}
   </>;

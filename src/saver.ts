@@ -1,3 +1,4 @@
+import { isDial } from './units.ts';
 import type { Face } from './ScreenFace.tsx';
 import { EFFECT, LIGHT_IDS } from './light.ts';
 import { DEFAULT_LIGHT } from './moduleLights.ts';
@@ -62,7 +63,7 @@ export function saverFaces(set: Saver, profile: Profile, now: number, half: bool
   const small = saver.date ? KEYS.filter((key) => texts[key] && !/^[\d:]+$/.test(texts[key])) : [];
   const day = small.length ? Object.entries(texts).find(([key]) => Number(key) > Math.min(...small) && Number(key) < Math.max(...small)) : undefined;
   const face = (control: string): Face => {
-    const dial = control === 'dial';
+    const dial = isDial(control);
     const key = Number(control.split('-')[1]) - 1;
     const wall = background.kind === 'image' || isScene(background) ? wallOf(background, control, keysTurn) : undefined;
     const sign = dial ? undefined : texts[key];

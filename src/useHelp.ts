@@ -9,13 +9,14 @@ import type { Face } from './ScreenFace';
 import type { Action, Profile } from './types';
 import type { LiveStates } from './useHardware';
 import { levelFace } from './volumeNotice';
-import { turnOf } from './orientation';
+import { pickLocal, type Hub } from './hubs';
+import { useEach } from './useHubs';
 
 /** Where the level of the lent value comes from. */
 const LENT = 'dial-lent';
 
 /** What the modules do on their own: programs on the free knobs, and the value that a held key lends to the dial. */
-export function useHelp(view: Profile, names: NameLookup, live: LiveStates, { lights }: ModuleLevels, style: MomentStyle, notify: (message: string) => void) {
+export function useHelp(views: Profile[], hubs: Hub[], turn: number, names: NameLookup, live: LiveStates, { lights }: ModuleLevels, style: MomentStyle, notify: (message: string) => void) {
   const [caught, setCaught] = useState<CaughtPrograms>({});
   const [lent, setLent] = useState<Action | null>(null);
   useEffect(() => {
@@ -24,10 +25,9 @@ export function useHelp(view: Profile, names: NameLookup, live: LiveStates, { li
     stop.catch((error) => notify(errorText(error)));
     return () => { void stop.then((unlisten) => unlisten()); };
   }, [notify]);
-  const turn = turnOf(view, 'dial');
   const level = lent?.type === 'moduleBrightness' ? lights : live[LENT]?.value;
-  const lentFace = useMemo((): Face | undefined => lent ? levelFace(lent, (lent.type === 'appVolume' || lent.type === 'obsVolume' || lent.type === 'haLevel' ? paramText(lent, names) : undefined) ?? actionName(lent.type), turn, level, style) : undefined, [lent, level, turn, style]);
-  return { shown: useMemo(() => withCaught(view, caught), [view, caught]), lentFace };
+  const lentFace = useMemo((): Face | undefined => lent ? levelFace(lent, (lent.type === 'appVolume' || lent.type === 'obsVolume' || lent.type === 'streamlabsVolume' || lent.type === 'camera' || lent.type === 'haLevel' ? paramText(lent, names) : undefined) ?? actionName(lent.type), turn, level, style) : undefined, [lent, level, turn, style]);
+  return { shown: useEach(views, (view) => [view, caught, hubs], (view, index) => withCaught(view, pickLocal(hubs, index, caught))), lentFace };
 }
 
 /** Whether the windows are hidden by the action for when somebody comes in. */

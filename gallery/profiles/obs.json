@@ -1,0 +1,294 @@
+{
+  "format": "masterhub-x-profiles",
+  "version": 1,
+  "profiles": [
+    {
+      "id": "gallery-obs",
+      "name": "OBS Studio",
+      "orientation": "landscape",
+      "rows": 2,
+      "moduleOrder": [
+        "dial",
+        "knobs",
+        "keys",
+        "faders",
+        "roller"
+      ],
+      "moduleGap": 18,
+      "bindings": {
+        "dial": {
+          "turn": {
+            "type": "obsScenes",
+            "param": "Na wizji"
+          },
+          "press": {
+            "type": "obsStats",
+            "param": "Zgubione klatki"
+          }
+        },
+        "knob-1": {
+          "turn": {
+            "type": "volume",
+            "param": "Aktywny program"
+          }
+        },
+        "knob-2": {
+          "turn": {
+            "type": "microphone"
+          },
+          "press": {
+            "type": "mute",
+            "param": "Przełącz"
+          }
+        },
+        "knob-3": {
+          "turn": {
+            "type": "brightness",
+            "param": "Wszystkie ekrany"
+          }
+        },
+        "fader-1": {
+          "turn": {
+            "type": "volume",
+            "param": "Cały system"
+          }
+        },
+        "fader-2": {
+          "turn": {
+            "type": "volume",
+            "param": "Aktywny program"
+          }
+        },
+        "fader-3": {
+          "turn": {
+            "type": "otherVolume"
+          }
+        },
+        "fader-4": {
+          "turn": {
+            "type": "microphone"
+          }
+        },
+        "fader-5": {
+          "turn": {
+            "type": "brightness",
+            "param": "Wszystkie ekrany"
+          }
+        },
+        "roller-1": {
+          "turn": {
+            "type": "scroll",
+            "param": "W pionie"
+          }
+        },
+        "roller-2": {
+          "turn": {
+            "type": "turnDesktop"
+          }
+        },
+        "button-1": {
+          "press": {
+            "type": "record",
+            "param": "Przełącz"
+          }
+        },
+        "button-2": {
+          "press": {
+            "type": "recordPause"
+          }
+        },
+        "button-3": {
+          "press": {
+            "type": "stream",
+            "param": "Przełącz"
+          }
+        },
+        "button-4": {
+          "press": {
+            "type": "replayBuffer",
+            "param": "Przełącz"
+          }
+        },
+        "button-5": {
+          "press": {
+            "type": "replaySave"
+          }
+        },
+        "button-6": {
+          "press": {
+            "type": "virtualCamera",
+            "param": "Przełącz"
+          }
+        },
+        "button-7": {
+          "press": {
+            "type": "obsStudio",
+            "param": "Przełącz"
+          }
+        },
+        "button-8": {
+          "press": {
+            "type": "obsSplit"
+          }
+        },
+        "button-9": {
+          "press": {
+            "type": "obsChapter"
+          }
+        },
+        "button-10": {
+          "press": {
+            "type": "mute",
+            "param": "Przełącz"
+          }
+        },
+        "button-11": {
+          "press": {
+            "type": "stopSounds"
+          }
+        },
+        "button-12": {
+          "press": {
+            "type": "play"
+          }
+        },
+        "button-13": {
+          "press": {
+            "type": "stopwatch"
+          }
+        },
+        "button-14": {
+          "press": {
+            "type": "windows"
+          }
+        },
+        "button-15": {
+          "press": {
+            "type": "away"
+          }
+        }
+      },
+      "looks": {},
+      "pages": [],
+      "programs": [
+        "obs64.exe"
+      ],
+      "programPages": {},
+      "dialMenu": false,
+      "theme": "ember",
+      "lights": {},
+      "screens": {},
+      "createdAt": 0
+    }
+  ],
+  "macros": [],
+  "themes": [
+    {
+      "id": "ember",
+      "name": "Żar",
+      "parts": {
+        "background": true,
+        "keys": true,
+        "dial": true,
+        "lights": true
+      },
+      "background": {
+        "kind": "gradient",
+        "color": "#f59e0b",
+        "color2": "#c2410c",
+        "angle": 135,
+        "shade": 35
+      },
+      "keys": {
+        "round": true,
+        "filled": true,
+        "color": "#ffffff"
+      },
+      "dial": {
+        "same": true,
+        "background": {
+          "kind": "none",
+          "color": "#2a2150",
+          "color2": "#0d0b18",
+          "angle": 135,
+          "shade": 35
+        }
+      },
+      "lights": {
+        "base": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-1": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-2": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-3": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-1": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-2": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-3": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-4": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-5": {
+          "effect": 10,
+          "color": "#ffa000",
+          "color2": "#ff2000",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        }
+      }
+    }
+  ],
+  "rules": []
+}

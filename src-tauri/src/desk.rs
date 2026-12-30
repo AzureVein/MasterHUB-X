@@ -6,11 +6,15 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 use tauri::{ipc::Response, AppHandle, Emitter, State};
 
 /// Tells the window which sheet takes all keys, or that it goes away.
 pub const SHEET: &str = "action-sheet";
 const STILL: (i32, i32) = (960, 600);
+/// Long enough for a movement that comes back.
+const AVATAR_LENGTH: Duration = Duration::from_secs(8);
+const AVATAR_GAP: Duration = Duration::from_millis(33);
 
 #[derive(Default)]
 pub struct Desk { pictures: Mutex<Option<LivePictures>>, wanted: Arc<Mutex<Vec<(String, View)>>>, clips: Mutex<Option<ClipKeeper>> }
@@ -18,7 +22,7 @@ pub struct Desk { pictures: Mutex<Option<LivePictures>>, wanted: Arc<Mutex<Vec<(
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> { value.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
 
 /// The window reads BMP files.
-fn address(picture: &executor::Picture) -> String { format!("data:image/bmp;base64,{}", STANDARD.encode(picture.file())) }
+pub fn address(picture: &executor::Picture) -> String { format!("data:image/bmp;base64,{}", STANDARD.encode(picture.file())) }
 
 /// The setting of a key, with two lines when it shows a part.
 fn view(param: &str, part: bool) -> Option<View> {
@@ -54,6 +58,20 @@ pub fn get_still(source: String) -> Result<Response, String> {
 }
 
 #[tauri::command(async)]
+pub fn has_muse() -> bool { executor::has_muse() }
+
+/// The size, the time of one picture and their number, and then the pictures. One that stands still comes once.
+#[tauri::command(async)]
+pub fn film_muse_avatar() -> Result<Response, String> {
+    let (film, pencil) = executor::film_avatar(AVATAR_LENGTH, AVATAR_GAP)?;
+    // A busy computer takes fewer pictures, and the movement has to keep its speed.
+    let gap = AVATAR_LENGTH.as_millis() as u32 / (film.len() as u32).max(1);
+    let mut answer: Vec<u8> = [executor::AVATAR, gap, film.len() as u32, u32::from(pencil)].iter().flat_map(|number| number.to_le_bytes()).collect();
+    for picture in &film { answer.extend_from_slice(picture.pixels()); }
+    Ok(Response::new(answer))
+}
+
+#[tauri::command(async)]
 pub fn count_screens() -> usize { executor::screen_count() }
 
 /// The lines of a set, as the action keeps them.
@@ -65,6 +83,12 @@ pub struct WindowEntry { id: String, program: String, title: String }
 
 #[tauri::command(async)]
 pub fn list_windows() -> Vec<WindowEntry> { executor::open_windows().into_iter().map(|window| WindowEntry { id: window.id.to_string(), program: window.program, title: window.title }).collect() }
+
+#[derive(Serialize)]
+pub struct TabEntry { id: String, program: String, title: String, active: bool }
+
+#[tauri::command(async)]
+pub fn list_tabs() -> Vec<TabEntry> { executor::browser_tabs().into_iter().map(|tab| TabEntry { id: tab.id, program: tab.program, title: tab.title, active: tab.active }).collect() }
 
 #[derive(Clone, Serialize)]
 struct ClipEntry { kind: &'static str, title: String, picture: Option<String>, pinned: bool }

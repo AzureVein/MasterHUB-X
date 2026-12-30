@@ -96,6 +96,13 @@
 - **Foldery i strony przycisków.** Przycisk otwiera kolejny układ 15 przycisków, a foldery można zagnieżdżać.
 - **Dial z wieloma funkcjami**: obrót wybiera funkcję, a naciśnięcie ją uruchamia.
 - **Korba**: to, co raz zrobisz na klawiaturze, powtarza każdy krok Diala, a obrót w drugą stronę to cofa.
+- **Strony obrotem**: pokrętło, rolka albo Dial przechodzi po stronach, a ich zakładki można przeciągać w dowolnej kolejności.
+- **Dwie strony klawisza**: dwuklik lub przytrzymanie odwraca przycisk na inny obrazek, zegar albo wskaźnik.
+- **Zapamiętanie miejsca**: przytrzymany pusty przycisk dostaje stronę, folder albo program, który masz przed sobą. Strona, która nadal jest otwarta, wraca we własnej karcie.
+- **Profile, które same pasują**: osobny na czas rozmowy, gotowe dla zainstalowanych programów i z galerii. Każdy można dopasować do posiadanych modułów.
+- **Podpowiedzi akcji** i wypełnianie nimi wolnych przycisków, a na życzenie ramka na przycisku, który zwykle naciskasz jako następny.
+- **Tryb nocny**: ciemniejsze moduły i osobny motyw, z przycisku albo o stałych godzinach.
+- **Zapis w chmurze**: profile, makra, motywy, reguły i ustawienia na Twoim koncie Dysku Google, OneDrive albo Dropboksa po jednym logowaniu, takie same na wszystkich komputerach.
 - **Wygodne układanie**: elementy można przeciągać, kopiować i wklejać między stronami i profilami.
 - **Funkcje programów po nazwie**: 379 funkcji 21 programów, na przykład Excela, Teams, Photoshopa i DaVinci Resolve, oraz gotowe profile dla nich.
 - **Jedna wyszukiwarka** (Ctrl+F) przycisków, akcji, makr i ustawień.
@@ -143,8 +150,11 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 - **Gry**: zainstalowane gry z okładkami na przyciskach (Steam, Epic Games, GOG i Xbox) oraz gotowe profile, które włączają się razem z grą.
 - **OBS Studio**: nagrywanie, stream, bufor powtórek, wirtualna kamera, sceny, źródła i ich głośność. Przyciski pokazują rzeczywisty stan.
 - **Home Assistant**: urządzenia, sceny, skrypty i czujniki na przyciskach, pokrętłach, suwakach i Dialu.
+- **Twitch**: widzowie, czas transmisji i obserwujący na przyciskach, wiadomości i tryby czatu, znaczniki, klipy, reklamy oraz tytuł z kategorią jednym naciśnięciem.
+- **Streamlabs Desktop**: transmisja, nagrywanie, bufor powtórek, tryb studia, sceny, źródła i ich głośność.
+- **Kamera internetowa**: zoom, jasność, ostrość i ciepło na pokrętłach, z podglądem na Dialu podczas kręcenia, oraz zapamiętane ustawienia na przycisku.
 - **Spotify**: polubienia, playlisty z okładkami, kolejka i urządzenia.
-- **Claude**: stan sesji Claude Code na ekranach, odpowiadanie z przycisków i Dialu, gotowe polecenia, nowe sesje i przerywanie na przyciskach, limit subskrypcji, układanie profili przez Claude i asystent w oknie. Domyślnie wyłączone, wymaga Claude Code na tym komputerze.
+- **Claude, ChatGPT i Gemini**, każde jako osobna integracja: stan sesji Claude Code, Codex i Antigravity na ekranach, odpowiadanie z przycisków i Dialu, gotowe polecenia, nowe sesje i przerywanie na przyciskach, limity Claude i ChatGPT, układanie profili przez Claude i asystent w oknie, którego dostawcę zmienisz też pokrętłem. Domyślnie wyłączone. Działa przez oficjalne programy dostawców na tym komputerze i Twoje konta w nich. Awatar z aplikacji Muse może się poruszać na Dialu.
 - **WhatsApp**: czat z wybranym numerem i gotową wiadomością, skróty aplikacji i liczba nieprzeczytanych czatów na przycisku. Działa z aplikacją WhatsApp dla Windows, bez logowania.
 - **Żądania HTTP** z przycisku oraz [lokalne API](docs/api.md) dla innych programów. API jest domyślnie wyłączone.
 - **Profile z oryginalnego MasterHUB** (pliki `.mhz`): akcje, foldery, obrazki i oświetlenie.
@@ -154,6 +164,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 - **Automatyczne kopie zapasowe** z przywracaniem oraz pliki profili do przeniesienia na inny komputer.
 - **Moduły jak na bazie**: aplikacja pokazuje każdy moduł tam, gdzie stoi, także obrócony. Moduły można podłączać i odłączać w dowolnym momencie.
 - **Aktualizacje** instalowane dopiero po potwierdzeniu, z listą zmian. Można wrócić do poprzedniej wersji.
+- **Powrót do pracy** po awarii programu, odłączeniu modułu i wybudzeniu komputera.
 - **Praca w tle** z ikoną przy zegarze i opcjonalnym startem razem z Windows.
 
 | Motywy | Oświetlenie |
@@ -194,6 +205,15 @@ Odnośniki zawsze prowadzą do najnowszej wersji. Cała podstawka została wydru
 2. Wybierz **Pokaż informacje połączenia** i skopiuj hasło serwera.
 3. W MasterHUB X otwórz **Integracje > OBS Studio**, włącz połączenie i wklej hasło.
 
+## Połączenie z Twitchem
+
+Otwórz **Integracje > Twitch**, wybierz **Zaloguj kontem Twitch** i potwierdź w przeglądarce. Strona pokazuje ten sam kod co MasterHUB X. Przycisk **Odłącz** w tym samym miejscu usuwa logowanie z komputera.
+
+## Połączenie ze Streamlabs Desktop
+
+1. W Streamlabs Desktop otwórz **Ustawienia > Remote Control**, pokaż kod QR, a potem szczegóły połączenia pod nim. Skopiuj **API Token**.
+2. W MasterHUB X otwórz **Integracje > Streamlabs Desktop**, włącz połączenie i wklej token.
+
 ## Najczęstsze pytania
 
 **Czy muszę odinstalować oprogramowanie Cooler Master?**
@@ -206,7 +226,7 @@ MasterHUB X nie zapisuje firmware ani żadnych ustawień w modułach. Polecenia,
 Tak. Wyeksportuj je do pliku `.mhz` i wczytaj w **Ustawieniach**. Aplikacja wypisze, co trzeba ustawić ponownie.
 
 **Czy program wysyła jakieś dane?**
-Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję. Po połączeniu ze Spotify łączy się też ze Spotify. Funkcje WhatsApp tylko otwierają odnośniki aplikacji, naciskają jej skróty i odczytują liczbę z jej ikony na pasku zadań. Numer i wiadomość z przycisku są zapisane w profilu. W integracji z Claude stan sesji i limity subskrypcji zostają na tym komputerze, a układanie profili i asystent przekazują do Claude nazwy i zawartość profili przez Twoje Claude Code, bez wpisywanych tekstów i żądań HTTP. Pobieranie ikon i sprawdzanie wersji można wyłączyć.
+Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję i pokazać galerię, gdy ją otworzysz. Po zalogowaniu do Dysku Google, OneDrive albo Dropboksa trzyma na tym koncie Twoje profile, makra, motywy, reguły i ustawienia. Ma tam dostęp tylko do własnych plików, a nie do reszty dysku. Po połączeniu ze Spotify łączy się też ze Spotify. Po połączeniu z Twitchem pyta Twitcha o Twój kanał, tylko o to, co jest na ekranach, i wysyła to, co naciśniesz. Ze Streamlabs Desktop łączy się wyłącznie na tym komputerze. Obraz z kamery widać na Dialu, nie jest zapisywany ani wysyłany. Funkcje WhatsApp tylko otwierają odnośniki aplikacji, naciskają jej skróty i odczytują liczbę z jej ikony na pasku zadań. Numer i wiadomość z przycisku są zapisane w profilu. W integracji z Claude stan sesji i limity subskrypcji zostają na tym komputerze, a układanie profili i asystent przekazują do Claude nazwy i zawartość profili przez Twoje Claude Code, bez wpisywanych tekstów i żądań HTTP. Pobieranie ikon i sprawdzanie wersji można wyłączyć.
 
 **Dlaczego Windows pokazuje ostrzeżenie podczas instalacji?**
 Instalator nie jest podpisany płatnym certyfikatem. Powstaje z tego repozytorium w [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).

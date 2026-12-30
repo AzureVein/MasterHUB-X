@@ -1,0 +1,290 @@
+{
+  "format": "masterhub-x-profiles",
+  "version": 1,
+  "profiles": [
+    {
+      "id": "gallery-office",
+      "name": "Office work",
+      "orientation": "landscape",
+      "rows": 2,
+      "moduleOrder": [
+        "dial",
+        "knobs",
+        "keys",
+        "faders",
+        "roller"
+      ],
+      "moduleGap": 18,
+      "bindings": {
+        "dial": {
+          "turn": {
+            "type": "volume",
+            "param": "Cały system"
+          },
+          "press": {
+            "type": "song"
+          }
+        },
+        "knob-1": {
+          "turn": {
+            "type": "volume",
+            "param": "Aktywny program"
+          }
+        },
+        "knob-2": {
+          "turn": {
+            "type": "microphone"
+          },
+          "press": {
+            "type": "mute",
+            "param": "Przełącz"
+          }
+        },
+        "knob-3": {
+          "turn": {
+            "type": "zoom"
+          }
+        },
+        "fader-1": {
+          "turn": {
+            "type": "volume",
+            "param": "Cały system"
+          }
+        },
+        "fader-2": {
+          "turn": {
+            "type": "volume",
+            "param": "Aktywny program"
+          }
+        },
+        "fader-3": {
+          "turn": {
+            "type": "otherVolume"
+          }
+        },
+        "fader-4": {
+          "turn": {
+            "type": "microphone"
+          }
+        },
+        "fader-5": {
+          "turn": {
+            "type": "brightness",
+            "param": "Wszystkie ekrany"
+          }
+        },
+        "roller-1": {
+          "turn": {
+            "type": "scroll",
+            "param": "W pionie"
+          }
+        },
+        "roller-2": {
+          "turn": {
+            "type": "turnDesktop"
+          }
+        },
+        "button-1": {
+          "press": {
+            "type": "copy"
+          }
+        },
+        "button-2": {
+          "press": {
+            "type": "paste"
+          }
+        },
+        "button-3": {
+          "press": {
+            "type": "clips"
+          }
+        },
+        "button-4": {
+          "press": {
+            "type": "undo"
+          }
+        },
+        "button-5": {
+          "press": {
+            "type": "redo",
+            "param": "Ctrl + Y"
+          }
+        },
+        "button-6": {
+          "press": {
+            "type": "windows"
+          }
+        },
+        "button-7": {
+          "press": {
+            "type": "tabs"
+          }
+        },
+        "button-8": {
+          "press": {
+            "type": "desktop",
+            "param": "Następny"
+          }
+        },
+        "button-9": {
+          "press": {
+            "type": "desktop",
+            "param": "Pokaż pulpit"
+          }
+        },
+        "button-10": {
+          "press": {
+            "type": "screenshot",
+            "param": "Wybrany fragment"
+          }
+        },
+        "button-11": {
+          "press": {
+            "type": "pomodoro",
+            "param": "25 5 15 4"
+          }
+        },
+        "button-12": {
+          "press": {
+            "type": "mute",
+            "param": "Przełącz"
+          }
+        },
+        "button-13": {
+          "press": {
+            "type": "away"
+          }
+        },
+        "button-14": {
+          "press": {
+            "type": "play"
+          }
+        },
+        "button-15": {
+          "press": {
+            "type": "lock"
+          }
+        }
+      },
+      "looks": {},
+      "pages": [],
+      "programs": [],
+      "programPages": {},
+      "dialMenu": false,
+      "theme": "forest",
+      "lights": {},
+      "screens": {},
+      "createdAt": 0
+    }
+  ],
+  "macros": [],
+  "themes": [
+    {
+      "id": "forest",
+      "name": "Las",
+      "parts": {
+        "background": true,
+        "keys": true,
+        "dial": true,
+        "lights": true
+      },
+      "background": {
+        "kind": "gradient",
+        "color": "#0f766e",
+        "color2": "#22c55e",
+        "angle": 135,
+        "shade": 35
+      },
+      "keys": {
+        "round": true,
+        "filled": true,
+        "color": "#ffffff"
+      },
+      "dial": {
+        "same": true,
+        "background": {
+          "kind": "none",
+          "color": "#2a2150",
+          "color2": "#0d0b18",
+          "angle": 135,
+          "shade": 35
+        }
+      },
+      "lights": {
+        "base": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-1": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-2": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "knob-3": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-1": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-2": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-3": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-4": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        },
+        "fader-5": {
+          "effect": 1,
+          "color": "#00ff30",
+          "color2": "#ff40a0",
+          "reverse": false,
+          "brightness": 80,
+          "speed": 50
+        }
+      }
+    }
+  ],
+  "rules": []
+}

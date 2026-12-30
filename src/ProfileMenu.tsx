@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, Copy, Download, Ellipsis, FolderInput, Gamepad2, Layers, Pencil, Plus, Search, Star, StarOff, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Copy, Download, Ellipsis, FolderInput, Gamepad2, Images, Layers, MonitorCheck, Pencil, Plus, Puzzle, Search, Star, StarOff, Trash2 } from 'lucide-react';
 import { t } from './i18n';
 import { freeName as findFreeName } from './names';
 import { GameDialog } from './GamePicker';
+import { InstalledDialog, type ReadyFor } from './InstalledDialog';
 import { KNOWN_GAMES, setOfGame } from './games';
 import { ActionIcon } from './icons';
 import { ruleName } from './programProfiles';
@@ -21,6 +22,11 @@ interface ProfileMenuProps {
   /** A profile with functions of a program. */
   onReady: (set: ProgramSet, name: string, game: boolean) => void;
   notify: (message: string) => void;
+  onGallery: () => void;
+  /** Ready profiles for the programs of this computer. */
+  onInstalled: (chosen: ReadyFor[]) => void;
+  /** Copies what the missing modules turn to those that are here. */
+  onFit: (profile: Profile) => void;
   onDuplicate: (profile: Profile, name: string) => void;
   onRename: (profile: Profile, name: string) => void;
   onGroup: (profile: Profile, group?: string) => void;
@@ -32,13 +38,14 @@ interface ProfileMenuProps {
 const groupsOf = (profiles: Profile[]) => [...new Set(profiles.flatMap(({ group }) => group ?? []))].sort((a, b) => a.localeCompare(b));
 
 /** The name of the open profile. Its menu lists all of them, with the options of each. */
-export function ProfileMenu({ profiles, active, onActivate, onAdd, onReady, onDuplicate, onRename, onGroup, onDefault, onExport, onDelete, notify }: ProfileMenuProps) {
+export function ProfileMenu({ profiles, active, onActivate, onAdd, onReady, onGallery, onInstalled, onFit, onDuplicate, onRename, onGroup, onDefault, onExport, onDelete, notify }: ProfileMenuProps) {
   const menu = useMenu();
   /** The list, the ready profiles, or the options of one profile. */
   const [view, setView] = useState<'list' | 'new' | { id: string }>('list');
   const [naming, setNaming] = useState<'new' | string | null>(null);
   const [grouping, setGrouping] = useState<Profile | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [installed, setInstalled] = useState(false);
   const [search, setSearch] = useState('');
   const groups = groupsOf(profiles);
   const wanted = search.trim().toLowerCase();
@@ -84,6 +91,8 @@ export function ProfileMenu({ profiles, active, onActivate, onAdd, onReady, onDu
         {view === 'new' && <>
           {back(t('Nowy profil'))}
           <button data-profile="empty" onClick={() => { show('list'); setNaming('new'); }}><Plus size={18} /><span>{t('Pusty profil')}</span></button>
+          <button data-field="installed-profiles" onClick={() => { menu.setOpen(false); setInstalled(true); }}><MonitorCheck size={18} /><span>{t('Dla Twoich programów')}</span></button>
+          <button data-field="gallery" onClick={() => { menu.setOpen(false); onGallery(); }}><Images size={18} /><span>{t('Z galerii')}</span></button>
           <hr />
           <p className="hint">{t('Gotowy profil ma na przyciskach najważniejsze funkcje programu i włącza się razem z nim.')}</p>
           {searchField(t('Szukaj programu lub gry'), () => { if (sets.length) pickReady(sets[0], false); else if (games.length) pickReady(games[0], true); })}
@@ -100,11 +109,13 @@ export function ProfileMenu({ profiles, active, onActivate, onAdd, onReady, onDu
           <button onClick={() => { const { id } = target; show('list'); setNaming(id); }}><Pencil size={18} /><span>{t('Zmień nazwę')}</span></button>
           <button onClick={run((item) => onDefault(item, !item.isDefault))} title={t('Włącza się po uruchomieniu i gdy wyjdziesz z programu, który ma swój profil.')}>{target.isDefault ? <StarOff size={18} /> : <Star size={18} />}<span>{target.isDefault ? t('Przestań używać jako domyślny') : t('Ustaw jako domyślny')}</span></button>
           <button onClick={run((item) => onDuplicate(item, freeName(t('{0} kopia', item.name))))}><Copy size={18} /><span>{t('Duplikuj')}</span></button>
+          <button data-field="fit-profile" onClick={run(onFit)} title={t('To, co obracają moduły, których nie masz, trafi też na te, które są podłączone. Nic nie znika.')}><Puzzle size={18} /><span>{t('Dopasuj do modułów')}</span></button>
           <button onClick={run(setGrouping)}><FolderInput size={18} /><span>{t('Przenieś do grupy')}</span></button>
           {onExport && <button onClick={run(onExport)}><Download size={18} /><span>{t('Zapisz do pliku')}</span></button>}
           {profiles.length > 1 && <><hr /><button className="danger" onClick={run(onDelete)}><Trash2 size={18} /><span>{t('Usuń profil')}</span></button></>}
         </>}
       </div>}
+      {installed && <InstalledDialog profiles={profiles} onAccept={onInstalled} onClose={() => setInstalled(false)} notify={notify} />}
       {choosing && <GameDialog onPick={(game) => pickReady(setOfGame(game), true)} onClose={() => setChoosing(false)} notify={notify} />}
       {grouping && <GroupDialog profile={grouping} groups={groups} onClose={() => setGrouping(null)} onAccept={(group) => { setGrouping(null); if (group !== grouping.group) onGroup(grouping, group); }} />}
     </div>

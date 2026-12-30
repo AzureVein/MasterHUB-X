@@ -1,4 +1,4 @@
-import type { ModuleId, ModulePlace } from './types.ts';
+import type { ModulePlace } from './types.ts';
 
 /** Cells of the Base 4×6 with the USB cable in the upper left corner. */
 const BASE = { columns: 6, rows: 4 };
@@ -9,11 +9,11 @@ export interface BaseLayout {
   columns: number;
   rows: number;
   base: Box;
-  modules: (Box & { id: ModuleId; turn: number })[];
+  modules: (Box & { id: string; turn: number })[];
 }
 
 /** Places the modules as they stand on the base. They may hang over its edge. `turn` is the turn of the base, clockwise in degrees. */
-export function layoutOnBase(places: { id: ModuleId; place: ModulePlace }[], turn: number): BaseLayout {
+export function layoutOnBase(places: { id: string; place: ModulePlace }[], turn: number): BaseLayout {
   const left = Math.min(1, ...places.map(({ place }) => place.column));
   const top = Math.min(1, ...places.map(({ place }) => place.row));
   const columns = Math.max(BASE.columns + 1, ...places.map(({ place }) => place.column + place.width)) - left;

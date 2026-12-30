@@ -12,6 +12,11 @@ export function countUses(profiles: Profile[], macros: Macro[], rules: Rule[]): 
   for (const { action } of rules) add(action);
   return uses;
 }
+/** Whether something on the modules does this. */
+export const usesAction = (profiles: Profile[], fits: (action: Action) => boolean): boolean => {
+  const found = (action?: Action): boolean => action !== undefined && (fits(action) || found(action.second));
+  return profiles.some((profile) => [profile, ...profile.pages].some((place) => Object.values(place.bindings).some((bindings) => Object.values(bindings).some(found))));
+};
 export const UsesContext = createContext<ActionUses>({});
 
 export const ORDERS = { name: 'Alfabetycznie', use: 'Najczęściej używane' } as const;

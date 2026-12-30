@@ -5,13 +5,22 @@ export const INTEGRATIONS = {
   obs: { name: 'OBS Studio', description: 'Nagrywanie, stream, sceny, źródła i dźwięk na przyciskach, pokrętłach i faderach.' },
   home: { name: 'Home Assistant', description: 'Światła, gniazdka, rolety, sceny i czujniki z Twojego domu.' },
   spotify: { name: 'Spotify', description: 'Odtwarzany utwór z okładką, polubienia, playlisty, kolejka i urządzenia.' },
-  claude: { name: 'Claude', description: 'Stan sesji Claude Code, odpowiedzi z przycisków, układanie profili i asystent.' },
+  claude: { name: 'Claude', description: 'Sesje Claude Code i aplikacji Claude, odpowiedzi z modułów, limity i asystent.' },
+  codex: { name: 'ChatGPT', description: 'Sesje Codex w aplikacji i w terminalu, zgody z modułów, limity i asystent.' },
+  gemini: { name: 'Gemini', description: 'Sesje Antigravity w aplikacji i w terminalu oraz asystent.' },
   whatsapp: { name: 'WhatsApp', description: 'Czaty z wybranymi osobami, skróty aplikacji i liczba nieprzeczytanych.' },
+  twitch: { name: 'Twitch', description: 'Widzowie, czat, klipy, znaczniki, reklamy oraz tytuł i kategoria transmisji.' },
+  streamlabs: { name: 'Streamlabs Desktop', description: 'Transmisja, nagrywanie, sceny, źródła i dźwięk w programie Streamlabs.' },
   api: { name: 'Lokalne API', description: 'Inne programy na tym komputerze mogą uruchamiać Twoje makra i zmieniać profile.' },
 } as const;
 export type IntegrationId = keyof typeof INTEGRATIONS;
 /** Actions of Windows that people look for in the integration. They work with other programs as well, and without a connection. */
 export const WORKS_WITH: Partial<Record<IntegrationId, ActionType[]>> = { spotify: ['song', 'play', 'previous', 'next', 'shuffle', 'repeat', 'seek'] };
+/** Functions of Claude that also work with the other providers, so they are on several lists. */
+export const SHARED_WITH: Partial<Record<IntegrationId, ActionType[]>> = {
+  codex: ['claudeSession', 'claudeAnswer', 'claudeLimit', 'assistant', 'claudeBrowse', 'assistantPick'],
+  gemini: ['claudeSession', 'assistant', 'claudeBrowse', 'assistantPick'],
+};
 export const INTEGRATION_IDS = Object.keys(INTEGRATIONS) as IntegrationId[];
 
 /** The recently used first, the newest at the top. The others by name. */

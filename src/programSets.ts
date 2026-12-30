@@ -29,9 +29,9 @@ export function findFunctions(text: string): { set: ProgramSet; item: ProgramFun
 export function programProfile(set: ProgramSet, id: string, current: Profile, all: Profile[], game = false): Profile {
   const others = Object.entries(current.bindings).filter(([control]) => !control.startsWith('button-'));
   const keys = set.functions.slice(0, KEYS).map((item, index): [string, Bindings] => [`button-${index + 1}`, { press: { ...functionAction(item), ...(game ? { game: true } : {}) } }]);
-  const { orientation, rows, moduleOrder, moduleGap, dialMenu, turns, theme, homeTheme, screens, group } = current;
+  const { orientation, rows, moduleOrder, moduleGap, dialMenu, dialMenus, turns, theme, homeTheme, screens, group } = current;
   return {
-    ...newProfile(id, nameOf(set)), ...structuredClone({ orientation, rows, moduleOrder, moduleGap, dialMenu, turns, theme, homeTheme, screens, group }),
+    ...newProfile(id, nameOf(set)), ...structuredClone({ orientation, rows, moduleOrder, moduleGap, dialMenu, dialMenus, turns, theme, homeTheme, screens, group }),
     bindings: Object.fromEntries([...structuredClone(others), ...keys]),
     looks: structuredClone(Object.fromEntries(Object.entries(current.looks).filter(([control]) => control.startsWith('dial')))),
     // A program that already has a profile stays with it.

@@ -1,5 +1,6 @@
 import { dialFunctions, dialSlot, isMenuSlot, lookKey, type DialState } from './dialMenu.ts';
 import { turnOf } from './orientation.ts';
+import { isDial, moduleWith, partOf } from './units.ts';
 import { DIAL_IDLE_IMAGE, actionTitle, defaultCaption, isTimer, keyColor, paramText, type NameLookup } from './model.ts';
 import type { Face } from './ScreenFace.tsx';
 import type { Action, Backdrop, Gesture, KeyLook, KeyStyle, Profile, Show, Skin, SongDetail } from './types.ts';
@@ -29,7 +30,7 @@ export interface ScreenContent {
 
 /** What the screen of a key or of the dial shows. It does not depend on what the control does, unless nothing was chosen. */
 export function screenContent(profile: Profile, control: string, state: DialState): ScreenContent {
-  const slot: Gesture = control === 'dial' ? dialSlot(profile, state) : 'press';
+  const slot: Gesture = isDial(control) ? dialSlot(profile, state, control) : 'press';
   const bindings = profile.bindings[control] ?? {};
   const look = profile.looks[lookKey(control, slot)] ?? {};
   const action = bindings[slot];
@@ -43,7 +44,7 @@ export function screenContent(profile: Profile, control: string, state: DialStat
 /** Timers that are not chosen for the screen. They cover the icon of another action once they are started. */
 export function hiddenTimers(profile: Profile, control: string, state: DialState): Gesture[] {
   const { show, timer } = screenContent(profile, control, state);
-  if (timer || (show && show.type !== 'icon') || (control === 'dial' && isMenuSlot(dialSlot(profile, state)))) return [];
+  if (timer || (show && show.type !== 'icon') || (isDial(control) && isMenuSlot(dialSlot(profile, state, control)))) return [];
   return (['press', 'double', 'hold'] as const).filter((gesture) => isTimer(profile.bindings[control]?.[gesture]));
 }
 
@@ -60,7 +61,7 @@ function themed({ background, keys, dial }: Skin, onDial: boolean): { style: Key
 }
 
 /** The style that the theme gives to a screen, under the changes made by hand. */
-export const themeStyle = (profile: Profile, control: string): KeyStyle => profile.skin ? themed(profile.skin, control === 'dial').style : {};
+export const themeStyle = (profile: Profile, control: string): KeyStyle => profile.skin ? themed(profile.skin, isDial(control)).style : {};
 
 /** Length of the bar on a key in pixels. A smaller step would not be seen. */
 const KEY_BAR = 64;
@@ -77,10 +78,10 @@ const NO_COVER = '#17131f';
 function tileFace(profile: Profile, control: string, song: Song, failed?: boolean): Face | undefined {
   const tile = tileOf(profile, control);
   if (!tile) return undefined;
-  const turn = turnOf(profile, 'keys');
+  const turn = turnOf(profile, moduleWith(control));
   const { side, onCover, ...part } = songPart(tile, song, Boolean(song.picture));
   const look: KeyLook = { ...themeStyle(profile, control), ...profile.looks[tile.anchor] };
-  const index = Number(control.slice(7)) - 1;
+  const index = partOf(control)!.element;
   const area = onCover ? keysWithin(tile, side, side, turn) : keysWithin(tile, tile.cols, tile.rows, turn);
   return {
     screen: 'key', turn, part, ...(song.picture ? { wall: spreadOver(song.picture, area, index, turn, onCover ? (song.playing ? 0 : PAUSED) : BEHIND_TEXT) } : { fill: NO_COVER }),
@@ -90,25 +91,25 @@ function tileFace(profile: Profile, control: string, song: Song, failed?: boolea
 
 /** Words that have come for a while. They take the whole screen, whatever the user has put on it. */
 function textFace(profile: Profile, control: string, { look, action }: ScreenContent, text: string, fill?: string): Face {
-  const dial = control === 'dial';
+  const dial = isDial(control);
   const style = { ...themeStyle(profile, control), ...look };
-  return { screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'), title: text, own: true, place: 'middle', ...(fill ? { fill } : {}), color: keyColor(action, look), font: style.font, textSize: style.textSize, ...(look.frame && look.frame !== 'none' ? { frame: look.frame } : {}), ...(style.round && !dial ? { round: true } : {}) };
+  return { screen: dial ? 'dial' : 'key', turn: turnOf(profile, moduleWith(control)), title: text, own: true, place: 'middle', ...(fill ? { fill } : {}), color: keyColor(action, look), font: style.font, textSize: style.textSize, ...(look.frame && look.frame !== 'none' ? { frame: look.frame } : {}), ...(style.round && !dial ? { round: true } : {}) };
 }
 
 const filledLook = (look: KeyLook, fill: (text: string) => string): KeyLook => look.label || look.on?.label || look.when ? { ...look, ...(look.when ? { when: look.when.map((item) => item.look.label ? { ...item, look: { ...item.look, label: fill(item.look.label) } } : item) } : {}), ...(look.label ? { label: fill(look.label) } : {}), ...(look.on?.label ? { on: { ...look.on, label: fill(look.on.label) } } : {}) } : look;
 
 /** Their picture comes from outside and takes the whole screen. */
-const WITH_COVER: Action['type'][] = ['spotifyPlay', 'windowView', 'screenPart', 'clips', 'game'];
+const WITH_COVER: Action['type'][] = ['spotifyPlay', 'windowView', 'screenPart', 'clips', 'game', 'tabs'];
 
 export function faceOf(profile: Profile, control: string, state: DialState, names: NameLookup, { widget, status, picture, failed, caption, note, song, cover: playlist, tint, bare, fill: fillIn, calls, met }: Live = {}): Face {
-  const tile = song && control !== 'dial' ? tileFace(profile, control, song, failed) : undefined;
+  const tile = song && !isDial(control) ? tileFace(profile, control, song, failed) : undefined;
   if (tile) return tile;
   const written = screenContent(profile, control, state);
   const content = fillIn ? { ...written, look: filledLook(written.look, fillIn) } : written;
   if (bare && caption && !content.show) return textFace(profile, control, content, caption, tint);
   // The look of a function that is on lies over the usual one.
   const chosen = (met === undefined ? undefined : content.look.when?.[met]?.look) ?? (status === 'on' ? content.look.on : undefined);
-  const dial = control === 'dial';
+  const dial = isDial(control);
   const { style, backdrop } = profile.skin ? themed(profile.skin, dial) : { style: {} as KeyStyle, backdrop: undefined };
   const usual: KeyLook = chosen ? { ...content.look, ...chosen, ...(chosen.image ? { animation: chosen.animation, placing: chosen.placing } : {}) } : content.look;
   const resting = dial && content.show?.type === 'song' && !song ? usual.idle : undefined;
@@ -122,7 +123,7 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const show = chosen?.show?.type === 'icon' && !widget && !playing ? chosen.show : content.show?.type === 'song' && !playing ? undefined : content.show;
   const silent = content.show?.type === 'song' && !playing && (!content.action || content.action.type === 'screen');
   const action = silent ? undefined : content.action;
-  const count = dial ? dialFunctions(profile).length : 0;
+  const count = dial ? dialFunctions(profile, control).length : 0;
   const icon = show?.type === 'icon' ? show : undefined;
   // A picture speaks for itself, so it gets an icon or a caption only when the user asked for one.
   const described = action && !look.image && (!show || icon) ? action : undefined;
@@ -135,12 +136,12 @@ export function faceOf(profile: Profile, control: string, state: DialState, name
   const noted = Boolean(name && note && described && !dial);
   const title = noted ? `${name}\n${note}` : name;
   const covered = Boolean(own.image || own.fill || tint || !backdrop);
-  const wall = !covered && (backdrop!.kind === 'image' || backdrop!.kind === 'scene') ? wallOf({ ...backdrop!, shade: isOn ? Math.min(85, backdrop!.shade + 40) : backdrop!.shade }, control, turnOf(profile, 'keys')) : undefined;
+  const wall = !covered && (backdrop!.kind === 'image' || backdrop!.kind === 'scene') ? wallOf({ ...backdrop!, shade: isOn ? Math.min(85, backdrop!.shade + 40) : backdrop!.shade }, control, turnOf(profile, moduleWith(control))) : undefined;
   const paint = (color: string) => isOn ? calm(color) : color;
   const fill = own.fill === 'none' || wall ? {} : tint && !own.fill && !own.image ? { fill: tint } : own.fill ? { fill: own.fill, ...(own.fill2 ? { fill2: own.fill2, ...(own.angle === undefined ? {} : { angle: own.angle }) } : {}) }
     : backdrop?.kind === 'color' ? { fill: paint(backdrop.color) } : backdrop?.kind === 'gradient' ? { fill: paint(backdrop.color), fill2: paint(backdrop.color2), angle: backdrop.angle } : {};
   return {
-    screen: dial ? 'dial' : 'key', turn: turnOf(profile, dial ? 'dial' : 'keys'),
+    screen: dial ? 'dial' : 'key', turn: turnOf(profile, moduleWith(control)),
     action: show || widget || cover ? undefined : described, icon: widget ? undefined : icon, widget, ...(picture && described && !icon && !widget ? { picture } : {}),
     ...(playing ? { song: { title: shows('title') ? playing.title : '', artist: shows('artist') || (shows('title') && !playing.title) ? playing.artist : '', playing: playing.playing, ...(hidden.length ? { track: `${playing.title}\n${playing.artist}` } : {}), ...(dial && look.song?.info !== undefined ? { info: look.song.info } : {}), ...(dial ? playing.liked === undefined || !shows('like') ? {} : { liked: playing.liked } : playing.liked ? { liked: true } : {}), ...(dial && shows('time') && playing.time && playing.time[1] > 0 ? { time: `${songTime(playing.time[0])} / ${songTime(playing.time[1])}` } : {}), ...(shows('bar') && playing.time && playing.time[1] > 0 ? { fraction: dial ? playing.time[0] / playing.time[1] : Math.round(playing.time[0] / playing.time[1] * KEY_BAR) / KEY_BAR } : {}) } } : {}),
     ...(look.filled ? { filled: true } : {}), ...(chosen ? { chosen: true } : {}), ...(calls ? { frame: calls } : frame && frame !== 'none' ? { frame } : {}),

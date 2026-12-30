@@ -72,8 +72,8 @@ export const scene = (shows, options, run, { before, first = 700, last = 1300 } 
 export const KEY = ['button-1', 'button-2', 'button-6', 'button-7', 'button-11', 'button-12'];
 
 /** A scene without a computer: all keys, the knobs and the dial, for functions that change the modules. */
-export const wide = (shows, { actions, other, pages, ...more }, run) => ({ shows, play: async (studio) => {
-  const look = { theme: 'violet', homeTheme: 'violet', looks: { dial: { show: { type: 'clock' } } } };
+export const wide = (shows, { actions, other, pages, sides, ...more }, run) => ({ shows, play: async (studio) => {
+  const look = { theme: 'violet', homeTheme: 'violet', looks: { dial: { show: { type: 'clock' } }, ...sides } };
   const s = await open(studio, { size: SIZE, css: CSS, ...more, profiles: [profile('a', 'Desk', actions, { ...look, pages }), ...(other ? [profile('b', 'Film', other, { ...look, theme: 'ember', homeTheme: 'ember' })] : [])] });
   await s.cut(await s.around('.base-grid', 0.06));
   await s.pass(600);

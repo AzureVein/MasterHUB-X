@@ -1,6 +1,8 @@
-import { MENU_LIMIT, isMenuSlot, lookKey, menuSlots, nextSlot } from './dialMenu.ts';
+import { isDial } from './units.ts';
+import { MENU_LIMIT, hasMenu, setMenuFlag, isMenuSlot, lookKey, menuSlots, nextSlot } from './dialMenu.ts';
 import { PAGE_TARGETS, ROOT_PAGE, pageKeys } from './keyPages.ts';
 import { ACTIONS, gesturesOf, hasScreen, mapParts, moduleOf } from './model.ts';
+import { backLook } from './sides.ts';
 import type { Action, Bindings, Gesture, KeyLook, KeyPage, Profile } from './types.ts';
 
 /** A copied control. The profile is there for the folders that the control opens. */
@@ -44,7 +46,8 @@ export function copyPage(source: Profile, pageId: string, target: Profile, name:
 /** Looks of the control: its own one and those of the functions of the dial. */
 const looksOf = (profile: Profile, control: string) => Object.entries(profile.looks).filter(([key]) => key === control || key.startsWith(`${control}:`));
 
-export const isEmptyControl = (profile: Profile, control: string) => isEmpty(profile.bindings[control] ?? {}) && !looksOf(profile, control).length;
+/** Without a function that turns it over a key has no other side, even if its look is still kept. */
+export const isEmptyControl = (profile: Profile, control: string) => isEmpty(profile.bindings[control] ?? {}) && looksOf(profile, control).every(([key]) => key === backLook(control));
 
 /**
  * Puts the copied control in the place of another one. Null when nothing of it works there.
@@ -53,7 +56,7 @@ export const isEmptyControl = (profile: Profile, control: string) => isEmpty(pro
 export function pasteControl(profile: Profile, control: string, { source, control: from }: Clip, parent: string, newId: () => string): Profile | null {
   const copied = source.bindings[from] ?? {};
   const own = profile.bindings[control] ?? {};
-  const fits = (action: Action) => (!ACTIONS[action.type].knobOnly || moduleOf(control) === 'knobs') && (!ACTIONS[action.type].display || hasScreen(control));
+  const fits = (action: Action) => (!ACTIONS[action.type].knobOnly || moduleOf(control) === 'knobs') && (!ACTIONS[action.type].keyOnly || moduleOf(control) === 'keys') && (!ACTIONS[action.type].display || hasScreen(control));
   const place = (gesture: Gesture, action?: Action): Profile | null => {
     if (!action || !fits(action)) return null;
     const { bindings, pages } = adopt({ [control]: { [gesture]: action } }, source, profile, parent, newId);
@@ -61,22 +64,22 @@ export function pasteControl(profile: Profile, control: string, { source, contro
     return { ...profile, pages: [...profile.pages, ...pages], bindings: { ...profile.bindings, [control]: { ...own, ...bindings[control] } } };
   };
   // A key becomes one more function of the dial.
-  if (control === 'dial' && from !== 'dial' && profile.dialMenu) {
+  if (!isDial(from) && hasMenu(profile, control)) {
     const slot = nextSlot(own);
     const added = menuSlots(own).length < MENU_LIMIT ? place(slot, copied.press ?? copied.turn) : null;
     const look = source.looks[from];
-    return added && look ? { ...added, looks: { ...added.looks, [lookKey('dial', slot)]: look } } : added;
+    return added && look ? { ...added, looks: { ...added.looks, [lookKey(control, slot)]: look } } : added;
   }
-  const both = control === 'dial' && from === 'dial';
+  const both = isDial(control) && isDial(from);
   const allowed = (gesture: string) => gesturesOf(control).some(([id]) => id === gesture) || (both && isMenuSlot(gesture));
   const replaced = (gesture: string) => gesturesOf(from).some(([id]) => id === gesture) || both;
   const { bindings, pages } = adopt({ [control]: Object.fromEntries(Object.entries(copied).filter(([gesture, action]) => allowed(gesture) && fits(action!))) }, source, profile, parent, newId);
-  const looks = hasScreen(control) && hasScreen(from) ? looksOf(source, from).filter(([key]) => both || key === from) : [];
+  const looks = hasScreen(control) && hasScreen(from) ? looksOf(source, from).filter(([key]) => both || key === from || (key === backLook(from) && moduleOf(control) === 'keys')) : [];
   if (isEmpty(bindings[control]) && !looks.length) return null;
   const kept = Object.fromEntries(Object.entries(own).filter(([gesture]) => !replaced(gesture)));
   const cleared = hasScreen(from) && hasScreen(control) ? withoutLooks(profile, control) : profile.looks;
   return {
-    ...profile, ...(both ? { dialMenu: source.dialMenu } : {}), pages: [...profile.pages, ...pages],
+    ...(both ? setMenuFlag(profile, control, hasMenu(source, from)) : profile), pages: [...profile.pages, ...pages],
     bindings: withoutEmpty({ ...profile.bindings, [control]: { ...kept, ...bindings[control] } as Bindings }),
     looks: { ...cleared, ...Object.fromEntries(looks.map(([key, look]) => [control + key.slice(from.length), look])) },
   };
@@ -107,6 +110,6 @@ export function swapControls(profile: Profile, a: string, b: string): Profile {
   return {
     ...profile,
     bindings: withoutEmpty({ ...profile.bindings, [a]: profile.bindings[b], [b]: profile.bindings[a] }),
-    looks: withoutEmpty({ ...profile.looks, [a]: profile.looks[b], [b]: profile.looks[a] }),
+    looks: withoutEmpty({ ...profile.looks, [a]: profile.looks[b], [b]: profile.looks[a], [backLook(a)]: profile.looks[backLook(b)], [backLook(b)]: profile.looks[backLook(a)] }),
   };
 }

@@ -15,6 +15,10 @@ export interface DeviceStatus {
   supported: boolean;
   state?: DeviceState;
   detail: string;
+  /** The same for this module every time it is connected. */
+  unit?: string | null;
+  /** `unit` of the base under it. */
+  hub?: string | null;
   /** Known only for a module on the base. */
   place?: ModulePlace | null;
 }
@@ -49,10 +53,12 @@ export type TurnSlot = 'turn-2' | 'turn-3' | 'turn-4';
 export type MenuSlot = `menu-${number}`;
 
 export type ActionType =
-  | 'app' | 'game' | 'keys' | 'text' | 'copyText' | 'scriptValue' | 'gauges' | 'stopSounds' | 'autoProfiles' | 'nextTurn' | 'turnInput' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
-  | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away' | 'shutdown' | 'placeWindow' | 'windowSet' | 'windows' | 'windowView' | 'peekWindow' | 'screenPart' | 'clips' | 'crank'
+  | 'app' | 'game' | 'keys' | 'text' | 'copyText' | 'scriptValue' | 'gauges' | 'stopSounds' | 'autoProfiles' | 'nightMode' | 'keepPlace' | 'nextTurn' | 'otherSide' | 'clipSave' | 'pageTurn' | 'turnInput' | 'macro' | 'folder' | 'web' | 'http' | 'script' | 'play' | 'song' | 'stop' | 'previous' | 'next' | 'shuffle' | 'repeat' | 'mute' | 'muteProgram' | 'soundDevice' | 'sound' | 'record' | 'recordPause' | 'stream' | 'virtualCamera' | 'replayBuffer' | 'replaySave' | 'scene' | 'sourceVisibility' | 'obsMute' | 'profile' | 'page' | 'keyFolder' | 'screen' | 'timer' | 'pomodoro' | 'weather' | 'calendar' | 'webValue' | 'stopwatch'
+  | 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | 'zoomIn' | 'zoomOut' | 'scrollUp' | 'scrollDown' | 'desktop' | 'screenshot' | 'lock' | 'sleep' | 'monitorInput' | 'moduleLight' | 'away' | 'shutdown' | 'placeWindow' | 'windowSet' | 'windows' | 'windowView' | 'peekWindow' | 'screenPart' | 'clips' | 'crank' | 'tabs' | 'tabTurn'
   | 'obsStudio' | 'obsPreview' | 'obsTransition' | 'obsScenes' | 'obsFilter' | 'obsCollection' | 'obsProfile' | 'obsMedia' | 'obsScreenshot' | 'obsSplit' | 'obsChapter' | 'obsRefresh' | 'obsHotkey' | 'obsText' | 'obsProjector' | 'obsStats'
-  | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume' | 'spotifyPick' | 'spotifyBrowse' | 'claudeSession' | 'claudeAnswer' | 'claudeBrowse' | 'claudePrompt' | 'claudePick' | 'claudeStop' | 'claudeNew' | 'claudeLimit' | 'whatsappChat' | 'whatsappKeys' | 'whatsappUnread'
+  | 'haSwitch' | 'haRun' | 'haShow' | 'haService' | 'haLevel' | 'spotifyLike' | 'spotifyAdd' | 'spotifyRemove' | 'spotifyPlay' | 'spotifyQueue' | 'spotifyDevice' | 'spotifyVolume' | 'spotifyPick' | 'spotifyBrowse' | 'claudeSession' | 'claudeAnswer' | 'claudeBrowse' | 'claudePrompt' | 'claudePick' | 'claudeStop' | 'claudeNew' | 'claudeLimit' | 'assistant' | 'assistantPick' | 'whatsappChat' | 'whatsappKeys' | 'whatsappUnread'
+  | 'camera' | 'cameraSet' | 'twitchViewers' | 'twitchChat' | 'twitchClear' | 'twitchMode' | 'twitchAd' | 'twitchMarker' | 'twitchClip' | 'twitchTitle'
+  | 'streamlabsRecord' | 'streamlabsStream' | 'streamlabsReplay' | 'streamlabsReplaySave' | 'streamlabsStudio' | 'streamlabsTransition' | 'streamlabsScene' | 'streamlabsSource' | 'streamlabsMute' | 'streamlabsVolume'
   | 'volume' | 'appVolume' | 'otherVolume' | 'microphone' | 'brightness' | 'monitorVolume' | 'moduleBrightness' | 'obsVolume' | 'scroll' | 'zoom' | 'timeline' | 'seek' | 'turnTrack' | 'turnUndo' | 'turnDesktop' | 'turnKeys';
 
 export interface Action {
@@ -67,12 +73,14 @@ export interface Action {
   reverse?: true;
   /** Only for a page and a folder of keys: a program that starts with it, as a command. */
   start?: string;
-  /** Goes to the window of a program that already runs, instead of starting it again. */
+  /** Goes to the window of a program that already runs, or to the tab of a page that is open, instead of starting it again. */
   running?: true;
   /** Only for a program on a key: the key tells whether it runs. */
   shows?: true;
   /** Only for shortcuts: keys go as from a physical keyboard, for games. */
   game?: true;
+  /** Only for a shortcut on a key: the keys stay down for as long as it is held. */
+  held?: true;
   /** Percent for one step of a knob, when the usual one does not fit. */
   step?: number;
   /** What every other press does instead. */
@@ -319,7 +327,7 @@ export interface Profile {
   name: string;
   orientation: Orientation;
   /** Clockwise turn of each module on the base, in degrees. Known only while the hardware is connected and never stored. */
-  turns?: Partial<Record<ModuleId, number>>;
+  turns?: Record<string, number>;
   /** Number of rows, or the places where the modules stand on the base. */
   rows: 1 | 2 | 'base';
   moduleOrder: ModuleId[];
@@ -342,6 +350,8 @@ export interface Profile {
   programPages: Record<string, string>;
   /** The dial has a list of functions instead of one for turning and one for pressing. */
   dialMenu: boolean;
+  /** The same for the next dials of one base, by their names. */
+  dialMenus?: string[];
   /** The lights of the theme, worked out for the open page. Stored only by versions before 0.30. */
   lights: Record<string, Light>;
   /** Screen brightness in percent. */

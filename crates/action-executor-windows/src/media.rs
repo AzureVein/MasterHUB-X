@@ -18,6 +18,15 @@ use windows::Storage::Streams::DataReader;
 
 /// They are shown before other programs, for example a film in a browser.
 const MUSIC_PROGRAMS: [&str; 9] = ["spotify", "zunemusic", "applemusic", "tidal", "deezer", "musicbee", "foobar2000", "itunes", "amazonmusic"];
+/// Parts of the ids of browsers. The number is the one of Firefox.
+const BROWSERS: [&str; 8] = ["chrome", "msedge", "firefox", "308046b0af4a39cb", "brave", "opera", "vivaldi", "chromium"];
+/// Parts of titles and addresses, and what kind of page they belong to. The first one counts, so YouTube Music is before YouTube.
+const SITES: [(&str, &str); 14] = [
+    ("youtube music", "music"), ("music.youtube", "music"), ("soundcloud", "music"), ("spotify", "music"), ("deezer", "music"), ("tidal", "music"), ("bandcamp", "music"), ("apple music", "music"),
+    ("youtube", "youtube"), ("twitch", "twitch"), ("facebook", "social"), ("instagram", "social"), ("tiktok", "social"), ("reddit", "social"),
+];
+/// The title of a tab may change later than the song.
+const TAB_CHANGES: Duration = Duration::from_secs(4);
 /// Players say for a moment between two songs that nothing plays.
 const BETWEEN_SONGS: Duration = Duration::from_millis(2500);
 /// The cover may come after the title.
@@ -48,6 +57,10 @@ pub struct Song {
     pub repeat: Option<&'static str>,
     /// Id of the player.
     pub player: String,
+    /// `music`, `browser` or `other`.
+    pub source: &'static str,
+    /// What kind of page plays in a browser: `music`, `youtube`, `twitch` or `social`. Nothing when it is not known.
+    pub site: Option<&'static str>,
 }
 
 impl Song {
@@ -62,6 +75,8 @@ pub struct MediaWatcher {
     /// Missing since then.
     no_cover: Option<Instant>,
     cover: Option<Vec<u8>>,
+    /// The page is looked for since then.
+    no_site: Option<Instant>,
 }
 
 impl MediaWatcher {
@@ -75,13 +90,18 @@ impl MediaWatcher {
         let pressed = PRESSED.lock().ok().and_then(|at| *at);
         let recent = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < BETWEEN_SONGS);
         if is_between(self.song.as_ref(), found.as_ref().map(|(song, _)| song)) && recent(self.heard) && !recent(pressed) { return false; }
-        let Some((song, properties)) = found else {
+        let Some((mut song, properties)) = found else {
             self.song = None;
             return self.cover.take().is_some();
         };
         if song.playing { self.heard = Some(Instant::now()); }
         let new = !self.song.as_ref().is_some_and(|known| known.is_same(&song));
-        if new { self.no_cover = Some(Instant::now()); }
+        if new { self.no_cover = Some(Instant::now()); self.no_site = Some(Instant::now()); }
+        // Tabs are read only until the page is known, because it takes longer than the rest.
+        song.site = if new { None } else { self.song.as_ref().and_then(|known| known.site) };
+        if song.source == "browser" && song.site.is_none() && self.no_site.is_some_and(|since| since.elapsed() < TAB_CHANGES) {
+            song.site = site_of(&song.player).or_else(|| site_of(&song.artist)).or_else(|| crate::tabs::tab_titles().iter().find_map(|tab| site_in(tab, &song.title)));
+        }
         self.song = Some(song);
         if self.no_cover.is_none_or(|since| since.elapsed() > COVER_COMES) { return false; }
         let cover = thumbnail(&properties);
@@ -112,9 +132,23 @@ fn manager() -> Option<Manager> {
 
 fn is_playing(session: &Session) -> bool { session.GetPlaybackInfo().and_then(|info| info.PlaybackStatus()).is_ok_and(|status| status == Status::Playing) }
 
-fn is_music(session: &Session) -> bool {
-    let program = session.SourceAppUserModelId().map(|id| id.to_string().to_lowercase()).unwrap_or_default();
-    MUSIC_PROGRAMS.iter().any(|name| program.contains(name))
+fn is_music(session: &Session) -> bool { source_of(&session.SourceAppUserModelId().map(|id| id.to_string()).unwrap_or_default()) == "music" }
+
+fn source_of(player: &str) -> &'static str {
+    let player = player.to_lowercase();
+    let is = |names: &[&str]| names.iter().any(|name| player.contains(name));
+    // A page kept as an application has its address in the id.
+    if is(&BROWSERS) || player.contains(".com-") { "browser" } else if is(&MUSIC_PROGRAMS) { "music" } else { "other" }
+}
+
+fn site_of(text: &str) -> Option<&'static str> { let text = text.to_lowercase(); SITES.iter().find(|(name, _)| text.contains(name)).map(|(_, site)| *site) }
+
+/// The name of the page stands after the title of what it plays. A page without a title for it gives its own one.
+fn site_in(tab: &str, title: &str) -> Option<&'static str> {
+    let title = title.trim();
+    if title.is_empty() { return None; }
+    let after = &tab[tab.find(title)? + title.len()..];
+    site_of(after).or_else(|| after.trim().is_empty().then(|| site_of(tab.rsplit([" - ", " | ", " • "].iter().copied().find(|mark| tab.contains(mark)).unwrap_or(" - ")).next().unwrap_or(tab))).flatten())
 }
 
 /// Music that plays, then anything that plays, then paused music, then what Windows itself would choose.
@@ -135,7 +169,8 @@ fn read() -> Option<(Song, Properties)> {
     let info = session.GetPlaybackInfo().ok();
     let shuffle = info.as_ref().and_then(|info| info.IsShuffleActive().ok()?.Value().ok());
     let repeat = info.as_ref().and_then(|info| info.AutoRepeatMode().ok()?.Value().ok()).map(|mode| match mode { RepeatMode::Track => "track", RepeatMode::List => "list", _ => "off" });
-    let mut song = Song { title, artist, playing, time: time(&session, playing), shuffle, repeat, player: text(session.SourceAppUserModelId()) };
+    let mut song = Song { title, artist, playing, time: time(&session, playing), shuffle, repeat, source: "", site: None, player: text(session.SourceAppUserModelId()) };
+    song.source = source_of(&song.player);
     if let Some(moved) = moved().as_ref() { song.time = moved.time(&song); }
     Some((song, properties))
 }
@@ -291,6 +326,21 @@ mod tests {
         assert!(!is_between(Some(&song("a", true)), Some(&song("a", false))));
         assert!(!is_between(Some(&song("a", false)), None));
         assert!(!is_between(None, None));
+    }
+
+    #[test]
+    fn a_player_says_what_it_is() {
+        assert_eq!(["Spotify.exe", "MSEdge", "308046B0AF4A39CB", "music.youtube.com-1A2B_x!App", "vlc.exe"].map(source_of), ["music", "browser", "browser", "browser", "other"]);
+    }
+
+    #[test]
+    fn the_page_is_known_by_the_end_of_its_title() {
+        let site = |tab: &str, title: &str| site_in(tab, title);
+        assert_eq!(site("(3) Song about Facebook - YouTube", "Song about Facebook"), Some("youtube"));
+        assert_eq!(site("Song | YouTube Music", "Song"), Some("music"));
+        assert_eq!([site("(3) Facebook", "(3) Facebook"), site("anna - Twitch", "anna")], [Some("social"), Some("twitch")]);
+        assert_eq!([site("Song - My page", "Song"), site("Other - YouTube", "Song"), site("YouTube", "")], [None; 3]);
+        assert_eq!(site_of("www.tiktok.com"), Some("social"));
     }
 
     #[test]

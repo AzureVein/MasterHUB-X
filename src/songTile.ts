@@ -1,3 +1,4 @@
+import { controlsIn, moduleWith } from './units.ts';
 import { PARENT_PAGE } from './keyPages.ts';
 import { turnOf } from './orientation.ts';
 import { t } from './i18n.ts';
@@ -40,23 +41,24 @@ export interface SongTile {
 }
 
 const indexOf = (control: string) => Number(/^button-(\d+)$/.exec(control)?.[1] ?? 0) - 1;
-const KEYS = Array.from({ length: 15 }, (_, index) => `button-${index + 1}`);
+const KEYS = controlsIn('keys');
 
 /** The tile of several keys that this key belongs to. The way back from a folder always stays visible. */
 export function tileOf(profile: Profile, control: string): SongTile | undefined {
   const index = indexOf(control);
   const { press } = profile.bindings[control] ?? {};
   if (index < 0 || (press?.type === 'page' && press.param === PARENT_PAGE)) return undefined;
-  const turn = turnOf(profile, 'keys');
+  const module = moduleWith(control);
+  const turn = turnOf(profile, module);
   const grid = keyGrid(turn);
-  const cell = keyCell(index, turn);
-  for (const anchor of KEYS) {
+  const cell = keyCell(index % KEYS.length, turn);
+  for (const anchor of controlsIn(module)) {
     const show = songShow(profile, anchor);
     if (!show) continue;
     const [cols, rows] = [Math.min(grid.cols, show.cols ?? 1), Math.min(grid.rows, show.rows ?? 1)];
     if (cols * rows === 1) continue;
     // Near the edge the tile moves back, so that it always has the chosen size.
-    const start = keyCell(indexOf(anchor), turn);
+    const start = keyCell(indexOf(anchor) % KEYS.length, turn);
     const [left, top] = [Math.min(start.col, grid.cols - cols), Math.min(start.row, grid.rows - rows)];
     const [col, row] = [cell.col - left, cell.row - top];
     if (col >= 0 && col < cols && row >= 0 && row < rows) return { anchor, cols, rows, col, row, left, top };

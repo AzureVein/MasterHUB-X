@@ -10,4 +10,4 @@ Please do not open a public issue. Use [private vulnerability reporting](https:/
 
 ## Scope
 
-MasterHUB X starts programs and scripts chosen by the user, simulates keyboard input, controls OBS Studio and Home Assistant through their WebSocket servers and Spotify through its Web API, sends HTTP requests, offers a local API that is turned off by default, and sends HID reports to connected modules. Reports are especially valuable when a way is found to trigger these functions without the user's intent, or to send a module a command outside the documented set.
+MasterHUB X starts programs and scripts chosen by the user, simulates keyboard input, controls OBS Studio, Home Assistant and Streamlabs Desktop through their WebSocket servers, and Spotify and Twitch through their web APIs, sets the webcam, sends HTTP requests, offers a local API that is turned off by default, and sends HID reports to connected modules. Reports are especially valuable when a way is found to trigger these functions without the user's intent, or to send a module a command outside the documented set.

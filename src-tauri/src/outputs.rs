@@ -51,8 +51,9 @@ impl Outputs {
     pub(crate) fn detach(&self) { self.current().transport = None; }
 
     /// Percent of the volume that each knob controls, for the lights that follow it.
-    pub(crate) fn set_knob_levels(&self, levels: [Option<u8>; 3]) {
-        self.set("levels-knobs".into(), &json!({ "kind": "levels", "data": { "device": "knobs", "levels": levels } }));
+    pub(crate) fn set_knob_levels(&self, module: u8, levels: [Option<u8>; 3]) {
+        let device = device_name("knobs", module);
+        self.set(format!("levels-{device}"), &json!({ "kind": "levels", "data": { "device": device, "levels": levels } }));
     }
 
     /// Whether some light moves with the music.
@@ -87,10 +88,10 @@ impl Outputs {
         if let (Some(transport), false) = (&current.transport, current.asleep) { send(transport, line); }
     }
 
-    /// One picture for all keys, which take their own ones back with the next `set_line`.
-    pub(crate) fn send_panel(&self, line: &str) {
+    /// One picture for all keys of a module, which take their own ones back with the next `set_line`.
+    pub(crate) fn send_panel(&self, module: u8, line: &str) {
         self.send_once(line);
-        self.current().covered.extend((1..=15).map(|key| format!("button-{key}")));
+        self.current().covered.extend((0..15).map(|key| key_name(module, key)));
     }
 
     pub(crate) fn set_line(&self, key: String, line: &str) {
@@ -127,11 +128,36 @@ fn send(transport: &SessionControl, line: &str) {
     }
 }
 
-/// Name of the screen in the UI: `dial` or `button-1`.
-fn screen(name: &str) -> Option<(&'static str, u8, u16)> {
-    if name == "dial" { return Some(("dial", 0, DIAL_SIZE)); }
-    let number: u8 = name.strip_prefix("button-")?.parse().ok()?;
-    (1..=15).contains(&number).then(|| ("keys", number - 1, KEY_SIZE))
+/// More modules of one kind have no numbers in the transport.
+const MODULES: u8 = 8;
+
+/// `keys` for the first module of its kind, `keys.2` for the next one, as in the transport.
+fn device_name(kind: &str, module: u8) -> String { if module == 0 { kind.into() } else { format!("{kind}.{}", module + 1) } }
+
+/// The number that `device_name` has added, from 0.
+pub(crate) fn module_of(device: &str) -> u8 { device.split_once('.').and_then(|(_, number)| number.parse::<u8>().ok()).map_or(0, |number| number.saturating_sub(1)) }
+
+/// Of a key from 0 on its module. The second module goes on with the numbers.
+pub(crate) fn key_name(module: u8, key: usize) -> String { format!("button-{}", usize::from(module) * 15 + key + 1) }
+
+/// The module of a key and its place there, both from 0.
+pub(crate) fn key_of(screen: &str) -> Option<(u8, usize)> {
+    let key = screen.strip_prefix("button-")?.parse::<usize>().ok()?.checked_sub(1)?;
+    (key < usize::from(MODULES) * 15).then_some(((key / 15) as u8, key % 15))
+}
+
+/// The number of a dial from 0. The first one is `dial`, the next one `dial-2`.
+pub(crate) fn dial_of(screen: &str) -> Option<u8> {
+    if screen == "dial" { return Some(0); }
+    let number = screen.strip_prefix("dial-")?.parse::<u8>().ok()?;
+    (2..=MODULES).contains(&number).then(|| number - 1)
+}
+
+/// The module, the place on it and the size of a screen of the UI.
+fn screen(name: &str) -> Option<(String, u8, u16)> {
+    if let Some(module) = dial_of(name) { return Some((device_name("dial", module), 0, DIAL_SIZE)); }
+    let (module, key) = key_of(name)?;
+    Some((device_name("keys", module), key as u8, KEY_SIZE))
 }
 
 /// Baseline JPEG with full colour resolution, as in the pictures sent by the original program.
@@ -149,9 +175,9 @@ fn encode(pixels: &[u8], width: u16, height: u16, best: u8) -> Result<Vec<u8>, S
 
 fn hex(bytes: &[u8]) -> String { bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut text, byte| { let _ = write!(text, "{byte:02x}"); text }) }
 
-/// One picture for the screens of all keys.
-pub(crate) fn encode_panel(pixels: &[u8], width: u16, height: u16, best: u8) -> Result<String, String> {
-    Ok(json!({ "kind": "panel", "data": { "jpeg": hex(&encode(pixels, width, height, best)?) } }).to_string())
+/// One picture for the screens of all keys of a module.
+pub(crate) fn encode_panel(module: u8, pixels: &[u8], width: u16, height: u16, best: u8) -> Result<String, String> {
+    Ok(json!({ "kind": "panel", "data": { "device": device_name("keys", module), "jpeg": hex(&encode(pixels, width, height, best)?) } }).to_string())
 }
 
 /// The command of a still picture for the transport.
@@ -220,7 +246,7 @@ mod tests {
     fn a_key_takes_its_picture_back_from_the_shared_one() {
         let outputs = Outputs::default();
         outputs.set_line("button-2".into(), "own");
-        outputs.send_panel("all");
+        outputs.send_panel(0, "all");
         assert!(outputs.current().covered.contains("button-2"));
         outputs.set_line("button-2".into(), "own");
         assert!(!outputs.current().covered.contains("button-2") && outputs.current().covered.len() == 14);
@@ -228,10 +254,12 @@ mod tests {
 
     #[test]
     fn screens_of_the_ui_match_the_hardware_slots() {
-        assert_eq!(screen("button-1"), Some(("keys", 0, 72)));
-        assert_eq!(screen("button-15"), Some(("keys", 14, 72)));
-        assert_eq!(screen("dial"), Some(("dial", 0, 240)));
-        for name in ["button-0", "button-16", "knob-1", ""] { assert_eq!(screen(name), None); }
+        assert_eq!(screen("button-1"), Some(("keys".into(), 0, 72)));
+        assert_eq!(screen("button-15"), Some(("keys".into(), 14, 72)));
+        assert_eq!(screen("dial"), Some(("dial".into(), 0, 240)));
+        assert_eq!((screen("button-16"), screen("button-45")), (Some(("keys.2".into(), 0, 72)), Some(("keys.3".into(), 14, 72))));
+        assert_eq!(screen("dial-2"), Some(("dial.2".into(), 0, 240)));
+        for name in ["button-0", "button-121", "knob-1", "dial-1", "dial-9", ""] { assert_eq!(screen(name), None); }
     }
 
     #[test]

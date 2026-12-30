@@ -27,9 +27,9 @@ fn name(path: &str) -> &str { path.rsplit('\\').next().unwrap_or(path) }
 
 impl Catch {
     /// `free` are knobs without their own turning, `taken` are file names of programs with their own control. Returns whether anything has changed.
-    pub fn hear(&mut self, sounds: &[Heard], free: &[&str], taken: &[String], now: Instant) -> bool {
+    pub fn hear(&mut self, sounds: &[Heard], free: &[impl AsRef<str>], taken: &[String], now: Instant) -> bool {
         let before = self.by.len();
-        self.by.retain(|knob, caught| free.contains(&knob.as_str()) && !taken.iter().any(|program| program == name(&caught.path)) && now.saturating_duration_since(caught.seen) < KEEPS);
+        self.by.retain(|knob, caught| free.iter().any(|own| own.as_ref() == knob) && !taken.iter().any(|program| program == name(&caught.path)) && now.saturating_duration_since(caught.seen) < KEEPS);
         let mut changed = self.by.len() != before;
         self.heard.retain(|path, _| sounds.iter().any(|sound| sound.loud && sound.path == *path));
         for sound in sounds {
@@ -43,7 +43,7 @@ impl Catch {
             let times = self.heard.entry(sound.path.clone()).or_default();
             *times = times.saturating_add(1);
             if *times < HEARD_TIMES { continue; }
-            let empty = || free.iter().filter(|knob| !self.by.contains_key(**knob));
+            let empty = || free.iter().map(AsRef::as_ref).filter(|knob: &&str| !self.by.contains_key(*knob));
             let home = self.home.get(&sound.path).and_then(|knob| empty().find(|empty| *empty == knob));
             let new = || empty().find(|knob| !self.home.values().any(|home| home == *knob));
             let Some(knob) = home.or_else(new).or_else(|| empty().next()).map(|knob| knob.to_string()) else { continue };

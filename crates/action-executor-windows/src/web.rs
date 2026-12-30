@@ -7,7 +7,7 @@ use windows::core::{w, Error, HSTRING, PCWSTR};
 use windows::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpCrackUrl, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpQueryOption, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
     URL_COMPONENTS, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_FLAG_SECURE, WINHTTP_INTERNET_SCHEME_HTTPS, WINHTTP_OPEN_REQUEST_FLAGS,
-    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_OPTION_URL, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_RETRY_AFTER, WINHTTP_QUERY_STATUS_CODE,
+    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_OPTION_URL, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_LOCATION, WINHTTP_QUERY_RETRY_AFTER, WINHTTP_QUERY_STATUS_CODE,
 };
 
 /// For the name of the server, the connection, sending and the answer, in milliseconds.
@@ -62,6 +62,10 @@ pub struct Answer {
     /// How long the server wants to be left alone, in seconds.
     pub retry_after: Option<u64>,
     pub content: Vec<u8>,
+    /// Where the server wants the next request.
+    pub location: Option<String>,
+    /// The content is longer than the limit, or came too slowly.
+    pub cut: bool,
     /// Where the content came from after redirects.
     address: String,
 }
@@ -73,7 +77,14 @@ fn request(method: &str, headers: &[String], address: &str, body: &str, limit: u
 }
 
 /// Reads at most `limit` bytes of the answer.
-pub fn exchange(method: &str, headers: &[String], address: &str, body: &str, limit: usize) -> Result<Answer, String> {
+pub fn exchange(method: &str, headers: &[String], address: &str, body: &str, limit: usize) -> Result<Answer, String> { exchange_with(method, headers, address, body, limit, TIMES, READING) }
+
+/// For big files, which may take minutes.
+pub fn exchange_file(method: &str, headers: &[String], address: &str, body: &str, limit: usize) -> Result<Answer, String> {
+    exchange_with(method, headers, address, body, limit, [5_000, 10_000, 30_000, 60_000], Duration::from_secs(300))
+}
+
+fn exchange_with(method: &str, headers: &[String], address: &str, body: &str, limit: usize, times: [i32; 4], reading: Duration) -> Result<Answer, String> {
     // The part after `#` is only for browsers.
     let address: Vec<u16> = address.split('#').next().unwrap_or_default().encode_utf16().collect();
     let mut parts = URL_COMPONENTS { dwStructSize: size_of::<URL_COMPONENTS>() as u32, dwHostNameLength: u32::MAX, dwUrlPathLength: u32::MAX, dwExtraInfoLength: u32::MAX, ..Default::default() };
@@ -89,7 +100,7 @@ pub fn exchange(method: &str, headers: &[String], address: &str, body: &str, lim
         let secure = if parts.nScheme == WINHTTP_INTERNET_SCHEME_HTTPS { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
 
         let session = Handle::new(WinHttpOpen(w!("MasterHUB-X"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0))?;
-        WinHttpSetTimeouts(session.0, TIMES[0], TIMES[1], TIMES[2], TIMES[3]).map_err(|error| failure(&error))?;
+        WinHttpSetTimeouts(session.0, times[0], times[1], times[2], times[3]).map_err(|error| failure(&error))?;
         let connection = Handle::new(WinHttpConnect(session.0, &host, parts.nPort, 0))?;
         let request = Handle::new(WinHttpOpenRequest(connection.0, &method, &path, PCWSTR::null(), PCWSTR::null(), std::ptr::null(), secure))?;
         // Otherwise Windows could sign in to a server in the local network with the account of the user.
@@ -104,16 +115,25 @@ pub fn exchange(method: &str, headers: &[String], address: &str, body: &str, lim
         let (mut pause, mut size) = (0u32, 4u32);
         let known = WinHttpQueryHeaders(request.0, WINHTTP_QUERY_RETRY_AFTER | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&raw mut pause).cast()), &mut size, std::ptr::null_mut()).is_ok();
 
-        let mut answer = Answer { status: status as u16, retry_after: known.then_some(pause.into()), content: Vec::new(), address: String::new() };
+        let mut letters = [0u16; 4096];
+        let mut size = size_of_val(&letters) as u32;
+        let known_place = WinHttpQueryHeaders(request.0, WINHTTP_QUERY_LOCATION, PCWSTR::null(), Some(letters.as_mut_ptr().cast()), &mut size, std::ptr::null_mut()).is_ok();
+        let location = known_place.then(|| String::from_utf16_lossy(&letters[..size as usize / 2]));
+
+        let mut answer = Answer { status: status as u16, retry_after: known.then_some(pause.into()), content: Vec::new(), location, cut: false, address: String::new() };
         if limit == 0 { return Ok(answer); }
         let mut part = vec![0u8; 16 * 1024];
         let started = Instant::now();
-        while answer.content.len() < limit && started.elapsed() < READING {
+        let mut whole = false;
+        // One byte more than the limit tells that there is more.
+        while answer.content.len() <= limit && started.elapsed() < reading {
             let mut read = 0;
             WinHttpReadData(request.0, part.as_mut_ptr().cast(), part.len() as u32, &mut read).map_err(|error| failure(&error))?;
-            if read == 0 { break; }
+            whole = read == 0;
+            if whole { break; }
             answer.content.extend_from_slice(&part[..read as usize]);
         }
+        answer.cut = !whole;
         answer.content.truncate(limit);
         let mut letters = [0u16; 2048];
         let mut size = size_of_val(&letters) as u32;

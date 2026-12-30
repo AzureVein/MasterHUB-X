@@ -46,7 +46,7 @@ test('functions tell what is still off', () => {
   assert.match(claudeProblem({ type: 'claudeAnswer' }, { ...CLAUDE_OFF, on: true }), /odpowiadanie/);
   assert.equal(claudeProblem({ type: 'claudeSession' }, { ...CLAUDE_OFF, on: true }), null);
   assert.equal(claudeProblem({ type: 'play' }, CLAUDE_OFF), null);
-  assert.deepEqual(loadSettings().claude, { profiles: false, assistant: false, commands: false });
+  assert.deepEqual(loadSettings().claude, { profiles: false, assistant: false, provider: 'claude', commands: false });
   assert.match(claudeProblem({ type: 'claudeLimit' }, { ...CLAUDE_OFF, on: true }), /limit/);
   assert.equal(claudeProblem({ type: 'claudeLimit' }, { ...CLAUDE_OFF, limits: true }), null);
   assert.equal(claudeProblem({ type: 'claudeNew' }, CLAUDE_OFF), null);

@@ -92,7 +92,7 @@ pub(crate) fn program_file(target: &str, arguments: &str) -> Option<String> {
 }
 
 /// The shell needs a single-threaded COM apartment, which a shared thread may not have.
-fn on_shell_thread<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) fn on_shell_thread<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     std::thread::spawn(move || {
         // SAFETY: COM is initialized and released on this thread only, after everything that uses it is gone.
         unsafe {

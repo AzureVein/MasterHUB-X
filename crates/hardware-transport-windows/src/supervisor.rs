@@ -41,8 +41,6 @@ pub struct WorkerUpdate {
 }
 
 pub struct ModuleStatus {
-    /// Only of a connected module.
-    pub path: Option<String>,
     pub connected: bool,
     pub state: DeviceState,
     pub detail: String,
@@ -67,7 +65,6 @@ pub trait Backend {
 }
 
 struct Slot {
-    product_id: u16,
     worker: Option<Box<dyn Worker>>,
     generation: u64,
     stopping: bool,
@@ -150,7 +147,6 @@ impl Supervisor {
         for device in &found {
             let is_new = !self.slots.contains_key(&device.path);
             let slot = self.slots.entry(device.path.clone()).or_insert_with(|| Slot {
-                product_id: device.product_id,
                 worker: None,
                 generation: 0,
                 stopping: false,
@@ -181,27 +177,11 @@ impl Supervisor {
         Ok(())
     }
 
-    /// State of a module type. With several units of one type the best one wins.
-    pub fn module(&self, product_id: u16) -> ModuleStatus {
-        let rank = |state: DeviceState| match state {
-            DeviceState::Offline => 0,
-            DeviceState::Error => 1,
-            DeviceState::Initializing => 2,
-            DeviceState::Ready => 3,
-        };
-        self.slots
-            .iter()
-            .filter(|(_, slot)| slot.product_id == product_id)
-            .max_by_key(|(_, slot)| rank(slot.state))
-            .map_or(
-                ModuleStatus { path: None, connected: false, state: DeviceState::Offline, detail: "Odłączony".into() },
-                |(path, slot)| ModuleStatus {
-                    path: (slot.worker.is_some() && !slot.stopping).then(|| path.clone()),
-                    connected: slot.worker.is_some() && !slot.stopping,
-                    state: slot.state,
-                    detail: slot.detail.clone(),
-                },
-            )
+    pub fn status(&self, path: Option<&str>) -> ModuleStatus {
+        path.and_then(|path| self.slots.get(path)).map_or(
+            ModuleStatus { connected: false, state: DeviceState::Offline, detail: "Odłączony".into() },
+            |slot| ModuleStatus { connected: slot.worker.is_some() && !slot.stopping, state: slot.state, detail: slot.detail.clone() },
+        )
     }
 
     pub fn stop_all(&mut self) {
@@ -304,8 +284,8 @@ mod tests {
         backend.unplug("keys");
         backend.last("keys").3.finished.set(true);
         supervisor.reap(now);
-        assert_eq!(supervisor.module(KEYS).state, DeviceState::Offline);
-        assert_eq!(supervisor.module(FADERS).state, DeviceState::Ready);
+        assert_eq!(supervisor.status(Some("keys")).state, DeviceState::Offline);
+        assert_eq!(supervisor.status(Some("faders")).state, DeviceState::Ready);
         assert!(backend.last("keys").3.joined.get());
 
         supervisor.scan(&mut backend, now + Duration::from_secs(1)).unwrap();
@@ -314,7 +294,7 @@ mod tests {
         assert_eq!(backend.starts("keys"), 2);
         assert_eq!(backend.starts("faders"), 1);
         assert!(backend.last("keys").2, "replugged device is hot-plugged");
-        assert_eq!(supervisor.module(KEYS).state, DeviceState::Initializing);
+        assert_eq!(supervisor.status(Some("keys")).state, DeviceState::Initializing);
     }
 
     #[test]
@@ -352,7 +332,7 @@ mod tests {
         for second in 1..5 {
             assert!(supervisor.scan(&mut backend, now + Duration::from_secs(second)).is_err());
         }
-        assert_eq!(supervisor.module(KEYS).state, DeviceState::Ready);
+        assert_eq!(supervisor.status(Some("keys")).state, DeviceState::Ready);
         assert!(!backend.last("keys").3.stop.get());
     }
 
@@ -364,9 +344,9 @@ mod tests {
         for second in 0..60 {
             supervisor.scan(&mut backend, now + Duration::from_secs(second)).unwrap();
         }
-        assert_eq!(supervisor.module(KEYS).state, DeviceState::Error);
-        assert_eq!(supervisor.module(KEYS).detail, "open");
-        assert!(!supervisor.module(KEYS).connected);
+        assert_eq!(supervisor.status(Some("keys")).state, DeviceState::Error);
+        assert_eq!(supervisor.status(Some("keys")).detail, "open");
+        assert!(!supervisor.status(Some("keys")).connected);
         assert!(backend.attempts < 15, "attempts={}", backend.attempts);
         backend.open_fails = false;
         supervisor.scan(&mut backend, now + Duration::from_secs(80)).unwrap();
@@ -381,7 +361,7 @@ mod tests {
         supervisor.reap(now);
         supervisor.scan(&mut backend, now + Duration::from_secs(1)).unwrap();
         supervisor.apply_update(ready("keys", old_generation));
-        assert_eq!(supervisor.module(KEYS).state, DeviceState::Initializing);
+        assert_eq!(supervisor.status(Some("keys")).state, DeviceState::Initializing);
     }
 
     #[test]

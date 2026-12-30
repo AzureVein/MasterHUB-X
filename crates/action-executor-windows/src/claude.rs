@@ -61,10 +61,10 @@ fn above(process: u32, all: &HashMap<u32, (u32, String)>) -> Vec<u32> {
     chain
 }
 
-/// The process of Claude Code that has started this one, and when it began. Installed with npm it runs as Node.
-pub fn claude_process() -> Option<(u32, u64)> {
+/// The process of the AI program that has started this one, and when it began. Installed with npm it may run as Node.
+pub fn ai_process(programs: &[&str]) -> Option<(u32, u64)> {
     let all = processes();
-    let id = above(std::process::id(), &all).into_iter().find(|id| { let name = &all[id].1; name.starts_with("claude") || name == "node.exe" })?;
+    let id = above(std::process::id(), &all).into_iter().find(|id| { let name = &all[id].1; programs.iter().any(|program| name.starts_with(program)) || name == "node.exe" })?;
     Some((id, started(id)?))
 }
 

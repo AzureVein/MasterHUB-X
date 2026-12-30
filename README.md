@@ -82,7 +82,7 @@
   </tr>
 </table>
 
-<p align="center"><b><a href="docs/features.md">See all 128 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
+<p align="center"><b><a href="docs/features.md">See all 157 functions, each with an animation</a></b><br><sub>Recorded from the application with sample data. The windows next to the modules are drawings.</sub></p>
 
 <details>
 <summary><b>Everything it does</b></summary>
@@ -97,9 +97,22 @@
 - **A dial with several functions**: turning chooses one and a press starts it.
 - **A knob with up to four functions**, for example the volume, the microphone and the brightness. A press goes to the next one, and the dial shows its name.
 - **The crank**: something done once on the keyboard is repeated by every step of the dial, and turning back undoes it.
+- **Pages by turning**: a knob, a roller or the dial goes through the pages, and their tabs can be dragged into any order.
+- **Two sides of a key**: a double press or a hold turns the key over to another picture, a clock or a gauge.
+- **Keep your place**: hold an empty key and it gets the page, the folder or the program in front of you. A page that is still open comes back in its own tab.
+- **Profiles that fit by themselves**: one for calls, ready ones for the programs on your computer and from the gallery. Each can be fitted to the modules you have.
+- **Suggestions of actions** that can also fill the free keys and, if you like, a frame around the key you usually press next.
+- **Night mode**: darker modules and a theme of its own, from a key or at set hours.
+- **Cloud storage**: profiles, macros, themes, rules and settings saved on your Google Drive, OneDrive or Dropbox account after one sign-in, and the same on all your computers.
 - **Easy arranging**: controls can be dragged, copied and pasted between pages and profiles.
 - **Functions of programs by name**: 379 functions of 21 programs, such as Excel, Teams, Photoshop and DaVinci Resolve, and ready profiles for them.
 - **One search** (Ctrl+F) for keys, actions, macros and settings.
+
+### Several modules
+
+- **Two or more bases at once**, each with its own name, layout and profile, or all with the same one. A base and its modules are recognized after they are plugged in elsewhere.
+- **Two modules of the same kind** on one base, each with its own functions.
+- **Changing the look of several keys together**, also on two modules.
 
 ### Sound
 
@@ -154,7 +167,10 @@ All of it is optional and off until it is turned on.
 - **OBS Studio**: recording, streaming, replay buffer, virtual camera, studio mode, scenes, transitions, filters, sources and their volume, screenshots and lost frames. The keys show the real state, and a ready set fits the scenes and sources that you have.
 - **Home Assistant**: devices, scenes, scripts and sensors on the keys, the knobs, the faders and the dial. The keys follow the state of the devices.
 - **Spotify**: liking the playing track, playlists with their covers on keys and chosen with the dial, the next track in the queue, and choosing the device that plays together with its volume.
-- **Claude**: the state of all open Claude Code sessions on the screens, answering questions from the keys and the dial, ready prompts, new sessions and interrupting on keys, the limit of the subscription, building profiles with Claude, and an assistant in the window. Off by default, and it needs Claude Code on the same computer.
+- **Twitch**: viewers, the time of the stream and followers on the keys, messages and modes of the chat, markers, clips, adverts, and a title with a category in one press.
+- **Streamlabs Desktop**: streaming, recording, the replay buffer, studio mode, scenes, sources and their volume. The keys show the real state.
+- **A webcam**: zoom, brightness, focus and warmth on knobs, with the picture on the dial while you turn, and remembered settings on a key.
+- **Claude, ChatGPT and Gemini**, each with an integration of its own: the state of all open sessions of Claude Code, Codex and Antigravity on the screens, answering questions from the keys and the dial, ready prompts, new sessions and interrupting on keys, the limits of Claude and ChatGPT, building profiles with Claude, and an assistant in the window, whose provider can be changed with a knob. Off by default. It works through the official programs of the providers on the same computer and with your accounts there. The application of Codex is enough. The application of Antigravity shows its sessions, and the assistant also needs its terminal version. The avatar of the Muse application can move on the dial.
 - **WhatsApp**: a chat with a chosen number and a prepared message, shortcuts of the app, and the number of unread chats on a key. It works with the WhatsApp app for Windows, without signing in to anything.
 - **HTTP requests** from a key, and a [local API](docs/api.md) for other programs. The API is off by default.
 - **Profiles from the original MasterHUB** (`.mhz` files): actions, folders, pictures and lighting.
@@ -164,6 +180,7 @@ All of it is optional and off until it is turned on.
 - **Automatic backups** that can be restored, and profile files for another computer.
 - **Modules as on the base**: the application shows each module where it stands, also when it is turned. Modules can be connected and disconnected at any time.
 - **Updates** that are installed only after a confirmation, with the changes shown first. It is possible to go back to the previous version.
+- **Coming back by itself** when the application fails, a module is unplugged or the computer wakes up.
 - **A test of the modules** that asks for every key, knob and fader and shows which ones do not answer.
 - **Work in the background**, with an icon next to the clock and an optional start with Windows.
 
@@ -229,6 +246,15 @@ Spotify requires every user of a program like this one to register an app of the
 2. Add `http://127.0.0.1:43125/callback` under **Redirect URIs**, save and copy the **Client ID**. The client secret is not needed.
 3. In MasterHUB X open **Integrations > Spotify**, paste the Client ID, choose **Connect** and sign in in the browser.
 
+## Connecting Twitch
+
+Open **Integrations > Twitch**, choose **Sign in with Twitch** and confirm in the browser. The page shows the same code as MasterHUB X. **Disconnect** in the same place removes the sign-in from the computer.
+
+## Connecting Streamlabs Desktop
+
+1. In Streamlabs Desktop open **Settings > Remote Control**, show the QR code and then the connection details below it. Copy the **API Token**.
+2. In MasterHUB X open **Integrations > Streamlabs Desktop**, turn the connection on and paste the token.
+
 ## FAQ
 
 **Do I have to uninstall the Cooler Master software?**
@@ -241,7 +267,7 @@ MasterHUB X never writes firmware, and it does not store anything in the modules
 Yes. Export them to a `.mhz` file and load it in **Settings**. The application lists what has to be set again.
 
 **Does it send any data?**
-There is no telemetry and no account. The application connects to a website only to load the icon of a page that you have put on a key, to addresses that you have entered in an HTTP request, and to GitHub to look for a new version. After you connect Spotify, it also talks to Spotify and loads the covers of your playlists from its servers. The WhatsApp functions only open links of the app, press its shortcuts and read the number on its taskbar icon. A phone number and a message put on a key are saved in the profile. With the Claude integration, the state of sessions and the limits of the subscription stay on this computer. Building profiles and the assistant send the names and the contents of your profiles to Claude through your own Claude Code; texts that a key types and HTTP requests are left out. The icons and looking for versions can be turned off.
+There is no telemetry and no account. The application connects to a website only to load the icon of a page that you have put on a key, to addresses that you have entered in an HTTP request, and to GitHub to look for a new version and to show the gallery when you open it. After you sign in to Google Drive, OneDrive or Dropbox, it keeps your profiles, macros, themes, rules and settings on that account. It has access only to its own files there and not to the rest of the drive. After you connect Spotify, it also talks to Spotify and loads the covers of your playlists from its servers. After you connect Twitch, it asks Twitch about your own channel, only for what is on a screen, and sends what you press. Streamlabs Desktop is reached only on this computer. The picture of the camera is shown on the dial and never saved or sent. The WhatsApp functions only open links of the app, press its shortcuts and read the number on its taskbar icon. A phone number and a message put on a key are saved in the profile. With the integration of Claude and other AI, the state of sessions and the limits stay on this computer. Building profiles sends the names and the contents of your profiles to Claude, and the assistant sends them to the provider that you have chosen, each through its own program; texts that a key types and HTTP requests are left out. The icons and looking for versions can be turned off.
 
 **Why does Windows show a warning during the installation?**
 The installer is not signed with a paid certificate. It is built from this repository by [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).
@@ -258,6 +284,8 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - Icons of websites are loaded from the home page of each site. Sites that need signing in or refuse programs may have no icon.
 - The realistic backgrounds need a graphics card with OpenGL 3.3. Without it a simpler background is shown instead.
 - Home Assistant with a certificate that Windows does not trust can be reached only at an `http://` address.
+- The functions of a webcam depend on the camera. Laptop cameras often have no zoom. The preview on the dial turns the light of the camera on, and it needs the permission of Windows for the camera.
+- Twitch allows adverts only on channels of partners and affiliates, and markers, clips and adverts only during a live stream. Changes made on Twitch itself appear on the keys within about half a minute.
 - The heart on the current track appears only when Spotify itself plays on this computer, and not for example its page in a browser. The volume of phones usually cannot be changed through Spotify.
 - A like changed in Spotify itself appears on a key within about two minutes, because Spotify limits how often a program may ask. Tracks can be removed only from playlists that the user may edit.
 - Claude waits up to 60 seconds for an answer from the modules. Its own question appears only after that time or after a hold on the dial. Questions with several answers at once and permissions for changes in files stay in the window of Claude. Commands do too, until you turn on allowing them on the dial. Long commands always stay there. In auto mode Claude asks for no permissions, and a question written in the plain text of the conversation cannot be answered with a key.
@@ -270,6 +298,8 @@ Choose **Settings > Report a problem**. The form opens with the versions and the
 - The address of a calendar gives access to that calendar and is stored in the profile without encryption. Do not share a file with such a profile. Google may refresh the content behind this address with a delay of several hours.
 - A value from an address is read without signing in. A service that needs a header with a key is not supported.
 - Last copied things, also the pinned ones, are kept only while a key for them is in the active profile, and they are gone after the application is closed. A password copied from a program that does not mark it as private is shown like any other text.
+- The sessions and the assistants of ChatGPT and Gemini were tried with stand-ins that follow the documentation of Codex and Antigravity. Of the real programs only finding them and the state of the account of Codex were checked. Some users report that the applications with a window do not always run hooks, and then their sessions are not shown. Prompts from keys and interrupting work only with Claude Code. Antigravity does not tell when it asks for a permission.
+- The avatar of Muse is recorded for eight seconds from the window of the application, which has to be open. It moves in the window for sharing the avatar, and the version that is shown there is recorded. The small avatar in the panel stands still, so the application moves it by itself.
 - Claude can be interrupted from a key only in a terminal. A prompt is sent only there as well. In the Claude app it is typed into the open conversation and waits for Enter. In the extensions for editors it does not work.
 - Claude Code tells the limits of the subscription only in a terminal and to the assistant, so they are as fresh as the last answer there.
 - The brightness of an external monitor can be set only if the monitor and its connection support DDC/CI.

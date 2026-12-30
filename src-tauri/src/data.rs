@@ -24,7 +24,7 @@ pub struct Data {
 
 /// Accepts only names that the UI makes, so a name never leads out of the folder.
 fn is_name(name: &str) -> bool {
-    [ORDER, "computer", "macros", "rules", "settings", "themes"].contains(&name)
+    [ORDER, "computer", "macros", "next", "rules", "settings", "themes"].contains(&name)
         || name.strip_prefix("profiles/").is_some_and(|id| (1..=80).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'))
 }
 
@@ -65,7 +65,7 @@ fn load(folder: &Path, now: u64) -> io::Result<Data> {
 }
 
 /// A file that was cut off by a power failure must not replace a complete one.
-fn write(folder: &Path, name: &str, content: &str) -> io::Result<()> {
+pub(crate) fn write(folder: &Path, name: &str, content: &str) -> io::Result<()> {
     let path = file(folder, name);
     if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
     let unfinished = folder.join("unfinished.tmp");

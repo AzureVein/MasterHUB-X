@@ -1,18 +1,21 @@
 import { Fragment, useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react';
-import { AppWindow, ArrowDownAZ, ArrowDownWideNarrow, Check, ChevronDown, Clock, FolderOpen, Hourglass, LayoutGrid, List, Monitor, Music, Search, TextCursorInput, Volume2, type LucideIcon } from 'lucide-react';
+import { AppWindow, ArrowDownAZ, ArrowDownWideNarrow, Check, ChevronDown, Clock, FolderOpen, Hourglass, LayoutGrid, List, Monitor, Music, Search, TextCursorInput, Volume2, WandSparkles, type LucideIcon } from 'lucide-react';
 import { ABOUT_WAIT, aboutAction } from './actionHelp';
 import { Hints } from './ActionHint';
 import { ORDERS, UsesContext, saveOrder, savedOrder, sortActions, type ActionOrder } from './actionOrder';
 import { locale, t } from './i18n';
 import { ActionIcon, IntegrationIcon } from './icons';
 import { INTEGRATIONS, INTEGRATION_IDS, orderByUse, recentIntegrations, rememberIntegration, type IntegrationId } from './integrations';
-import { ACTIONS, CATEGORIES, actionName, inLibrary } from './model';
+import { ACTIONS, CATEGORIES, actionName, actionTitle, inLibrary } from './model';
 import { phaseText } from './obs';
 import { PROGRAM_SETS, findFunctions, functionAction, nameOf, type ProgramFunction, type ProgramSet } from './programSets';
 import type { Action, ActionType } from './types';
 import { useMenu } from './ui';
 import { homePhaseText } from './home';
 import { spotifyPhaseText } from './spotify';
+import { streamlabsPhaseText } from './streamlabs';
+import { twitchPhaseText } from './twitch';
+import { StreamlabsContext, TwitchContext } from './useStreaming';
 import { ClaudeContext } from './useClaude';
 import { HomeContext } from './useHome';
 import { ObsContext } from './useObs';
@@ -31,6 +34,10 @@ const FOUND_LIMIT = 30;
 interface ActionLibraryProps {
   types: ActionType[];
   current?: ActionType;
+  /** What this place could do, the best first. */
+  suggested?: Action[];
+  /** Puts suggestions on all free keys of the page. */
+  onFill?: { count: number; run: () => void };
   /** A text to search for at the start. */
   startSearch?: string;
   onStarted?: () => void;
@@ -43,7 +50,7 @@ interface ActionLibraryProps {
 }
 
 /** A list of actions. Those of an integration are shown after choosing it or by the search, so that the list stays short. */
-export function ActionLibrary({ types, current, startSearch, onStarted, onPick, onWait, onDragStart, onDragEnd }: ActionLibraryProps) {
+export function ActionLibrary({ types, current, suggested = [], onFill, startSearch, onStarted, onPick, onWait, onDragStart, onDragEnd }: ActionLibraryProps) {
   const [picked, setPicked] = useState<string>(ALL);
   /** The integration of the selected action. It gives way to a choice of the user. */
   const [own, setOwn] = useState<IntegrationId>();
@@ -102,6 +109,10 @@ export function ActionLibrary({ types, current, startSearch, onStarted, onPick, 
         <OrderPicker order={order} onChange={(next) => { saveOrder(next); setOrder(next); }} />
       </div>
       <Hints className="actions">
+        {!wanted && category === ALL && suggested.length > 0 && <><h3>{t('Podpowiedzi')}</h3>
+          {suggested.map((action) => <button key={`${action.type}:${action.param}`} data-suggested={action.type} data-about={aboutAction(action.type)} draggable={Boolean(onDragStart)} onClick={() => onPick(action.type, action)} onDragStart={(event) => startDrag(event, action.type, action)} onDragEnd={onDragEnd}>
+            <ActionIcon action={action} /><span>{actionTitle(action)}{!action.name && action.param && ACTIONS[action.type].param?.options?.includes(action.param) && <small>{t(action.param)}</small>}</span></button>)}
+          {onFill && <button className="wide" data-field="fill-keys" onClick={onFill.run}><WandSparkles size={20} /><span>{t('Wypełnij wolne przyciski ({0})', onFill.count)}<small>{t('Dostaną kolejne podpowiedzi. Całość cofniesz jednym kliknięciem.')}</small></span></button>}</>}
         {waits && <button data-action="wait" data-about={t(ABOUT_WAIT)} onClick={onWait}><Hourglass size={20} /><span>{t('Czekaj')}</span></button>}
         {groups.map(({ title, items }) => <Fragment key={title}>{title && <h3>{t(title)}</h3>}{items.map((type) => (
           <button key={type} data-action={type} data-about={aboutAction(type)} draggable={Boolean(onDragStart)} aria-pressed={current === undefined ? undefined : current === type} onClick={() => pick(type)} onDragStart={(event) => startDrag(event, type)} onDragEnd={onDragEnd}>
@@ -162,7 +173,7 @@ function IntegrationPicker({ ids, sets, chosen, onChoose }: { ids: IntegrationId
   const { phase } = useContext(ObsContext);
   const [recent, setRecent] = useState(recentIntegrations);
   const [search, setSearch] = useState('');
-  const state: Partial<Record<IntegrationId, string>> = { obs: phaseText(phase), home: homePhaseText(useContext(HomeContext).phase), spotify: spotifyPhaseText(useContext(SpotifyContext).phase), claude: useContext(ClaudeContext).setup.on ? t('Włączone') : t('Wyłączone') };
+  const state: Partial<Record<IntegrationId, string>> = { obs: phaseText(phase), home: homePhaseText(useContext(HomeContext).phase), spotify: spotifyPhaseText(useContext(SpotifyContext).phase), twitch: twitchPhaseText(useContext(TwitchContext).phase), streamlabs: streamlabsPhaseText(useContext(StreamlabsContext).phase), claude: useContext(ClaudeContext).setup.on ? t('Włączone') : t('Wyłączone') };
   const inOrder = (items: Choice[]) => orderByUse(items, recent).map((id) => items.find((item) => item.id === id)!);
   const own = inOrder(ids.map((id) => ({ id, name: INTEGRATIONS[id].name, note: state[id], icon: <IntegrationIcon id={id} size={18} /> })));
   const programs = inOrder(sets.map((set) => ({ id: set.id, name: nameOf(set), icon: <ActionIcon action={{ type: 'keys', icon: set.icon }} size={18} /> })));

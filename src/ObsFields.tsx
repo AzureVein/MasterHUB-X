@@ -6,23 +6,25 @@ import { MEDIA_STEPS, MODE_SWITCH, MUTE_SWITCH, PROJECTORS, SOURCE_SWITCH, SPECI
 import type { Action } from './types';
 import { ObsContext } from './useObs';
 
-interface ChoiceProps { label: string; empty: string; value: string; names: string[]; onChange: (name: string) => void }
+interface ChoiceProps { /** The program has given its list. */ connected: boolean; /** For a name that the program does not have. */ gone: string; label: string; empty: string; value: string; names: string[]; onChange: (name: string) => void }
 
-/** A list from OBS. The chosen name stays on it also when OBS does not have it. Without OBS the name can be typed. */
-export function ObsChoice({ label, empty, value, names, onChange }: ChoiceProps) {
-  const connected = useContext(ObsContext).phase === 'connected';
+/** A list from OBS. */
+export const ObsChoice = (props: Omit<ChoiceProps, 'connected' | 'gone'>) => <NameChoice connected={useContext(ObsContext).phase === 'connected'} gone={'{0} (nie ma w OBS)'} {...props} />;
+
+/** A list from a program. The chosen name stays on it also when the program does not have it. Without a connection the name can be typed. */
+export function NameChoice({ connected, gone, label, empty, value, names, onChange }: ChoiceProps) {
   return (
     <label className="field"><span>{label}</span>
       {connected ? <div className="select"><select className="input" value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">{empty}</option>
-        {[...new Set([...names, ...(value ? [value] : [])])].map((name) => <option key={name} value={name}>{names.includes(name) ? name : t('{0} (nie ma w OBS)', name)}</option>)}
+        {[...new Set([...names, ...(value ? [value] : [])])].map((name) => <option key={name} value={name}>{names.includes(name) ? name : t(gone, name)}</option>)}
       </select><ChevronDown size={18} /></div>
         : <input className="input" value={value} onChange={(event) => onChange(event.target.value)} />}
     </label>
   );
 }
 
-const Switching = ({ label = t('Co zrobić'), value, options, onChange }: { label?: string; value: string; options: string[]; onChange: (option: string) => void }): ReactNode => (
+export const Switching = ({ label = t('Co zrobić'), value, options, onChange }: { label?: string; value: string; options: string[]; onChange: (option: string) => void }): ReactNode => (
   <label className="field"><span>{label}</span>
     <div className="select"><select className="input" value={value || options[0]} onChange={(event) => onChange(event.target.value)}>
       {options.map((option) => <option key={option} value={option}>{t(option)}</option>)}

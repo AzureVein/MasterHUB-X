@@ -1,6 +1,6 @@
 [package]
 name = "action-executor-windows"
-version = "0.38.0"
+version = "0.39.0"
 edition = "2021"
 license = "MIT"
 description = "Performs actions in Windows: programs, keys, sound"
@@ -11,6 +11,8 @@ url = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 windows-core = "0.62"
+# The same one that Tauri uses for the window.
+webview2-com = "0.39"
 windows = { version = "0.62", features = [
     "Devices_Enumeration",
     "Foundation",
@@ -27,6 +29,9 @@ windows = { version = "0.62", features = [
     "Graphics_DirectX",
     "Graphics_Capture",
     "Graphics",
+    "Graphics_Imaging",
+    "Media_Capture",
+    "Media_Capture_Frames",
     "Media_Control",
     "Media_Core",
     "Media_Playback",
@@ -38,6 +43,7 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
+    "Win32_Media_DirectShow",
     "Win32_Media_Audio_Endpoints",
     "Win32_Networking_WinHttp",
     "Win32_Security_Authorization",

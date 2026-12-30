@@ -1,5 +1,7 @@
 import type { DragEvent, KeyboardEvent, ReactNode } from 'react';
-import type { DialState } from './dialMenu';
+import { stateOf, type DialStates } from './deck';
+import { hasMenu } from './dialMenu';
+import { controlsIn, kindOfModule, onFirst } from './units';
 import { FaderLight, LightPath } from './LightGlow';
 import { faceOf } from './looks';
 import { controlName, defaultCaption, gestureFor, type NameLookup } from './model';
@@ -27,19 +29,24 @@ const UNASSIGNED = '#3a3550';
 export interface ArtProps {
   profile: Profile;
   live: LiveStates;
-  dialState: DialState;
+  dialStates: DialStates;
+  /** `keys`, or `keys.2` for the next one. */
+  module: string;
   content: Displays['live'];
   /** Shown on the dial for a moment instead of its own screen. */
-  notice?: Face;
+  notices: Record<string, Face>;
   /** All screens while the screen saver is on. */
   saver?: Record<string, Face>;
   selected: string | null;
+  /** Keys whose look changes together with the selected one. */
+  also?: string[];
   dragged: ActionType | null;
   dropTarget: string | null;
   /** The control that is being dragged to another place. */
   moved: string | null;
   names: NameLookup;
-  onSelect: (control: string) => void;
+  /** `more` adds the control to the selected ones. */
+  onSelect: (control: string, more?: boolean) => void;
   onDragOver: (control: string | null) => void;
   onDrop: (control: string) => void;
 }
@@ -96,14 +103,14 @@ function ring(x: number, y: number, radius: number) {
 
 /** One physical control: selects on click and accepts actions dropped on it. */
 function Control({ id, art, children }: { id: string; art: ArtProps; children: ReactNode }) {
-  const fits = art.dragged ? (id === 'dial' && art.profile.dialMenu) || gestureFor(id, art.dragged) !== undefined : false;
+  const fits = art.dragged ? hasMenu(art.profile, id) || gestureFor(id, art.dragged) !== undefined : false;
   const className = [
-    'control', art.selected === id ? 'selected' : '', art.dragged ? (fits ? 'fits' : 'unfit') : '', art.dropTarget === id ? 'drop' : '', art.moved === id ? 'moved' : '', art.selected !== id && art.selected?.startsWith('button-') && tileOf(art.profile, id)?.anchor === art.selected ? 'same-tile' : '',
+    'control', art.selected === id ? 'selected' : '', art.dragged ? (fits ? 'fits' : 'unfit') : '', art.dropTarget === id ? 'drop' : '', art.moved === id ? 'moved' : '', art.also?.includes(id) ? 'also' : '', art.selected !== id && art.selected?.startsWith('button-') && tileOf(art.profile, id)?.anchor === art.selected ? 'same-tile' : '',
   ].filter(Boolean).join(' ');
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    art.onSelect(id);
+    art.onSelect(id, event.ctrlKey);
   };
   const onDragOver = (event: DragEvent) => {
     if (!fits) return;
@@ -111,8 +118,8 @@ function Control({ id, art, children }: { id: string; art: ArtProps; children: R
     if (art.dropTarget !== id) art.onDragOver(id);
   };
   return (
-    <g role="button" tabIndex={0} aria-label={controlName(id)} aria-pressed={art.selected === id} data-control={id} className={className}
-      onClick={() => art.onSelect(id)} onKeyDown={onKeyDown}
+    <g role="button" tabIndex={0} aria-label={controlName(id)} aria-pressed={art.selected === id || Boolean(art.also?.includes(id))} data-control={id} className={className}
+      onClick={(event) => art.onSelect(id, event.ctrlKey)} onKeyDown={onKeyDown}
       onDragOver={onDragOver} onDragLeave={() => art.onDragOver(null)} onDrop={(event) => { event.preventDefault(); if (fits) art.onDrop(id); }}>
       {children}
     </g>
@@ -120,14 +127,14 @@ function Control({ id, art, children }: { id: string; art: ArtProps; children: R
 }
 
 /** Keeps the contents of a screen upright when the modules are rotated. */
-function Upright({ art, id, x, y, children }: { art: ArtProps; id: ModuleId; x: number; y: number; children: ReactNode }) {
+function Upright({ art, id, x, y, children }: { art: ArtProps; id: string; x: number; y: number; children: ReactNode }) {
   const turn = turnOf(art.profile, id);
   return <g transform={turn ? `rotate(${-turn} ${x} ${y})` : undefined}>{children}</g>;
 }
 
 const NAME_SIZE = 9;
 /** What the control does, written below it. The text stays below and upright when the module is turned. */
-function Name({ art, id, module, x, y, half: [width, height], room }: { art: ArtProps; id: string; module: ModuleId; x: number; y: number; /** Half of the width and height of the control. */ half: [number, number]; /** For the text, lengthwise and across the module. */ room: [number, number] }) {
+function Name({ art, id, module, x, y, half: [width, height], room }: { art: ArtProps; id: string; module: string; x: number; y: number; /** Half of the width and height of the control. */ half: [number, number]; /** For the text, lengthwise and across the module. */ room: [number, number] }) {
   const own = art.profile.bindings[id];
   const action = own?.turn ?? own?.press;
   if (!action) return null;
@@ -140,21 +147,22 @@ function Name({ art, id, module, x, y, half: [width, height], room }: { art: Art
 }
 
 function DialArt(art: ArtProps) {
-  const face = art.saver?.dial ?? art.notice ?? faceOf(art.profile, 'dial', art.dialState, art.names, art.content('dial'));
+  const [id] = controlsIn(art.module);
+  const face = art.saver?.[id] ?? art.notices[id] ?? faceOf(art.profile, id, stateOf(art.dialStates, id), art.names, art.content(id));
   const widget = face.widget;
-  const turns = !art.profile.dialMenu && art.profile.bindings.dial?.turn;
-  const live = art.live.dial;
+  const turns = !hasMenu(art.profile, id) && art.profile.bindings[id]?.turn;
+  const live = art.live[id];
   return (
     <>
       <Body size={ART_SIZE.dial} inset={7} />
-      <Control id="dial" art={art}>
+      <Control id={id} art={art}>
         <circle cx="82" cy="85" r="71" opacity=".5" />
         <circle cx="82" cy="82" r="71" fill="url(#art-ring)" />
         <path className="turning" d="M82 13V19" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" style={{ transform: `rotate(${(live?.turn ?? 0) * DEGREES_PER_STEP}deg)`, transformOrigin: '82px 82px' }} />
         <circle cx="82" cy="82" r="62.5" fill="#050409" />
         <circle cx="82" cy="82" r="60" fill={live?.pressed ? 'url(#art-key-pressed)' : 'url(#art-screen)'} />
         {!widget && !face.menu && !face.moment && !face.song && <path d={ring(82, 82, 50)} fill="none" stroke={turns ? ACCENT : UNASSIGNED} strokeWidth="4" strokeLinecap="round" />}
-        <Upright art={art} id="dial" x={82} y={82}><ScreenFace face={face} size={120} x={22} y={22} withImage /></Upright>
+        <Upright art={art} id={art.module} x={82} y={82}><ScreenFace face={face} size={120} x={22} y={22} withImage /></Upright>
         <circle className="outline" cx="82" cy="82" r="72" />
       </Control>
     </>
@@ -166,11 +174,11 @@ function KnobsArt(art: ArtProps) {
     <>
       <Body size={ART_SIZE.knobs} />
       {[[82, 46], [44, 110], [120, 110]].map(([x, y], index) => {
-        const id = `knob-${index + 1}`;
+        const id = controlsIn(art.module)[index];
         const live = art.live[id];
         return (
           <Control key={id} id={id} art={art}>
-            {art.profile.lights[id] && <LightPath id={id} light={art.profile.lights[id]} d={`M${x - 24} ${y}a24 24 0 1 1 48 0a24 24 0 1 1 -48 0`} position={live?.value == null ? undefined : live.value / 100} />}
+            {(art.profile.lights[id] ?? art.profile.lights[onFirst(id)]) && <LightPath id={id} light={(art.profile.lights[id] ?? art.profile.lights[onFirst(id)])} d={`M${x - 24} ${y}a24 24 0 1 1 48 0a24 24 0 1 1 -48 0`} position={live?.value == null ? undefined : live.value / 100} />}
             <path d={ring(x, y, 28)} fill="none" stroke="#0b0a10" strokeWidth="5" strokeLinecap="round" />
             <path d={ring(x, y, 28)} fill="none" stroke={art.profile.bindings[id]?.turn && live?.value == null ? ACCENT : UNASSIGNED} strokeWidth="3" strokeLinecap="round" />
             {!!live?.value && <path className="level" d={ring(x, y, 28)} pathLength="100" strokeDasharray={`${live.value} 200`} fill="none" stroke={ACCENT} strokeWidth="3" strokeLinecap="round" />}
@@ -180,7 +188,7 @@ function KnobsArt(art: ArtProps) {
             <circle cx={x} cy={y} r="16.5" fill={live?.pressed ? 'url(#art-key-pressed)' : 'url(#art-knob-top)'} />
             <path className="turning" d={`M${x} ${y - 14.5}v7`} stroke="#fff" strokeWidth="2.2" strokeLinecap="round" style={{ transform: `rotate(${(live?.turn ?? 0) * DEGREES_PER_STEP}deg)`, transformOrigin: `${x}px ${y}px` }} />
             <circle className="outline" cx={x} cy={y} r="33" />
-            <Name art={art} id={id} module="knobs" x={x} y={y} half={turnOf(art.profile, 'knobs') ? [31, 30] : [27, 25]} room={[66, 60]} />
+            <Name art={art} id={id} module={art.module} x={x} y={y} half={turnOf(art.profile, art.module) ? [31, 30] : [27, 25]} room={[66, 60]} />
           </Control>
         );
       })}
@@ -193,15 +201,15 @@ function KeysArt(art: ArtProps) {
     <>
       <Body size={ART_SIZE.keys} />
       {Array.from({ length: 15 }, (_, index) => {
-        const id = `button-${index + 1}`;
+        const id = controlsIn(art.module)[index];
         const x = 17 + (index % 5) * 54;
         const y = 28 + Math.floor(index / 5) * 60;
-        const face = art.saver?.[id] ?? faceOf(art.profile, id, art.dialState, art.names, art.content(id));
+        const face = art.saver?.[id] ?? faceOf(art.profile, id, stateOf(art.dialStates, id), art.names, art.content(id));
         return (
           <Control key={id} id={id} art={art}>
             <rect x={x - 1.5} y={y} width="53" height="52" rx="9" fill="#040307" />
             <rect x={x} y={y} width="50" height="48" rx="8" fill={art.live[id]?.pressed ? 'url(#art-key-pressed)' : 'url(#art-key)'} stroke="#4b475b" strokeWidth=".8" />
-            <Upright art={art} id="keys" x={x + 25} y={y + 24}>
+            <Upright art={art} id={art.module} x={x + 25} y={y + 24}>
               <ScreenFace face={face} size={48} x={x + 1} y={y} withImage />
             </Upright>
             <path d={`M${x + 8} ${y + 1.2}h34`} stroke="#fff" opacity=".25" strokeLinecap="round" />
@@ -218,14 +226,14 @@ function FadersArt(art: ArtProps) {
     <>
       <Body size={ART_SIZE.faders} />
       {[48, 106, 164, 222, 280].map((x, index) => {
-        const id = `fader-${index + 1}`;
+        const id = controlsIn(art.module)[index];
         const value = art.live[id]?.value;
         // The position is unknown until the fader is moved: the cap stays faint.
         const y = 128 - Math.max(0, Math.min(100, value ?? 0)) * 0.92;
         return (
           <Control key={id} id={id} art={art}>
             <rect x={x - 26} y="14" width="52" height="136" fill="transparent" />
-            {art.profile.lights[id] && <FaderLight id={id} light={art.profile.lights[id]} x={x} position={value == null ? undefined : value / 100} />}
+            {(art.profile.lights[id] ?? art.profile.lights[onFirst(id)]) && <FaderLight id={id} light={(art.profile.lights[id] ?? art.profile.lights[onFirst(id)])} x={x} position={value == null ? undefined : value / 100} />}
             <rect x={x - 3} y="21" width="6" height="122" rx="3" fill="#040307" stroke="#3d394c" strokeWidth=".7" />
             {value != null && <rect x={x - 1.3} y={y} width="2.6" height={141 - y} rx="1.3" fill={ACCENT} />}
             <g opacity={value == null ? 0.4 : 1} transform={`translate(${x} ${y})`}>
@@ -235,7 +243,7 @@ function FadersArt(art: ArtProps) {
               <path d="M-14 0h28" stroke="#fff" strokeWidth="1.8" />
             </g>
             <rect className="outline" x={x - 26} y="14" width="52" height="136" rx="8" />
-            <Name art={art} id={id} module="faders" x={x} y={82} half={[16, 61]} room={[54, 120]} />
+            <Name art={art} id={id} module={art.module} x={x} y={82} half={[16, 61]} room={[54, 120]} />
           </Control>
         );
       })}
@@ -249,8 +257,8 @@ function RollerArt(art: ArtProps) {
       <Body size={ART_SIZE.roller} inset={7} />
       {[17, 127].map((x, index) => {
         // The name is always below the roller.
-        const top = turnOf(art.profile, 'roller') === 180 ? 20 : 12;
-        const id = `roller-${index + 1}`;
+        const top = turnOf(art.profile, art.module) === 180 ? 20 : 12;
+        const id = controlsIn(art.module)[index];
         // One notch moves the grooves by a third of their distance.
         const shift = (((-(art.live[id]?.turn ?? 0) * 3) % 9) + 9) % 9;
         return (
@@ -259,7 +267,7 @@ function RollerArt(art: ArtProps) {
             <path d={[0, 1, 2, 3].map((row) => row * 9 + shift).filter((y) => y > 1 && y < 29).map((y) => `M${x + 1} ${top + y}h102`).join('')} stroke="#000" strokeWidth="1.6" opacity=".45" />
             {!art.profile.bindings[id]?.turn && <path d={`M${x + 39} ${top === 12 ? 48.5 : 13.5}h26`} stroke={UNASSIGNED} strokeWidth="2.5" strokeLinecap="round" />}
             <rect className="outline" x={x - 3} y="8" width="110" height="46" rx="7" />
-            <Name art={art} id={id} module="roller" x={x + 52} y={top + 15} half={[45, 17]} room={[100, 48]} />
+            <Name art={art} id={id} module={art.module} x={x + 52} y={top + 15} half={[45, 17]} room={[100, 48]} />
           </Control>
         );
       })}
@@ -269,7 +277,8 @@ function RollerArt(art: ArtProps) {
 
 const ART: Record<ModuleId, (props: ArtProps) => ReactNode> = { dial: DialArt, knobs: KnobsArt, keys: KeysArt, faders: FadersArt, roller: RollerArt };
 
-export function ModuleArt({ id, ...art }: ArtProps & { id: ModuleId }) {
+export function ModuleArt({ id: module, ...art }: Omit<ArtProps, 'module'> & { id: string }) {
+  const id = kindOfModule(module);
   const Art = ART[id];
-  return <svg viewBox={`0 0 ${ART_SIZE[id].join(' ')}`}><Art {...art} /></svg>;
+  return <svg viewBox={`0 0 ${ART_SIZE[id].join(' ')}`}><Art {...art} module={module} /></svg>;
 }

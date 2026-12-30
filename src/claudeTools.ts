@@ -1,8 +1,11 @@
+import { isDial, kindOfModule, numberOfModule, partOf } from './units.ts';
+import { CAMERA_PARTS } from './camera.ts';
+import { CHAT_MODES } from './twitch.ts';
 import { METRICS } from './widgets.ts';
 import { aboutAction } from './actionHelp.ts';
 import { DEFAULT_ORDER, ACTIONS, ACTION_TYPES, MODULE_LABELS, actionName, controlName, gestureFor, goesToRunning, hasScreen, moduleOf } from './model.ts';
 import { PAGE_TARGETS, ROOT_PAGE, backKey, newPage, openedElsewhere, pageName, pruneFolders } from './keyPages.ts';
-import { isMenuSlot } from './dialMenu.ts';
+import { hasMenu, isMenuSlot } from './dialMenu.ts';
 import { t } from './i18n.ts';
 import { INTEGRATIONS } from './integrations.ts';
 import { freeName } from './names.ts';
@@ -28,11 +31,11 @@ export interface ToolContext {
 export interface ToolResult { /** For Claude. */ text: string; change?: { profiles: Profile[]; activeId?: string; /** For the user. */ message: string } }
 
 /** They start code or send data, or their settings are too complex for a text, so only the user sets them. */
-const BY_HAND: ActionType[] = ['game', 'script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat', 'windowSet', 'screenPart', 'weather', 'calendar', 'webValue', 'scriptValue', 'turnInput'];
+const BY_HAND: ActionType[] = ['game', 'script', 'http', 'haService', 'soundDevice', 'monitorInput', 'keyFolder', 'screen', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat', 'windowSet', 'screenPart', 'weather', 'calendar', 'webValue', 'scriptValue', 'turnInput', 'otherSide', 'keepPlace', 'cameraSet'];
 /** What may hold something private, or a password. */
 const PRIVATE: ActionType[] = ['windowSet', 'calendar', 'webValue', 'scriptValue', 'text', 'copyText', 'http', 'haService', 'claudePrompt', 'claudePick', 'claudeNew', 'whatsappChat'];
 /** They work without a setting. */
-const OPTIONAL: ActionType[] = ['timer', 'pomodoro', 'gauges', 'spotifyDevice', 'obsTransition', 'obsScreenshot', 'obsChapter', 'obsProjector'];
+const OPTIONAL: ActionType[] = ['timer', 'pomodoro', 'gauges', 'spotifyDevice', 'obsTransition', 'obsScreenshot', 'obsChapter', 'obsProjector', 'clipSave', 'camera', 'twitchMode', 'twitchMarker'];
 const CONTROLS = [...Array.from({ length: 15 }, (_, index) => `button-${index + 1}`), 'dial', 'knob-1', 'knob-2', 'knob-3', 'fader-1', 'fader-2', 'fader-3', 'fader-4', 'fader-5', 'roller-1', 'roller-2'];
 const COLOR = /^#[0-9a-f]{6}$/i;
 const LIST_LIMIT = 40;
@@ -41,6 +44,10 @@ const PARAMS: Partial<Record<ActionType, string>> = {
   app: 'the text "app" from list_programs', appVolume: 'the text "program" from list_programs', muteProgram: 'the text "program" from list_programs',
   keys: 'a shortcut, for example Ctrl + Shift + S', turnKeys: 'two shortcuts for turning left and right, for example Ctrl + Z | Ctrl + Y', web: 'an address that starts with https://',
   timer: 'minutes, or minutes:seconds', pomodoro: 'minutes of work, of a break and of the long break, and how many rounds come before the long one, for example 25 5 15 4', macro: 'id of a macro from get_modules', profile: 'id of a profile from get_modules', page: `${PAGE_TARGETS.map(([id]) => id).join(', ')}, ${ROOT_PAGE}, or the name or the id of a page`,
+  camera: `one of ${CAMERA_PARTS.map(([id, name]) => `${name} (${id})`).join(', ')}, without the part in brackets`, twitchChat: 'the message', twitchMarker: 'a description, or nothing', twitchTitle: 'the title, a new line, the category. One of them may be empty',
+  twitchMode: `one of ${CHAT_MODES.join(', ')}. They mean: only followers, only subscribers, only emotes, slow mode, shield`,
+  streamlabsScene: 'name of the scene', streamlabsSource: 'name of the scene, a new line, name of the source', streamlabsMute: 'name of the source', streamlabsVolume: 'name of the source',
+  clipSave: 'the program that records: NVIDIA, Medal or Game Bar',
   gauges: `ids of gauges with spaces between them: ${Object.keys(METRICS).join(', ')}`,
   folder: 'a full path of a folder', sound: 'a full path of a sound file', text: 'the text to type', copyText: 'the text to put on the clipboard',
   scene: 'name of the scene', obsMute: 'name of the source', obsVolume: 'name of the source', sourceVisibility: 'name of the scene, a new line, name of the source',
@@ -67,10 +74,17 @@ function describeFunction(type: ActionType) {
   };
 }
 
+/** Further modules of a kind count only while the computer has them. */
+const exists = (control: string, { devices }: ToolContext) => {
+  const part = partOf(control);
+  return part !== undefined && (part.module === 0 || devices.some(({ id }) => kindOfModule(id) === part.kind && numberOfModule(id) >= part.module));
+};
+
 function describeKeys({ bindings, looks }: Pick<KeyPage, 'bindings' | 'looks'>, profile: Profile, context: ToolContext) {
   const nameOf = ({ type, param }: Action) => type === 'macro' ? context.macros.find(({ id }) => id === param)?.name : type === 'profile' ? context.profiles.find(({ id }) => id === param)?.name : type === 'page' || type === 'keyFolder' ? pageName(profile, param ?? '') : undefined;
-  return CONTROLS.flatMap((control) => {
-    const does = (Object.entries(bindings[control] ?? {}) as [Gesture, Action | undefined][]).filter((entry): entry is [Gesture, Action] => Boolean(entry[1])).filter(([gesture]) => control !== 'dial' || isMenuSlot(gesture) === profile.dialMenu)
+  const further = [...new Set([...Object.keys(bindings), ...Object.keys(looks)])].filter((control) => partOf(control) && !CONTROLS.includes(control));
+  return [...CONTROLS, ...further].flatMap((control) => {
+    const does = (Object.entries(bindings[control] ?? {}) as [Gesture, Action | undefined][]).filter((entry): entry is [Gesture, Action] => Boolean(entry[1])).filter(([gesture]) => !isDial(control) || isMenuSlot(gesture) === hasMenu(profile, control))
       .map(([gesture, action]) => ({ gesture, function: action.type, ...(action.param && !PRIVATE.includes(action.type) ? { param: ACTIONS[action.type].param?.options ? t(action.param) : action.param } : {}), ...(action.name ?? nameOf(action) ? { name: action.name ?? nameOf(action) } : {}) }));
     const { label, color, fill, show, image } = looks[control] ?? {};
     const look = { ...(label ? { label } : {}), ...(color ? { color } : {}), ...(fill && fill !== 'none' ? { background: fill } : {}), ...(show ? { show: show.type === 'gauge' ? show.metric : show.type } : {}), ...(image ? { picture: true } : {}) };
@@ -144,10 +158,10 @@ async function withControls<T extends Keys>(target: T, raw: unknown, profile: Pr
   for (const item of raw.slice(0, 120)) {
     const control = isRecord(item) ? textOf(item.control) : '';
     try {
-      if (!isRecord(item) || !CONTROLS.includes(control)) throw new Error('there is no such control');
+      if (!isRecord(item) || !exists(control, context)) throw new Error('there is no such control');
       if (pageId !== ROOT_PAGE && moduleOf(control) !== 'keys') throw new Error('only keys belong to a page. Set the others without a page');
       if (control === back) throw new Error('this key leads back from the folder');
-      if (control === 'dial' && profile.dialMenu) throw new Error('the dial has a list of functions in this profile, and only the user can change it');
+      if (isDial(control) && hasMenu(profile, control)) throw new Error('the dial has a list of functions in this profile, and only the user can change it');
       if (item.clear === true) { delete bindings[control]; delete looks[control]; continue; }
       const look = readLook(item, control);
       if (item.function !== undefined) {
@@ -173,6 +187,7 @@ export async function runTool(tool: string, input: unknown, context: ToolContext
     case 'get_modules': return json({
       modules: DEFAULT_ORDER.map((id) => { const device = devices.find((item) => item.id === id); return { module: MODULE_LABELS[id], connected: device?.state === 'ready' }; }),
       controls: CONTROLS.map((id) => `${id}: ${controlName(id)}`),
+      ...(devices.some(({ id }) => numberOfModule(id) > 0) ? { furtherModules: 'A second module of a kind on the same base goes on with the numbers, for example button-16 to button-30, dial-2, knob-4 to knob-6. The numbers start again on every base.' } : {}),
       profiles: profiles.map(({ id, name, pages, programs }) => ({ id, name, ...(id === activeId ? { inUse: true } : {}), ...(programs.length ? { programs } : {}), ...(pages.length ? { pages: pages.map((page) => ({ id: page.id, name: page.name, ...(page.parent ? { folder: true } : {}) })) } : {}) })),
       ...(macros.length ? { macros: macros.map(({ id, name }) => ({ id, name })) } : {}),
     });

@@ -3,17 +3,17 @@
 
 use action_engine::{Adjust, ClaudeTask};
 use action_executor_windows as executor;
-use claude_link::{hooks, mcp, talk, Limits, Question, QuestionKind, Report, Running, Session, Sessions, State as SessionState, ANSWER_ARG, EVENT_ARG, MCP_ARG, STATUS_ARG, STOP_ARG, TYPE_ARG};
+use claude_link::{hooks, mcp, others, talk, Limits, Provider, Question, QuestionKind, Report, Running, Session, Sessions, State as SessionState, ANSWER_ARG, EVENT_ARG, MCP_ARG, STATUS_ARG, STOP_ARG, TYPE_ARG};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, thread};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -31,6 +31,12 @@ const MEANT_BEFORE: u64 = 600;
 const CALL_TIME: Duration = Duration::from_secs(30);
 /// A session chosen by turning stays on the screens this long.
 const CHOSEN_TIME: u64 = 10_000;
+/// The other providers are asked about their limits this often while a screen shows them.
+const LIMITS_CHECK: Duration = Duration::from_secs(300);
+/// It has this long for the answer.
+const SERVER_TIME: Duration = Duration::from_secs(20);
+/// A server ends by itself when its input is closed.
+const SERVER_END: Duration = Duration::from_secs(5);
 const NO_WINDOW: u32 = 0x0800_0000;
 const NEW_CONSOLE: u32 = 0x0000_0010;
 const ADDRESS_NAME: &str = "claude.exe";
@@ -53,11 +59,25 @@ pub struct Snapshot {
     front: Option<String>,
     question: Option<Question>,
     limits: Limits,
+    /// Of the subscription of ChatGPT, as Codex tells them.
+    codex: Limits,
+    /// When each program has last told something, since this one started.
+    heard: HashMap<Provider, u64>,
 }
 
 /// The conversation of the assistant and its process. A message is a line for a process that keeps running.
 #[derive(Default)]
-struct Talk { session: Option<String>, child: Option<Child>, input: Option<ChildStdin>, busy: bool, /** Tells the lines of an older process from those of this one. */ run: u64, key: String }
+struct Talk { provider: Provider, session: Option<String>, child: Option<Child>, input: Option<ChildStdin>, busy: bool, /** Tells the lines of an older process from those of this one. */ run: u64, key: String }
+
+/// Limits of another provider. Its program tells them only when it is asked.
+#[derive(Default)]
+struct Subscription {
+    limits: Limits,
+    /// A screen shows them, so they are asked for.
+    wanted: bool,
+    /// They have been asked for since then.
+    asked: bool,
+}
 
 #[derive(Default)]
 struct Inner {
@@ -77,6 +97,8 @@ struct Inner {
     /// The question whose command has been shown to its end.
     read: Option<u64>,
     limits: Limits,
+    codex: Subscription,
+    heard: HashMap<Provider, u64>,
 }
 
 pub struct Claude { app: AppHandle, pipe: String, inner: Mutex<Inner>, talk: Mutex<Talk>, problem: Option<String> }
@@ -85,11 +107,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> { mutex.lock().unwrap_or_else(
 fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_millis() as u64).unwrap_or_default() }
 
 impl Inner {
+    /// A screen has just started to show limits that nobody has asked for.
+    fn is_waiting(&self) -> bool { self.codex.wanted && self.codex.limits == Limits::default() && !self.codex.asked }
     fn front(&self) -> Option<&Session> {
         let chosen = self.chosen.as_ref().filter(|(_, until)| *until > now()).and_then(|(id, _)| self.sessions.list().iter().find(|session| session.id == *id).map(|session| session.slot));
         chosen.and_then(|slot| self.sessions.at(slot)).or_else(|| self.sessions.urgent())
     }
-    fn snapshot(&self) -> Snapshot { Snapshot { sessions: self.sessions.list(), front: self.front().map(|session| session.id.clone()), question: self.questions.first().map(|(question, _)| question.clone()), limits: self.limits } }
+    fn snapshot(&self) -> Snapshot { Snapshot { sessions: self.sessions.list(), front: self.front().map(|session| session.id.clone()), question: self.questions.first().map(|(question, _)| question.clone()), limits: self.limits, codex: self.codex.limits, heard: self.heard.clone() } }
 }
 
 impl Claude {
@@ -112,7 +136,25 @@ impl Claude {
                 thread::sleep(CHECK);
             }
         });
+        let asked = app.clone();
+        thread::spawn(move || loop {
+            if let Some(claude) = asked.try_state::<Self>() { claude.ask_limits(); }
+            // A wish that comes meanwhile does not wait for the whole time.
+            for _ in 0..LIMITS_CHECK.as_secs() { thread::sleep(Duration::from_secs(1)); if asked.try_state::<Self>().is_some_and(|claude| lock(&claude.inner).is_waiting()) { break; } }
+        });
         Self { app, pipe, inner: Mutex::default(), talk: Mutex::default(), problem }
+    }
+
+    /// The own server of the program does it with the account of the user and ends at once.
+    fn ask_limits(&self) {
+        {
+            let mut inner = lock(&self.inner);
+            if !inner.codex.wanted { return; }
+            inner.codex.asked = true;
+        }
+        let Some(limits) = find_program(Provider::Codex).and_then(|program| ask_server(&program, &others::limit_question(env!("CARGO_PKG_VERSION")), others::limits_from)) else { return };
+        let changed = lock(&self.inner).codex.limits.learn(limits, now());
+        if changed { self.show(); }
     }
 
     /// Reads the settings of Claude Code, and remembers whether it tells about its sessions.
@@ -132,7 +174,8 @@ impl Claude {
             let gone = !inner.sessions.is_empty() && inner.sessions.tidy(now(), executor::is_running);
             // It may have been turned off in the meantime.
             let found = inner.on && inner.sessions.list_running(running, now());
-            inner.limits.learn(Limits::default(), now()) || gone || found
+            let ended = inner.codex.limits.learn(Limits::default(), now());
+            inner.limits.learn(Limits::default(), now()) || gone || found || ended
         };
         if changed { self.show(); }
     }
@@ -151,13 +194,19 @@ impl Claude {
     fn report(&self, report: &Report) {
         // The assistant of this window is not a session of the user.
         if self.folder().is_ok_and(|own| Path::new(&report.folder) == own) { return; }
-        if lock(&self.inner).sessions.report(report, now()) { self.show(); }
+        let (mut inner, now) = (lock(&self.inner), now());
+        let before = inner.heard.insert(report.provider, now);
+        // The window shows the time to the minute.
+        let news = before.is_none_or(|before| now / 60_000 != before / 60_000);
+        let changed = inner.sessions.report(report, now) || news;
+        drop(inner);
+        if changed { self.show(); }
     }
 
     fn answer(&self, request: Request, waits: &dyn Fn() -> bool) -> Value {
         match request {
             Request::Report { report } => {
-                if matches!(report.event.as_str(), "PermissionRequest" | "PreToolUse") { self.note(&format!("A question about {} stays in the window of Claude.", report.tool.as_deref().unwrap_or("a tool"))); }
+                if matches!(report.event.as_str(), "PermissionRequest" | "PreToolUse") { self.note(&format!("A question about {} stays in the window of {}.", report.tool.as_deref().unwrap_or("a tool"), report.provider.name())); }
                 self.report(&report);
                 json!({})
             }
@@ -193,7 +242,7 @@ impl Claude {
                 let (id, came) = (inner.next, now());
                 let until = came + hooks::time_for(kind, count) * 1000;
                 let project = inner.sessions.list().into_iter().find(|session| session.id == report.session).map(|session| session.project).unwrap_or_default();
-                inner.questions.push((Question { id, session: report.session.clone(), project, kind: question.kind, text: question.text, options: question.options, came, until }, sender));
+                inner.questions.push((Question { id, provider: report.provider, session: report.session.clone(), project, kind: question.kind, text: question.text, options: question.options, came, until }, sender));
                 (id, until)
             };
             self.show();
@@ -257,6 +306,8 @@ impl Claude {
     /// Only a session that waits for the user gets a prompt. While it asks for a permission, Enter would give it.
     fn prompt(&self, place: Option<usize>, text: &str) -> Result<(), String> {
         let session = { let inner = lock(&self.inner); match place { Some(slot) => inner.sessions.at(slot), None => inner.front() }.cloned() }.ok_or("Nie ma teraz takiej sesji Claude Code.")?;
+        // Other programs take a text and a key that come so fast for something pasted.
+        if session.provider != Provider::Claude { return Err("Polecenie można wysłać tylko do sesji Claude Code.".into()); }
         match session.state {
             SessionState::Asks => return Err("Claude czeka na odpowiedź, więc polecenie nie zostało wysłane.".into()),
             SessionState::Working => return Err("Claude jeszcze pracuje, więc polecenie nie zostało wysłane.".into()),
@@ -307,6 +358,7 @@ impl Claude {
         let folder = self.folder()?;
         let file = folder.join("tools.json");
         let mut talk = lock(&self.talk);
+        talk.provider = Provider::Claude;
         talk.key = executor::random_token()?;
         fs::write(&file, talk::tools_file(&own, &[MCP_ARG, &self.pipe, &talk.key])).map_err(|error| error.to_string())?;
         let mut child = Command::new(program).args(talk::arguments(&file.to_string_lossy(), language, talk.session.as_deref())).current_dir(&folder)
@@ -314,13 +366,42 @@ impl Claude {
         let (Some(output), Some(errors)) = (child.stdout.take(), child.stderr.take()) else { return Err("Nie udało się uruchomić Claude Code.".into()) };
         talk.input = child.stdin.take();
         talk.child = Some(child);
+        self.listen(talk, output, errors);
+        Ok(())
+    }
+
+    /// Starts a program of another provider with one message. It ends together with its answer.
+    fn begin_other(&self, provider: Provider, text: &str, language: &str) -> Result<(), String> {
+        let program = find_program(provider).ok_or_else(|| missing(provider))?;
+        let own = own_program()?;
+        let folder = self.folder()?;
+        let mut talk = lock(&self.talk);
+        talk.provider = provider;
+        talk.key = executor::random_token()?;
+        let tools = [MCP_ARG, self.pipe.as_str(), talk.key.as_str()];
+        if provider == Provider::Gemini {
+            let file = folder.join(others::tools_folder_file());
+            file.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(&file, talk::tools_file(&own, &tools))).map_err(|error| error.to_string())?;
+        }
+        let start = others::start(provider, text, language, talk.session.as_deref(), &own, &tools);
+        let problem = |error: std::io::Error| format!("Nie udało się uruchomić programu {}: {error}", provider.name());
+        let mut child = Command::new(program).args(start.arguments).current_dir(&folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(NO_WINDOW).spawn().map_err(problem)?;
+        let (Some(output), Some(errors), Some(mut input)) = (child.stdout.take(), child.stderr.take(), child.stdin.take()) else { return Err(problem(std::io::ErrorKind::BrokenPipe.into())) };
+        talk.child = Some(child);
+        self.listen(talk, output, errors);
+        // Without the end of the input the program would wait for more.
+        input.write_all(start.input.as_bytes()).map_err(problem)
+    }
+
+    /// Reads the answers of a process that has just been started.
+    fn listen(&self, mut talk: MutexGuard<'_, Talk>, output: ChildStdout, errors: ChildStderr) {
         talk.run += 1;
-        let (run, app) = (talk.run, self.app.clone());
+        let (run, provider, app) = (talk.run, talk.provider, self.app.clone());
         thread::spawn(move || {
             let said = thread::spawn(move || { let mut text = String::new(); let _ = errors.take(64 * 1024).read_to_string(&mut text); text });
             let claude = app.state::<Self>();
             for line in BufReader::new(output).lines().map_while(Result::ok) {
-                let (session, events) = talk::read_line(&line);
+                let (session, events) = if provider == Provider::Claude { talk::read_line(&line) } else { others::read_line(provider, &line) };
                 {
                     let mut talk = lock(&claude.talk);
                     if talk.run != run { return; }
@@ -328,6 +409,7 @@ impl Claude {
                     if events.contains(&talk::Event::End) { talk.busy = false; }
                 }
                 for event in events { claude.tell(event); }
+                if provider != Provider::Claude { continue; }
                 if let Ok(line) = serde_json::from_str::<Value>(&line) { claude.learn(Limits::of_event(&line)); }
             }
             let (child, busy) = {
@@ -339,7 +421,6 @@ impl Claude {
             if let Some(mut child) = child { let _ = child.wait(); }
             if busy { claude.tell(talk::failure(&said.join().unwrap_or_default())); claude.tell(talk::Event::End); }
         });
-        Ok(())
     }
 
     /// Ends the process. The next message goes on with the same conversation, unless it is forgotten.
@@ -367,7 +448,8 @@ fn run_own(what: &str, process: u32, text: &str) -> Result<(), String> {
 
 fn own_program() -> Result<String, String> { std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).map_err(|error| error.to_string()) }
 
-fn home() -> Option<PathBuf> { std::env::var_os("USERPROFILE").map(PathBuf::from) }
+/// Tests have a folder of their own, so that they do not touch the settings of the user.
+fn home() -> Option<PathBuf> { std::env::var_os("MASTERHUB_X_HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from) }
 
 /// The folder with the settings of Claude Code, and the file with its MCP servers.
 fn claude_files() -> Result<(PathBuf, PathBuf), String> {
@@ -405,6 +487,153 @@ fn find_claude() -> Option<PathBuf> {
         copies.extend(matching(local.join("Claude-Data"), 1).into_iter().flat_map(|folder| matching(folder.join("claude-code"), 2)));
     }
     copies.into_iter().map(|folder| folder.join(ADDRESS_NAME)).filter(|file| file.is_file()).max_by_key(|file| fs::metadata(file).and_then(|data| data.modified()).ok())
+}
+
+fn missing(provider: Provider) -> String { format!("Nie znaleziono programu {} na tym komputerze.", provider.name()) }
+
+/// The program of a provider as it was installed: on its own, or with npm. Only a real program is taken, because a script of npm cannot get every text.
+/// The application of Codex from the Store brings the same program with it.
+fn find_program(provider: Provider) -> Option<PathBuf> {
+    if provider == Provider::Claude { return find_claude(); }
+    let file = format!("{}.exe", provider.program());
+    let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let mut places: Vec<PathBuf> = var("PATH").map(|path| std::env::split_paths(&path).map(|folder| folder.join(&file)).collect()).unwrap_or_default();
+    places.extend(home().map(|home| home.join(r".local\bin").join(&file)));
+    if provider == Provider::Codex {
+        let inside = r"vendor\x86_64-pc-windows-msvc\codex\codex.exe";
+        places.extend(var("APPDATA").map(|folder| folder.join(r"npm\node_modules\@openai")).into_iter().flat_map(|folder| [folder.join("codex").join(inside), folder.join(r"codex\node_modules\@openai\codex-win32-x64").join(inside)]));
+        places.extend(var("LOCALAPPDATA").map(|folder| folder.join(r"Programs\OpenAI\Codex\bin").join(&file)));
+        places.extend(packages("OpenAI.Codex_").into_iter().map(|folder| folder.join(r"app\resources").join(&file)));
+    } else { places.extend(var("LOCALAPPDATA").map(|folder| folder.join(r"agy\bin").join(&file))); }
+    places.into_iter().find(|place| place.is_file())
+}
+
+/// The folders of applications from the Store that this user has, the newest first. After an update an older one may still be on the list.
+fn packages(name: &str) -> Vec<PathBuf> {
+    let Ok(all) = windows_registry::CURRENT_USER.open(r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages") else { return Vec::new() };
+    let mut found: Vec<String> = all.keys().map(|keys| keys.filter(|key| key.starts_with(name)).collect()).unwrap_or_default();
+    found.sort_by_key(|key| std::cmp::Reverse(key[name.len()..].split(['.', '_']).map_while(|part| part.parse::<u32>().ok()).collect::<Vec<_>>()));
+    found.iter().filter_map(|key| all.open(key).ok()?.get_string("PackageRootFolder").ok()).map(PathBuf::from).collect()
+}
+
+/// The application of a provider with a window. The one of Codex has the program in it, and the one of Antigravity does not.
+fn find_application(provider: Provider) -> Option<PathBuf> {
+    if provider != Provider::Gemini { return None; }
+    let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    Some(folder.join(r"Programs\antigravity\Antigravity.exe")).filter(|file| file.is_file())
+}
+
+/// The file with the hooks of another provider.
+fn hooks_file(provider: Provider) -> Result<PathBuf, String> {
+    let own = |name: &str| std::env::var_os(name).filter(|folder| !folder.is_empty()).map(PathBuf::from);
+    let chosen = match provider { Provider::Codex => own("CODEX_HOME").map(|folder| folder.join("hooks.json")), _ => None };
+    if let Some(file) = chosen { return Ok(file); }
+    let home = home().ok_or("Nie znaleziono folderu użytkownika.")?;
+    Ok(home.join(match provider { Provider::Codex => r".codex\hooks.json", _ => r".gemini\config\hooks.json" }))
+}
+
+fn read_file(file: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(file) { Ok(text) => Ok(Some(text)), Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None), Err(error) => Err(format!("Nie udało się odczytać ustawień: {error}")) }
+}
+
+type Lines = Box<dyn Iterator<Item = String>>;
+
+/// Asks the server that Codex has for editors, and ends it. The answer needs the network.
+fn ask_server<T: Send + 'static>(program: &Path, question: &str, read: impl FnOnce(Lines) -> Option<T> + Send + 'static) -> Option<T> {
+    let mut child = Command::new(program).arg(others::SERVER).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().ok()?;
+    let (sender, answer) = mpsc::channel();
+    let output = child.stdout.take();
+    let mut input = child.stdin.take();
+    thread::spawn(move || { if let Some(found) = output.and_then(|output| read(Box::new(BufReader::new(output).lines().map_while(Result::ok)))) { let _ = sender.send(found); } });
+    let asked = input.as_mut().is_some_and(|input| input.write_all(question.as_bytes()).and_then(|()| input.flush()).is_ok());
+    let found = if asked { answer.recv_timeout(SERVER_TIME).ok() } else { None };
+    // The end of the input reaches every process that it has started.
+    drop(input);
+    let closed = Instant::now();
+    while closed.elapsed() < SERVER_END && matches!(child.try_wait(), Ok(None)) { thread::sleep(Duration::from_millis(50)); }
+    let _ = child.kill();
+    let _ = child.wait();
+    found
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherSetup {
+    provider: Provider,
+    #[serde(flatten)]
+    hooks: hooks::Connection,
+    installed: bool,
+    /// Only its application with a window is here, which this program can neither ask nor sign in.
+    only_application: bool,
+    /// Nothing when the program does not tell.
+    signed_in: Option<bool>,
+}
+
+/// Whether the programs of the other providers are here, whether they tell about their sessions, and whether they have an account.
+#[tauri::command(async)]
+pub fn get_other_setups(claude: State<'_, Claude>) -> Result<Vec<OtherSetup>, String> {
+    let own = own_program()?;
+    // Each of them may need a moment, so they are asked at the same time.
+    let accounts: Vec<_> = Provider::OTHERS.into_iter().map(|provider| { let program = find_program(provider); (provider, program.is_some(), thread::spawn(move || program.and_then(|program| other_account(provider, &program)))) }).collect();
+    Ok(accounts.into_iter().map(|(provider, installed, account)| {
+        let file = hooks_file(provider).ok().and_then(|file| read_file(&file).ok()).and_then(|text| hooks::read_settings(text.as_deref()).ok()).unwrap_or_default();
+        let only_application = !installed && find_application(provider).is_some();
+        OtherSetup { provider, hooks: others::connection(&file, provider, &own, &claude.pipe), installed: installed || only_application, only_application, signed_in: account.join().unwrap_or_default() }
+    }).collect())
+}
+
+/// Both programs tell it with the number they end with, and what they print is not read.
+fn other_account(provider: Provider, program: &Path) -> Option<bool> {
+    let question: &[&str] = if provider == Provider::Codex { &["login", "status"] } else { &["login", "--status"] };
+    let status = Command::new(program).args(question).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_WINDOW).status().ok()?;
+    match status.code() { Some(0) => Some(true), Some(1) => Some(false), _ => None }
+}
+
+/// Adds the entries of this application to the hooks of another provider, or takes them away.
+#[tauri::command(async)]
+pub fn set_other_hooks(claude: State<'_, Claude>, provider: Provider, on: bool, answers: bool) -> Result<(), String> {
+    if let Some(problem) = claude.problem.as_ref().filter(|_| on) { return Err(problem.clone()); }
+    let file = hooks_file(provider)?;
+    let old = read_file(&file)?;
+    let settings = others::with_hooks(hooks::read_settings(old.as_deref())?, provider, &own_program()?, &claude.pipe, on, answers)?;
+    write_settings(&file, old.as_deref(), &settings)?;
+    if !on { lock(&claude.inner).sessions.clear(provider); claude.show(); }
+    Ok(())
+}
+
+/// Opens a terminal in which the user signs in to their own account of another provider, or signs out without one.
+#[tauri::command(async)]
+pub fn sign_in_other(claude: State<'_, Claude>, provider: Provider, out: bool) -> Result<(), String> {
+    let program = find_program(provider).ok_or_else(|| missing(provider))?;
+    if lock(&claude.talk).provider == provider { claude.end(true); }
+    let mut command = Command::new(&program);
+    let problem = |error: std::io::Error| format!("Nie udało się uruchomić programu {}: {error}", provider.name());
+    if out { return command.arg("logout").stdin(Stdio::null()).creation_flags(NO_WINDOW).output().map(|_| ()).map_err(problem); }
+    if SIGNING_IN.swap(true, Ordering::Relaxed) { return Err("Okno logowania jest już otwarte.".into()); }
+    let mut child = command.arg("login").creation_flags(NEW_CONSOLE).spawn().map_err(|error| { SIGNING_IN.store(false, Ordering::Relaxed); problem(error) })?;
+    let app = claude.app.clone();
+    thread::spawn(move || {
+        let _ = child.wait();
+        SIGNING_IN.store(false, Ordering::Relaxed);
+        let _ = app.emit("other-account", provider);
+    });
+    Ok(())
+}
+
+/// Shows the window of an application, where the user signs in.
+#[tauri::command(async)]
+pub fn open_ai_application(provider: Provider) -> Result<(), String> {
+    let program = find_application(provider).ok_or_else(|| missing(provider))?;
+    // It must not end together with this program, and it has its own output.
+    Command::new(program).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|error| format!("Nie udało się uruchomić programu {}: {error}", provider.name()))
+}
+
+/// Whether the limits of ChatGPT are on a screen now.
+#[tauri::command]
+pub fn watch_limits(claude: State<'_, Claude>, on: bool) {
+    let codex = &mut lock(&claude.inner).codex;
+    if on && !codex.wanted { codex.asked = false; }
+    codex.wanted = on;
 }
 
 /// The old file stays next to it, and the new one replaces it at once.
@@ -455,7 +684,7 @@ pub fn set_claude_hooks(claude: State<'_, Claude>, on: bool, answers: bool) -> R
     let own = own_program()?;
     change_settings(|settings| hooks::with_hooks(settings, &own, &claude.pipe, on, answers))?;
     lock(&claude.inner).on = on;
-    if on { claude.look(); } else { lock(&claude.inner).sessions.clear(); claude.show(); }
+    if on { claude.look(); } else { lock(&claude.inner).sessions.clear(Provider::Claude); claude.show(); }
     Ok(())
 }
 
@@ -529,12 +758,19 @@ pub fn claude_result(claude: State<'_, Claude>, id: u64, text: String, failed: b
 
 /// Sends a message to the assistant. The answer comes as events.
 #[tauri::command(async)]
-pub fn say_to_claude(claude: State<'_, Claude>, text: String, language: String) -> Result<(), String> {
+pub fn say_to_claude(claude: State<'_, Claude>, text: String, language: String, provider: Provider) -> Result<(), String> {
+    // The conversation belongs to one provider.
+    if lock(&claude.talk).provider != provider { claude.end(true); }
     let running = {
         let mut talk = lock(&claude.talk);
         if std::mem::replace(&mut talk.busy, true) { return Err("Asystent jeszcze odpowiada.".into()); }
         talk.input.is_some()
     };
+    if provider != Provider::Claude {
+        let sent = claude.begin_other(provider, &text, &language);
+        if sent.is_err() { lock(&claude.talk).busy = false; }
+        return sent;
+    }
     let sent = (if running { Ok(()) } else { claude.begin(&language) }).and_then(|()| {
         let mut talk = lock(&claude.talk);
         let input = talk.input.as_mut().ok_or("Nie udało się uruchomić Claude Code.")?;
@@ -598,12 +834,14 @@ pub fn sign_in_claude(claude: State<'_, Claude>) -> Result<(), String> {
 fn ask(pipe: &str, request: &Request) -> Option<Value> { serde_json::from_str(&executor::ask_pipe(pipe, &serde_json::to_string(request).ok()?).ok()?).ok() }
 
 /// Claude Code has started this program after an event. Every problem is silent, because a hook must not disturb the work.
-fn on_event(pipe: &str, answers: bool) {
+fn on_event(pipe: &str, provider: Provider, answers: bool) {
+    // Antigravity wants an answer after every event, and this one changes nothing.
+    if provider == Provider::Gemini { println!("{{}}"); }
     let mut text = String::new();
     // The input may have a whole file in it.
     let _ = std::io::stdin().take(64 * 1024 * 1024).read_to_string(&mut text);
     let Ok(input) = serde_json::from_str::<Value>(&text) else { return };
-    let report = Report { process: executor::claude_process(), terminal: std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|place| place == "cli"), ..hooks::report_of(&input) };
+    let report = Report { process: executor::ai_process(provider.processes()), terminal: provider == Provider::Claude && std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|place| place == "cli"), ..others::read_report(provider, &input) };
     let questions = if answers { hooks::questions_of(&input) } else { Vec::new() };
     if questions.is_empty() { ask(pipe, &Request::Report { report }); return; }
     let Some(answer) = ask(pipe, &Request::Ask { report, questions: questions.clone() }) else { return };
@@ -650,7 +888,8 @@ fn serve_tools(pipe: &str, key: Option<String>) {
 pub fn serve_claude() -> bool {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [EVENT_ARG, pipe, ref rest @ ..] => on_event(pipe, rest.first() == Some(&ANSWER_ARG)),
+        // Claude Code has no name there, because its entries are older than the others.
+        [EVENT_ARG, pipe, ref rest @ ..] => on_event(pipe, rest.first().and_then(|id| Provider::read(id)).unwrap_or_default(), rest.last() == Some(&ANSWER_ARG)),
         [STATUS_ARG, pipe] => on_status(pipe),
         [TYPE_ARG, process] => on_type(process),
         [STOP_ARG, process] => in_session(process, executor::interrupt_console),

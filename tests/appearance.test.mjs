@@ -68,5 +68,5 @@ test('the keys move back to an earlier page', () => {
   assert.equal(goesBack('p/a', 'p/b', pages), false);
   assert.equal(goesBack('p/b', 'q/root', pages), false);
   noteKey(4, 1000);
-  assert.deepEqual([originKey(1100), originKey(9000)], [3, 7]);
+  assert.deepEqual([originKey(0, 1100), originKey(0, 9000)], [3, 7]);
 });

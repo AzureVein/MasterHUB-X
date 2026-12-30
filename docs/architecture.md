@@ -1,6 +1,6 @@
 # Architecture
 
-MasterHUB X consists of two processes: the desktop application and a separate HID transport. A failure in the transport does not close the application, which restarts it automatically.
+MasterHUB X consists of two processes: the desktop application and a separate HID transport. A failure in the transport does not close the application, which restarts it automatically. A third, very small process waits for the end of the application and brings it back after a failure, as described in [Coming back after a failure](#coming-back-after-a-failure).
 
 ```mermaid
 flowchart LR
@@ -11,7 +11,10 @@ flowchart LR
   A --> O[obs-client] <-->|WebSocket| B[OBS Studio]
   A --> H[home-assistant] <-->|WebSocket| D[Home Assistant]
   A --> S[spotify-client] -->|HTTPS| W[Spotify Web API]
-  C[Claude Code] -->|hooks and MCP| K[the same program without a window] -->|named pipe| A
+  A --> TW[twitch-client] -->|HTTPS| TA[Twitch API]
+  A --> CC[cloud-client] -->|HTTPS| CA[Google Drive, OneDrive, Dropbox]
+  A --> SL[streamlabs-client] -->|WebSocket| SD[Streamlabs Desktop]
+  C[Claude Code, Codex, Antigravity] -->|hooks and MCP| K[the same program without a window] -->|named pipe| A
   P[Other programs] -->|HTTP on 127.0.0.1| L[local-api] --> A
   A <-->|Tauri commands and events| U[src: React UI]
 ```
@@ -28,6 +31,8 @@ flowchart LR
 | `crates/obs-client` | Connects to OBS Studio, follows its state and sends commands. Independent of Windows and of the UI |
 | `crates/home-assistant` | Connects to Home Assistant, follows the chosen entities and sends commands. Independent of Windows and of the UI |
 | `crates/spotify-client` | Signs in to Spotify and sends commands to its Web API. Independent of Windows and of the UI |
+| `crates/twitch-client` | Signs in to Twitch, follows the channel of the user and sends commands. Independent of Windows and of the UI |
+| `crates/streamlabs-client` | Connects to Streamlabs Desktop, follows its state and sends commands. Independent of Windows and of the UI |
 | `crates/claude-link` | Follows the sessions of Claude Code, prepares its hooks, answers its questions, describes the tools for profiles and reads the conversation of the assistant. Independent of Windows and of the UI |
 | `crates/local-api` | Lets other programs on the computer start macros and profiles. Independent of Windows and of the UI |
 | `crates/live-scenes` | Draws the moving backgrounds from their settings and the time. Independent of Windows and of the UI |
@@ -55,13 +60,43 @@ Windows announces sleep and the end of the session to `crates/action-executor-wi
 
 The keys may disconnect under a heavy load, although no cause has been proved. When more than two keys move, `Player::due_panel` therefore draws all 15 keys on one picture, with the still ones taken from `Turner::stills`, and sends it at most every 40 ms. A key gets a picture of its own again with the next `Outputs::set_line`. When a picture for the keys times out, the transport sends `KeysStuck`, and `Player::hold_keys` stops the motion on the keys until the application is started again.
 
+## Several bases and modules of one kind
+
+Windows gives every module and base its own number. `crates/usb-ports-windows` reads the USB controller, the chain of ports and the serial number of each. A module belongs to the base whose hub is on its chain. Only a hash of the serial number (`unit`) leaves the transport, so the number itself is never stored or logged.
+
+The transport gives each module of a kind a seat from 0 to 7 (`seats.rs`). The first one keeps the old names (`keys`, `button-1`), and the next ones go on with the numbers: `keys.2` has `button-16` to `button-30`, and the second dial is `dial-2`. A seat stays with its module until the transport ends.
+
+A profile knows only its own base, so its names start again on every base. `src/hubs.ts` keeps the known bases with their modules and translates the names of a profile into the names of the transport and back. A module that is away keeps its place, and a new one of the same kind takes the first place whose module is away. `src/deck.ts` joins the profiles of all bases into one for the actions, while screens, lights and brightness are prepared for each base. With one base nothing is translated.
+
+The first base uses the active profile. Another base follows it, page aside, until it gets a profile of its own. Profiles that switch by themselves change the first base and those that follow it. A list, such as the open windows, opens on the module that asked for it. News appear on the dial that was used last or on the base chosen for them.
+
+The transport measures how long a module takes a picture of all its keys and tells it as `Pace`. When that is longer than usual, for example with several modules on one cable, `Player::set_pace` makes fewer pictures.
+
+`src/severalKeys.ts` gives a change of the look of one key to other chosen keys.
+
 ## Background work
 
 `src-tauri/src/background.rs` owns the icon next to the clock. Closing the window only hides it, so the WebView stays loaded and keeps drawing the screens. The UI sends the list of profiles for the menu, and a choice in the menu returns as the `action-switch-profile` event, the same one that a key uses.
 
+The WebView does not notice that its window is hidden, and would go on drawing the moving previews. `background.rs` therefore sends `window-away`, and the previews ask `src/seen.ts` whether anybody can see them. The pictures for the modules come from other threads and do not stop.
+
 Until the UI has started, closing the window ends the application, so a broken UI cannot keep it running.
 
 Start with Windows is a task of Task Scheduler, made by `crates/action-executor-windows/src/sign_in.rs` for the current user, with the `--background` argument and a delay of 2 seconds. Programs in the `Run` key of the registry start one after another and can wait for more than a minute. An entry of an older version in this key moves to the task at the first start. The window is created hidden and is shown only without this argument. The setting is read from Windows, including a task that the user has turned off. The uninstaller removes the task, but not during an update. The choice is also kept in `autostart.json`, together with the time of the installation, and the task comes back at the first start after a new installation. A task removed without a new installation does not come back.
+
+## Coming back after a failure
+
+`src-tauri/src/guard.rs` starts the program once more with `--guard`. This process has no window and only waits for the end of the application. The exit code tells it what has happened: a fault in the program or in a driver has a code from the range that Windows keeps for errors. Closing the application, ending it in Task Manager, an update and the end of the session have other codes, and then the guard ends too. After a failure it writes a line to the log, waits 2 seconds and starts the application again, with the window only if it was open. The third start within ten minutes is the last one. A development build has no guard.
+
+The application ends itself with a code of failure when it cannot go on:
+
+- A thread started with `guard::vital` has broken. These are the threads for the actions, the screens, the readings and the rules, without which the application would run and do nothing.
+- The process of the page has ended for the fourth time within ten minutes, or all of WebView2 has ended. Before that, the page is only loaded again.
+- The page has not answered the `page-works` event for about 80 seconds. A page that has not started yet is not asked, and the time when the computer sleeps does not count.
+
+An error while drawing the UI loads the page again, at most once in ten minutes.
+
+A driver of the graphics card can end the whole program while it prepares a realistic background. `crates/realistic-scenes/src/trouble.rs` notes this work in `graphics.txt` while it runs. A scene found there after two failures is left alone until the next version, and the simpler background is shown instead.
 
 ## Macros
 
@@ -153,6 +188,20 @@ The window tells what its screens and controls need (`Wanted`: the like, the que
 
 Covers of playlists are loaded by `get_spotify_cover` only over HTTPS and only from the picture servers of Spotify, without the access token. The window makes them as small as the screen of the dial, loads at most four at once and refreshes them after a day (`src/playlistCovers.ts`). The addresses that Spotify gives stop working within a day, so they are not stored. While a playlist is chosen with the dial, the dial is a guest of the window in the same way as during a notification (`src/usePlaylists.ts`).
 
+## Twitch
+
+`crates/twitch-client` signs in with the device code flow, so the application needs no secret and no address to come back to. The browser shows a page of Twitch and the window shows the same code. Twitch gives an app of the public type refresh tokens that work once, so a new one is stored in Windows before the old one is forgotten. An app of the confidential type would stop working after a few hours; the first renewal happens right after signing in and tells about it at once. As with Spotify, requests, secrets and the browser come through the `Outside` trait, and the tests use a stand-in.
+
+The window tells what its screens need (`twitchWanted` in `src/twitch.ts`), and only that is asked about every 30 seconds. A clip is not ready at once, so its end is checked without holding other commands.
+
+## Streamlabs Desktop
+
+`crates/streamlabs-client` talks JSON-RPC over the WebSocket server that Streamlabs offers for its remote control, on this computer only. Streamlabs is made from OBS Studio, so `src/streamlabs.ts` turns its state into the one of OBS, and both show the same things. Movements of a fader are joined and only the last level waits.
+
+## Camera
+
+`crates/action-executor-windows/src/camera.rs` sets the camera through its driver (`IAMCameraControl` and `IAMVideoProcAmp`) on a thread of its own, which does not turn its light on. The preview opens the camera in the shared mode, so that a call keeps its picture, and ends 4 seconds after the last turn. The pictures go to the window as events and stay in memory.
+
 ## Claude
 
 Claude Code starts `masterhub-x-app.exe` in one of three ways without a window (`serve_claude` in `src-tauri/src/claude.rs`): `--claude-event` as a hook, `--claude-status` as its status line, and `--claude-tools` as an MCP server on the standard input and output. All of them only pass one line to the running application through a named pipe (`crates/action-executor-windows/src/pipe.rs`) and wait for one line back. The pipe is named after the identifier of the application, belongs to the user and refuses other computers. When the application does not run, the hook ends at once without a word, so Claude Code works as usual. A hook always ends with the code 0, because another code could stop a tool.
@@ -166,6 +215,20 @@ Claude Code starts `masterhub-x-app.exe` in one of three ways without a window (
 - **New sessions** use the documented link `claude://code/new` or start Claude Code in the folder. Only folders of this computer are taken.
 - **Limits** (`limits.rs`) come from `rate_limits` in the input of the status line and from `rate_limit_event` in the stream of the assistant. Nothing is asked with the account of the user, and the numbers are kept only in memory.
 - **Tools** (`mcp.rs` describes them and `src/claudeTools.ts` performs them in the window, which owns the profiles). A call with any mistake changes nothing. Programs have to come from the list of installed ones. Functions that run scripts, send requests, call services or give prompts can be set only by the user, and texts typed by keys and prompts are not shown to Claude. Every change goes through the same undo as a change of the user.
+- **Other providers** (`others.rs`): Codex and Antigravity call the same hook with the name of the provider after the pipe. Their events get the names of Claude Code, so one list holds all sessions. Codex keeps its hooks in `hooks.json` in its own folder and the user has to trust them there with `/hooks`. Its permissions are answered like those of Claude Code. Antigravity keeps them in `~/.gemini/config/hooks.json`, expects `{}` as the answer and has no event for a permission. Prompts and interrupting are only for Claude Code, because the others may take a fast text for a pasted one. Codex is found as a command, or inside its application from the Store, whose folder the list of packages in the registry tells. The application of Antigravity has no command in it, so it gives only the state of its sessions, and the user signs in there.
+- **The assistant of another provider** is one process for each message, which goes on with the same conversation: `codex exec --json` in a read-only sandbox without its shell, or `agy` with commands and writing of files denied. Both get only the tools of this application. Choosing another provider starts a new conversation with the next message.
+- **The avatar of Muse** (`muse.rs` in `action-executor-windows`, `src/avatar.ts`): the place of the largest avatar is asked from the accessibility tree of the window, and only that part is recorded. The window with the avatar for sharing has it moving. The loop is cut where the picture comes back to itself and becomes an animated WebP file.
+- **Turning pages** (`pageTurn`): the engine gives `next`, `previous` or `at-NN` for a fader, and `targetPage` in `src/keyPages.ts` finds the page. An open list turns its own pages first.
+- **The other side of a key** (`src/sides.ts`): its look is kept under `button-1:back`. While the key is turned over, `turnedOver` puts that look in the place of the usual one, so everything that draws a key works for both sides.
+- **An empty key that keeps the place** (`place.rs` in `action-executor-windows`, `src/keepPlace.ts`): the window gives the engine a hidden action for the hold of every empty key. The address comes from the accessibility tree of the browser. Private windows, pages of the browser itself and addresses with a password are left out. Nothing is read until a key is held.
+- **Clips** (`saved_clip.rs`): the shortcut of the recorder is pressed, and the key says that the clip is saved when a new video file is in the folder and has stopped growing. OBS Studio tells the path of its replay itself.
+- **Night mode** (`src/night.ts`): a switch by hand holds until the next hour of the plan. The usual levels are multiplied, and the theme for the night takes the place of the one of the profile without changing it.
+- **Fitting to the modules** (`src/fitModules.ts`): what is turned goes to a free element of the same job, and volume may become two keys. Nothing is taken from the profile, so it still works after the missing module is connected.
+- **Suggestions** (`src/suggest.ts`) come from the rules in the file, from what the profile already has and from the program it belongs to. No service is asked.
+- **The next key** (`src/nextKey.ts`): the application counts which key was pressed within 30 seconds after another key, a program or a call. It lights the key after three such times that make at least half of all. Keys are kept as marks without their texts, in the file `next`.
+- **Cloud storage** (`src/shared.ts`, `src-tauri/src/cloud.rs`, `crates/cloud-client`): the user signs in to Google Drive, OneDrive or Dropbox in the browser (OAuth with a proof key, the answer comes to `127.0.0.1:43126`), and the token is kept in the Windows Credential Manager. The permissions cover only what the application has made: files in the folder `MasterHUB X` on Google Drive, and the application folder of the two others. The account is asked every 30 seconds and shortly after a change. Every profile is one file with the macros and themes it uses. The state from the last look tells which side has changed. When both have, both versions stay. A missing file never deletes a profile; only a file named `gone-`, written when the user deletes a profile, does. The settings and the rules are one file named `settings`, each compared on its own. When both sides have changed, the settings of the cloud win and the rules are joined. Passwords, connections with other programs and the arrangement of the bases stay on the computer (`OWN_SETTINGS` in `src/storage.ts`).
+- **The gallery** (`gallery/`, `src-tauri/src/gallery.rs`): files from this repository, written by `scripts/gallery.mjs` and read only when the gallery is open. The address is fixed in the native part.
+- **Limits of ChatGPT** come from `codex app-server`, which is started for a moment every five minutes while something on the modules shows them.
 - **The assistant** (`talk.rs`) is Claude Code in its headless mode, without its own tools and without the settings of the user. Its calls carry a random key, so the tools work for it also when they are turned off for other sessions.
 
 ## WhatsApp
@@ -303,7 +366,7 @@ A `.mhz` file of the original MasterHUB is a ZIP archive with one JSON file per 
 
 ## Diagnostics
 
-`src-tauri/src/journal.rs` writes `logs/masterhub-x.log` in the data folder of the application. At 256 KB the file becomes `masterhub-x.old.log` and a new one starts. The transport sends the lines worth keeping as `log` messages. Paths of devices, names of programs and contents of profiles never go there.
+`src-tauri/src/journal.rs` writes `logs/masterhub-x.log` in the data folder of the application. At 256 KB the file becomes `masterhub-x.old.log` and a new one starts. The transport sends the lines worth keeping as `log` messages. `[CRASH]` marks a failure, and `[GUARD-RESTART]` a start after one. Paths of devices, names of programs and contents of profiles never go there.
 
 Set `MASTERHUBX_CAPTURE` to write raw input reports to `captures/`:
 

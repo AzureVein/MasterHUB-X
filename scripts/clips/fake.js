@@ -63,7 +63,12 @@
   // ---------- native part ----------
   const callbacks = new Map();
   const listeners = new Map();
-  window.__emit = (event, payload) => { for (const [id, item] of listeners) if (item.event === event) callbacks.get(item.handler)?.({ event, id, payload }); };
+  // These events also tell which control has asked. The scenes give only the first part.
+  const FROM_WINDOW = ['action-sheet', 'action-open-page', 'action-switch-profile'];
+  window.__emit = (event, given) => {
+    const payload = event === 'dial-guest' ? ['dial', given] : FROM_WINDOW.includes(event) ? [given, null] : given;
+    for (const [id, item] of listeners) if (item.event === event) callbacks.get(item.handler)?.({ event, id, payload });
+  };
   /** Answers of a scene by the name of the command: a value or a function of its arguments. */
   window.__answers = {};
   const MODULES = [['base', 'Base 4×6', 1, 1, 6, 4], ['roller', 'Dual Roller', 1, 1, 4, 1], ['keys', '15 IPS Buttons', 1, 2, 4, 3], ['knobs', '3 Knobs', 5, 1, 2, 2], ['dial', 'IPS Dial', 5, 3, 2, 2], ['faders', '5 Faders']];
@@ -76,10 +81,13 @@
     can_update: false, check_update: null, previous_version: null, windows_version: '10.0.26100', is_away: false, get_control_levels: {},
     get_obs_state: { phase: 'off', scene: null, scenes: [], inputs: [], record: null, stream: null, virtualCamera: null, replay: null, studio: null, preview: null, transition: null, transitions: [], collection: null, collections: [], profile: null, profiles: [], filters: [], special: [], hotkeys: [], monitors: [], stats: null, network: { dropped: 0, speed: 0 }, losing: false },
     get_home_state: { ...NOTHING, devices: {}, entities: [] }, get_home_entities: [],
+    get_twitch_state: { phase: 'off', name: null, known: false, live: null, followers: null, modes: { followers: null, subscribers: null, emotes: null, slow: null, shield: null }, title: null, category: null },
+    get_streamlabs_state: { phase: 'off', scene: null, scenes: [], inputs: [], record: null, stream: null, replay: null, studio: null }, list_cameras: ['Webcam'],
     get_spotify_state: { ...NOTHING, liked: null, device: null, upcoming: null },
-    get_claude_state: { limits: { hours: null, week: null }, sessions: [], front: null, question: null },
+    get_claude_state: { heard: {}, limits: { hours: null, week: null }, sessions: [], front: null, question: null },
     get_claude_setup: { found: true, on: true, answers: true, elsewhere: false, limits: true, otherLine: false, tools: false },
-    get_startup: { background: false, autostart: false }, list_backups: [], create_backup: [], list_windows: [], list_games: () => window.__games(), get_game_cover: (asked) => window.__game_cover(asked), list_fonts: [], list_audio_programs: [], list_open_programs: [], list_installed_programs: [],
+    get_other_setups: ['codex', 'gemini'].map((provider) => ({ provider, installed: true, onlyApplication: false, on: true, answers: true, elsewhere: false, signedIn: true })),
+    get_startup: { background: false, autostart: false }, list_backups: [], create_backup: [], list_windows: [], list_tabs: () => window.__tabs, read_problems: { lines: [], crashed: false }, note_window_error: null, set_fader_threshold: null, list_games: () => window.__games(), get_game_cover: (asked) => window.__game_cover(asked), list_fonts: [], list_audio_programs: [], list_open_programs: [], list_installed_programs: [],
     has_obs_password: true, has_home_token: true, is_whatsapp_installed: true, count_screens: 1, list_sound_devices: { output: [], input: [] },
     get_song_cover: () => window.__cover, spotify_playlists: () => window.__playlists ?? [], get_spotify_cover: () => window.__cover, answer_claude: true, play_animation: true, claude_question_read: null,
     get_program_icon: () => new ArrayBuffer(0), get_site_icon: () => new ArrayBuffer(0), get_still: () => new ArrayBuffer(0), read_animation: () => new ArrayBuffer(0),

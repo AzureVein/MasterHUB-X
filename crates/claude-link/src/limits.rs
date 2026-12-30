@@ -12,6 +12,10 @@ pub struct Limit {
     pub resets: u64,
 }
 
+impl Limit {
+    pub(crate) fn new(used: f64, resets: f64) -> Self { Self { used: used.clamp(0.0, 100.0), resets: milliseconds(resets) } }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Limits { pub hours: Option<Limit>, pub week: Option<Limit> }
