@@ -41,6 +41,18 @@ The monitor has to support DDC/CI, and it has to be turned on in the menu of the
 
 Windows gives no picture of a minimized window and of protected content, for example of some films.
 
+## A tab of the browser has no live picture
+
+The browser draws only the tab in front. The other tabs show the picture from when they were last seen, or the icon of the page. Private windows are left out on purpose.
+
+## A fader changes the value by itself
+
+A worn slider reports values that jump up and down. Raise **Fader threshold** in **Settings > Hardware**: a fader at rest then needs a larger change before it counts as moved.
+
+## The cloud asks for signing in again
+
+The service ends a sign-in that was taken back in the settings of the account or was not used for a long time. Sign in again on the page with profiles and backups. The profiles on this computer stay as they are.
+
 ## The calendar shows an old plan
 
 Google may refresh the content behind the address of a calendar with a delay of several hours. The button **Check** in the settings of the key reads the address at once.

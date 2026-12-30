@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Darmowe, otwartoźródłowe centrum sterowania Cooler Master MasterHUB dla Windows 11.</b><br>
-  Zastępuje oprogramowanie producenta. Bez konta, bez chmury, bez zbierania danych.
+  Zastępuje oprogramowanie producenta. Konto nie jest potrzebne i nic nie zbiera danych.
 </p>
 
 <p align="center">
@@ -82,7 +82,7 @@
   </tr>
 </table>
 
-<p align="center"><b><a href="docs/features.pl.md">Zobacz wszystkie 103 funkcje, każdą z animacją</a></b><br><sub>Nagrane z programu na przykładowych danych. Okna obok modułów są narysowane.</sub></p>
+<p align="center"><b><a href="docs/features.pl.md">Zobacz wszystkie 157 funkcji, każdą z animacją</a></b><br><sub>Nagrane z programu na przykładowych danych. Okna obok modułów są narysowane.</sub></p>
 
 <details>
 <summary><b>Wszystko, co potrafi</b></summary>
@@ -134,6 +134,7 @@ Wszystko jest opcjonalne i domyślnie wyłączone.
 ### Okna
 
 - **Otwarte okna na przyciskach** z żywym obrazem: naciśnięcie przechodzi do okna, a przytrzymanie tylko je podgląda.
+- **Karty przeglądarki** na przyciskach i na Dialu, w Chrome, Edge, Firefoksie, Operze i podobnych: naciśnięcie przechodzi do karty, a przytrzymanie ją zamyka. Okna prywatne są pomijane.
 - **Układanie okien** jednym przyciskiem oraz zestawy okien, które wracają na swoje miejsca na jednym lub kilku ekranach.
 - **Żywy wycinek ekranu** na przycisku, na przykład licznik albo pasek postępu.
 - **Ostatnio skopiowane rzeczy** na przyciskach, wklejane jednym naciśnięciem i przypinane przytrzymaniem.

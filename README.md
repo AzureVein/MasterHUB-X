@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A free, open-source control center for the Cooler Master MasterHUB on Windows 11.</b><br>
-  It replaces the vendor software. No account, no cloud, no data collection.
+  It replaces the vendor software. No account needed and no data collection.
 </p>
 
 <p align="center">
@@ -145,6 +145,7 @@ All of it is optional and off until it is turned on.
 ### Windows
 
 - **Open windows on the keys** with live pictures: a press goes to a window, and holding a key only looks at it.
+- **Tabs of the browser** on the keys and on the dial, in Chrome, Edge, Firefox, Opera and similar browsers: a press goes to a tab, and holding a key closes it. Private windows are left out.
 - **Placing windows** by pressing a key, and sets of windows that return to their places on one or more screens.
 - **A live part of the screen** on a key, for example a counter or a progress bar.
 - **Last copied things** on the keys, pasted with one press and pinned by holding.
