@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "action-engine"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "action-executor-windows"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "action-engine",
  "serde",
@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "claude-link"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "cloud-client"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -1415,7 +1415,7 @@ version = "0.1.0"
 
 [[package]]
 name = "hardware-transport-windows"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "ctrlc",
  "hardware-core",
@@ -1471,7 +1471,7 @@ dependencies = [
 
 [[package]]
 name = "home-assistant"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "action-engine",
  "serde",
@@ -1950,11 +1950,11 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "live-scenes"
-version = "0.39.0"
+version = "0.39.1"
 
 [[package]]
 name = "local-api"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1988,7 +1988,7 @@ dependencies = [
 
 [[package]]
 name = "masterhub-x-app"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "action-engine",
  "action-executor-windows",
@@ -2400,7 +2400,7 @@ dependencies = [
 
 [[package]]
 name = "obs-client"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -2757,7 +2757,7 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "realistic-scenes"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "windows",
 ]
@@ -3230,7 +3230,7 @@ dependencies = [
 
 [[package]]
 name = "spotify-client"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "action-engine",
  "base64 0.23.1",
@@ -3253,7 +3253,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "streamlabs-client"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "action-engine",
  "serde",
@@ -3372,7 +3372,7 @@ dependencies = [
 
 [[package]]
 name = "system-readings-windows"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4028,7 +4028,7 @@ dependencies = [
 
 [[package]]
 name = "twitch-client"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "action-engine",
  "serde",
@@ -4097,7 +4097,7 @@ dependencies = [
 
 [[package]]
 name = "usb-ports-windows"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
  "windows",
 ]

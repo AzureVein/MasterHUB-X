@@ -8,15 +8,16 @@ use crate::programs::{program_of, windows_of_programs};
 use action_engine::parse_shortcut;
 use std::thread;
 use std::time::Duration;
-use windows::core::{AgileReference, Result as Win};
+use windows::core::{AgileReference, Interface, Result as Win};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER, SAFEARRAY};
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, IDispatch, CLSCTX_INPROC_SERVER, SAFEARRAY};
 use windows::Win32::System::Ole::SafeArrayDestroy;
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationSelectionItemPattern, TreeScope_Children, UIA_ButtonControlTypeId,
-    UIA_DocumentControlTypeId, UIA_InvokePatternId, UIA_SelectionItemPatternId, UIA_TabItemControlTypeId,
+    AccessibleChildren, AccessibleObjectFromWindow, CUIAutomation, IAccessible, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern, TreeScope_Children, UIA_ButtonControlTypeId,
+    UIA_DocumentControlTypeId, UIA_InvokePatternId, UIA_LegacyIAccessiblePatternId, UIA_SelectionItemPatternId, UIA_TabItemControlTypeId, ROLE_SYSTEM_DOCUMENT, ROLE_SYSTEM_PAGETAB, ROLE_SYSTEM_TEXT, UIA_CONTROLTYPE_ID,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, OBJID_CLIENT};
 
 /// Opera GX is also `opera.exe`. The other name is there for its older versions.
 const BROWSERS: [&str; 9] = ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "opera_gx.exe", "vivaldi.exe", "chromium.exe", "zen.exe"];
@@ -26,6 +27,8 @@ const PRIVATE: [&str; 6] = ["(private)", "inprivate", "incognito", "private brow
 const MEMORY: [&str; 2] = ["U\u{17c}ycie pami\u{119}ci", "Memory usage"];
 /// The strip of tabs lies less deep. Pages are never entered.
 const DEPTH: usize = 16;
+/// The older way has more levels for the same parts.
+const OLDER_DEPTH: usize = 24;
 const ELEMENTS: usize = 1500;
 const MOST: usize = 120;
 const TITLE: usize = 120;
@@ -70,23 +73,87 @@ fn children(ui: &IUIAutomation, of: &IUIAutomationElement) -> Vec<IUIAutomationE
     }
 }
 
-/// Tabs in their order, without looking into any page, which could have tabs of its own.
-fn strip(ui: &IUIAutomation, window: &IUIAutomationElement) -> Vec<IUIAutomationElement> {
+/// The same from the last one. A part whose first child does not answer still tells the others this way.
+fn children_from_the_end(ui: &IUIAutomation, of: &IUIAutomationElement) -> Vec<IUIAutomationElement> {
+    // SAFETY: as above.
+    unsafe {
+        let Ok(walker) = ui.RawViewWalker() else { return Vec::new() };
+        let mut all = Vec::new();
+        let mut next = walker.GetLastChildElement(of).ok();
+        while let Some(child) = next.filter(|_| all.len() < ELEMENTS) {
+            next = walker.GetPreviousSiblingElement(&child).ok();
+            all.push(child);
+        }
+        all.reverse();
+        all
+    }
+}
+
+type Children = fn(&IUIAutomation, &IUIAutomationElement) -> Vec<IUIAutomationElement>;
+
+/// Parts of one kind in their order, and whether there was any page. Pages are not entered, because they have parts of their own.
+fn walk(ui: &IUIAutomation, window: &IUIAutomationElement, wanted: UIA_CONTROLTYPE_ID, children: Children) -> (Vec<IUIAutomationElement>, bool) {
     let mut found = Vec::new();
+    let mut page = false;
     let mut left = ELEMENTS;
     let mut waiting = vec![(window.clone(), 0)];
     while let Some((element, depth)) = waiting.pop() {
         for child in children(ui, &element).into_iter().rev() {
-            if left == 0 { return found; }
+            if left == 0 { return (found, page); }
             left -= 1;
             // SAFETY: as above.
-            if depth < DEPTH && unsafe { child.CurrentControlType() }.is_ok_and(|kind| kind != UIA_DocumentControlTypeId) { waiting.push((child, depth + 1)); }
+            let Ok(kind) = (unsafe { child.CurrentControlType() }) else { continue };
+            if kind == UIA_DocumentControlTypeId { page = true; } else if depth < DEPTH { waiting.push((child, depth + 1)); }
         }
         // SAFETY: as above.
-        if unsafe { element.CurrentControlType() } == Ok(UIA_TabItemControlTypeId) { found.push(element); }
+        if unsafe { element.CurrentControlType() } == Ok(wanted) { found.push(element); }
+    }
+    (found, page)
+}
+
+/// The same parts by the older way of Windows, which has its own tree of the window.
+fn older(ui: &IUIAutomation, window: HWND, wanted: UIA_CONTROLTYPE_ID) -> Vec<IUIAutomationElement> {
+    let role = if wanted == UIA_TabItemControlTypeId { ROLE_SYSTEM_PAGETAB } else { ROLE_SYSTEM_TEXT };
+    let mut found = Vec::new();
+    let mut root: Option<IAccessible> = None;
+    // SAFETY: the place for the object lives for the whole call and has the kind that the call names.
+    if unsafe { AccessibleObjectFromWindow(window, OBJID_CLIENT.0 as u32, &IAccessible::IID, (&raw mut root).cast()) }.is_err() { return found; }
+    let mut left = ELEMENTS;
+    let mut waiting: Vec<_> = root.map(|root| (root, 0)).into_iter().collect();
+    while let Some((part, depth)) = waiting.pop() {
+        // SAFETY: calls on counted objects. A part that is gone only gives an error.
+        let kind = unsafe { part.get_accRole(&VARIANT::from(0)) }.ok().and_then(|role| u32::try_from(&role).ok());
+        if kind == Some(role) {
+            // SAFETY: as above.
+            if let Ok(element) = unsafe { ui.ElementFromIAccessible(&part, 0) } { found.push(element); }
+            continue;
+        }
+        if kind == Some(ROLE_SYSTEM_DOCUMENT) || depth >= OLDER_DEPTH { continue; }
+        // SAFETY: as above.
+        let count = (unsafe { part.accChildCount() }.unwrap_or_default().max(0) as usize).min(left);
+        if count == 0 { continue; }
+        let mut parts = vec![VARIANT::default(); count];
+        let mut got = 0;
+        // SAFETY: the list has a place for every part that the call may write.
+        if unsafe { AccessibleChildren(&part, 0, &mut parts, &mut got) }.is_err() { continue; }
+        left -= count;
+        waiting.extend(parts.iter().take(got.max(0) as usize).rev().filter_map(|part| Some((IDispatch::try_from(part).ok()?.cast().ok()?, depth + 1))));
     }
     found
 }
+
+/// Parts of one kind of the window of a browser. The moving background of Opera GX does not answer, and all that lies after it, the tabs too, is then
+/// missing from the usual list. A window without a page is the sign of it, so other browsers never need the longer ways.
+pub(crate) fn parts(ui: &IUIAutomation, window: HWND, wanted: UIA_CONTROLTYPE_ID) -> Vec<IUIAutomationElement> {
+    // SAFETY: a window that is gone only gives an error.
+    let Ok(element) = (unsafe { ui.ElementFromHandle(window) }) else { return Vec::new() };
+    let (found, page) = walk(ui, &element, wanted, children);
+    if page || !found.is_empty() { return found; }
+    let (found, _) = walk(ui, &element, wanted, children_from_the_end);
+    if found.is_empty() { older(ui, window, wanted) } else { found }
+}
+
+fn strip(ui: &IUIAutomation, window: HWND) -> Vec<IUIAutomationElement> { parts(ui, window, UIA_TabItemControlTypeId) }
 
 fn choice(tab: &IUIAutomationElement) -> Win<IUIAutomationSelectionItemPattern> {
     // SAFETY: as above.
@@ -118,10 +185,8 @@ pub(crate) fn browser_windows() -> Vec<(HWND, String)> { windows_of_programs().i
 
 /// The name of the page in the open tab. The title of the window may also have the number of tabs and the name of the user.
 pub(crate) fn open_title(ui: &IUIAutomation, window: HWND) -> Option<String> {
+    let tab = strip(ui, window).into_iter().find(is_active)?;
     // SAFETY: calls on counted objects. An element that is gone only gives an error.
-    let element = unsafe { ui.ElementFromHandle(window) }.ok()?;
-    let tab = strip(ui, &element).into_iter().find(is_active)?;
-    // SAFETY: as above.
     unsafe { tab.CurrentName() }.ok().map(|name| clean(&name.to_string())).filter(|name| !name.is_empty())
 }
 
@@ -143,7 +208,7 @@ pub fn browser_tabs() -> Vec<BrowserTab> {
         let Ok(element) = (unsafe { ui.ElementFromHandle(window) }) else { continue };
         if is_private_window(&ui, &element) { continue; }
         let before = tabs.len();
-        for tab in strip(&ui, &element) {
+        for tab in strip(&ui, window) {
             // Whatever cannot be chosen is not a tab of the browser.
             if choice(&tab).is_err() { continue; }
             let Some(number) = number(&ui, &tab) else { continue };
@@ -167,19 +232,28 @@ fn find(ui: &IUIAutomation, id: &str) -> Option<(HWND, IUIAutomationElement)> {
     // SAFETY: as above.
     let element = unsafe { ui.ElementFromHandle(window) }.ok()?;
     if wanted == WINDOW { return Some((window, element)); }
-    strip(ui, &element).into_iter().find(|tab| number(ui, tab).as_deref() == Some(wanted)).map(|tab| (window, tab))
+    strip(ui, window).into_iter().find(|tab| number(ui, tab).as_deref() == Some(wanted)).map(|tab| (window, tab))
 }
 
 /// On a thread of its own, because Windows may wait for the browser much longer than the browser needs.
-fn choose(tab: &IUIAutomationElement) -> bool {
-    if is_active(tab) { return true; }
-    let Ok(shared) = AgileReference::new(tab) else { return false };
+fn ask(tab: &IUIAutomationElement, what: fn(&IUIAutomationElement) -> Win<()>) {
+    let Ok(shared) = AgileReference::new(tab) else { return };
     thread::spawn(move || {
         crate::init_thread();
-        // SAFETY: as above.
-        let _ = shared.resolve().and_then(|tab| choice(&tab)).and_then(|choice| unsafe { choice.Select() });
+        let _ = shared.resolve().and_then(|tab| what(&tab));
     });
-    (0..40).any(|_| { thread::sleep(Duration::from_millis(25)); is_active(tab) })
+}
+
+/// A tab found by the older way says that it was chosen, but stays as it was. Its usual action, the same as a click, opens it.
+fn choose(tab: &IUIAutomationElement) -> bool {
+    let opens = |times: usize| (0..times).any(|_| { thread::sleep(Duration::from_millis(25)); is_active(tab) });
+    if is_active(tab) { return true; }
+    // SAFETY: as above.
+    ask(tab, |tab| choice(tab).and_then(|choice| unsafe { choice.Select() }));
+    if opens(12) { return true; }
+    // SAFETY: as above.
+    ask(tab, |tab| unsafe { tab.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId).and_then(|tab| tab.DoDefaultAction()) });
+    opens(40)
 }
 
 /// Goes through the tabs that `may_be` accepts until `is_there` says that this is the one. When none is, the tab that was open comes back.
@@ -187,7 +261,7 @@ pub(crate) fn turn_to(ui: &IUIAutomation, window: HWND, may_be: impl Fn(&str) ->
     // SAFETY: as above.
     let Ok(element) = (unsafe { ui.ElementFromHandle(window) }) else { return false };
     if is_private_window(ui, &element) { return false; }
-    let tabs = strip(ui, &element);
+    let tabs = strip(ui, window);
     let open = tabs.iter().find(|tab| is_active(tab));
     let mut left = false;
     for tab in &tabs {
@@ -259,6 +333,26 @@ mod tests {
     fn only_a_number_of_a_browser_is_a_tab() {
         let ui = automation().unwrap();
         assert!(["", "#1:2", "5:1", "#x:1", "#5"].iter().all(|id| find(&ui, id).is_none()));
+    }
+
+    /// Every way of reading gives the same parts, and a tab found by the older one can be chosen. The older way writes the end of a number in its own form.
+    #[test]
+    #[ignore = "needs a browser with pages made for the test"]
+    fn real_ways() {
+        let start = std::env::var("TABS_WINDOW").expect("the beginning of the titles");
+        let ui = automation().unwrap();
+        let (window, _) = browser_windows().into_iter().find(|(window, _)| open_title(&ui, *window).is_some_and(|title| title.starts_with(&start))).unwrap();
+        let element = unsafe { ui.ElementFromHandle(window) }.unwrap();
+        for wanted in [UIA_TabItemControlTypeId, windows::Win32::UI::Accessibility::UIA_EditControlTypeId] {
+            let ways = [walk(&ui, &element, wanted, children).0, walk(&ui, &element, wanted, children_from_the_end).0, older(&ui, window, wanted)];
+            let read = ways.map(|way| way.iter().map(|part| (number(&ui, part).map(|id| id.replace('-', ".").rsplit('.').next().map(str::to_string)), choice(part).is_ok(), is_active(part))).collect::<Vec<_>>());
+            assert!(!read[0].is_empty() && read[0] == read[1] && read[0] == read[2], "{read:?}");
+        }
+        let id = |tab: &IUIAutomationElement| number(&ui, tab).unwrap();
+        let tabs = older(&ui, window, UIA_TabItemControlTypeId);
+        let other = tabs.iter().find(|tab| !is_active(tab)).unwrap();
+        assert!(choose(other) && older(&ui, window, UIA_TabItemControlTypeId).iter().find(|tab| is_active(tab)).is_some_and(|tab| id(tab) == id(other)));
+        assert!(children(&ui, other).iter().any(|part| unsafe { part.CurrentControlType() } == Ok(UIA_ButtonControlTypeId)));
     }
 
     /// Works on a browser that the test itself has started: `TABS_WINDOW` is the beginning of the titles of its pages.

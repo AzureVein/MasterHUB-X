@@ -92,8 +92,7 @@ fn address(ui: &IUIAutomation, window: HWND, program: &str) -> Option<String> {
         let bar = element.FindFirst(TreeScope_Descendants, &ui.CreatePropertyCondition(UIA_ClassNamePropertyId, &VARIANT::from(BSTR::from("OmniboxViewViews"))).ok()?);
         if let Ok(bar) = bar { return value(&bar).and_then(|text| whole(&text)); }
         // Opera has a bar of its own: the first field with something that is an address.
-        let fields = element.FindAll(TreeScope_Descendants, &ui.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_EditControlTypeId.0)).ok()?).ok()?;
-        (0..fields.Length().ok()?).filter_map(|index| fields.GetElement(index).ok()).find_map(|field| whole(&value(&field)?))
+        tabs::parts(ui, window, UIA_EditControlTypeId).iter().find_map(|field| whole(&value(field)?))
     }
 }
 

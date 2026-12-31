@@ -1,6 +1,6 @@
 [package]
 name = "cloud-client"
-version = "0.39.0"
+version = "0.39.1"
 edition = "2021"
 license = "MIT"
 description = "Keeps small files on the OneDrive, Google Drive or Dropbox account of the user"

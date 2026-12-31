@@ -45,6 +45,7 @@ Open and local protocols come first. Integrations that need accounts, OAuth or t
 | 0.37.0 | The rest of OBS Studio, thirteen realistic backgrounds, backgrounds with live data, sixteen new themes, looks that depend on a condition |
 | 0.38.0 | Starting games with their covers, ready profiles for games, a ready set for OBS Studio, looks that depend on Home Assistant, copying a look, five realistic backgrounds, themes of the season |
 | 0.39.0 | Several bases and modules of one kind at once, tabs of the browser, ChatGPT and Gemini next to Claude, profiles that fit by themselves and stay the same on several computers through Google Drive, OneDrive or Dropbox, a night mode, a gallery, saving clips, a webcam, Twitch, Streamlabs Desktop, and coming back after a failure |
+| 0.39.1 | Tabs of Opera GX with a moving background |
 
 Version 1.0 follows after more tests by users on their own hardware.
 
@@ -61,6 +62,7 @@ The connection uses the WebSocket server built into OBS Studio.
 
 These parts were tested with stand-ins or with made up answers. Reports from users who have such equipment or accounts help the most.
 
+- Tabs of Opera GX with a moving background, on a computer that has it
 - Two real bases, two modules of one kind on one base, and moving backgrounds on two key modules
 - Sessions of Codex and Antigravity
 - Clips of NVIDIA, Medal and Game Bar

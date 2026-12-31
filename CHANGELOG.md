@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.39.1] - 2026-12-31
+
+### Fixed
+
+- **Tabs of Opera GX with a moving background.** The background does not answer other programs and hid everything behind it, so only the open page was shown, and holding an empty key could not keep the page. The application now goes around it. Tried on another browser that was made to be read in the same way, not yet on Opera GX itself.
+
 ## [0.39.0] - 2026-12-31
 
 ### Added
