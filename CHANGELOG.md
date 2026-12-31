@@ -9,6 +9,10 @@ All notable changes to this project are documented in this file. The format is b
 - **A package for the Microsoft Store**, built with `scripts/msix.mjs`. In this edition the Store installs the updates, and Windows keeps the start at sign-in on its own list. It has not been published yet.
 - **A privacy policy** that says what stays on the computer, what is sent, when and to whom.
 
+### Changed
+
+- **A new icon of the application**, the same violet X as in its window. `scripts/icons.mjs` draws it in every size.
+
 ## [0.39.1] - 2026-12-31
 
 ### Fixed
