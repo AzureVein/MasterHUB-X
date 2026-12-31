@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The package for the Microsoft Store. scripts/msix.mjs fills in the words in braces. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap7="http://schemas.microsoft.com/appx/manifest/uap/windows10/7"
+  xmlns:uap11="http://schemas.microsoft.com/appx/manifest/uap/windows10/11"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap7 uap11 desktop rescap">
+  <Identity Name="{name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>{display}</DisplayName>
+    <PublisherDisplayName>{owner}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="pl-PL" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="masterhub-x-app.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="{display}" Description="Control center for Cooler Master MasterHUB modules" BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Off until the user turns it on in the settings of the application. The name is also in store.rs. -->
+        <desktop:Extension Category="windows.startupTask" Executable="masterhub-x-app.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="MasterHubXStart" Enabled="false" DisplayName="{display}" />
+        </desktop:Extension>
+        <!-- A path without the version, under which Claude and other assistants start the application. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="masterhub-x-app.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="masterhub-x-app.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <!-- The song that plays now, and pictures of windows without a yellow frame. -->
+    <uap7:Capability Name="globalMediaControl" />
+    <uap11:Capability Name="graphicsCaptureWithoutBorder" />
+    <!-- The microphone is for its level and for the lights in time with sound, the webcam for its settings and picture. -->
+    <DeviceCapability Name="microphone" />
+    <DeviceCapability Name="webcam" />
+  </Capabilities>
+</Package>

@@ -478,7 +478,7 @@ pub fn run() {
         .setup(|app| {
             // First, because all the others may write to it.
             app.manage(journal::Journal::new(app.handle()));
-            journal::write(app.handle(), &format!("[START] MasterHUB X {}", app.package_info().version));
+            journal::write(app.handle(), &format!("[START] MasterHUB X {}{}", app.package_info().version, if executor::is_from_store() { " from the Microsoft Store" } else { "" }));
             report::watch_crashes(app.handle());
             guard::start(app.handle());
             if let Ok(folder) = app.path().app_data_dir() {

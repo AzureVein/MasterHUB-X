@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **A package for the Microsoft Store**, built with `scripts/msix.mjs`. In this edition the Store installs the updates, and Windows keeps the start at sign-in on its own list. It has not been published yet.
+- **A privacy policy** that says what stays on the computer, what is sent, when and to whom.
+
 ## [0.39.1] - 2026-12-31
 
 ### Fixed

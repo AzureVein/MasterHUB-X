@@ -2038,4 +2038,6 @@ export const EN: Record<string, string> = {
   'Napisz coś w {0}. Jeśli nic się tu nie zmieni, ta wersja nie przekazuje stanu sesji.': 'Write something in {0}. If nothing changes here, this version does not tell the state of its sessions.',
   'Czeka na sygnał': 'Waiting for a signal',
   'Pobierz': 'Download',
+  'Start z Windows jest wyłączony w Menedżerze zadań. Włącz go tam w zakładce Aplikacje autostartu.': 'Starting with Windows is turned off in Task Manager. Turn it on there, in the Startup apps tab.',
+  'Start z Windows jest ustawiony przez administratora tego komputera.': 'Starting with Windows is set by the administrator of this computer.',
 };

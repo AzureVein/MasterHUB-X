@@ -51,10 +51,10 @@ fn previous(releases: Vec<Release>, current: &str) -> Option<Version> {
         .map(|(_, version)| version)
 }
 
-/// Whether this build can be updated from inside.
+/// Whether this build can be updated from inside. The Microsoft Store updates its edition itself.
 #[tauri::command]
 pub fn can_update(app: AppHandle) -> bool {
-    app.config().plugins.0.get("updater").and_then(|updater| updater.get("pubkey")?.as_str()).is_some_and(|key| !key.is_empty())
+    !executor::is_from_store() && app.config().plugins.0.get("updater").and_then(|updater| updater.get("pubkey")?.as_str()).is_some_and(|key| !key.is_empty())
 }
 
 fn explain(error: &Error) -> &'static str {

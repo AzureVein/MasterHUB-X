@@ -1,5 +1,6 @@
 //! Profiles, macros, rules and settings, kept as readable JSON files. The UI knows what they mean, this module only keeps them safe.
 
+use action_executor_windows as executor;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -112,7 +113,7 @@ pub fn save_data(app: AppHandle, files: BTreeMap<String, String>, removed: Vec<S
 }
 
 #[tauri::command(async)]
-pub fn data_folder(app: AppHandle) -> Result<String, String> { Ok(folder(&app)?.to_string_lossy().into_owned()) }
+pub fn data_folder(app: AppHandle) -> Result<String, String> { Ok(executor::path_for_others(folder(&app)?).to_string_lossy().into_owned()) }
 
 #[cfg(test)]
 mod tests {

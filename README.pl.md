@@ -18,6 +18,11 @@
 
 <h3 align="center"><a href="https://github.com/AzureVein/MasterHUB-X/releases/latest">⬇ Pobierz dla Windows</a></h3>
 
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9PN8BLC4H584"><img src="https://get.microsoft.com/images/pl%20dark.svg" width="161" alt="Pobierz z Microsoft Store"></a><br>
+  <sub>Wkrótce w Microsoft Store. Link zadziała, gdy aplikacja zostanie zatwierdzona.</sub>
+</p>
+
 <p align="center"><a href="#szybki-start">Szybki start</a> · <a href="#co-potrafi">Funkcje</a> · <a href="#najczęstsze-pytania">Pytania</a> · <a href="docs/roadmap.md">Plany</a> · <a href="CHANGELOG.md">Lista zmian</a> · <a href="README.md">English version</a></p>
 
 <p align="center">
@@ -227,7 +232,7 @@ MasterHUB X nie zapisuje firmware ani żadnych ustawień w modułach. Polecenia,
 Tak. Wyeksportuj je do pliku `.mhz` i wczytaj w **Ustawieniach**. Aplikacja wypisze, co trzeba ustawić ponownie.
 
 **Czy program wysyła jakieś dane?**
-Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję i pokazać galerię, gdy ją otworzysz. Po zalogowaniu do Dysku Google, OneDrive albo Dropboksa trzyma na tym koncie Twoje profile, makra, motywy, reguły i ustawienia. Ma tam dostęp tylko do własnych plików, a nie do reszty dysku. Po połączeniu ze Spotify łączy się też ze Spotify. Po połączeniu z Twitchem pyta Twitcha o Twój kanał, tylko o to, co jest na ekranach, i wysyła to, co naciśniesz. Ze Streamlabs Desktop łączy się wyłącznie na tym komputerze. Obraz z kamery widać na Dialu, nie jest zapisywany ani wysyłany. Funkcje WhatsApp tylko otwierają odnośniki aplikacji, naciskają jej skróty i odczytują liczbę z jej ikony na pasku zadań. Numer i wiadomość z przycisku są zapisane w profilu. W integracji z Claude stan sesji i limity subskrypcji zostają na tym komputerze, a układanie profili i asystent przekazują do Claude nazwy i zawartość profili przez Twoje Claude Code, bez wpisywanych tekstów i żądań HTTP. Pobieranie ikon i sprawdzanie wersji można wyłączyć.
+Nie ma telemetrii ani konta. Aplikacja łączy się tylko ze stroną umieszczoną na przycisku, by pobrać jej ikonę, z adresami wpisanymi w żądaniu HTTP oraz z GitHubem, by sprawdzić nową wersję i pokazać galerię, gdy ją otworzysz. Po zalogowaniu do Dysku Google, OneDrive albo Dropboksa trzyma na tym koncie Twoje profile, makra, motywy, reguły i ustawienia. Ma tam dostęp tylko do własnych plików, a nie do reszty dysku. Po połączeniu ze Spotify łączy się też ze Spotify. Po połączeniu z Twitchem pyta Twitcha o Twój kanał, tylko o to, co jest na ekranach, i wysyła to, co naciśniesz. Ze Streamlabs Desktop łączy się wyłącznie na tym komputerze. Obraz z kamery widać na Dialu, nie jest zapisywany ani wysyłany. Funkcje WhatsApp tylko otwierają odnośniki aplikacji, naciskają jej skróty i odczytują liczbę z jej ikony na pasku zadań. Numer i wiadomość z przycisku są zapisane w profilu. W integracji z Claude stan sesji i limity subskrypcji zostają na tym komputerze, a układanie profili i asystent przekazują do Claude nazwy i zawartość profili przez Twoje Claude Code, bez wpisywanych tekstów i żądań HTTP. Pobieranie ikon i sprawdzanie wersji można wyłączyć. Szczegóły są w [polityce prywatności](docs/privacy.md) (po angielsku).
 
 **Dlaczego Windows pokazuje ostrzeżenie podczas instalacji?**
 Instalator nie jest podpisany płatnym certyfikatem. Powstaje z tego repozytorium w [GitHub Actions](https://github.com/AzureVein/MasterHUB-X/actions/workflows/release.yml).

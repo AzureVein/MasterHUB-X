@@ -40,6 +40,7 @@ mod secret;
 mod shell;
 mod sign_in;
 mod sound;
+mod store;
 mod tabs;
 mod text;
 mod web;
@@ -81,6 +82,7 @@ pub use sign_in::{forget_all_sign_in_starts, forget_sign_in_start, sign_in_start
 pub use secret::{random_token, read_secret, store_secret};
 pub use place::{place_in_front, Place as FrontPlace};
 pub use saved_clip::is_whole as is_whole_file;
+pub use store::{is_from_store, path_for_others, program_for_others, set_start_at_sign_in, started_at_sign_in, starts_at_sign_in};
 pub use tabs::{browser_tabs, BrowserTab};
 pub use sound::{audio_programs, heard, CallWatcher, Heard, microphone_muted, set_other_volume, set_program_volume};
 

@@ -100,7 +100,7 @@ fn set_away(app: &AppHandle, away: bool) {
 pub fn is_window_away() -> bool { AWAY.load(Ordering::Relaxed) }
 
 fn runs_in_background() -> bool {
-    std::env::args().any(|argument| argument == BACKGROUND_ARGUMENT)
+    std::env::args().any(|argument| argument == BACKGROUND_ARGUMENT) || executor::started_at_sign_in()
 }
 
 pub fn start(app: &App) -> tauri::Result<()> {
@@ -222,6 +222,7 @@ fn is_disabled(mark: &[u8]) -> bool {
 }
 
 fn autostart() -> bool {
+    if executor::is_from_store() { return executor::starts_at_sign_in(); }
     in_run_key() == Some(true) || task().is_some_and(|task| task.enabled)
 }
 
@@ -303,6 +304,7 @@ pub fn forget() -> bool {
 
 /// Brings the start with Windows back after an installation that has removed it, and moves it from the registry to the Task Scheduler.
 fn keep_autostart(app: &AppHandle) {
+    if executor::is_from_store() { return; }
     let (Some(installation), Some(file)) = (installation(), choice_file(app)) else { return };
     let before = read_choice(&file);
     let (run, task) = (in_run_key(), task());
@@ -329,6 +331,7 @@ pub fn set_autostart(app: AppHandle, on: bool) -> Result<bool, String> {
         leave_run_key().map_err(|error| error.message())
     };
     if cfg!(debug_assertions) { return Err("Start z Windows działa tylko w zainstalowanej aplikacji.".into()); }
+    if executor::is_from_store() { executor::set_start_at_sign_in(on)?; return Ok(autostart()); }
     change().map_err(|error| format!("Windows nie pozwolił zmienić listy programów startowych: {error}"))?;
     keep_autostart(&app);
     Ok(autostart())

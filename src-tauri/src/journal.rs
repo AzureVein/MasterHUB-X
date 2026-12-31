@@ -6,6 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use action_executor_windows as executor;
 use system_readings_windows::local_stamp;
 use tauri::{AppHandle, Manager};
 
@@ -50,7 +51,7 @@ pub fn text(app: &AppHandle) -> String {
 }
 
 #[tauri::command]
-pub fn log_folder(app: AppHandle) -> Result<String, String> { Ok(folder(&app)?.to_string_lossy().into_owned()) }
+pub fn log_folder(app: AppHandle) -> Result<String, String> { Ok(executor::path_for_others(folder(&app)?).to_string_lossy().into_owned()) }
 
 #[cfg(test)]
 mod tests {

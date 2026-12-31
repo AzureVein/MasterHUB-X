@@ -185,10 +185,11 @@ impl Claude {
         let _ = self.app.emit("claude-state", snapshot);
     }
 
+    /// The assistants work in it and read its files, so it has the path that they know.
     fn folder(&self) -> Result<PathBuf, String> {
         let folder = self.app.path().app_data_dir().map_err(|error| error.to_string())?.join("claude");
         fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-        Ok(folder)
+        Ok(executor::path_for_others(folder))
     }
 
     fn report(&self, report: &Report) {
@@ -446,7 +447,8 @@ fn run_own(what: &str, process: u32, text: &str) -> Result<(), String> {
     if output.status.success() && output.stdout.is_empty() { Ok(()) } else { Err(String::from_utf8_lossy(&output.stdout).trim().to_string()) }
 }
 
-fn own_program() -> Result<String, String> { std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).map_err(|error| error.to_string()) }
+/// Written into the settings of other programs, so it has to stay the same after an update.
+fn own_program() -> Result<String, String> { executor::program_for_others().map(|path| path.to_string_lossy().into_owned()).map_err(|error| error.to_string()) }
 
 /// Tests have a folder of their own, so that they do not touch the settings of the user.
 fn home() -> Option<PathBuf> { std::env::var_os("MASTERHUB_X_HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from) }

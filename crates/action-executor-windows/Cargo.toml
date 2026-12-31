@@ -14,6 +14,9 @@ windows-core = "0.62"
 # The same one that Tauri uses for the window.
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
+    "ApplicationModel",
+    "ApplicationModel_Activation",
+    "Win32_Storage_Packaging_Appx",
     "Devices_Enumeration",
     "Foundation",
     "Foundation_Collections",

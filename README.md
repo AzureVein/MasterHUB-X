@@ -18,6 +18,11 @@
 
 <h3 align="center"><a href="https://github.com/AzureVein/MasterHUB-X/releases/latest">⬇ Download for Windows</a></h3>
 
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9PN8BLC4H584"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="161" alt="Get it from Microsoft"></a><br>
+  <sub>Coming soon to the Microsoft Store. The link works once the application is approved.</sub>
+</p>
+
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="#what-it-does">Features</a> · <a href="#3d-printed-stand">3D-printed stand</a> · <a href="#faq">FAQ</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="README.pl.md">Polska wersja</a></p>
 
 <p align="center">
@@ -348,6 +353,7 @@ The result is placed in `target/release/bundle/nsis/`.
 - [Releasing](docs/releasing.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
+- [Privacy policy](docs/privacy.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## License
